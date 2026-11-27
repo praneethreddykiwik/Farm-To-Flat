@@ -104,7 +104,7 @@ import { startMemoryLog } from './lib/memory-log.js';
 import { describeAi } from './lib/ai-providers.js';
 const IS_TEST_ENV = process.env.NODE_ENV === 'test';
 import { accessRouter } from './routes/access.js';
-import { ipOf, rateLimit } from './lib/rate-limit.js';
+import { ipOf, largeBodyLimit, rateLimit } from './lib/rate-limit.js';
 import { requireCloudflare, originLockEnabled } from './lib/edge.js';
 import { degradedGuard, masterDataProblem } from './lib/degraded.js';
 
@@ -354,11 +354,13 @@ app.use(`${v1}/access`, requireAuth, accessRouter); // authenticated: resolves t
 // ── authenticated customer contract ───────────────────────────────────────────
 // The large-body routes (LATE_BODY above): signed in first, then parsed. requireAuth runs again in
 // the router mount below; it is a map lookup, and repeating it keeps each router self-contained.
-app.use(`${v1}/ai/identify`, requireAuth, json8mb);
-app.use(`${v1}/meals/log`, requireAuth, json8mb);
-app.use(`${v1}/meals/plan`, requireAuth, json1mb);
-app.use(`${v1}/meals/:id/photo`, requireAuth, json8mb);
-app.use(`${v1}/orders/:id/issue`, requireAuth, json8mb);
+// One bucket per customer across all of them, counted before the body is read.
+const bigBody = largeBodyLimit();
+app.use(`${v1}/ai/identify`, requireAuth, bigBody, json8mb);
+app.use(`${v1}/meals/log`, requireAuth, bigBody, json8mb);
+app.use(`${v1}/meals/plan`, requireAuth, bigBody, json1mb);
+app.use(`${v1}/meals/:id/photo`, requireAuth, bigBody, json8mb);
+app.use(`${v1}/orders/:id/issue`, requireAuth, bigBody, json8mb);
 app.use(`${v1}/me`, requireAuth, meRouter);
 app.use(`${v1}/addresses`, requireAuth, addressesRouter);
 app.use(`${v1}/cart`, requireAuth, cartRouter);

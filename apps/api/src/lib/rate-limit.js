@@ -94,3 +94,18 @@ export function rateLimit({
  */
 // Per /64 for IPv6 (review #24): one subscriber can rotate through billions of addresses.
 export const ipOf = (req) => ipBucket(clientIp(req));
+
+/**
+ * Per-customer cap on the routes that accept a large body (photos), applied BEFORE the body is
+ * parsed. The global limiter is per IP and generous (600/min); without this, one signed-in number
+ * could have the server read 8 MB bodies as fast as that allows. 30 in five minutes is far above
+ * any real use (a photo search, a complaint with pictures) and tunable without a deploy.
+ */
+export const largeBodyLimit = (opts = {}) =>
+  rateLimit({
+    windowMs: 5 * 60 * 1000,
+    max: Number(process.env.LARGE_BODY_PER_5MIN) || 30,
+    key: (req) => (req.customerId ? `big:${req.customerId}` : null),
+    message: 'Too many uploads. Please wait a few minutes and try again.',
+    ...opts,
+  });

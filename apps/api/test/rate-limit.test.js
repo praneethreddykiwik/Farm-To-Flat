@@ -5,7 +5,7 @@
  * inert under NODE_ENV=test.
  */
 import { beforeEach, describe, expect, it } from 'vitest';
-import { ipOf, rateLimit, resetRateLimits } from '../src/lib/rate-limit.js';
+import { ipOf, largeBodyLimit, rateLimit, resetRateLimits } from '../src/lib/rate-limit.js';
 
 const run = (mw, req) =>
   new Promise((resolve) => {
@@ -61,5 +61,26 @@ describe('rateLimit', () => {
     expect(ipOf({ ip: '1.2.3.4' })).toBe('1.2.3.4');
     expect(ipOf({ socket: { remoteAddress: '5.6.7.8' } })).toBe('5.6.7.8');
     expect(ipOf({})).toBe('unknown');
+  });
+});
+
+describe('largeBodyLimit', () => {
+  beforeEach(() => resetRateLimits());
+
+  it('caps one customer across the large-body routes and leaves others alone', async () => {
+    const mw = largeBodyLimit({ max: 2, enabled: true });
+    expect(await run(mw, { customerId: 'cus_a' })).toBeUndefined();
+    expect(await run(mw, { customerId: 'cus_a' })).toBeUndefined();
+    const err = await run(mw, { customerId: 'cus_a' });
+    expect(err?.status).toBe(429);
+    expect(await run(mw, { customerId: 'cus_b' })).toBeUndefined();
+  });
+
+  it('is mounted before the body parser on every large-body route', async () => {
+    const { readFileSync } = await import('node:fs');
+    const src = readFileSync(new URL('../src/index.js', import.meta.url), 'utf8');
+    const lines = src.split('\n').filter((l) => /requireAuth,.*json(8|1)mb\)/.test(l));
+    expect(lines.length).toBe(5);
+    for (const l of lines) expect(l).toMatch(/requireAuth, bigBody, json/);
   });
 });
