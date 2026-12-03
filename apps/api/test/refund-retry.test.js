@@ -81,12 +81,14 @@ describe('failed gateway refunds', () => {
     cancelOrder(orderId);
     await new Promise((r) => setTimeout(r, 20)); // the gateway leg is fire-and-forget
     expect(getPayment(paymentId).refundFailed).toBeTruthy();
-    const pass = await retryFailedRefunds();
+    // Not due yet: the next try is ten minutes after the failure.
+    expect((await retryFailedRefunds()).tried).toBe(0);
+    const pass = await retryFailedRefunds({ now: Date.now() + 11 * 60 * 1000 });
     expect(pass.tried).toBe(1);
     expect(pass.refundedPaise).toBeGreaterThan(0);
     expect(getPayment(paymentId).refundFailed).toBeFalsy();
     expect(new Set(refundKeys).size).toBe(1); // never a second, different refund
-    const again = await retryFailedRefunds();
+    const again = await retryFailedRefunds({ now: Date.now() + 60 * 60 * 1000 });
     expect(again.tried).toBe(0);
   });
 });

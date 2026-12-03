@@ -43,6 +43,7 @@ const NAV = [
   { to: '/communities', label: 'Communities', icon: IconMap },
   { to: '/demand', label: 'Demand', icon: IconPin },
   { section: 'Operations' },
+  { to: '/alerts', label: 'Alerts', icon: IconShield },
   { to: '/orders', label: 'Orders', icon: IconReceipt },
   { to: '/customers', label: 'Customers', icon: IconUsers },
   { to: '/procurement', label: 'Procurement', icon: IconBasket },

@@ -32,6 +32,7 @@ const PAGE_API = {
   '/settings': '/support',
   '/audit': '/audit',
   '/wallets': '/wallet-audit',
+  '/alerts': '/alerts',
 };
 const ROLES = ['SUPER_ADMIN', 'ADMIN', 'PROCUREMENT', 'FULFILMENT'];
 

@@ -36,6 +36,7 @@ export default function StaffLayout() {
       <Stack.Screen name="approvals" />
       <Stack.Screen name="notes" />
       <Stack.Screen name="complaints" />
+      <Stack.Screen name="alerts" />
     </Stack>
   );
 }
