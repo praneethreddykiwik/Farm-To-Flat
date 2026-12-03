@@ -14,7 +14,7 @@ import { api } from '../lib/api.js';
 import { ErrorNote } from '../components/ui.jsx';
 import { IconDownload, IconPlus } from '../components/icons.jsx';
 import { OrderDrawer } from './Orders.jsx';
-import { inr, titleCase } from '../lib/format.js';
+import { inr, titleCase, todayIST } from '../lib/format.js';
 
 const COLUMNS = [
   { status: 'CONFIRMED', title: 'Confirmed', next: 'PACKING', nextLabel: 'Start packing' },
@@ -203,6 +203,12 @@ export function Fulfilment() {
 
   /** Approve or decline a cancellation request. Approve → CANCELLED (server refunds + releases coupon). */
   async function decideCancel(order, decision) {
+    // Approving refunds the customer at once: one stray click on the board should not do that.
+    if (
+      decision === 'APPROVE' &&
+      !window.confirm(`Approve the cancellation of ${order.orderNumber} and refund the customer?`)
+    )
+      return;
     setBusy(`cancel:${order.id}`);
     try {
       await api.post(`/admin/orders/${order.id}/cancel-decision`, { decision });
@@ -235,7 +241,7 @@ export function Fulfilment() {
   }
 
   async function downloadPacking() {
-    const day = new Date().toISOString().slice(0, 10);
+    const day = todayIST();
     try {
       await api.download('/admin/orders/export.xlsx?type=packing', `f2f-packing-${day}.xlsx`);
       toast('Packing sheet exported');

@@ -65,7 +65,11 @@ adminMetricsRouter.get(
       generatedAt: new Date().toISOString(),
       today: {
         date: today,
-        orders: todays.length,
+        // Orders that are really happening today. Cancelled, failed and never-paid ones used to be
+        // counted here while the revenue beside it left them out, so the two disagreed.
+        orders: todays.filter(
+          (o) => !['CANCELLED', 'PAYMENT_FAILED', 'PENDING_PAYMENT'].includes(o.status),
+        ).length,
         live: todays.filter((o) => LIVE.includes(o.status)).length,
         revenuePaise: money(todaysRevenue),
       },

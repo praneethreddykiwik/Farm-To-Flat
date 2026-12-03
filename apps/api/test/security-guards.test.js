@@ -49,10 +49,24 @@ describe('CSV formula injection', () => {
       .set(auth(token))
       .send({ addressId: a.body.address.id, deliveryDate: win.date, window: win.window });
     expect(o.status).toBe(201);
-    const csv = await request(app).get('/api/v1/admin/orders/export.csv?type=packing');
+    // The order is unpaid, and a packing sheet with no status asked for now lists only what is
+    // ready to pack. Ask for the unpaid ones by name; the escaping under test is the same.
+    const csv = await request(app).get(
+      `/api/v1/admin/orders/export.csv?type=packing&status=${o.body.order.status}`,
+    );
     expect(csv.status).toBe(200);
     expect(csv.text).toContain("'=cmd|calc");
     expect(csv.text).not.toMatch(/,=cmd\|calc/);
+  });
+
+  it('a packing sheet with no status asked for leaves out unpaid and delivered orders', async () => {
+    const all = await request(app).get('/api/v1/admin/orders');
+    const open = ['CONFIRMED', 'PACKING', 'OUT_FOR_DELIVERY'];
+    const shut = all.body.orders.filter((x) => !open.includes(x.status)).map((x) => x.orderNumber);
+    const csv = await request(app).get('/api/v1/admin/orders/export.csv?type=manifest');
+    expect(csv.status).toBe(200);
+    expect(shut.length).toBeGreaterThan(0);
+    for (const n of shut) expect(csv.text).not.toContain(n);
   });
 });
 
