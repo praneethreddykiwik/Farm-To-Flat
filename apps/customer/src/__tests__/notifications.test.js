@@ -88,6 +88,25 @@ describe('where a notification tap goes', () => {
     });
   });
 
+  it('opens a staff screen for an alert about a customer order, never the customer order page', () => {
+    // These go to the operators and carry someone else's orderId. The customer order page can
+    // only load the reader's own orders, so it showed loading placeholders for ever.
+    expect(routeForNotification({ data: { type: 'REFUND_FAILED', orderId: 'o1' } })).toEqual({
+      pathname: '/staff/orders',
+    });
+    expect(routeForNotification({ data: { type: 'CANCEL_REQUEST', orderId: 'o1' } })).toEqual({
+      pathname: '/staff/orders',
+    });
+    expect(
+      routeForNotification({ data: { type: 'ORDER_ISSUE', orderId: 'o1', issueId: 'i1' } }),
+    ).toEqual({ pathname: '/staff/complaints' });
+    // A customer's own order update still opens their order.
+    expect(routeForNotification({ data: { orderId: 'o1', status: 'PACKING' } })).toEqual({
+      pathname: '/order/[id]',
+      params: { id: 'o1' },
+    });
+  });
+
   it('an unknown payload or a platform default action changes nothing', () => {
     expect(routeForNotification({ data: {} })).toBeNull();
     expect(routeForNotification()).toBeNull();
