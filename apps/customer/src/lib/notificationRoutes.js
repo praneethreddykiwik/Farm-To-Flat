@@ -64,8 +64,12 @@ export function routeForNotification({ actionIdentifier, data } = {}) {
   // Alerts about SOMEONE ELSE'S order, sent to the operators. They carry an orderId, so they used to
   // fall through to the customer's own order page below — which can only load the reader's own
   // orders and sat on its loading placeholders for ever (3 Dec 2026: "Refund needs a human").
-  if (d.type === 'REFUND_FAILED' || d.type === 'CANCEL_REQUEST')
-    return { pathname: '/staff/orders' };
+  // A refund alert opens the Alerts list, which is where Razorpay's reason, what to do about it
+  // and "Retry refund now" are. A support request has no staff screen in the app, so it opens the
+  // same list rather than doing nothing.
+  if (d.type === 'REFUND_FAILED' || d.type === 'REFUND_DONE' || d.type === 'SUPPORT_TICKET')
+    return { pathname: '/staff/alerts' };
+  if (d.type === 'CANCEL_REQUEST') return { pathname: '/staff/orders' };
   if (d.type === 'ORDER_ISSUE') return { pathname: '/staff/complaints' };
 
   // meal-time reminder

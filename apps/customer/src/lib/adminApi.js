@@ -49,6 +49,17 @@ export const adminApi = {
   // therefore out of server access logs).
   resolveRole: () => j(`${V1}/access/resolve`),
   metrics: () => j(`${ADMIN}/metrics`),
+  /** Everything the operators were told: refunds that failed, cancel requests, complaints. */
+  alerts: (qs = '') => j(`${ADMIN}/alerts${qs}`),
+  alertDone: (id, note) =>
+    j(`${ADMIN}/alerts/${encodeURIComponent(id)}/done`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(note ? { note } : {}),
+    }),
+  /** Try a failed refund again now. Safe to repeat: Razorpay never refunds more than was paid. */
+  alertRetryRefund: (id) =>
+    j(`${ADMIN}/alerts/${encodeURIComponent(id)}/retry-refund`, { method: 'POST' }),
   procurement: (qs = '') => j(`${ADMIN}/procurement${qs}`),
   /** Every customer note on the live orders — what the buyer and the delivery team act on. */
   orderNotes: (qs = '') => j(`${ADMIN}/orders/notes${qs}`),

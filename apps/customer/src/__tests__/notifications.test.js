@@ -92,7 +92,10 @@ describe('where a notification tap goes', () => {
     // These go to the operators and carry someone else's orderId. The customer order page can
     // only load the reader's own orders, so it showed loading placeholders for ever.
     expect(routeForNotification({ data: { type: 'REFUND_FAILED', orderId: 'o1' } })).toEqual({
-      pathname: '/staff/orders',
+      pathname: '/staff/alerts',
+    });
+    expect(routeForNotification({ data: { type: 'SUPPORT_TICKET', ticketId: 't1' } })).toEqual({
+      pathname: '/staff/alerts',
     });
     expect(routeForNotification({ data: { type: 'CANCEL_REQUEST', orderId: 'o1' } })).toEqual({
       pathname: '/staff/orders',

@@ -50,6 +50,8 @@ export default function StaffConsole() {
   // Complaints waiting on a decision. Shown as a count on the card so an unanswered one is visible
   // from the console instead of only reaching whoever happened to catch the push.
   const [openIssues, setOpenIssues] = useState(0);
+  // Everything the team was told that nobody has marked done yet (refunds, requests, complaints).
+  const [openAlerts, setOpenAlerts] = useState(0);
 
   // Super admin AND admin can open the shopping app + the full web admin panel, and are the ones who
   // accept/reject procurement costs that broke the buffer.
@@ -69,6 +71,13 @@ export default function StaffConsole() {
         ? adminApi
             .procurementApprovals()
             .then((d) => setApprovalCount(d.count || 0))
+            .catch(() => {})
+        : null,
+      canApprove
+        ? adminApi
+            .alerts('?status=open')
+            .then((d) => setOpenAlerts(d.openCount || 0))
+            // An older API has no /admin/alerts: the card shows no count instead of failing.
             .catch(() => {})
         : null,
       canSeeIssues
@@ -120,6 +129,30 @@ export default function StaffConsole() {
             <Text style={styles.chev}>›</Text>
           </Pressable>
         ))}
+
+        {canApprove ? (
+          <Pressable
+            style={[styles.card, openAlerts > 0 && styles.cardAlert]}
+            onPress={() => router.push('/staff/alerts')}
+          >
+            <Text style={styles.cardIcon}>🔔</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.cardTitle}>Alerts</Text>
+              <Text style={styles.cardSub}>
+                {openAlerts > 0
+                  ? `${openAlerts} need${openAlerts > 1 ? '' : 's'} someone to look`
+                  : 'Refunds, requests and complaints you were told about'}
+              </Text>
+            </View>
+            {openAlerts > 0 ? (
+              <View style={styles.countPill}>
+                <Text style={styles.countPillText}>{openAlerts}</Text>
+              </View>
+            ) : (
+              <Text style={styles.chev}>›</Text>
+            )}
+          </Pressable>
+        ) : null}
 
         {canApprove ? (
           <Pressable
