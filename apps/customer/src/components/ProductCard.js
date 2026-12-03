@@ -10,11 +10,18 @@ import { colors, motion, radius, stackAbove } from '../theme';
 import { useCartLine } from '../hooks/useCart';
 import { useDispatch, useSelector } from 'react-redux';
 import { selectLanguage, showToast } from '../features/ui/uiSlice';
-import { productLabel } from '../lib/i18n';
+import { productLabel, t } from '../lib/i18n';
 import { DietMark } from './DietMark';
 import { canFly, flyToBag } from '../lib/flyToBag';
 
-const UNIT_SUFFIX = { KG: '/kg', BUNCH: '/bunch', PIECE: '/pc', DOZEN: '/dozen', PACK: '/pack' };
+// Keys, put into the reader's language where the price is drawn.
+const UNIT_SUFFIX = {
+  KG: 'shopSlashKg',
+  BUNCH: 'shopSlashBunch',
+  PIECE: 'shopSlashPiece',
+  DOZEN: 'shopSlashDozen',
+  PACK: 'shopSlashPack',
+};
 
 /**
  * Catalog tile. Photo (or botanical fallback), name with one alias, price per unit and a stepper
@@ -72,11 +79,11 @@ function ProductCardBase({ product, index = 0, width }) {
       // The first time something goes in, if that amount looks light for the household, say so —
       // once. Tapping up from there is the shopper deciding, and is left alone.
       if (quantity === 0 && next > 0) {
-        const light = lightFor(product, next, household);
+        const light = lightFor(product, next, household, lang);
         if (light) dispatch(showToast({ title: light.title, message: light.message }));
       }
     },
-    [dispatch, household, label, product, quantity, setQuantity],
+    [dispatch, household, label, lang, product, quantity, setQuantity],
   );
 
   return (
@@ -110,13 +117,17 @@ function ProductCardBase({ product, index = 0, width }) {
             <DietMark diet={product.diet} size={15} style={styles.diet} />
             {product.variableWeight && !soldOut ? (
               <View style={styles.tag}>
-                <Small style={{ fontSize: 10, color: colors.inkOnDark }}>WEIGHED</Small>
+                <Small style={{ fontSize: 10, color: colors.inkOnDark }}>
+                  {t('shopWeighedTag', lang)}
+                </Small>
               </View>
             ) : null}
             {soldOut ? (
               <View style={styles.soldOutVeil}>
                 <View style={styles.soldOutPill}>
-                  <Small style={{ fontSize: 10.5, color: colors.inkOnDark }}>SOLD OUT</Small>
+                  <Small style={{ fontSize: 10.5, color: colors.inkOnDark }}>
+                    {t('shopSoldOutTag', lang)}
+                  </Small>
                 </View>
               </View>
             ) : null}
@@ -136,12 +147,14 @@ function ProductCardBase({ product, index = 0, width }) {
         <View style={styles.footer}>
           <Text numberOfLines={1}>
             <Money paise={product.pricePaise} variant="price" />
-            <Small muted>{` ${UNIT_SUFFIX[product.unit] || ''}`}</Small>
+            <Small
+              muted
+            >{` ${UNIT_SUFFIX[product.unit] ? t(UNIT_SUFFIX[product.unit], lang) : ''}`}</Small>
           </Text>
           <View style={styles.stepperRow}>
             {soldOut ? (
               <View style={styles.soldOutNote}>
-                <Small muted>Back when it&rsquo;s picked</Small>
+                <Small muted>{t('shopBackWhenPicked', lang)}</Small>
               </View>
             ) : (
               <Stepper

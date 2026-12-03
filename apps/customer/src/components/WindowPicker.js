@@ -13,6 +13,17 @@ import {
   windowLabel,
 } from '../lib/dates';
 import { deadlineFrom, secondsLeft } from '../lib/countdown';
+import { useSelector } from 'react-redux';
+import { selectLanguage } from '../features/ui/uiSlice';
+import { t } from '../lib/i18n';
+
+/** "Today" / "Tomorrow" in the reader's language; any other day keeps the label lib/dates gives. */
+const dayLabel = (iso, lang) => {
+  const label = relativeDayLabel(iso);
+  if (label === 'Today') return t('buyToday', lang);
+  if (label === 'Tomorrow') return t('buyTomorrow', lang);
+  return label;
+};
 
 /** "12:45" / "1:02:45" from a whole number of seconds. */
 function hms(totalSeconds) {
@@ -45,6 +56,7 @@ const urgentFor = (w) =>
  * inside the community's warning window.
  */
 function CutoffCountdown({ windowId, secondsUntilCutoff, urgent }) {
+  const lang = useSelector(selectLanguage);
   const [left, setLeft] = useState(secondsUntilCutoff);
   useEffect(() => {
     // Re-sync to the server's latest snapshot whenever it changes (a refetch, or a new window),
@@ -55,15 +67,15 @@ function CutoffCountdown({ windowId, secondsUntilCutoff, urgent }) {
     const deadline = deadlineFrom(secondsUntilCutoff, Date.now());
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setLeft(secondsLeft(deadline, Date.now()));
-    const t = setInterval(() => setLeft(secondsLeft(deadline, Date.now())), 1000);
-    return () => clearInterval(t);
+    const timer = setInterval(() => setLeft(secondsLeft(deadline, Date.now())), 1000);
+    return () => clearInterval(timer);
   }, [windowId, secondsUntilCutoff]);
   return (
     <Mono
       color={urgent ? colors.tomato : colors.leafDeep}
       style={{ fontSize: 12, fontWeight: '700' }}
     >
-      Order in {hms(left)}
+      {t('buyOrderIn', lang, { time: hms(left) })}
     </Mono>
   );
 }
@@ -89,6 +101,7 @@ function windowLook(w) {
  * @param {{ windows: any[]|undefined, loading?: boolean, value: {date:string, window:string}|null, onChange: (v: {date:string, window:string}) => void }} props
  */
 export function WindowPicker({ windows, loading, value, onChange }) {
+  const lang = useSelector(selectLanguage);
   const days = useMemo(() => {
     const map = new Map();
     (windows || []).forEach((w) => {
@@ -116,7 +129,7 @@ export function WindowPicker({ windows, loading, value, onChange }) {
   if (!days.length) {
     return (
       <Small muted center style={{ paddingVertical: 24 }}>
-        No delivery days configured for your community yet.
+        {t('buyNoDeliveryDays', lang)}
       </Small>
     );
   }
@@ -183,14 +196,16 @@ export function WindowPicker({ windows, loading, value, onChange }) {
         })}
       </ScrollView>
       <Small muted style={{ marginTop: 12, marginBottom: 8 }}>
-        {relativeDayLabel(selectedDate)} ·{' '}
-        {selectedDate === days[0]?.[0] ? 'earliest available' : 'pick a window'}
+        {dayLabel(selectedDate, lang)} ·{' '}
+        {selectedDate === days[0]?.[0]
+          ? t('buyEarliestAvailable', lang)
+          : t('buyPickAWindow', lang)}
       </Small>
       <Animated.View layout={LinearTransition.springify().damping(18)} style={{ gap: 10 }}>
         {slots.map((w) => {
           const active = value?.date === w.date && value?.window === w.window;
           const { Icon, tint } = windowLook(w);
-          const hours = windowHours(w.window, w);
+          const hours = windowHours(w.window, w, lang);
           return (
             <Animated.View key={w.id} entering={FadeIn.duration(200)}>
               <Pressy
@@ -212,7 +227,7 @@ export function WindowPicker({ windows, loading, value, onChange }) {
                     <Icon size={20} color={colors.ink} strokeWidth={2.2} />
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Text variant="bodyMedium">{windowLabel(w.window, w)}</Text>
+                    <Text variant="bodyMedium">{windowLabel(w.window, w, lang)}</Text>
                     {hours ? <Small muted>{hours}</Small> : null}
                   </View>
                   {w.isOpen && countdownFor(w) > 0 ? (
@@ -223,11 +238,11 @@ export function WindowPicker({ windows, loading, value, onChange }) {
                     />
                   ) : w.isOpen ? (
                     <Mono color={colors.leafDeep} style={{ fontSize: 12 }}>
-                      open
+                      {t('buyWindowOpen', lang)}
                     </Mono>
                   ) : (
                     <Mono color={colors.ink3} style={{ fontSize: 12 }}>
-                      closed
+                      {t('buyWindowClosed', lang)}
                     </Mono>
                   )}
                   <View style={[styles.radio, active && styles.radioActive]}>

@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { useDispatch } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 import { useRouter } from 'expo-router';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { CalendarPlus, ShoppingBag } from 'lucide-react-native';
@@ -9,7 +9,8 @@ import { formatQty } from '../ui/Stepper';
 import { colors, motion, radius } from '../theme';
 import { orderQuantityFor } from '../lib/nutrition';
 import { useSetCartItemMutation } from '../api/api';
-import { pulseBag, showToast } from '../features/ui/uiSlice';
+import { pulseBag, selectLanguage, showToast } from '../features/ui/uiSlice';
+import { t } from '../lib/i18n';
 import { haptic } from '../lib/haptics';
 
 /**
@@ -19,6 +20,7 @@ import { haptic } from '../lib/haptics';
  */
 export function PlanShoppingList({ shopping, productsById, onSchedule, compact }) {
   const dispatch = useDispatch();
+  const lang = useSelector(selectLanguage);
   const router = useRouter();
   const [setCartItem] = useSetCartItemMutation();
   const [adding, setAdding] = useState(false);
@@ -50,9 +52,7 @@ export function PlanShoppingList({ shopping, productsById, onSchedule, compact }
       const added = results.filter((r) => r.status === 'fulfilled').length;
       dispatch(pulseBag());
       if (added === 0) {
-        dispatch(
-          showToast({ title: 'Could not add these items. Please try again.', tone: 'error' }),
-        );
+        dispatch(showToast({ title: t('mealShopAddFail', lang), tone: 'error' }));
         return;
       }
       haptic.success();
@@ -60,14 +60,14 @@ export function PlanShoppingList({ shopping, productsById, onSchedule, compact }
         showToast({
           title:
             added === lines.length
-              ? `${added} items added to your basket`
-              : `${added} of ${lines.length} items added`,
+              ? t('mealShopAddedAll', lang, { n: added })
+              : t('mealShopAddedSome', lang, { added, total: lines.length }),
           tone: 'success',
         }),
       );
       router.push('/cart');
     } catch (e) {
-      dispatch(showToast({ title: e?.message || 'Could not add everything', tone: 'error' }));
+      dispatch(showToast({ title: e?.message || t('mealShopAddError', lang), tone: 'error' }));
     } finally {
       setAdding(false);
     }
@@ -103,7 +103,10 @@ export function PlanShoppingList({ shopping, productsById, onSchedule, compact }
                     {l.p.name}
                   </Text>
                   <Small muted>
-                    {l.grams} g in plan → {formatQty(l.qty, l.p.unit)}
+                    {t('mealShopGramsInPlan', lang, {
+                      grams: l.grams,
+                      qty: formatQty(l.qty, l.p.unit, lang),
+                    })}
                   </Small>
                 </View>
                 <Money paise={l.paise} variant="bodyMedium" />
@@ -113,7 +116,7 @@ export function PlanShoppingList({ shopping, productsById, onSchedule, compact }
         ))}
         <View style={styles.totalRow}>
           <Small muted style={{ flex: 1, marginRight: 12 }} numberOfLines={2}>
-            {lines.length} products · rounded up to sale units
+            {t('mealShopProducts', lang, { n: lines.length })}
           </Small>
           <Money paise={total} variant="h3" style={{ flexShrink: 0 }} />
         </View>
@@ -121,14 +124,14 @@ export function PlanShoppingList({ shopping, productsById, onSchedule, compact }
       {!compact ? (
         <View style={styles.actions}>
           <Button
-            title="Add all to basket"
+            title={t('mealShopAddAll', lang)}
             onPress={addAll}
             loading={adding}
             icon={<ShoppingBag size={18} color={colors.inkOnDark} />}
           />
           {onSchedule ? (
             <Button
-              title="Add to calendar"
+              title={t('mealShopAddToCalendar', lang)}
               variant="glass"
               onPress={onSchedule}
               icon={<CalendarPlus size={18} color={colors.ink} />}

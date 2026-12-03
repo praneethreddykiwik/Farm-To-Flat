@@ -15,6 +15,9 @@ import { colors, fonts } from '../theme';
 import { kv } from '../lib/kv';
 import * as SplashScreen from 'expo-splash-screen';
 import { MAX_HOLD_MS } from '../lib/bootTiming';
+import { useSelector } from 'react-redux';
+import { selectLanguage } from '../features/ui/uiSlice';
+import { t } from '../lib/i18n';
 
 /**
  * The opening of the app.
@@ -58,11 +61,8 @@ const MARK = 132;
 const WORD_W = 236;
 const WORD_ASPECT = 960 / 208;
 
-const LINES = [
-  'Vegetables harvested after you order.',
-  'Order by evening — picked at first light.',
-  'At your door by breakfast, in your own language.',
-];
+/** Keys, not words: each is read in the customer's language when it is drawn. */
+const LINES = ['authIntroLine1', 'authIntroLine2', 'authIntroLine3'];
 
 /** One leaf, growing from the foot of its stem. */
 function Leaf({ leaf, delay, go }) {
@@ -168,6 +168,7 @@ const INK = '#05472F';
  *   seen. `onDone`: called once the logo steps aside (for the start-up timings).
  */
 export function BrandIntro({ start, onDone }) {
+  const lang = useSelector(selectLanguage);
   const [firstRun] = useState(() => !readSeen());
   const [gone, setGone] = useState(false);
   const [reduce, setReduce] = useState(false);
@@ -279,12 +280,12 @@ export function BrandIntro({ start, onDone }) {
       {firstRun && showLines ? (
         <View style={styles.intro}>
           {LINES.map((line, i) => (
-            <Line key={line} text={line} delay={i * 260} />
+            <Line key={line} text={t(line, lang)} delay={i * 260} />
           ))}
           <FadeUp delay={LINES.length * 260 + 150} style={{ marginTop: 34, alignSelf: 'stretch' }}>
-            <Button title="Get started" variant="primary" onPress={finish} />
+            <Button title={t('authGetStarted', lang)} variant="primary" onPress={finish} />
             <Small muted center style={{ marginTop: 14 }}>
-              Farm to flat · Hyderabad
+              {t('authFarmToFlatCity', lang)}
             </Small>
           </FadeUp>
         </View>

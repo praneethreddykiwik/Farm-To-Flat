@@ -8,7 +8,10 @@ import {
   Text,
   View,
 } from 'react-native';
+import { useSelector } from 'react-redux';
 import { colors, fonts } from '../theme';
+import { selectLanguage } from '../features/ui/uiSlice';
+import { t } from '../lib/i18n';
 
 // Numeric keyboards (number-pad / decimal-pad / phone-pad) have NO return key, so there's no clean
 // way to dismiss them. This is the shared "Done" bar that sits above those keyboards — rendered once
@@ -17,12 +20,14 @@ import { colors, fonts } from '../theme';
 export const KEYBOARD_DONE_ID = 'f2f-keyboard-done';
 
 export function KeyboardDoneBar() {
+  // Rendered once, at the app root, inside the store's Provider.
+  const lang = useSelector(selectLanguage);
   if (Platform.OS !== 'ios') return null;
   return (
     <InputAccessoryView nativeID={KEYBOARD_DONE_ID}>
       <View style={styles.bar}>
         <Pressable onPress={() => Keyboard.dismiss()} hitSlop={10} style={styles.btn}>
-          <Text style={styles.txt}>Done</Text>
+          <Text style={styles.txt}>{t('acctDone', lang)}</Text>
         </Pressable>
       </View>
     </InputAccessoryView>

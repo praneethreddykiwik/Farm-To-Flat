@@ -19,6 +19,8 @@ import { adminApi } from '../../src/lib/adminApi';
 import { dial, numberFor, prettyNumber } from '../../src/lib/dial';
 import { useStaffRefresh } from '../../src/hooks/useStaffRefresh';
 import { selectEffectiveRole } from '../../src/features/role/roleSlice';
+import { selectLanguage } from '../../src/features/ui/uiSlice';
+import { t, tMsg } from '../../src/lib/i18n';
 
 const inr = (paise) => `₹${(Number(paise) / 100).toLocaleString('en-IN')}`;
 const title = (s) =>
@@ -36,34 +38,35 @@ const floorOf = (flat) => {
 };
 
 // Per-status look + the next step in the delivery flow. Keyed by status so a card knows its badge
-// colour and its one advance action wherever it sits in the grouped list.
+// colour and its one advance action wherever it sits in the grouped list. `title` and `label` are
+// KEYS into the string table, read in the staff member's language at render time.
 const STAGE = {
   CONFIRMED: {
-    title: 'Confirmed',
+    title: 'ordPill_CONFIRMED',
     next: 'PACKING',
-    label: 'Start packing',
+    label: 'staffFulStartPacking',
     tint: colors.leafSoft,
     fg: colors.leafDeep,
     order: 0,
   },
   PACKING: {
-    title: 'Packing',
+    title: 'ordPill_PACKING',
     next: 'OUT_FOR_DELIVERY',
-    label: 'Out for delivery',
+    label: 'staffOutForDelivery',
     tint: '#d9ecfb',
     fg: '#1c5a8a',
     order: 1,
   },
   OUT_FOR_DELIVERY: {
-    title: 'On the road',
+    title: 'staffFulOnTheRoad',
     next: 'DELIVERED',
-    label: 'Mark delivered',
+    label: 'staffFulMarkDelivered',
     tint: '#ece4fb',
     fg: '#6a3fb0',
     order: 2,
   },
   DELIVERED: {
-    title: 'Delivered',
+    title: 'ordPill_DELIVERED',
     next: null,
     label: null,
     tint: 'rgba(14,27,20,0.06)',
@@ -78,6 +81,7 @@ const DELIVERABLE = new Set(['CONFIRMED', 'PACKING', 'OUT_FOR_DELIVERY', 'DELIVE
 
 export default function StaffFulfilment() {
   const role = useSelector(selectEffectiveRole);
+  const lang = useSelector(selectLanguage);
   const [orders, setOrders] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(null);
@@ -88,8 +92,8 @@ export default function StaffFulfilment() {
     return adminApi
       .orders()
       .then((d) => setOrders(d.orders))
-      .catch((e) => setError(e.message || 'Could not load'));
-  }, []);
+      .catch((e) => setError(e.message || t('staffCouldNotLoad', lang)));
+  }, [lang]);
   const { refreshing, onRefresh } = useStaffRefresh(load);
   // The door panel for one order, and a non-destructive message line. Neither ever replaces the
   // round: a delivery person mid-round must not lose their list.
@@ -119,7 +123,7 @@ export default function StaffFulfilment() {
       // A failure here used to call setError, which replaced the WHOLE round with a "Could not
       // update / Try again" screen — the delivery person lost their list mid-round over one order.
       // Keep the list, say which order failed.
-      setNotice(`${o.orderNumber}: ${e?.message || 'could not update'}`);
+      setNotice(`${o.orderNumber}: ${e?.message || t('staffFulUpdateFailed', lang)}`);
     } finally {
       setBusy(null);
     }
@@ -140,8 +144,8 @@ export default function StaffFulfilment() {
       setDoor(null);
       setNotice(
         due > 0
-          ? `${o.orderNumber} delivered · ${inr(due)} collected`
-          : `${o.orderNumber} delivered`,
+          ? t('staffFulDeliveredCollected', lang, { order: o.orderNumber, amount: inr(due) })
+          : t('staffFulDeliveredNotice', lang, { order: o.orderNumber }),
       );
       await load();
     } catch (e) {
@@ -149,7 +153,7 @@ export default function StaffFulfilment() {
       // delivery person would type a wrong code and watch nothing happen. Keep it in the panel,
       // and clear the box so the next attempt starts from empty.
       setDoor((d) =>
-        d ? { ...d, otp: '', error: e?.message || 'Could not complete the delivery' } : d,
+        d ? { ...d, otp: '', error: e?.message || t('staffFulCompleteFailed', lang) } : d,
       );
     } finally {
       setBusy(null);
@@ -158,7 +162,7 @@ export default function StaffFulfilment() {
 
   async function call(order) {
     const res = await dial(numberFor(order));
-    if (!res.ok) setNotice(res.reason);
+    if (!res.ok) setNotice(tMsg(res.reason, lang));
   }
   async function navigate(addr) {
     // The landmark is what actually gets a rider to the right gate — a community name alone can
@@ -179,7 +183,7 @@ export default function StaffFulfilment() {
         await Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${q}`);
       } catch {
         // Same rule as Call: say so rather than leaving them tapping a button that does nothing.
-        setNotice('Could not open maps on this device.');
+        setNotice(t('staffFulMapsFailed', lang));
       }
     }
   }
@@ -202,11 +206,12 @@ export default function StaffFulfilment() {
     const map = new Map();
     deliverable.forEach((o) => {
       const id = o.address?.communityId || 'unknown';
-      if (!map.has(id)) map.set(id, { id, name: o.address?.communityName || 'Unknown', count: 0 });
+      if (!map.has(id))
+        map.set(id, { id, name: o.address?.communityName || t('staffUnknown', lang), count: 0 });
       map.get(id).count += 1;
     });
     return [...map.values()].sort((a, b) => a.name.localeCompare(b.name));
-  }, [deliverable]);
+  }, [deliverable, lang]);
 
   // Group the (filtered) orders by community → block, so a runner delivers building by building.
   // Within a block, active deliveries sort ahead of delivered ones, then by flat.
@@ -220,7 +225,7 @@ export default function StaffFulfilment() {
       if (!byComm.has(cid))
         byComm.set(cid, {
           id: cid,
-          name: o.address?.communityName || 'Unknown',
+          name: o.address?.communityName || t('staffUnknown', lang),
           area: o.address?.area,
           blocks: new Map(),
         });
@@ -247,19 +252,19 @@ export default function StaffFulfilment() {
             ),
           })),
       }));
-  }, [deliverable, community]);
+  }, [deliverable, community, lang]);
 
   const totalVisible = groups.reduce((n, g) => n + g.total, 0);
 
   return (
     <View style={styles.root}>
       <StaffHeader
-        title="Fulfilment"
-        subtitle="Deliver by community — call, navigate, advance"
-        roleLabel={role.label || 'Fulfilment'}
+        title={t('staffFulfilment', lang)}
+        subtitle={t('staffFulSub', lang)}
+        roleLabel={role.label || t('staffFulfilment', lang)}
         tabs={[
-          { key: 'fulfilment', label: 'Deliveries', href: '/staff/fulfilment' },
-          { key: 'notes', label: 'Customer notes', href: '/staff/notes' },
+          { key: 'fulfilment', label: t('staffTabDeliveries', lang), href: '/staff/fulfilment' },
+          { key: 'notes', label: t('staffTabNotes', lang), href: '/staff/notes' },
         ]}
         active="fulfilment"
       />
@@ -267,7 +272,7 @@ export default function StaffFulfilment() {
       {orders && communities.length > 0 ? (
         <View style={styles.chips}>
           <Chip
-            label="All"
+            label={t('staffAll', lang)}
             count={deliverable.length}
             active={community === 'all'}
             onPress={() => setCommunity('all')}
@@ -295,13 +300,13 @@ export default function StaffFulfilment() {
           <View style={styles.emptyBox}>
             <Text style={styles.muted}>{error}</Text>
             <Pressable onPress={load} style={styles.retry}>
-              <Text style={styles.retryText}>Try again</Text>
+              <Text style={styles.retryText}>{t('tryAgain', lang)}</Text>
             </Pressable>
           </View>
         ) : !orders ? (
-          <Text style={styles.muted}>Loading…</Text>
+          <Text style={styles.muted}>{t('staffLoading', lang)}</Text>
         ) : totalVisible === 0 ? (
-          <Text style={styles.muted}>No orders in this community right now.</Text>
+          <Text style={styles.muted}>{t('staffFulEmpty', lang)}</Text>
         ) : (
           groups.map((c) => (
             <View key={c.id} style={{ marginBottom: 22 }}>
@@ -311,14 +316,16 @@ export default function StaffFulfilment() {
                 </Text>
                 <Text style={styles.commMeta}>
                   {c.area ? `${c.area} · ` : ''}
-                  {c.total} order{c.total > 1 ? 's' : ''}
+                  {t(c.total > 1 ? 'staffOrderCountMany' : 'staffOrderCountOne', lang, {
+                    n: c.total,
+                  })}
                 </Text>
               </View>
 
               {c.blocks.map((b) => (
                 <View key={b.block} style={styles.block}>
                   <Text style={styles.blockLabel}>
-                    Block {b.block} · {b.orders.length}
+                    {t('staffBlock', lang, { block: b.block })} · {b.orders.length}
                   </Text>
                   {b.orders.map((o) => {
                     const st = STAGE[o.status] || STAGE.CONFIRMED;
@@ -328,7 +335,9 @@ export default function StaffFulfilment() {
                         <View style={styles.cardTop}>
                           <Text style={styles.orderNo}>{o.orderNumber}</Text>
                           <View style={[styles.badge, { backgroundColor: st.tint }]}>
-                            <Text style={[styles.badgeText, { color: st.fg }]}>{st.title}</Text>
+                            <Text style={[styles.badgeText, { color: st.fg }]}>
+                              {t(st.title, lang)}
+                            </Text>
                           </View>
                         </View>
 
@@ -336,11 +345,12 @@ export default function StaffFulfilment() {
 
                         <View style={styles.addr}>
                           <Text style={styles.addrLine}>
-                            🏠 Flat {o.address?.flat}
-                            {fl ? ` · Floor ${fl}` : ''}
+                            🏠 {t('staffFlat', lang, { flat: o.address?.flat ?? '' })}
+                            {fl ? ` · ${t('staffFloor', lang, { floor: fl })}` : ''}
                           </Text>
                           <Text style={styles.addrMeta}>
-                            {title(o.window)} · {o.itemCount} items · {inr(o.totalPaise)}
+                            {title(o.window)} · {t('ordItemMany', lang, { n: o.itemCount ?? '' })} ·{' '}
+                            {inr(o.totalPaise)}
                           </Text>
                           {/* On screen as well as behind the button: if the dialer will not open,
                               the delivery person can still read it out. Shows the door contact when
@@ -349,10 +359,10 @@ export default function StaffFulfilment() {
                             <Text style={styles.addrPhone}>
                               📞 {prettyNumber(numberFor(o))}
                               {o.address?.recipientName
-                                ? ` · ask for ${o.address.recipientName}`
+                                ? ` · ${t('staffFulAskFor', lang, { name: o.address.recipientName })}`
                                 : ''}
                               {o.address?.contactNumber && o.address.contactNumber !== o.mobile
-                                ? ' (door contact)'
+                                ? ` ${t('staffFulDoorContact', lang)}`
                                 : ''}
                             </Text>
                           ) : null}
@@ -365,7 +375,7 @@ export default function StaffFulfilment() {
                             settled, so nobody collects twice. */}
                         {Number(o.codDuePaise) > 0 ? (
                           <View style={styles.cashRow}>
-                            <Text style={styles.cashLabel}>COLLECT CASH</Text>
+                            <Text style={styles.cashLabel}>{t('staffFulCollectCash', lang)}</Text>
                             <Text style={styles.cashAmount}>{inr(o.codDuePaise)}</Text>
                           </View>
                         ) : null}
@@ -375,13 +385,15 @@ export default function StaffFulfilment() {
                             These were captured and then shown to nobody. */}
                         {o.deliveryNote ? (
                           <View style={styles.noteBox}>
-                            <Text style={styles.noteLabel}>DELIVERY INSTRUCTIONS</Text>
+                            <Text style={styles.noteLabel}>
+                              {t('staffFulDeliveryInstructions', lang)}
+                            </Text>
                             <Text style={styles.noteText}>{o.deliveryNote}</Text>
                           </View>
                         ) : null}
                         {(o.items || []).some((i) => i.note) ? (
                           <View style={styles.noteBox}>
-                            <Text style={styles.noteLabel}>ITEM NOTES</Text>
+                            <Text style={styles.noteLabel}>{t('staffFulItemNotes', lang)}</Text>
                             {(o.items || [])
                               .filter((i) => i.note)
                               .map((i) => (
@@ -394,10 +406,10 @@ export default function StaffFulfilment() {
 
                         <View style={styles.actions}>
                           <Pressable style={styles.ghostBtn} onPress={() => call(o)}>
-                            <Text style={styles.ghostText}>📞 Call</Text>
+                            <Text style={styles.ghostText}>{t('staffFulCall', lang)}</Text>
                           </Pressable>
                           <Pressable style={styles.ghostBtn} onPress={() => navigate(o.address)}>
-                            <Text style={styles.ghostText}>🧭 Navigate</Text>
+                            <Text style={styles.ghostText}>{t('staffFulNavigate', lang)}</Text>
                           </Pressable>
                           {st.next ? (
                             <Pressable
@@ -406,7 +418,7 @@ export default function StaffFulfilment() {
                               onPress={() => advance(o, st.next)}
                             >
                               <Text style={styles.advanceText}>
-                                {busy === o.id ? '…' : st.label}
+                                {busy === o.id ? '…' : t(st.label, lang)}
                               </Text>
                             </Pressable>
                           ) : null}
@@ -427,7 +439,7 @@ export default function StaffFulfilment() {
       {notice ? (
         <Pressable style={styles.notice} onPress={() => setNotice(null)}>
           <Text style={styles.noticeText}>{notice}</Text>
-          <Text style={styles.noticeDismiss}>Dismiss</Text>
+          <Text style={styles.noticeDismiss}>{t('staffDismiss', lang)}</Text>
         </Pressable>
       ) : null}
 
@@ -439,19 +451,20 @@ export default function StaffFulfilment() {
           <View style={[styles.doorCard, { marginBottom: kb }]}>
             <Text style={styles.doorTitle}>{door.order.orderNumber}</Text>
             <Text style={styles.doorSub}>
-              {door.order.customerName} · Flat {door.order.address?.flat}
+              {door.order.customerName} ·{' '}
+              {t('staffFlat', lang, { flat: door.order.address?.flat ?? '' })}
             </Text>
 
             {Number(door.order.codDuePaise) > 0 ? (
               <View style={styles.doorCash}>
-                <Text style={styles.cashLabel}>COLLECT IN CASH</Text>
+                <Text style={styles.cashLabel}>{t('staffFulCollectInCash', lang)}</Text>
                 <Text style={styles.doorCashAmount}>{inr(door.order.codDuePaise)}</Text>
               </View>
             ) : null}
 
             {door.order.deliveryOtpPending ? (
               <>
-                <Text style={styles.doorAsk}>Ask the customer for their four-digit code</Text>
+                <Text style={styles.doorAsk}>{t('staffFulAskCode', lang)}</Text>
                 <TextInput
                   style={styles.otpInput}
                   value={door.otp}
@@ -471,11 +484,11 @@ export default function StaffFulfilment() {
                   keyboardType="number-pad"
                   maxLength={4}
                   autoFocus
-                  accessibilityLabel="Code the customer read out"
+                  accessibilityLabel={t('staffFulCodeA11y', lang)}
                 />
               </>
             ) : (
-              <Text style={styles.doorAsk}>No code needed for this order.</Text>
+              <Text style={styles.doorAsk}>{t('staffFulNoCode', lang)}</Text>
             )}
 
             <Pressable
@@ -494,12 +507,12 @@ export default function StaffFulfilment() {
                 {busy === door.id
                   ? '…'
                   : Number(door.order.codDuePaise) > 0
-                    ? `Collected ${inr(door.order.codDuePaise)} · mark delivered`
-                    : 'Mark delivered'}
+                    ? t('staffFulCollectedMark', lang, { amount: inr(door.order.codDuePaise) })
+                    : t('staffFulMarkDelivered', lang)}
               </Text>
             </Pressable>
             <Pressable onPress={() => setDoor(null)} style={{ paddingVertical: 10 }}>
-              <Text style={styles.doorCancel}>Not now</Text>
+              <Text style={styles.doorCancel}>{t('plannerNudgeLater', lang)}</Text>
             </Pressable>
           </View>
         </View>

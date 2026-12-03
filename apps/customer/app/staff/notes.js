@@ -14,6 +14,8 @@ import { adminApi } from '../../src/lib/adminApi';
 import { useStaffRefresh } from '../../src/hooks/useStaffRefresh';
 import { useSelector } from 'react-redux';
 import { selectEffectiveRole } from '../../src/features/role/roleSlice';
+import { selectLanguage } from '../../src/features/ui/uiSlice';
+import { t } from '../../src/lib/i18n';
 
 /**
  * Everything customers have written, on one screen.
@@ -31,8 +33,8 @@ const title = (s) =>
     .replace(/_/g, ' ')
     .replace(/\b\w/g, (c) => c.toUpperCase());
 
-const dayLabel = (iso) => {
-  if (!iso) return 'No date';
+const dayLabel = (iso, lang) => {
+  if (!iso) return t('staffNotesNoDate', lang);
   const d = new Date(`${iso}T00:00:00`);
   return Number.isNaN(d.getTime())
     ? iso
@@ -43,14 +45,15 @@ export default function StaffNotes() {
   // Which screen this person came from, so they have a way back. Without it the notes tab was a
   // dead end — you could get in and not out, which is worse than not having the tab.
   const role = useSelector(selectEffectiveRole);
+  const lang = useSelector(selectLanguage);
   const home = useMemo(() => {
     if (role?.role === 'PROCUREMENT')
-      return { key: 'procurement', label: 'Buy list', href: '/staff/procurement' };
+      return { key: 'procurement', label: t('staffTabBuyList', lang), href: '/staff/procurement' };
     if (role?.role === 'FULFILMENT')
-      return { key: 'fulfilment', label: 'Deliveries', href: '/staff/fulfilment' };
+      return { key: 'fulfilment', label: t('staffTabDeliveries', lang), href: '/staff/fulfilment' };
     // Admin and super admin come from the console and can go anywhere.
-    return { key: 'console', label: 'Console', href: '/staff/console' };
-  }, [role]);
+    return { key: 'console', label: t('staffTabConsole', lang), href: '/staff/console' };
+  }, [role, lang]);
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [kind, setKind] = useState('ALL'); // ALL | ITEM | DELIVERY
@@ -61,8 +64,8 @@ export default function StaffNotes() {
     return adminApi
       .orderNotes()
       .then(setData)
-      .catch((e) => setError(e?.message || 'Could not load the notes'));
-  }, []);
+      .catch((e) => setError(e?.message || t('staffNotesLoadFailed', lang)));
+  }, [lang]);
   const { refreshing, onRefresh } = useStaffRefresh(load);
 
   const notes = useMemo(() => data?.notes ?? [], [data]);
@@ -90,9 +93,13 @@ export default function StaffNotes() {
   return (
     <View style={styles.root}>
       <StaffHeader
-        title="Customer notes"
-        subtitle="What people asked for — buy and deliver accordingly"
-        tabs={home ? [home, { key: 'notes', label: 'Customer notes', href: '/staff/notes' }] : null}
+        title={t('staffTabNotes', lang)}
+        subtitle={t('staffNotesSub', lang)}
+        tabs={
+          home
+            ? [home, { key: 'notes', label: t('staffTabNotes', lang), href: '/staff/notes' }]
+            : null
+        }
         active="notes"
       />
       <ScrollView
@@ -101,9 +108,9 @@ export default function StaffNotes() {
       >
         <View style={styles.filters}>
           {[
-            ['ALL', `All ${notes.length}`],
-            ['ITEM', `On products ${data?.counts?.item ?? 0}`],
-            ['DELIVERY', `At the door ${data?.counts?.delivery ?? 0}`],
+            ['ALL', t('staffNotesAll', lang, { n: notes.length })],
+            ['ITEM', t('staffNotesOnProducts', lang, { n: data?.counts?.item ?? 0 })],
+            ['DELIVERY', t('staffNotesAtDoorN', lang, { n: data?.counts?.delivery ?? 0 })],
           ].map(([k, label]) => (
             <Chip key={k} label={label} active={kind === k} onPress={() => setKind(k)} />
           ))}
@@ -111,7 +118,7 @@ export default function StaffNotes() {
         {communities.length > 1 ? (
           <View style={styles.filters}>
             <Chip
-              label="Everywhere"
+              label={t('staffNotesEverywhere', lang)}
               active={community === 'ALL'}
               onPress={() => setCommunity('ALL')}
             />
@@ -123,19 +130,17 @@ export default function StaffNotes() {
 
         {error ? (
           <Pressable style={styles.retry} onPress={load}>
-            <Text style={styles.retryText}>{error} — tap to try again</Text>
+            <Text style={styles.retryText}>{t('staffNotesRetry', lang, { error })}</Text>
           </Pressable>
         ) : !data ? (
-          <Text style={styles.empty}>Loading…</Text>
+          <Text style={styles.empty}>{t('staffLoading', lang)}</Text>
         ) : shown.length === 0 ? (
-          <Text style={styles.empty}>
-            Nothing written on the live orders. Notes appear here the moment a customer adds one.
-          </Text>
+          <Text style={styles.empty}>{t('staffNotesEmpty', lang)}</Text>
         ) : (
           byDay.map(([day, rows]) => (
             <View key={day || 'none'} style={{ marginTop: 18 }}>
               <Text style={styles.day}>
-                {dayLabel(day)} · {rows.length}
+                {dayLabel(day, lang)} · {rows.length}
               </Text>
               {rows.map((n, i) => (
                 <View key={`${n.orderId}-${i}`} style={styles.card}>
@@ -143,13 +148,18 @@ export default function StaffNotes() {
                     <Text style={styles.orderNo}>{n.orderNumber}</Text>
                     <View style={[styles.tag, n.kind === 'DELIVERY' && styles.tagDoor]}>
                       <Text style={[styles.tagText, n.kind === 'DELIVERY' && styles.tagTextDoor]}>
-                        {n.kind === 'ITEM' ? n.product : 'At the door'}
+                        {n.kind === 'ITEM' ? n.product : t('staffNotesAtDoor', lang)}
                       </Text>
                     </View>
                   </View>
                   <Text style={styles.note}>{n.note}</Text>
                   <Text style={styles.meta}>
-                    {[n.community, n.block, n.flat && `Flat ${n.flat}`, title(n.window)]
+                    {[
+                      n.community,
+                      n.block,
+                      n.flat && t('staffFlat', lang, { flat: n.flat }),
+                      title(n.window),
+                    ]
                       .filter(Boolean)
                       .join(' · ')}
                   </Text>

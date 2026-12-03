@@ -9,6 +9,8 @@
 import * as Notifications from 'expo-notifications';
 import { addDaysISO, formatDateShort, parseISODate, todayISO } from './dates';
 import { CATEGORY } from './notificationRoutes';
+import { t } from './i18n';
+import { deviceLang } from './lang';
 
 const REMIND_HOUR_IST = 18;
 
@@ -31,6 +33,7 @@ export async function scheduleOrderReminders(plan) {
   if (!granted) return [];
 
   const today = todayISO();
+  const lang = deviceLang();
   const ids = [];
   const settled = new Set([...(plan.ordered || []), ...(plan.skipped || [])]);
   for (const day of plan.days) {
@@ -40,8 +43,12 @@ export async function scheduleOrderReminders(plan) {
     const items = day.meals.reduce((n, m) => n + m.items.length, 0);
     const id = await Notifications.scheduleNotificationAsync({
       content: {
-        title: `Confirm tomorrow’s order?`,
-        body: `${plan.title}: ${items} ingredients for ${formatDateShort(day.date)}. Confirm by 8 pm and we harvest tonight — or skip the day.`,
+        title: t('libRemindTitle', lang),
+        body: t('libRemindBody', lang, {
+          plan: plan.title,
+          items,
+          date: formatDateShort(day.date),
+        }),
         categoryIdentifier: CATEGORY.PLAN,
         data: {
           type: 'plan-confirm',

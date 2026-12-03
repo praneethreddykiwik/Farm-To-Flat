@@ -1,7 +1,8 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useDispatch, useSelector } from 'react-redux';
-import { selectDietPref, setDietPref } from '../features/ui/uiSlice';
+import { selectDietPref, selectLanguage, setDietPref } from '../features/ui/uiSlice';
+import { t } from '../lib/i18n';
 import { haptic } from '../lib/haptics';
 import { colors, fonts, shadow } from '../theme';
 import { DietMark } from './DietMark';
@@ -11,16 +12,18 @@ import { DietMark } from './DietMark';
 // to draw its own (a red dot in a red box for non-veg), so the filter and the thing it filtered
 // disagreed about what non-veg looks like, and red-versus-green alone is the pair a colour-blind
 // customer cannot tell apart.
+// `label` and `a11y` are keys, put into the reader's language where they are drawn.
 const OPTIONS = [
-  { key: 'ALL', label: 'All', mark: false, a11y: 'All products' },
-  { key: 'VEG', label: 'Veg', mark: true, a11y: 'Vegetarian only' },
-  { key: 'NONVEG', label: 'Non-veg', mark: true, a11y: 'Non-vegetarian only' },
+  { key: 'ALL', label: 'shopAll', mark: false, a11y: 'shopDietAllA11y' },
+  { key: 'VEG', label: 'shopDietVeg', mark: true, a11y: 'shopDietVegA11y' },
+  { key: 'NONVEG', label: 'shopDietNonVeg', mark: true, a11y: 'shopDietNonVegA11y' },
 ];
 
 /** @param {{ style?: any }} props */
 export function DietToggle({ style }) {
   const dispatch = useDispatch();
   const pref = useSelector(selectDietPref);
+  const lang = useSelector(selectLanguage);
   return (
     <View style={[styles.row, style]}>
       {OPTIONS.map((o) => {
@@ -36,11 +39,11 @@ export function DietToggle({ style }) {
             // The pill is 31pt tall by design; the slop brings what a thumb can hit up to 44.
             hitSlop={{ top: 7, bottom: 7 }}
             accessibilityRole="button"
-            accessibilityLabel={o.a11y}
+            accessibilityLabel={t(o.a11y, lang)}
             accessibilityState={{ selected: active }}
           >
             {o.mark ? <DietMark diet={o.key} size={14} /> : null}
-            <Text style={[styles.txt, active && styles.txtOn]}>{o.label}</Text>
+            <Text style={[styles.txt, active && styles.txtOn]}>{t(o.label, lang)}</Text>
           </Pressable>
         );
       })}

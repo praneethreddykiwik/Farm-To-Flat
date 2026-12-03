@@ -6,10 +6,14 @@ import { Glass, Pressy, Small, Text, Title } from '../ui';
 import { colors, fonts, radius } from '../theme';
 import { greetingFor } from '../lib/dates';
 import { useGetUnreadCountQuery } from '../api/api';
+import { useSelector } from 'react-redux';
+import { selectLanguage } from '../features/ui/uiSlice';
+import { t, tMsg } from '../lib/i18n';
 
 /** @param {{ name?: string|null, address?: any }} props */
 export function HomeHeader({ name, address }) {
   const router = useRouter();
+  const lang = useSelector(selectLanguage);
   const first = (name || '').split(' ')[0];
   // Poll the unread count so the bell badge stays current while the app is open.
   const { data: unread } = useGetUnreadCountQuery(undefined, { pollingInterval: 30000 });
@@ -19,14 +23,16 @@ export function HomeHeader({ name, address }) {
     <View style={styles.wrap}>
       <View style={{ flex: 1 }}>
         <Small muted>
-          {hello.text} {hello.emoji}
+          {tMsg(hello.text, lang)} {hello.emoji}
         </Small>
-        <Title style={{ marginTop: 2 }}>{first ? `Hello, ${first}` : 'Hello there'}</Title>
+        <Title style={{ marginTop: 2 }}>
+          {first ? t('shopHello', lang, { name: first }) : t('shopHelloThere', lang)}
+        </Title>
         <Pressy
           onPress={() => router.push('/profile')}
           haptics="select"
           style={styles.addr}
-          accessibilityLabel="Your account, addresses and details"
+          accessibilityLabel={t('shopAccountA11y', lang)}
         >
           <MapPin size={13} color={colors.leaf} strokeWidth={2.4} />
           <Text
@@ -37,7 +43,7 @@ export function HomeHeader({ name, address }) {
           >
             {address
               ? `${address.block} · ${address.flat}, ${address.communityName}`
-              : 'Add a delivery address'}
+              : t('addDeliveryAddress', lang)}
           </Text>
           <ChevronRight size={13} color={colors.leaf} />
         </Pressy>
@@ -45,7 +51,9 @@ export function HomeHeader({ name, address }) {
       <Pressy
         onPress={() => router.push('/notifications')}
         haptics="select"
-        accessibilityLabel={count ? `Notifications, ${count} unread` : 'Notifications'}
+        accessibilityLabel={
+          count ? t('shopNotificationsUnread', lang, { count }) : t('shopNotifications', lang)
+        }
       >
         <Glass radius={radius.pill} innerStyle={styles.bell}>
           <Bell size={20} color={colors.ink} strokeWidth={2.1} />

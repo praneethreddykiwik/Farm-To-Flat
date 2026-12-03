@@ -44,7 +44,7 @@ import { formatDateShort, windowHours, windowLabel } from '../../src/lib/dates';
 import { formatQty } from '../../src/ui/Stepper';
 import { notifyLocal } from '../../src/lib/notifications';
 import { selectLanguage } from '../../src/features/ui/uiSlice';
-import { productLabel, t } from '../../src/lib/i18n';
+import { productLabel, t, tMsg } from '../../src/lib/i18n';
 import { openRazorpay, paymentPathFor } from '../../src/lib/razorpay';
 import { haptic } from '../../src/lib/haptics';
 import { orderBillRows } from '../../src/lib/bill';
@@ -100,7 +100,7 @@ export default function OrderDetail() {
         token: accessToken,
         mime: 'application/pdf',
         uti: 'com.adobe.pdf',
-        dialogTitle: 'Your Fooducia invoice',
+        dialogTitle: t('buyInvoiceDialog', lang),
       });
       if (!shared && reason) dispatch(showToast({ title: reason, tone: 'neutral' }));
     } catch (e) {
@@ -407,8 +407,8 @@ export default function OrderDetail() {
                     <View style={{ flex: 1 }}>
                       <Text variant="bodyMedium">{productLabel(it, lang)}</Text>
                       <Small muted>
-                        {formatQty(it.quantity, it.unit)}
-                        {it.variableWeight ? ' · billed on packed weight' : ''}
+                        {formatQty(it.quantity, it.unit, lang)}
+                        {it.variableWeight ? ` · ${t('buyBilledPackedWeight', lang)}` : ''}
                       </Small>
                       {/* The note the shopper typed for this line. The operator has always seen it
                           on the ops board; the customer could not see their own instruction back,
@@ -438,7 +438,7 @@ export default function OrderDetail() {
                   {/* Every fee the shop has set and the tax, by the names it gave them — the same
                       rows the basket showed before this order was placed. */}
                   {orderBillRows(order).map((r) => (
-                    <Row key={r.key} label={r.label} paise={r.paise} />
+                    <Row key={r.key} label={tMsg(r.label, lang)} paise={r.paise} />
                   ))}
                   {Number(order.walletAppliedPaise) > 0 ? (
                     <Row

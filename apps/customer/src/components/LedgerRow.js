@@ -4,16 +4,26 @@ import { ArrowDownLeft, ArrowUpRight, RotateCcw, SlidersHorizontal } from 'lucid
 import { Money, Small, Text } from '../ui';
 import { colors } from '../theme';
 import { formatDateTime } from '../lib/dates';
+import { useSelector } from 'react-redux';
+import { selectLanguage } from '../features/ui/uiSlice';
+import { t } from '../lib/i18n';
 
+// Label KEYS, translated when the row is drawn.
 const SOURCE = {
-  TOPUP: { label: 'Top-up', Icon: ArrowDownLeft, bg: colors.leafSoft, fg: colors.leafDeep },
-  ORDER: { label: 'Order', Icon: ArrowUpRight, bg: colors.butter, fg: '#6B4E00' },
-  REFUND: { label: 'Refund', Icon: RotateCcw, bg: colors.sky, fg: '#1E4E7A' },
-  ADJUSTMENT: { label: 'Adjustment', Icon: SlidersHorizontal, bg: colors.lilac, fg: '#4A3A7A' },
+  TOPUP: { label: 'buyLedgerTopup', Icon: ArrowDownLeft, bg: colors.leafSoft, fg: colors.leafDeep },
+  ORDER: { label: 'buyOrderLabel', Icon: ArrowUpRight, bg: colors.butter, fg: '#6B4E00' },
+  REFUND: { label: 'buyLedgerRefund', Icon: RotateCcw, bg: colors.sky, fg: '#1E4E7A' },
+  ADJUSTMENT: {
+    label: 'buyLedgerAdjustment',
+    Icon: SlidersHorizontal,
+    bg: colors.lilac,
+    fg: '#4A3A7A',
+  },
 };
 
 /** @param {{ entry: any }} props */
 export function LedgerRow({ entry }) {
+  const lang = useSelector(selectLanguage);
   const s = SOURCE[entry.source] || SOURCE.ADJUSTMENT;
   const credit = entry.direction === 'CREDIT';
   return (
@@ -22,7 +32,7 @@ export function LedgerRow({ entry }) {
         <s.Icon size={18} color={s.fg} strokeWidth={2.2} />
       </View>
       <View style={{ flex: 1 }}>
-        <Text variant="bodyMedium">{entry.note || s.label}</Text>
+        <Text variant="bodyMedium">{entry.note || t(s.label, lang)}</Text>
         <Small muted>
           {formatDateTime(entry.createdAt)} · {entry.reference}
         </Small>
@@ -35,7 +45,9 @@ export function LedgerRow({ entry }) {
           color={credit ? colors.leafDeep : colors.ink}
         />
         <Small muted style={{ fontSize: 11 }}>
-          bal ₹{Math.round(Number(entry.balanceAfterPaise) / 100)}
+          {t('buyLedgerBal', lang, {
+            amount: Math.round(Number(entry.balanceAfterPaise) / 100),
+          })}
         </Small>
       </View>
     </View>

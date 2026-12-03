@@ -7,11 +7,13 @@ import { AlertCircle, CheckCircle2, Info } from 'lucide-react-native';
 import { Glass } from './Glass';
 import { Small, Text } from './Text';
 import { colors } from '../theme';
-import { hideToast, selectToast } from '../features/ui/uiSlice';
+import { hideToast, selectLanguage, selectToast } from '../features/ui/uiSlice';
+import { tMsg } from '../lib/i18n';
 
 /** Global glass toast, mounted once in the root layout. Dispatch showToast({ title, message?, tone }). */
 export function ToastHost() {
   const toast = useSelector(selectToast);
+  const lang = useSelector(selectLanguage);
   const dispatch = useDispatch();
   const insets = useSafeAreaInsets();
 
@@ -37,11 +39,11 @@ export function ToastHost() {
           <Icon size={20} color={iconColor} />
           <View style={{ flex: 1 }}>
             <Text variant="bodyMedium" color={colors.inkOnDark}>
-              {toast.title}
+              {tMsg(toast.title, lang)}
             </Text>
             {toast.message ? (
               <Small color="rgba(243,245,239,0.72)" style={{ marginTop: 2 }}>
-                {toast.message}
+                {tMsg(toast.message, lang)}
               </Small>
             ) : null}
           </View>

@@ -264,7 +264,7 @@ export default function Wallet() {
           style={{ marginTop: 18 }}
         />
         <Small muted center style={{ marginTop: 10 }}>
-          Balance is credited only once Razorpay confirms the payment.
+          {t('buyWalletCreditNote', lang)}
         </Small>
       </Sheet>
 
