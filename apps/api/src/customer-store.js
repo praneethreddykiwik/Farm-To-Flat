@@ -76,7 +76,46 @@ const cart = (cid) =>
 const saveCart = (cid) => persist.cartSave(cid, cart(cid));
 const wallet = (cid) =>
   cs.wallets.get(cid) || cs.wallets.set(cid, { balancePaise: 0, ledger: [] }).get(cid);
+/**
+ * Idempotency keys of every wallet movement already applied, per customer. The database refuses a
+ * second row with the same key; this makes memory refuse it too, so the balance cannot rise for a
+ * movement the ledger table will not record.
+ */
+const ledgerKeys = new Map();
+const keysOf = (cid) => ledgerKeys.get(cid) || ledgerKeys.set(cid, new Set()).get(cid);
+const defaultLedgerKey = (cid, source, direction, ref, amount) =>
+  `${cid}:${source}:${direction}:${ref || 'none'}:${amount}`;
 const redemptions = (cid) => cs.redemptions.get(cid) || cs.redemptions.set(cid, new Set()).get(cid);
+
+/**
+ * A wallet's history at boot: every row of the ledger table, plus any entry that exists only in the
+ * old JSON copy (from before the table). Newest first. Also records each movement's idempotency key.
+ */
+function mergeLedger(cid, rows, legacy) {
+  const keys = keysOf(cid);
+  const out = [];
+  const seen = new Set();
+  for (const r of rows || []) {
+    seen.add(r.id);
+    keys.add(r.idempotencyKey);
+    out.push({
+      id: r.id,
+      direction: r.direction,
+      amountPaise: String(r.amountPaise),
+      balanceAfterPaise: String(r.balanceAfterPaise),
+      source: r.source,
+      reference: r.reference ?? null,
+      note: r.note ?? null,
+      createdAt: r.createdAt?.toISOString?.() || r.createdAt,
+    });
+  }
+  for (const e of Array.isArray(legacy) ? legacy : []) {
+    if (!e || seen.has(e.id)) continue;
+    keys.add(defaultLedgerKey(cid, e.source, e.direction, e.reference, Number(e.amountPaise)));
+    out.push(e);
+  }
+  return out.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+}
 
 /**
  * Load customers, addresses, wallets, sessions, devices, redemptions, payments and BASKETS from
@@ -94,6 +133,7 @@ export function hydrateCustomerData({
   carts,
   notifications,
   mealLogs,
+  ledgerEntries,
 }) {
   const communities = listCommunities();
   const comm = (cid) => communities.find((c) => c.id === cid);
@@ -113,6 +153,13 @@ export function hydrateCustomerData({
   cs.mealLogs = new Map();
   cs.redemptions = new Map();
   cs.payments = new Map();
+  ledgerKeys.clear();
+  const rowsByCustomer = new Map();
+  for (const r of ledgerEntries || []) {
+    const list =
+      rowsByCustomer.get(r.customerId) || rowsByCustomer.set(r.customerId, []).get(r.customerId);
+    list.push(r);
+  }
   for (const c of customers) {
     cs.customers.set(c.id, {
       id: c.id,
@@ -124,7 +171,7 @@ export function hydrateCustomerData({
     cs.byMobile.set(c.mobile, c.id);
     cs.wallets.set(c.id, {
       balancePaise: c.walletBalancePaise ?? 0,
-      ledger: Array.isArray(c.walletLedger) ? c.walletLedger : [],
+      ledger: mergeLedger(c.id, rowsByCustomer.get(c.id), c.walletLedger),
     });
   }
   for (const a of addresses) {
@@ -1324,6 +1371,14 @@ export function ledgerPush(cid, direction, amount, source, ref, note, opts = {})
       `ledgerPush: refusing to overdraw ${cid} — balance ${w.balancePaise}, debit ${amount}`,
     );
 
+  // The same movement is applied once. The ledger table has always refused a second row with the
+  // same key; memory used to apply it anyway, raising a balance with nothing recorded behind it.
+  const idempotencyKey =
+    opts.idempotencyKey || defaultLedgerKey(cid, source, direction, ref, amount);
+  const keys = keysOf(cid);
+  if (keys.has(idempotencyKey)) return { id: null, duplicate: true, idempotencyKey };
+  keys.add(idempotencyKey);
+
   const after = direction === 'CREDIT' ? w.balancePaise + amount : w.balancePaise - amount;
   w.balancePaise = after;
   const entry = {
@@ -1336,10 +1391,7 @@ export function ledgerPush(cid, direction, amount, source, ref, note, opts = {})
     reference: ref || null,
     note: note || null,
     actor: opts.actor || 'system',
-    // Without a caller-supplied key, derive one that is stable for THIS movement: the same
-    // refund attempted twice produces the same key and the unique index refuses the second.
-    idempotencyKey:
-      opts.idempotencyKey || `${cid}:${source}:${direction}:${ref || 'none'}:${amount}`,
+    idempotencyKey,
     createdAt: new Date().toISOString(),
   };
   // In-memory history keeps the display shape the API already serves.

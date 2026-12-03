@@ -173,6 +173,9 @@ export async function capturePayment({
       'REFUND',
       `${current.orderNumber}:gateway`,
       `Payment received after ${current.orderNumber} was ${String(current.status).toLowerCase().replace('_', ' ')} — returned to wallet`,
+      // One credit per captured payment: two late payments of the same amount on one order are two
+      // movements, and must not be mistaken for a repeat of the first.
+      { idempotencyKey: `orphan:${pay.id}` },
     );
     return { outcome: 'orphaned', payment: pay, order: current };
   }
