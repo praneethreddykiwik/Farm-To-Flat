@@ -26,6 +26,18 @@ const STATUS_TINT = {
   PAYMENT_FAILED: 'var(--tomato)',
 };
 
+/** The greeting for the time of day in Hyderabad (IST), whatever clock the operator's laptop is on. */
+function greeting(now = new Date()) {
+  const hour = Number(
+    new Intl.DateTimeFormat('en-GB', {
+      hour: 'numeric',
+      hour12: false,
+      timeZone: 'Asia/Kolkata',
+    }).format(now),
+  );
+  return hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+}
+
 export function Dashboard() {
   const { data, loading, error, reload } = useResource('/admin/metrics');
 
@@ -33,7 +45,7 @@ export function Dashboard() {
     <>
       <header className="topbar">
         <div>
-          <h1 className="page-title">Good morning, Hyderabad</h1>
+          <h1 className="page-title">{greeting()}, Hyderabad</h1>
           <p className="page-sub">Here's how the farm is moving today.</p>
         </div>
         <span className="badge st-CONFIRMED">

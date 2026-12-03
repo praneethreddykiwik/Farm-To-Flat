@@ -266,8 +266,15 @@ adminOrdersRouter.get(
   '/orders/export.xlsx',
   asyncHandler(async (req, res) => {
     const type = req.query.type === 'manifest' ? 'manifest' : 'packing';
+    // A packing sheet or a manifest is for what still has to be packed or driven. With no status
+    // asked for, it used to carry every order ever delivered and every unpaid one as well.
+    const OPEN = ['CONFIRMED', 'PACKING', 'OUT_FOR_DELIVERY'];
     const orders = applyFilters(listOrders(), req.query)
-      .filter((o) => !['CANCELLED', 'PAYMENT_FAILED'].includes(o.status))
+      .filter((o) =>
+        req.query.status
+          ? !['CANCELLED', 'PAYMENT_FAILED'].includes(o.status)
+          : OPEN.includes(o.status),
+      )
       .map(viewFor(req));
     auditExport(req, type, orders.length);
 
@@ -349,8 +356,15 @@ adminOrdersRouter.get(
   '/orders/export.csv',
   asyncHandler(async (req, res) => {
     const type = req.query.type === 'manifest' ? 'manifest' : 'packing';
+    // A packing sheet or a manifest is for what still has to be packed or driven. With no status
+    // asked for, it used to carry every order ever delivered and every unpaid one as well.
+    const OPEN = ['CONFIRMED', 'PACKING', 'OUT_FOR_DELIVERY'];
     const orders = applyFilters(listOrders(), req.query)
-      .filter((o) => !['CANCELLED', 'PAYMENT_FAILED'].includes(o.status))
+      .filter((o) =>
+        req.query.status
+          ? !['CANCELLED', 'PAYMENT_FAILED'].includes(o.status)
+          : OPEN.includes(o.status),
+      )
       .map(viewFor(req));
     auditExport(req, type, orders.length);
     const csv = type === 'manifest' ? manifestCsv(orders) : packingCsv(orders);

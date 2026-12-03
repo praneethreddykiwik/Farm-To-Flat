@@ -164,3 +164,7 @@ export function billRows(o) {
     });
   return rows;
 }
+
+/** Today's date in India (YYYY-MM-DD). The business day is IST; the UTC date is a day behind until 05:30. */
+export const todayIST = (now = new Date()) =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(now);

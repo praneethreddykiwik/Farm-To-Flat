@@ -9,7 +9,8 @@ import { api } from '../lib/api.js';
 import { Drawer, ErrorNote, Pager, StatusBadge, TableSkeleton } from '../components/ui.jsx';
 import { IconDownload, IconSearch } from '../components/icons.jsx';
 import { CloseStaleDialog } from '../components/CloseStaleDialog.jsx';
-import { billRows, inr, shortDate, titleCase, ordinal } from '../lib/format.js';
+import { billRows, inr, shortDate, titleCase, ordinal, todayIST } from '../lib/format.js';
+import { getCredential, getOperator } from '../lib/auth.js';
 
 /** Mirrors the server's fulfilment state machine (routes/admin/orders.js). */
 const NEXT = {
@@ -19,7 +20,9 @@ const NEXT = {
   OUT_FOR_DELIVERY: ['DELIVERED', 'PACKING'],
   DELIVERED: [],
   CANCELLED: [],
-  PAYMENT_FAILED: ['CONFIRMED', 'CANCELLED'],
+  // The server lets a failed payment go only to Cancelled; offering Confirmed here was a button
+  // that always answered with an error.
+  PAYMENT_FAILED: ['CANCELLED'],
 };
 // PAYMENT_FAILED belongs here with the rest. Leaving it out meant those orders showed up only
 // under "All", so the tab counts never summed to the total and a failed payment was something you
@@ -83,10 +86,17 @@ export function Orders() {
   const firstCount = status === 'all' || firstView ? all.filter((o) => o.firstOrder).length : null;
   const pager = usePager(orders, 25, `${status}|${q}`);
 
+  // Only real statuses: the counts also carry two cross-cutting views (cancel requests, past
+  // delivery day) whose orders are already counted under their own status.
+  const totalOrders = Object.keys(NEXT).reduce((sum, k) => sum + (counts[k] || 0), 0);
+  // Closing stale orders refunds them and is owner-only on the server; do not offer it to anyone
+  // the server will refuse.
+  const isOwner = getOperator()?.role === 'SUPER_ADMIN' || getCredential()?.kind === 'token';
+
   async function download(type) {
     const p = new URLSearchParams(query);
     p.set('type', type);
-    const day = new Date().toISOString().slice(0, 10);
+    const day = todayIST();
     try {
       await api.download(`/admin/orders/export.xlsx?${p.toString()}`, `f2f-${type}-${day}.xlsx`);
       toast(`${titleCase(type)} sheet exported`);
@@ -101,13 +111,13 @@ export function Orders() {
         <div>
           <h1 className="page-title">Orders</h1>
           <p className="page-sub">
-            {data?.total ?? '—'} matching · {Object.values(counts).reduce((a, b) => a + b, 0)} total
+            {data?.total ?? '—'} matching · {totalOrders} total
           </p>
         </div>
         <div className="topbar__actions">
           {/* Only in the stale view. A bulk-refund control on the default Orders header is
               asking for an accident. */}
-          {staleView && orders.length > 0 && (
+          {staleView && orders.length > 0 && isOwner && (
             <button
               className="btn btn--ghost"
               onClick={() => setClosing(true)}
@@ -357,6 +367,14 @@ export function OrderDrawer({ id, onClose, onChanged }) {
   }
 
   async function move(status) {
+    // Cancelling refunds the customer at once and cannot be undone: ask first, and say how much.
+    if (
+      status === 'CANCELLED' &&
+      !window.confirm(
+        `Cancel ${o?.orderNumber || 'this order'} and refund ${inr(o?.totalPaise || 0)}? This cannot be undone.`,
+      )
+    )
+      return;
     setBusy(true);
     try {
       await api.patch(`/admin/orders/${id}/status`, { status });
@@ -372,7 +390,27 @@ export function OrderDrawer({ id, onClose, onChanged }) {
 
   // DELIVERED is deliberately not a plain "move": it needs the customer's code and, on a cash
   // order, the money. The panel below handles it, and the API refuses the shortcut anyway.
-  const nexts = (o ? NEXT[o.status] || [] : []).filter((s) => !(atTheDoor && s === 'DELIVERED'));
+  // What this operator may do, mirroring the server's rules so no button answers "your role cannot".
+  const role = getOperator()?.role;
+  const adminUp = role === 'ADMIN' || role === 'SUPER_ADMIN' || getCredential()?.kind === 'token';
+  const nexts = (o ? NEXT[o.status] || [] : [])
+    .filter((s) => !(atTheDoor && s === 'DELIVERED'))
+    .filter((s) => adminUp || s !== 'CANCELLED');
+
+  // Five wrong door codes lock the order. The server could always lift the lock; nothing called it.
+  async function unlockCode() {
+    setBusy(true);
+    try {
+      await api.post(`/admin/orders/${id}/deliver-unlock`, {});
+      toast('Door code unlocked');
+      reload();
+      onChanged?.();
+    } catch (e) {
+      toast(e.message || 'Could not unlock', 'err');
+    } finally {
+      setBusy(false);
+    }
+  }
 
   return (
     <Drawer
@@ -468,6 +506,30 @@ export function OrderDrawer({ id, onClose, onChanged }) {
         <div className="skeleton" style={{ height: 300 }} />
       ) : (
         <>
+          {o.deliveryCodeLocked && (
+            <div
+              className="hstack"
+              style={{
+                justifyContent: 'space-between',
+                gap: 12,
+                padding: '10px 12px',
+                marginBottom: 12,
+                borderRadius: 10,
+                background: 'rgba(214,92,63,0.10)',
+                border: '1px solid rgba(214,92,63,0.28)',
+              }}
+            >
+              <span style={{ fontSize: 13 }}>
+                <strong>Door code locked.</strong> Too many wrong codes were entered.
+                {adminUp ? '' : ' Ask an admin to unlock it.'}
+              </span>
+              {adminUp && (
+                <button className="btn btn--sm btn--primary" disabled={busy} onClick={unlockCode}>
+                  Unlock
+                </button>
+              )}
+            </div>
+          )}
           <div className="hstack" style={{ justifyContent: 'space-between', marginBottom: 18 }}>
             <StatusBadge status={o.status} />
             <span className="muted" style={{ fontSize: 12.5 }}>
