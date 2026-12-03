@@ -61,6 +61,12 @@ export function routeForNotification({ actionIdentifier, data } = {}) {
 
   // staff alerts
   if (d.kind === 'PROCUREMENT_BUFFER') return { pathname: '/staff/approvals' };
+  // Alerts about SOMEONE ELSE'S order, sent to the operators. They carry an orderId, so they used to
+  // fall through to the customer's own order page below — which can only load the reader's own
+  // orders and sat on its loading placeholders for ever (3 Dec 2026: "Refund needs a human").
+  if (d.type === 'REFUND_FAILED' || d.type === 'CANCEL_REQUEST')
+    return { pathname: '/staff/orders' };
+  if (d.type === 'ORDER_ISSUE') return { pathname: '/staff/complaints' };
 
   // meal-time reminder
   if (d.kind === 'MEAL_CHECKIN') {

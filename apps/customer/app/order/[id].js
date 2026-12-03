@@ -69,7 +69,7 @@ export default function OrderDetail() {
   const dispatch = useDispatch();
   // Poll while this screen is open so an admin status change (Confirmed → Packing → …) shows up
   // within a few seconds and the timeline animates forward on its own.
-  const { data, isLoading, refetch, fulfilledTimeStamp } = useGetOrderQuery(id, {
+  const { data, isLoading, isError, refetch, fulfilledTimeStamp } = useGetOrderQuery(id, {
     pollingInterval: 10000,
     refetchOnFocus: true,
     refetchOnReconnect: true,
@@ -339,7 +339,17 @@ export default function OrderDetail() {
           ) : null}
         </View>
 
-        {isLoading || !order ? (
+        {isError && !order ? (
+          // The order could not be loaded (not this account's order, or no connection). Say so,
+          // rather than leaving the loading placeholders up for ever.
+          <View style={{ marginTop: 48, alignItems: 'center', gap: 12 }}>
+            <Title>We couldn’t open this order</Title>
+            <Small muted center>
+              It may belong to another account, or the connection dropped.
+            </Small>
+            <Button title="Try again" variant="glass" onPress={refetch} full={false} />
+          </View>
+        ) : isLoading || !order ? (
           <View style={{ gap: 12, marginTop: 12 }}>
             <Skeleton height={120} radius={radius.lg} />
             <Skeleton height={200} radius={radius.lg} />
