@@ -1,6 +1,6 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StaffHeader } from '../../src/components/StaffHeader';
 import { colors, fonts } from '../../src/theme';
 import { adminApi } from '../../src/lib/adminApi';
@@ -35,23 +35,36 @@ const when = (iso) => {
         minute: '2-digit',
       });
 };
-const rupees = (paise) => `₹${Math.round(Number(paise || 0) / 100)}`;
+const rupees = (paise) => {
+  const n = Number(paise || 0) / 100;
+  return `₹${n.toLocaleString('en-IN', Number.isInteger(n) ? {} : { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+};
 
 export default function StaffAlerts() {
   const router = useRouter();
+  // The alert that was tapped on the lock screen, if that is how this screen was opened.
+  const { alert: focusId } = useLocalSearchParams();
   const [tab, setTab] = useState('open');
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(null);
   const [notice, setNotice] = useState(null);
+  const lookedInDone = useRef(false);
 
   const load = useCallback(() => {
     setError(null);
     return adminApi
       .alerts(`?status=${tab}`)
-      .then(setData)
+      .then((d) => {
+        setData(d);
+        // The tapped alert may already be dealt with: look for it under Done, once.
+        if (focusId && tab === 'open' && !lookedInDone.current) {
+          lookedInDone.current = true;
+          if (!(d.alerts || []).some((a) => a.id === focusId)) setTab('done');
+        }
+      })
       .catch((e) => setError(e?.message || 'Could not load the alerts'));
-  }, [tab]);
+  }, [tab, focusId]);
   const { refreshing, onRefresh } = useStaffRefresh(load);
 
   const markDone = (a) =>
@@ -98,7 +111,11 @@ export default function StaffAlerts() {
     }
   };
 
-  const rows = data?.alerts ?? [];
+  const all = data?.alerts ?? [];
+  // The tapped alert first, marked, so it is the first thing read.
+  const rows = focusId
+    ? [...all.filter((a) => a.id === focusId), ...all.filter((a) => a.id !== focusId)]
+    : all;
   return (
     <View style={styles.root}>
       <StaffHeader
@@ -152,7 +169,17 @@ export default function StaffAlerts() {
             const r = a.refund;
             const canRetry = a.status === 'OPEN' && a.type === 'REFUND_FAILED' && r && !r.resolved;
             return (
-              <View key={a.id} style={[styles.card, a.status === 'OPEN' && styles.cardOpen]}>
+              <View
+                key={a.id}
+                style={[
+                  styles.card,
+                  a.status === 'OPEN' && styles.cardOpen,
+                  a.id === focusId && styles.cardFocus,
+                ]}
+              >
+                {a.id === focusId ? (
+                  <Text style={styles.focusTag}>The alert you opened</Text>
+                ) : null}
                 <Text style={styles.meta}>
                   {kind.label} · {when(a.updatedAt)}
                   {a.count > 1 ? ` · told ${a.count} times` : ''}
@@ -170,6 +197,40 @@ export default function StaffAlerts() {
                         <Text style={styles.detailLabel}>What to do: </Text>
                         {r.advice}
                       </Text>
+                    ) : null}
+                    {r.orderTotalPaise ? (
+                      <View style={styles.money}>
+                        <Text style={styles.detailLabel}>The money</Text>
+                        <Text style={styles.detailText}>
+                          Order total {rupees(r.orderTotalPaise)}
+                          {Number(r.paidFromWalletPaise) > 0
+                            ? ` = ${rupees(r.paidFromWalletPaise)} from wallet (returned to the wallet when it was cancelled) + card/UPI`
+                            : ''}
+                        </Text>
+                        {(r.orderPayments || []).map((p) => (
+                          <Text key={p.id} style={styles.detailText}>
+                            {p.kind === 'ITEMS_ADDED_LATER' ? 'Items added later' : 'Order payment'}
+                            : {rupees(p.amountPaise)} through Razorpay
+                            {Number(p.refundedPaise) > 0
+                              ? ` · ${rupees(p.refundedPaise)} refunded`
+                              : ' · not refunded'}
+                            {p.id === r.paymentId ? '  ← this alert' : ''}
+                          </Text>
+                        ))}
+                        <Text style={styles.detailText}>
+                          Still to refund on this payment: {rupees(r.amountPaise)}
+                        </Text>
+                        {r.razorpayPaymentId ? (
+                          <Text selectable style={styles.payId}>
+                            Razorpay payment id: {r.razorpayPaymentId}
+                          </Text>
+                        ) : null}
+                        {r.gatewayCanRead === false ? (
+                          <Text style={styles.detailText}>
+                            This server uses {r.keyMode} keys and they cannot open this payment.
+                          </Text>
+                        ) : null}
+                      </View>
                     ) : null}
                     <Text style={styles.meta}>
                       Tried {r.attempts} of {r.maxAttempts} times
@@ -269,6 +330,15 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(14,27,20,0.06)',
   },
   cardOpen: { borderColor: '#e3b7ae' },
+  cardFocus: { borderColor: colors.leafDeep, borderWidth: 2 },
+  focusTag: {
+    fontFamily: fonts.bodySemi,
+    fontSize: 12,
+    color: colors.leafDeep,
+    marginBottom: 4,
+  },
+  money: { marginTop: 6, gap: 3 },
+  payId: { fontFamily: fonts.mono, fontSize: 12.5, color: colors.ink, marginTop: 2 },
   meta: { fontFamily: fonts.body, fontSize: 12.5, color: colors.ink3, marginTop: 2 },
   title: { fontFamily: fonts.bodySemi, fontSize: 16, color: colors.ink, marginTop: 6 },
   body: { fontFamily: fonts.body, fontSize: 14.5, lineHeight: 21, color: colors.ink, marginTop: 4 },

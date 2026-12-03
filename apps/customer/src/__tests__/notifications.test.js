@@ -103,6 +103,19 @@ describe('where a notification tap goes', () => {
     expect(
       routeForNotification({ data: { type: 'ORDER_ISSUE', orderId: 'o1', issueId: 'i1' } }),
     ).toEqual({ pathname: '/staff/complaints' });
+    // With the alert's id (every alert from the current server), the list opens on that alert.
+    expect(
+      routeForNotification({
+        data: { type: 'REFUND_FAILED', orderId: 'o1', alertId: 'k_refund_pay_1' },
+      }),
+    ).toEqual({ pathname: '/staff/alerts', params: { alert: 'k_refund_pay_1' } });
+    expect(
+      routeForNotification({ data: { type: 'ORDER_ISSUE', orderId: 'o1', alertId: 'a_x1_y2' } }),
+    ).toEqual({ pathname: '/staff/alerts', params: { alert: 'a_x1_y2' } });
+    // An id that is not one of ours is ignored rather than passed into a route.
+    expect(
+      routeForNotification({ data: { type: 'ORDER_ISSUE', orderId: 'o1', alertId: '../x' } }),
+    ).toEqual({ pathname: '/staff/complaints' });
     // A customer's own order update still opens their order.
     expect(routeForNotification({ data: { orderId: 'o1', status: 'PACKING' } })).toEqual({
       pathname: '/order/[id]',

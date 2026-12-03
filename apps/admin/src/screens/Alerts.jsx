@@ -41,6 +41,33 @@ function RefundDetail({ r }) {
           <strong>What to do:</strong> {r.advice}
         </div>
       ) : null}
+      {r.orderTotalPaise ? (
+        <div style={{ marginTop: 6 }}>
+          <strong>The money:</strong> order total {inr(r.orderTotalPaise)}
+          {Number(r.paidFromWalletPaise) > 0
+            ? ` = ${inr(r.paidFromWalletPaise)} from wallet (returned to the wallet when it was cancelled) + card/UPI`
+            : ''}
+          {(r.orderPayments || []).map((p) => (
+            <div key={p.id}>
+              {p.kind === 'ITEMS_ADDED_LATER' ? 'Items added later' : 'Order payment'}:{' '}
+              {inr(p.amountPaise)} through Razorpay
+              {Number(p.refundedPaise) > 0
+                ? ` · ${inr(p.refundedPaise)} refunded`
+                : ' · not refunded'}
+              {p.id === r.paymentId ? '  ← this alert' : ''}
+            </div>
+          ))}
+          <div>Still to refund on this payment: {inr(r.amountPaise)}</div>
+          {r.razorpayPaymentId ? (
+            <div>
+              Razorpay payment id: <code>{r.razorpayPaymentId}</code>
+            </div>
+          ) : null}
+          {r.gatewayCanRead === false ? (
+            <div>This server uses {r.keyMode} keys and they cannot open this payment.</div>
+          ) : null}
+        </div>
+      ) : null}
       <div>
         Tried {r.attempts} of {r.maxAttempts} times
         {r.lastTriedAt ? ` · last ${dateTime(r.lastTriedAt)}` : ''}

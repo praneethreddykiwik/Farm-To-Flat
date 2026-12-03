@@ -14,8 +14,42 @@ import { validateBody } from '../../validate.js';
 import { closeAlert, getAlert, listAlerts } from '../../lib/staff-notify.js';
 import { refundState, retryRefundNow, REFUND_MAX_ATTEMPTS } from '../../lib/order-lifecycle.js';
 import { recordAction } from '../../lib/audit.js';
+import { getPayment, refundablePaymentsForOrder } from '../../customer-store.js';
+import { rawOrders } from '../../store.js';
+import { razorpayMode } from '../../lib/razorpay.js';
 
 export const adminAlertsRouter = Router();
+
+/**
+ * Where the refund's amount comes from. The order's total and the amount owed back are often
+ * different numbers — part was paid from the wallet (returned at once on cancelling), or items
+ * were added later under a second payment — and "₹717 order, ₹485 refund" with no explanation
+ * reads as a mistake. Everything here is read from the order and its payments; nothing is changed.
+ */
+function money(paymentId) {
+  const pay = getPayment(paymentId);
+  if (!pay) return {};
+  const order = rawOrders().find((o) => o.id === pay.orderId) || null;
+  const captured = order ? refundablePaymentsForOrder(order.id) : [];
+  return {
+    razorpayPaymentId: pay.razorpayPaymentId || null,
+    paymentKind: pay.purpose === 'ORDER_ADDITION' ? 'ITEMS_ADDED_LATER' : 'ORDER',
+    paidViaRazorpayPaise: String(pay.amountPaise ?? ''),
+    alreadyRefundedPaise: String(pay.refundedPaise || 0),
+    orderTotalPaise: order ? String(order.totalPaise ?? '') : null,
+    paidFromWalletPaise: order ? String(order.walletAppliedPaise || 0) : null,
+    // every card/UPI payment taken for this order, so the numbers can be added up by eye
+    orderPayments: captured.map((p) => ({
+      id: p.id,
+      razorpayPaymentId: p.razorpayPaymentId || null,
+      kind: p.purpose === 'ORDER_ADDITION' ? 'ITEMS_ADDED_LATER' : 'ORDER',
+      amountPaise: String(p.amountPaise ?? ''),
+      refundedPaise: String(p.refundedPaise || 0),
+    })),
+    customerName: order?.customerName || null,
+    deliveryDate: order?.deliveryDate || null,
+  };
+}
 
 /** An alert as the console shows it. A refund alert carries where the refund stands right now. */
 function present(a) {
@@ -36,6 +70,11 @@ function present(a) {
         nextRetryAt: s.nextRetryAt || null,
         stopped: !!s.gaveUpAt,
         resolved: s.resolved || null,
+        // Could this server's keys open the payment at Razorpay? true / false / null (not known)
+        gatewayCanRead: s.gateway?.canRead ?? null,
+        gatewaySaid: s.gateway?.said || null,
+        keyMode: razorpayMode(),
+        ...money(a.data.paymentId),
       };
   }
   return out;

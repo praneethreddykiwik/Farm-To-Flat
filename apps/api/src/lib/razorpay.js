@@ -141,6 +141,47 @@ export async function fetchRazorpayPayment(paymentId) {
 }
 
 /**
+ * Can this server's keys open a payment at all, and what does Razorpay say about it?
+ *
+ * For telling two very different refund failures apart (3 Dec 2026, "Access is forbidden"): the
+ * keys can READ the payment but not refund it (refunds through the API are not allowed on the
+ * account), or the keys cannot even read it (it was made under other keys — test mode before
+ * going live — or calls are limited to approved IP addresses). Never throws.
+ *
+ * @param {string} paymentId Razorpay's payment id (pay_...)
+ * @returns {Promise<{ canRead: boolean|null, httpStatus: number|null, said: string|null,
+ *   status?: string, amountPaise?: number, amountRefundedPaise?: number, method?: string }>}
+ *   canRead null = Razorpay could not be reached, so nothing is known
+ */
+export async function probeRazorpayPayment(paymentId) {
+  if (!razorpayEnabled || !paymentId) return { canRead: null, httpStatus: null, said: null };
+  try {
+    const r = await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentId)}`, {
+      headers: { authorization: AUTH },
+      signal: AbortSignal.timeout(8000),
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok)
+      return {
+        canRead: false,
+        httpStatus: r.status,
+        said: data?.error?.description || data?.message || null,
+      };
+    return {
+      canRead: true,
+      httpStatus: r.status,
+      said: null,
+      status: data.status,
+      amountPaise: Number(data.amount),
+      amountRefundedPaise: Number(data.amount_refunded || 0),
+      method: data.method,
+    };
+  } catch {
+    return { canRead: null, httpStatus: null, said: null };
+  }
+}
+
+/**
  * Every payment attempt against one of our gateway orders.
  *
  * This is the lookup that makes reconciliation actually work. Fetching by payment id only helps
