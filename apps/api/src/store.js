@@ -25,6 +25,7 @@ import { IS_PROD } from './lib/env.js';
 import { id } from './lib/ids.js';
 import { wasPlaced } from './lib/customer-history.js';
 import { persist } from './persistence.js';
+import { getOps, listOps, opsSizes, putOpsSoft } from './ops-store.js';
 import { breakdownSnapshot, priceBreakdown, reconstructSnapshot } from './lib/charges.js';
 
 const clone = (v) => JSON.parse(JSON.stringify(v));
@@ -37,7 +38,6 @@ const db = {
   /** @type {any[]} */
   orders: [],
   /** actual-cost records from procurement, key `${dateKey}|${productId}` -> record. Resets on restart. */
-  procurementRecords: new Map(),
   constants: {
     minOrderValuePaise: MIN_ORDER_VALUE_PAISE,
     deliveryChargePaise: DELIVERY_CHARGE_PAISE,
@@ -380,7 +380,7 @@ export const storeSizes = () => ({
   products: db.products.length,
   communities: db.communities.length,
   orders: db.orders.length,
-  procurementRecords: db.procurementRecords.size,
+  procurementRecords: opsSizes().procurementCost ?? 0,
 });
 export const getOrder = (oid) => {
   const o = db.orders.find((x) => x.id === oid);
@@ -729,26 +729,45 @@ export function submitProcurementCost({ productId, dateKey, estCostPaise, actual
     submittedAt: new Date().toISOString(),
     decidedAt: status === 'AUTO_APPROVED' ? new Date().toISOString() : null,
   };
-  db.procurementRecords.set(`${record.dateKey}|${productId}`, record);
+  // Kept in the ops table, not a Map: a deploy between the buyer entering a price and the admin
+  // approving it used to empty the approval queue.
+  putOpsSoft('procurementCost', `${record.dateKey}|${productId}`, record);
   return clone(record);
 }
 
 /** Admin approves or rejects a line that fell outside the buffer. */
 export function decideProcurementCost({ productId, dateKey, decision }) {
   const key = `${dateKey || 'all'}|${productId}`;
-  const r = db.procurementRecords.get(key);
+  const r = getOps('procurementCost', key);
   if (!r) return null;
   r.status = decision === 'APPROVE' ? 'APPROVED' : 'REJECTED';
   r.decidedAt = new Date().toISOString();
-  return clone(r);
+  const { id: _id, ...record } = putOpsSoft('procurementCost', key, r);
+  return record;
 }
 
+/** The stored record without the ops table's own id field, as callers have always received it. */
+const costRecord = (r) => {
+  if (!r) return null;
+  const { id: _id, ...record } = r;
+  return record;
+};
 export const getProcurementRecord = (productId, dateKey) =>
-  clone(db.procurementRecords.get(`${dateKey || 'all'}|${productId}`) || null);
+  costRecord(getOps('procurementCost', `${dateKey || 'all'}|${productId}`));
 export const listProcurementRecords = (dateKey) =>
-  [...db.procurementRecords.values()]
+  listOps('procurementCost')
     .filter((r) => !dateKey || r.dateKey === dateKey || r.dateKey === 'all')
-    .map((r) => clone(r));
+    .map(costRecord);
+
+/** The buyer's "already bought" tick for one product on one run. Survives a restart. */
+export const isProcured = (dateKey, productId) =>
+  getOps('procuredMark', `${dateKey || 'all'}|${productId}`)?.procured === true;
+export function setProcured(dateKey, productId, procured) {
+  putOpsSoft('procuredMark', `${dateKey || 'all'}|${productId}`, {
+    procured: !!procured,
+    at: new Date().toISOString(),
+  });
+}
 
 // ── coupon writes (admin) ───────────────────────────────────────────────────
 export const getCoupon = (code) => {

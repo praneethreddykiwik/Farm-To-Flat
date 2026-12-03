@@ -20,10 +20,12 @@ import {
   getProcurementRecord,
   getProcurementSettings,
   getProduct,
+  isProcured,
   listCategories,
   listCommunities,
   listOrders,
   listProcurementRecords,
+  setProcured,
   submitProcurementCost,
   updateProcurementSettings,
 } from '../../store.js';
@@ -49,8 +51,8 @@ export const adminProcurementRouter = Router();
 
 const DEFAULT_STATUSES = ['CONFIRMED', 'PACKING'];
 
-/** shared "already bought" checklist: `${dateKey}|${productId}` -> true. Resets on restart. */
-const procured = new Map();
+// The shared "already bought" checklist lives in the ops table (store.js isProcured/setProcured),
+// so it survives a deploy.
 // The 'already bought' checklist is keyed per run, and 'all' is its own bucket.
 const dateKeyOf = (query) => query.date || 'all';
 
@@ -111,7 +113,7 @@ function toLine(a, { override, dateKey }) {
     actualCostPaise: rec ? money(rec.actualCostPaise) : null,
     variancePct: rec ? rec.variancePct : null,
     approvalStatus: rec ? rec.status : null, // AUTO_APPROVED | NEEDS_APPROVAL | APPROVED | REJECTED
-    procured: procured.get(`${dateKey}|${a.productId}`) === true,
+    procured: isProcured(dateKey, a.productId),
     _procureCost: procureCost,
   };
 }
@@ -255,9 +257,7 @@ adminProcurementRouter.post(
     z.object({ productId: z.string().min(1), date: z.string().optional(), procured: z.boolean() }),
   ),
   asyncHandler(async (req, res) => {
-    const key = `${req.body.date || 'all'}|${req.body.productId}`;
-    if (req.body.procured) procured.set(key, true);
-    else procured.delete(key);
+    setProcured(req.body.date || 'all', req.body.productId, req.body.procured);
     res.json({ ok: true, productId: req.body.productId, procured: req.body.procured });
   }),
 );

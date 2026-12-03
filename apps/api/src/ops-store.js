@@ -71,6 +71,10 @@ export const OPS_KINDS = [
   // security record of sign-ins, account changes and consents (Rules 3, 6(1)(e), 8(3), 10)
   'consent',
   'securityEvent',
+  // 3 Dec 2026: the buyer's "already bought" ticks and the prices actually paid used to live in a
+  // Map and vanished on every deploy, taking the morning's work and the approval queue with them
+  'procuredMark',
+  'procurementCost',
 ];
 
 /**
