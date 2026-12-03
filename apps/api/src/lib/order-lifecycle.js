@@ -106,6 +106,7 @@ export function refundRetryDelayMs(attempts) {
  * What to do about each reason Razorpay gives, in the owner's words. Matched on Razorpay's own
  * sentence (their documented refund errors); anything else gets the general advice.
  */
+/** @type {[RegExp, string][]} */
 const REFUND_ADVICE = [
   [
     /enough balance/i,

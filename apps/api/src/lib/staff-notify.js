@@ -90,7 +90,10 @@ export const getAlert = (id) => getOps('staffAlert', id) || null;
 
 /**
  * Mark an alert as dealt with. The alert is kept (it is the record that someone looked), only its
- * status changes. @returns {object|null} the updated alert, or null when there is no such alert
+ * status changes.
+ * @param {string} id
+ * @param {{ by?: string, note?: string }} [opts]
+ * @returns {object|null} the updated alert, or null when there is no such alert
  */
 export function closeAlert(id, { by, note } = {}) {
   const a = getOps('staffAlert', id);
@@ -106,7 +109,11 @@ export function closeAlert(id, { by, note } = {}) {
   return next;
 }
 
-/** Close the open alert about one thing, if there is one. Used when a problem fixes itself. */
+/**
+ * Close the open alert about one thing, if there is one. Used when a problem fixes itself.
+ * @param {string} key
+ * @param {{ by?: string, note?: string }} [opts]
+ */
 export function closeAlertByKey(key, opts) {
   const id = `k_${String(key).replace(/[^A-Za-z0-9_-]/g, '_')}`;
   const a = getOps('staffAlert', id);
@@ -117,6 +124,7 @@ export function closeAlertByKey(key, opts) {
  * Tell the operators: saved to the Alerts list, and pushed to every admin phone. `push: false`
  * saves without ringing — for an update to a problem they have already been told about.
  * Safe no-op for the push when no admin has the app installed; the saved alert is still there.
+ * @param {{ title: string, body?: string, data?: Record<string, any>, key?: string, push?: boolean, done?: boolean }} a
  */
 export function notifyAdmins({ title, body, data, key, push = true, done = false }) {
   const alert = recordAlert({ title, body, data, key, done });
