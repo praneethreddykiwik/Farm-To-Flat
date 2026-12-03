@@ -37,10 +37,14 @@ export const cleanOtp = (raw, len = 6) =>
 // ── Person name ───────────────────────────────────────────────────────────────
 // Letters, spaces and the few marks real names use. No digits, no symbols, no emoji.
 export function cleanName(raw, max = 40) {
-  return String(raw || '')
-    .replace(/[^\p{L}\s.'-]/gu, '')
-    .replace(/\s{2,}/g, ' ')
-    .slice(0, max);
+  return (
+    String(raw || '')
+      // \p{M} too: Telugu and Hindi vowel signs are combining marks, not letters. Without it
+      // "రాము" was saved as "రమ".
+      .replace(/[^\p{L}\p{M}\s.'-]/gu, '')
+      .replace(/\s{2,}/g, ' ')
+      .slice(0, max)
+  );
 }
 
 export function checkName(raw) {
