@@ -75,6 +75,12 @@ export const OPS_KINDS = [
   // Map and vanished on every deploy, taking the morning's work and the approval queue with them
   'procuredMark',
   'procurementCost',
+  // 3 Dec 2026: what the operators were told (a failed refund, a cancellation request, a
+  // complaint) used to exist only as a push on a phone — nowhere to read it again, and nothing to
+  // say whether anyone had dealt with it. And a failed refund's tries and Razorpay's reason lived
+  // in memory, so every deploy started the count again and re-sent "Refund needs a human".
+  'staffAlert',
+  'refundState',
 ];
 
 /**
