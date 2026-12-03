@@ -2,6 +2,7 @@ import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Text } from './Text';
 import { colors, radius } from '../theme';
+import { t } from '../lib/i18n';
 
 export const ORDER_STATUS = {
   PENDING_PAYMENT: { label: 'Awaiting payment', bg: colors.amberSoft, fg: '#8A5B00' },
@@ -13,14 +14,21 @@ export const ORDER_STATUS = {
   CANCELLED: { label: 'Cancelled', bg: 'rgba(14,27,20,0.08)', fg: colors.ink3 },
 };
 
-/** @param {{ status: keyof typeof ORDER_STATUS, style?: any }} props */
-export function StatusPill({ status, style }) {
+/**
+ * `lang` is optional: without it (or in English) the pill reads exactly as it always has.
+ * @param {{ status: keyof typeof ORDER_STATUS, style?: any, lang?: string }} props
+ */
+export function StatusPill({ status, style, lang }) {
   const s = ORDER_STATUS[status] || { label: status, bg: colors.canvasDeep, fg: colors.ink2 };
+  // A status with no translation keeps the English label rather than showing a key.
+  const key = `ordPill_${status}`;
+  const local = lang && lang !== 'en' ? t(key, lang) : key;
+  const label = String(local === key ? s.label : local).toUpperCase();
   return (
     <View style={[styles.pill, { backgroundColor: s.bg }, style]}>
       <View style={[styles.dot, { backgroundColor: s.fg }]} />
       <Text variant="micro" color={s.fg} style={{ letterSpacing: 0.6 }}>
-        {s.label.toUpperCase()}
+        {label}
       </Text>
     </View>
   );

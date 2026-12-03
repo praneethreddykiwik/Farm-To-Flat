@@ -208,3 +208,18 @@ export function arrivalPhrase(iso, slot) {
   if (day === 'Tomorrow') return plain ? `tomorrow ${s}` : `tomorrow, ${s}`;
   return `${formatDateShort(iso)}, ${s}`;
 }
+
+/**
+ * `arrivalPhrase` in the customer's language. English is untouched; Hindi and Telugu put the day
+ * first and the window after it ("कल सुबह", "రేపు ఉదయం"), which reads naturally in both.
+ * @param {string} iso  delivery date
+ * @param {string} slot  the window's label, already in the chosen language
+ * @param {string} [lang]
+ */
+export function arrivalWords(iso, slot, lang) {
+  if (!lang || lang === 'en') return arrivalPhrase(iso, slot);
+  const day = relativeDayLabel(iso);
+  if (day === 'Today') return `${t('ordToday', lang)} ${slot}`;
+  if (day === 'Tomorrow') return `${t('ordTomorrow', lang)} ${slot}`;
+  return `${formatDateShort(iso)}, ${slot}`;
+}

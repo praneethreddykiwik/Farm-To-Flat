@@ -10,6 +10,8 @@
  * guess. A wrong product name is worse than an English one.
  */
 
+import { ORDER_STRINGS } from './i18n-orders.js';
+
 export const LANGUAGES = [
   { code: 'en', label: 'English', native: 'English' },
   { code: 'hi', label: 'Hindi', native: 'हिंदी' },
@@ -1138,6 +1140,10 @@ const STRINGS = {
     addAnotherAddress: 'మరో చిరునామా జోడించండి',
   },
 };
+
+// The orders list, order page, wallet and live card keep their words in i18n-orders.js; they are
+// folded in here so every screen still reads from one table through `t`.
+for (const code of Object.keys(ORDER_STRINGS)) Object.assign(STRINGS[code], ORDER_STRINGS[code]);
 
 /** Interface string in the chosen language, falling back to English. */
 /**

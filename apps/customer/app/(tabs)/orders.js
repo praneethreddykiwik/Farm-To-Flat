@@ -22,10 +22,10 @@ import {
 import { CartBar } from '../../src/components/CartBar';
 import { useGetOrdersQuery } from '../../src/api/api';
 import { colors, motion, radius } from '../../src/theme';
-import { arrivalPhrase, formatDateShort, windowLabel } from '../../src/lib/dates';
-import { STEP_LABELS, isLiveStatus, liveStep, orderListRows } from '../../src/lib/liveOrder';
+import { arrivalWords, formatDateShort, windowLabel } from '../../src/lib/dates';
+import { STEP_KEYS, isLiveStatus, liveStep, orderListRows } from '../../src/lib/liveOrder';
 import { selectLanguage } from '../../src/features/ui/uiSlice';
-import { productLabel } from '../../src/lib/i18n';
+import { productLabel, t } from '../../src/lib/i18n';
 import { useSelector } from 'react-redux';
 
 export default function Orders() {
@@ -50,7 +50,9 @@ export default function Orders() {
         keyExtractor={(r) => r.key}
         renderItem={({ item: r, index }) =>
           r.kind === 'label' ? (
-            <Label style={{ marginTop: index ? 14 : 0, marginBottom: 12 }}>{r.text}</Label>
+            <Label style={{ marginTop: index ? 14 : 0, marginBottom: 12 }}>
+              {r.textKey ? t(r.textKey, lang) : r.text}
+            </Label>
           ) : (
             <View style={{ marginBottom: 12 }}>
               <OrderCard order={r.order} index={r.index} lang={lang} />
@@ -74,9 +76,9 @@ export default function Orders() {
         }
         ListHeaderComponent={
           <>
-            <Display>Your orders</Display>
+            <Display>{t('ordTitle', lang)}</Display>
             <Small muted style={{ marginTop: 4, marginBottom: 20 }}>
-              What’s coming, and what already came.
+              {t('ordSub', lang)}
             </Small>
           </>
         }
@@ -89,9 +91,9 @@ export default function Orders() {
           ) : (
             <EmptyState
               icon={<PackageOpen size={30} color={colors.ink2} />}
-              title="No orders yet"
-              message="Your first basket lands here with its delivery window and live status."
-              action={{ title: 'Browse the catalog', onPress: () => router.push('/(tabs)') }}
+              title={t('ordEmptyTitle', lang)}
+              message={t('ordEmptyBody', lang)}
+              action={{ title: t('ordBrowse', lang), onPress: () => router.push('/(tabs)') }}
             />
           )
         }
@@ -112,6 +114,7 @@ function OrderCard({ order: o, index, lang }) {
   const step = liveStep(o.status);
   const shown = o.items.slice(0, 4);
   const more = o.items.length - shown.length;
+  const count = t(o.items.length === 1 ? 'ordItemOne' : 'ordItemMany', lang, { n: o.items.length });
   return (
     <Animated.View
       // Only the first screenful slides in. In a virtualised list the rest mount as they scroll
@@ -129,11 +132,15 @@ function OrderCard({ order: o, index, lang }) {
         onPress={() => router.push({ pathname: '/order/[id]', params: { id: o.id } })}
         haptics="soft"
         scale={0.985}
-        accessibilityLabel={`Order ${o.orderNumber}, ${o.items.length} items, ${STATUS_WORD[o.status] || o.status}`}
+        accessibilityLabel={t('ordA11y', lang, {
+          number: o.orderNumber,
+          items: t('ordItemMany', lang, { n: o.items.length }),
+          status: STATUS_WORD[o.status] ? t(`ordWord_${o.status}`, lang) : o.status,
+        })}
       >
         <Glass radius={radius.lg} innerStyle={styles.card}>
           <View style={styles.top}>
-            <StatusPill status={o.status} />
+            <StatusPill status={o.status} lang={lang} />
             <Mono muted style={{ fontSize: 12 }}>
               {o.orderNumber}
             </Mono>
@@ -153,13 +160,15 @@ function OrderCard({ order: o, index, lang }) {
           {moving ? (
             <View style={styles.track}>
               <View style={styles.bars}>
-                {STEP_LABELS.map((label, i) => (
+                {STEP_KEYS.map((label, i) => (
                   <View key={label} style={[styles.bar, i < step && styles.barOn]} />
                 ))}
               </View>
               <Small color={colors.leafDeep} style={{ marginTop: 6 }}>
-                {STEP_LABELS[step - 1]} · arrives{' '}
-                {arrivalPhrase(o.deliveryDate, windowLabel(o.window, null, lang))}
+                {t('ordArrives', lang, {
+                  step: t(STEP_KEYS[step - 1], lang),
+                  when: arrivalWords(o.deliveryDate, windowLabel(o.window, null, lang), lang),
+                })}
               </Small>
             </View>
           ) : null}
@@ -189,7 +198,7 @@ function OrderCard({ order: o, index, lang }) {
                 </View>
               ) : null}
               <Small muted numberOfLines={1} style={{ marginLeft: 10, flexShrink: 1 }}>
-                {o.items.length} {o.items.length === 1 ? 'item' : 'items'}
+                {count}
                 {o.couponCode ? ` · ${o.couponCode}` : ''}
               </Small>
             </View>
