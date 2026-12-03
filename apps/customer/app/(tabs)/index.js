@@ -33,7 +33,8 @@ import { LensResult } from '../../src/components/LensResult';
 import { useSlowHint, WAKING_MESSAGE } from '../../src/hooks/useSlowHint';
 import { useGetCatalogQuery, useGetMeQuery, useGetWindowsQuery } from '../../src/api/api';
 import { selectCustomer } from '../../src/features/auth/authSlice';
-import { filterByDiet, selectDietPref } from '../../src/features/ui/uiSlice';
+import { filterByDiet, selectDietPref, selectLanguage } from '../../src/features/ui/uiSlice';
+import { t, tMsg } from '../../src/lib/i18n';
 import { colors, radius } from '../../src/theme';
 import { KV_KEYS, kv } from '../../src/lib/kv';
 
@@ -51,6 +52,7 @@ export default function Home() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const customer = useSelector(selectCustomer);
+  const lang = useSelector(selectLanguage);
   const me = useGetMeQuery();
   const catalog = useGetCatalogQuery();
   // First open after the service has slept can take ~50s on Render's free tier; say so.
@@ -165,9 +167,9 @@ export default function Home() {
         }}
       >
         <SectionHeader
-          eyebrow="From the field"
-          title="Today’s catalog"
-          action={{ label: 'Search', onPress: () => router.push('/search') }}
+          eyebrow={t('shopFromTheField', lang)}
+          title={t('shopTodaysCatalog', lang)}
+          action={{ label: t('shopSearch', lang), onPress: () => router.push('/search') }}
         />
       </View>
       <View style={styles.dietRow}>
@@ -185,7 +187,7 @@ export default function Home() {
         <View style={[styles.skeleton, { paddingTop: insets.top + 12 }]}>
           {catalogSlow ? (
             <Small muted center style={{ marginBottom: 16 }}>
-              {WAKING_MESSAGE}
+              {tMsg(WAKING_MESSAGE, lang)}
             </Small>
           ) : null}
           <Skeleton height={28} width={180} />
@@ -208,7 +210,7 @@ export default function Home() {
           ListHeaderComponent={header}
           ListEmptyComponent={
             <Small muted center style={{ paddingVertical: 40 }}>
-              Nothing in this category today.
+              {t('shopNothingInCategory', lang)}
             </Small>
           }
           contentContainerStyle={{
@@ -249,9 +251,9 @@ export default function Home() {
       <LensResult
         result={lens}
         onClose={() => setLens(null)}
-        onSearch={(t) => {
+        onSearch={(term) => {
           setLens(null);
-          router.push({ pathname: '/search', params: { q: t } });
+          router.push({ pathname: '/search', params: { q: term } });
         }}
       />
     </View>

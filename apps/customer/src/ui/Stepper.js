@@ -5,13 +5,38 @@ import { Minus, Plus } from 'lucide-react-native';
 import { Pressy } from './Pressy';
 import { Mono, Small, Text } from './Text';
 import { colors, radius, shadow } from '../theme';
+import { useSelector } from 'react-redux';
 import { haptic } from '../lib/haptics';
+import { selectLanguage } from '../features/ui/uiSlice';
+import { t } from '../lib/i18n';
 
 const UNIT_LABEL = { KG: 'kg', BUNCH: 'bunch', PIECE: 'pc', DOZEN: 'dz', PACK: 'pack' };
 
-/** @param {number} qty @param {string} unit */
-export function formatQty(qty, unit) {
+// The same amounts in the reader's language: `${key}One` / `${key}Many`.
+const QTY_KEY = {
+  BUNCH: 'shopQtyBunch',
+  PIECE: 'shopQtyPiece',
+  DOZEN: 'shopQtyDozen',
+  PACK: 'shopQtyPack',
+};
+
+/**
+ * "500 g", "1.5 kg", "2 bunches". English unless a language is given; a unit we have no words for
+ * in that language reads as it does in English.
+ * @param {number} qty @param {string} unit @param {string} [lang]
+ */
+export function formatQty(qty, unit, lang = 'en') {
   const q = Number(qty);
+  if (lang && lang !== 'en') {
+    if (unit === 'KG')
+      return q >= 1
+        ? t('shopQtyKg', lang, { n: Number(q.toFixed(3)) })
+        : t('shopQtyG', lang, { n: Math.round(q * 1000) });
+    if (QTY_KEY[unit]) {
+      const count = Number(q.toFixed(3));
+      return t(`${QTY_KEY[unit]}${count === 1 ? 'One' : 'Many'}`, lang, { n: count });
+    }
+  }
   if (unit === 'KG') return q >= 1 ? `${Number(q.toFixed(3))} kg` : `${Math.round(q * 1000)} g`;
   const n = Number(q.toFixed(3));
   const label = UNIT_LABEL[unit] || unit.toLowerCase();
@@ -31,6 +56,7 @@ export function Stepper({
   tone = 'light',
   size = 'md',
 }) {
+  const lang = useSelector(selectLanguage);
   const inc = Number(increment) || 1;
   const dark = tone === 'dark';
   const h = size === 'sm' ? 34 : 42;
@@ -88,7 +114,7 @@ export function Stepper({
       >
         <Plus size={16} color={dark ? colors.ink : colors.sprout} strokeWidth={2.5} />
         <Text variant="smallMedium" color={dark ? colors.ink : colors.inkOnDark}>
-          Add
+          {t('shopAdd', lang)}
         </Text>
       </Pressy>
     );
@@ -108,7 +134,7 @@ export function Stepper({
         onPress={dec}
         haptics="none"
         style={[styles.btn, { width: h }]}
-        accessibilityLabel="Decrease quantity"
+        accessibilityLabel={t('shopDecreaseQty', lang)}
       >
         <Minus size={16} color={colors.inkOnDark} strokeWidth={2.5} />
       </Pressy>
@@ -125,7 +151,7 @@ export function Stepper({
             minimumFontScale={0.7}
             style={{ fontSize: size === 'sm' ? 12 : 13, width: valueW, textAlign: 'center' }}
           >
-            {formatQty(value, unit)}
+            {formatQty(value, unit, lang)}
           </Mono>
         </Animated.View>
       </View>
@@ -133,7 +159,7 @@ export function Stepper({
         onPress={add}
         haptics="none"
         style={[styles.btn, { width: h }]}
-        accessibilityLabel="Increase quantity"
+        accessibilityLabel={t('shopIncreaseQty', lang)}
       >
         <Plus size={16} color={colors.inkOnDark} strokeWidth={2.5} />
       </Pressy>
@@ -143,9 +169,10 @@ export function Stepper({
 
 /** Small helper under variable-weight lines */
 export function VariableWeightNote() {
+  const lang = useSelector(selectLanguage);
   return (
     <Small muted style={{ fontSize: 11 }}>
-      Billed on packed weight, ±10%
+      {t('shopBilledOnPacked', lang)}
     </Small>
   );
 }

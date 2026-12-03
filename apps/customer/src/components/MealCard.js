@@ -1,16 +1,20 @@
 import React, { memo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useSelector } from 'react-redux';
 import Animated, { FadeInDown, LinearTransition } from 'react-native-reanimated';
 import { ChevronDown, Clock, Coffee, Moon, Sun, Utensils } from 'lucide-react-native';
 import { Glass, Mono, Pressy, ProductImage, Small, Text } from '../ui';
 import { colors, motion, radius } from '../theme';
+import { selectLanguage } from '../features/ui/uiSlice';
+import { t } from '../lib/i18n';
 
+// Labels are KEYS into the translation table (src/lib/i18n-meal.js), read at render time.
 const SLOT = {
-  breakfast: { label: 'Breakfast', Icon: Coffee, tint: colors.butter },
-  lunch: { label: 'Lunch', Icon: Sun, tint: colors.mint },
-  snack: { label: 'Snack', Icon: Utensils, tint: colors.lilac },
-  dinner: { label: 'Dinner', Icon: Moon, tint: colors.sky },
+  breakfast: { labelKey: 'mealSlot_breakfast', Icon: Coffee, tint: colors.butter },
+  lunch: { labelKey: 'mealSlot_lunch', Icon: Sun, tint: colors.mint },
+  snack: { labelKey: 'mealSlot_snack', Icon: Utensils, tint: colors.lilac },
+  dinner: { labelKey: 'mealSlot_dinner', Icon: Moon, tint: colors.sky },
 };
 
 /**
@@ -19,6 +23,7 @@ const SLOT = {
  */
 function MealCardBase({ meal, productsById, index = 0, compact = false }) {
   const router = useRouter();
+  const lang = useSelector(selectLanguage);
   const [open, setOpen] = useState(!compact);
   const s = SLOT[meal.slot] || SLOT.lunch;
   // On a week/month plan there are dozens of these cards. Running an `entering` spring on each and a
@@ -44,7 +49,7 @@ function MealCardBase({ meal, productsById, index = 0, compact = false }) {
               <s.Icon size={16} color={colors.ink} strokeWidth={2.2} />
             </View>
             <View style={{ flex: 1 }}>
-              <Small muted>{s.label}</Small>
+              <Small muted>{t(s.labelKey, lang)}</Small>
               <Text variant="bodyMedium" numberOfLines={1}>
                 {meal.name}
               </Text>
@@ -54,7 +59,7 @@ function MealCardBase({ meal, productsById, index = 0, compact = false }) {
                 {meal.totals.kcal} kcal
               </Mono>
               <Small muted style={{ fontSize: 11 }}>
-                {meal.totals.protein} g protein
+                {t('mealGProtein', lang, { n: meal.totals.protein })}
               </Small>
             </View>
             <ChevronDown
@@ -111,8 +116,7 @@ function MealCardBase({ meal, productsById, index = 0, compact = false }) {
             <View style={styles.prep}>
               <Clock size={12} color={colors.ink3} />
               <Small muted style={{ fontSize: 11 }}>
-                about {meal.prepMinutes} min · pantry staples (rice, dal, curd, oil, spices) not
-                included in the count
+                {t('mealPrepLine', lang, { min: meal.prepMinutes })}
               </Small>
             </View>
           </Animated.View>

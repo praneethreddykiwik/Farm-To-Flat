@@ -35,7 +35,7 @@ import { useCartLine } from '../../src/hooks/useCart';
 import { colors, fonts, radius, tintOf } from '../../src/theme';
 import { useSelector } from 'react-redux';
 import { selectLanguage } from '../../src/features/ui/uiSlice';
-import { productLabel } from '../../src/lib/i18n';
+import { categoryLabel, productLabel, t } from '../../src/lib/i18n';
 import { DietMark } from '../../src/components/DietMark';
 import { ProductKnowledge } from '../../src/components/ProductKnowledge';
 import { useBagBounce, useBagTarget } from '../../src/components/FlyToBag';
@@ -45,22 +45,30 @@ import { track } from '../../src/lib/tracking';
 
 const { width: W } = Dimensions.get('window');
 const HERO = W * 1.05;
+// Keys, put into the reader's language where they are drawn.
 const UNIT_SUFFIX = {
-  KG: 'per kg',
-  BUNCH: 'per bunch',
-  PIECE: 'per piece',
-  DOZEN: 'per dozen',
-  PACK: 'per pack',
+  KG: 'perKg',
+  BUNCH: 'shopPerBunch',
+  PIECE: 'shopPerPiece',
+  DOZEN: 'shopPerDozen',
+  PACK: 'shopPerPack',
+};
+const SOLD_BY = {
+  KG: 'shopSoldByWeight',
+  BUNCH: 'shopSoldByBunch',
+  PIECE: 'shopSoldByPiece',
+  DOZEN: 'shopSoldByDozen',
+  PACK: 'shopSoldByPack',
 };
 
 /** "60 bunches", "1 kg", "12 pieces" — the daily limit in the words the product is sold in. */
-const unitPlural = (unit, n) => {
+const unitPlural = (unit, n, lang) => {
   const one = Number(n) === 1;
-  if (unit === 'KG') return 'kg';
-  if (unit === 'BUNCH') return one ? 'bunch' : 'bunches';
-  if (unit === 'PIECE') return one ? 'piece' : 'pieces';
-  if (unit === 'DOZEN') return 'dozen';
-  if (unit === 'PACK') return one ? 'pack' : 'packs';
+  if (unit === 'KG') return t('shopUnitKg', lang);
+  if (unit === 'BUNCH') return t(one ? 'shopUnitBunchOne' : 'shopUnitBunchMany', lang);
+  if (unit === 'PIECE') return t(one ? 'shopUnitPieceOne' : 'shopUnitPieceMany', lang);
+  if (unit === 'DOZEN') return t('shopUnitDozen', lang);
+  if (unit === 'PACK') return t(one ? 'shopUnitPackOne' : 'shopUnitPackMany', lang);
   return String(unit || '').toLowerCase();
 };
 
@@ -158,9 +166,9 @@ export default function ProductDetail() {
       <View style={[styles.root, { paddingTop: insets.top + 60, paddingHorizontal: 20 }]}>
         <EmptyState
           icon={<Sprout size={30} color={colors.ink2} />}
-          title="Not in the shop today"
-          message="This item has been taken off the list, or the link is old. Today’s harvest is a tap away."
-          action={{ title: 'See today’s list', onPress: () => router.replace('/(tabs)') }}
+          title={t('shopGoneTitle', lang)}
+          message={t('shopGoneBody', lang)}
+          action={{ title: t('shopSeeTodaysList', lang), onPress: () => router.replace('/(tabs)') }}
         />
       </View>
     );
@@ -174,7 +182,7 @@ export default function ProductDetail() {
       </View>
     );
   }
-  const t = tintOf(product.tint);
+  const tint = tintOf(product.tint);
   const lineTotal = Math.round(Number(product.pricePaise) * quantity);
   const aliases = (product.aliases || []).slice(0, 4);
   // The card grid hides the Add button on a sold-out product, but this screen did not — so a
@@ -224,7 +232,7 @@ export default function ProductDetail() {
               <GlassPill>
                 <DietMark diet={product.diet} size={14} />
                 <Small color={colors.ink2} style={{ fontFamily: fonts.bodyMedium }}>
-                  {product.diet === 'NONVEG' ? 'Non-vegetarian' : 'Vegetarian'}
+                  {t(product.diet === 'NONVEG' ? 'shopNonVegetarian' : 'shopVegetarian', lang)}
                 </Small>
               </GlassPill>
               {/* A product added from the console may have no farm recorded; an empty pill with a
@@ -241,7 +249,7 @@ export default function ProductDetail() {
                 <GlassPill>
                   <Scale size={13} color={colors.ink2} />
                   <Small color={colors.ink2} style={{ fontFamily: fonts.bodyMedium }}>
-                    Weighed at packing
+                    {t('shopWeighedAtPacking', lang)}
                   </Small>
                 </GlassPill>
               ) : null}
@@ -257,16 +265,18 @@ export default function ProductDetail() {
             </Text>
             <View style={styles.aliasRow}>
               {aliases.map((a) => (
-                <View key={a} style={[styles.alias, { backgroundColor: t.bg }]}>
-                  <Small color={t.fg}>{a}</Small>
+                <View key={a} style={[styles.alias, { backgroundColor: tint.bg }]}>
+                  <Small color={tint.fg}>{a}</Small>
                 </View>
               ))}
             </View>
             <View style={styles.priceRow}>
               <Money paise={product.pricePaise} variant="h1" />
               <Small muted style={{ marginBottom: 6 }}>
-                {UNIT_SUFFIX[product.unit]}
-                {product.unit === 'KG' ? ` · steps of ${Number(product.increment) * 1000} g` : ''}
+                {UNIT_SUFFIX[product.unit] ? t(UNIT_SUFFIX[product.unit], lang) : null}
+                {product.unit === 'KG'
+                  ? ` · ${t('shopStepsOf', lang, { g: Number(product.increment) * 1000 })}`
+                  : ''}
               </Small>
             </View>
 
@@ -274,13 +284,13 @@ export default function ProductDetail() {
             {/* States what WE do, and nothing about anyone else's produce: a line like "never sits in
                 a cold room, never waxed" casts doubt on other food, which the FSS claims regulations
                 (reg 10(5), 10(7)) do not allow. */}
-            <Label>How it reaches you</Label>
+            <Label>{t('shopHowItReachesYou', lang)}</Label>
             <Text variant="body" color={colors.ink2} style={{ marginTop: 6 }}>
               {product.variableWeight
-                ? 'Cut on the morning of delivery. The packer records the actual weight and your bill adjusts to it, within ±10%.'
+                ? t('shopReachWeighed', lang)
                 : product.farm
-                  ? `Picked at ${farmShort(product.farm)} after the evening cut-off, and at your door the next morning.`
-                  : 'Picked after the evening cut-off, and at your door the next morning.'}
+                  ? t('shopReachFarm', lang, { farm: farmShort(product.farm) })
+                  : t('shopReachPlain', lang)}
             </Text>
             {product.variableWeight ? (
               <View style={{ marginTop: 6 }}>
@@ -291,13 +301,21 @@ export default function ProductDetail() {
             <View style={styles.divider} />
             <View style={[styles.facts, { marginTop: 0 }]}>
               {[
-                ['Category', product.categoryName],
-                ['Sold by', product.unit === 'KG' ? 'weight' : product.unit.toLowerCase()],
+                [t('shopFactCategory', lang), categoryLabel(product, lang)],
+                [
+                  t('shopFactSoldBy', lang),
+                  SOLD_BY[product.unit]
+                    ? t(SOLD_BY[product.unit], lang)
+                    : product.unit.toLowerCase(),
+                ],
                 // "Daily cap" was our own word for it. What it means to a customer: we harvest only
                 // so much of this a day, so it can run out.
                 [
-                  'Per day',
-                  `up to ${product.dailyCap} ${unitPlural(product.unit, product.dailyCap)}`,
+                  t('shopFactPerDay', lang),
+                  t('shopUpTo', lang, {
+                    n: product.dailyCap,
+                    unit: unitPlural(product.unit, product.dailyCap, lang),
+                  }),
                 ],
               ].map(([k, v]) => (
                 <View key={k} style={styles.fact}>
@@ -320,7 +338,11 @@ export default function ProductDetail() {
           style={[StyleSheet.absoluteFill, styles.topFill, titleBar]}
         />
         <View style={styles.topRow}>
-          <Pressy onPress={() => router.back()} haptics="select" accessibilityLabel="Back">
+          <Pressy
+            onPress={() => router.back()}
+            haptics="select"
+            accessibilityLabel={t('back', lang)}
+          >
             <Glass tone="dark" radius={radius.pill} innerStyle={styles.iconBtn}>
               <ArrowLeft size={20} color={colors.inkOnDark} />
             </Glass>
@@ -328,7 +350,11 @@ export default function ProductDetail() {
           <Animated.View style={[{ flex: 1, alignItems: 'center' }, titleText]}>
             <Title numberOfLines={1}>{label}</Title>
           </Animated.View>
-          <Pressy onPress={() => router.push('/cart')} haptics="select" accessibilityLabel="Basket">
+          <Pressy
+            onPress={() => router.push('/cart')}
+            haptics="select"
+            accessibilityLabel={t('shopTabBasket', lang)}
+          >
             <Animated.View ref={bagRef} onLayout={bagLayout} collapsable={false} style={bagBounce}>
               <Glass tone="dark" radius={radius.pill} innerStyle={styles.iconBtn}>
                 <ShoppingBag size={19} color={colors.inkOnDark} />
@@ -360,7 +386,7 @@ export default function ProductDetail() {
         <Glass tone="dark" radius={radius.xl} liquid innerStyle={styles.bar}>
           <View style={{ flex: 1 }}>
             <Small color="rgba(243,245,239,0.65)">
-              {soldOut ? 'Sold out today' : quantity > 0 ? 'In your basket' : 'Add to basket'}
+              {t(soldOut ? 'soldOut' : quantity > 0 ? 'inBasket' : 'addToBasket', lang)}
             </Small>
             <Money
               paise={quantity > 0 ? lineTotal : product.pricePaise}
@@ -371,7 +397,7 @@ export default function ProductDetail() {
           </View>
           {soldOut ? (
             <GlassPill>
-              <Small color="rgba(243,245,239,0.75)">Back tomorrow</Small>
+              <Small color="rgba(243,245,239,0.75)">{t('backTomorrow', lang)}</Small>
             </GlassPill>
           ) : (
             <Stepper

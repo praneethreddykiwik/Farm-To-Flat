@@ -10,6 +10,15 @@
  * guess. A wrong product name is worse than an English one.
  */
 
+import { ACCT_STRINGS } from './i18n-acct.js';
+import { AUTH_STRINGS } from './i18n-auth.js';
+import { BUY_STRINGS } from './i18n-buy.js';
+import { LIB_STRINGS } from './i18n-lib.js';
+import { MEAL_STRINGS } from './i18n-meal.js';
+import { ORDER_STRINGS } from './i18n-orders.js';
+import { SHOP_STRINGS } from './i18n-shop.js';
+import { STAFF_STRINGS } from './i18n-staff.js';
+
 export const LANGUAGES = [
   { code: 'en', label: 'English', native: 'English' },
   { code: 'hi', label: 'Hindi', native: 'हिंदी' },
@@ -1139,6 +1148,22 @@ const STRINGS = {
   },
 };
 
+// Each area of the app keeps its words in its own file (i18n-orders.js, i18n-shop.js, …); they
+// are folded in here so every screen still reads from one table through `t`.
+/** Every area's own table, by file. Exported so one test can check them all the same way. */
+export const AREA_STRINGS = {
+  orders: ORDER_STRINGS,
+  lib: LIB_STRINGS,
+  auth: AUTH_STRINGS,
+  shop: SHOP_STRINGS,
+  buy: BUY_STRINGS,
+  acct: ACCT_STRINGS,
+  meal: MEAL_STRINGS,
+  staff: STAFF_STRINGS,
+};
+for (const extra of Object.values(AREA_STRINGS))
+  for (const code of Object.keys(extra)) Object.assign(STRINGS[code], extra[code]);
+
 /** Interface string in the chosen language, falling back to English. */
 /**
  * A string in the chosen language, falling back to English then to the key itself. `params` fills
@@ -1149,6 +1174,26 @@ export const t = (key, lang, params) => {
   const s = STRINGS[lang]?.[key] ?? STRINGS.en[key] ?? key;
   if (!params) return s;
   return s.replace(/\{(\w+)\}/g, (m, k) => (k in params ? String(params[k]) : m));
+};
+
+/** English sentence → its key, for the sentences helper code returns (built on first use). */
+let byEnglish = null;
+
+/**
+ * A sentence that helper code returned in English (a form check, "No connection…"), in the chosen
+ * language. Found by its exact English wording; anything not in the table — a message from the
+ * server, a name — comes back unchanged, so wrapping a string in this can never blank it.
+ * @param {any} text
+ * @param {string} [lang]
+ */
+export const tMsg = (text, lang) => {
+  if (!lang || lang === 'en' || typeof text !== 'string' || !text) return text;
+  if (!byEnglish) {
+    byEnglish = new Map();
+    for (const [k, v] of Object.entries(LIB_STRINGS.en)) if (!v.includes('{')) byEnglish.set(v, k);
+  }
+  const key = byEnglish.get(text);
+  return key ? t(key, lang) : text;
 };
 
 /**

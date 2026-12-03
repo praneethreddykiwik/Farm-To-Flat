@@ -4,6 +4,8 @@ import { env } from './env';
 import { kv } from './kv';
 import { CATEGORY_ACTIONS } from './notificationRoutes';
 import { LIVE_STEPS, isLiveStatus } from './liveOrder';
+import { t, tMsg } from './i18n';
+import { deviceLang } from './lang';
 
 // Remembers that we have already shown the OS notification prompt once and been turned down, so a
 // cold start doesn't ask again. Android only stops offering the dialog after two refusals, which
@@ -36,12 +38,14 @@ export function configureNotifications() {
  * screen (lib/notificationRoutes.js) — none acts silently in the background.
  */
 export async function registerCategories() {
+  // In the language saved on the phone; English is exactly the titles in notificationRoutes.js.
+  const lang = deviceLang();
   for (const [id, actions] of Object.entries(CATEGORY_ACTIONS)) {
     await Notifications.setNotificationCategoryAsync(
       id,
       actions.map((a) => ({
         identifier: a.identifier,
-        buttonTitle: a.buttonTitle,
+        buttonTitle: tMsg(a.buttonTitle, lang),
         options: { opensAppToForeground: true, isDestructive: !!a.destructive },
       })),
     );
@@ -63,7 +67,7 @@ const ORDER_LIVE_CHANNEL = 'order-live';
 export async function ensureAndroidChannels() {
   if (Platform.OS !== 'android') return;
   await Notifications.setNotificationChannelAsync('orders', {
-    name: 'Order updates',
+    name: t('libChanOrders', deviceLang()),
     importance: Notifications.AndroidImportance.HIGH,
     vibrationPattern: [0, 200, 120, 200],
     lightColor: '#1E7A4C',
@@ -71,7 +75,7 @@ export async function ensureAndroidChannels() {
   // Low importance + no vibration: the live card sits quietly in the shade and updates silently as
   // the order advances, instead of buzzing on every step.
   await Notifications.setNotificationChannelAsync(ORDER_LIVE_CHANNEL, {
-    name: 'Live order status',
+    name: t('libChanLive', deviceLang()),
     importance: Notifications.AndroidImportance.LOW,
     vibrationPattern: [0],
     lightColor: '#1E7A4C',
@@ -149,13 +153,17 @@ export async function presentOrderLive(order) {
   try {
     await ensureAndroidChannels();
     const step = LIVE_STEPS.indexOf(order.status) + 1;
-    const [title, body] = LIVE_COPY[order.status] || ['Your order', ''];
+    // The saved language; English reads exactly as LIVE_COPY above.
+    const lang = deviceLang();
+    const known = !!LIVE_COPY[order.status];
+    const title = known ? t(`libNote_${order.status}`, lang) : t('libNoteYourOrder', lang);
+    const body = known ? t(`libNoteBody_${order.status}`, lang) : '';
     await Notifications.scheduleNotificationAsync({
       identifier: ORDER_LIVE_ID,
       content: {
         title: `${title}`,
         body: order.windowLabel ? `${body} · ${order.windowLabel}` : body,
-        subtitle: `${progressDots(step)}  ${order.orderNumber} · step ${step} of 4`,
+        subtitle: `${progressDots(step)}  ${order.orderNumber} · ${t('libNoteStep', lang, { step })}`,
         data: { orderId: order.orderId, status: order.status },
         color: '#1E7A4C',
         sticky: true, // ongoing — the customer can't swipe it away while the order is live

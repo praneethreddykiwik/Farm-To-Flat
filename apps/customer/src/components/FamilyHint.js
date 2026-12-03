@@ -10,6 +10,19 @@ import { colors, radius } from '../theme';
 import { formatQty } from '../ui/Stepper';
 import { headcount, topUpTo } from '../lib/household';
 import { selectHousehold } from '../features/household/householdSlice';
+import { selectLanguage } from '../features/ui/uiSlice';
+import { productLabel, t } from '../lib/i18n';
+
+/**
+ * "2 adults, 1 child" in the reader's language. English is householdLabel's own wording.
+ * @param {any} h @param {string} [lang]
+ */
+export function householdWords(h, lang = 'en') {
+  if (!h || !lang || lang === 'en') return householdLabel(h);
+  const a = t(h.adults === 1 ? 'shopAdultOne' : 'shopAdultMany', lang, { n: h.adults });
+  if (!h.children) return a;
+  return `${a}, ${t(h.children === 1 ? 'shopChildOne' : 'shopChildMany', lang, { n: h.children })}`;
+}
 
 /**
  * Under a basket line whose quantity looks light for the household: what one meal usually takes,
@@ -20,6 +33,7 @@ import { selectHousehold } from '../features/household/householdSlice';
  */
 export function FamilyHint({ product, quantity, onTopUp }) {
   const household = useSelector(selectHousehold);
+  const lang = useSelector(selectLanguage);
   const need = product ? topUpTo(product, quantity, household) : null;
   if (!need) return null;
   return (
@@ -28,13 +42,16 @@ export function FamilyHint({ product, quantity, onTopUp }) {
       haptics="soft"
       scale={0.98}
       style={styles.hint}
-      accessibilityLabel={`May be light for ${headcount(household)}. Make it ${formatQty(need, product.unit)}`}
+      accessibilityLabel={t('shopLightForA11y', lang, {
+        n: headcount(household),
+        qty: formatQty(need, product.unit, lang),
+      })}
     >
       <UsersRound size={13} color={colors.leafDeep} strokeWidth={2.2} />
       <Small color={colors.leafDeep} style={styles.text} numberOfLines={2}>
-        May be light for {headcount(household)} ·{' '}
+        {t('shopLightFor', lang, { n: headcount(household) })}{' '}
         <Small color={colors.leafDeep} style={styles.strong}>
-          make it {formatQty(need, product.unit)}
+          {t('shopMakeItLower', lang, { qty: formatQty(need, product.unit, lang) })}
         </Small>
       </Small>
     </Pressy>
@@ -42,13 +59,17 @@ export function FamilyHint({ product, quantity, onTopUp }) {
 }
 
 /** The words used in the toast when something is first added in a quantity that looks light. */
-export function lightFor(product, quantity, household) {
+export function lightFor(product, quantity, household, lang = 'en') {
   const need = topUpTo(product, quantity, household);
   if (!need) return null;
   return {
     need,
-    title: `May be light for your family of ${headcount(household)}`,
-    message: `${formatQty(quantity, product.unit)} of ${product.name} — about ${formatQty(need, product.unit)} covers one meal.`,
+    title: t('shopLightTitle', lang, { n: headcount(household) }),
+    message: t('shopLightMessage', lang, {
+      qty: formatQty(quantity, product.unit, lang),
+      name: productLabel(product, lang),
+      need: formatQty(need, product.unit, lang),
+    }),
   };
 }
 
@@ -60,6 +81,7 @@ export function lightFor(product, quantity, household) {
  */
 export function FamilyCheck({ items, byId, style }) {
   const household = useSelector(selectHousehold);
+  const lang = useSelector(selectLanguage);
   if (!household) return null;
   const light = (items || [])
     .map((it) => ({ it, product: byId.get(it.productId) }))
@@ -73,10 +95,11 @@ export function FamilyCheck({ items, byId, style }) {
             <UsersRound size={17} color={colors.leafDeep} strokeWidth={2.2} />
           </View>
           <View style={{ flex: 1 }}>
-            <Text variant="bodyMedium">Enough for everyone?</Text>
+            <Text variant="bodyMedium">{t('shopEnoughForEveryone', lang)}</Text>
             <Small muted>
-              For {householdLabel(household)}, {light.length === 1 ? 'this looks' : 'these look'} a
-              little light for one meal.
+              {t(light.length === 1 ? 'shopLooksLightOne' : 'shopLooksLightMany', lang, {
+                household: householdWords(household, lang),
+              })}
             </Small>
           </View>
         </View>
@@ -90,6 +113,7 @@ export function FamilyCheck({ items, byId, style }) {
 
 function CheckRow({ product }) {
   const household = useSelector(selectHousehold);
+  const lang = useSelector(selectLanguage);
   const { quantity, setQuantity } = useCartLine(product);
   const need = topUpTo(product, quantity, household);
   if (!need) return null;
@@ -97,10 +121,13 @@ function CheckRow({ product }) {
     <View style={styles.checkRow}>
       <View style={{ flex: 1 }}>
         <Text variant="smallMedium" numberOfLines={1}>
-          {product.name}
+          {productLabel(product, lang)}
         </Text>
         <Small muted>
-          {formatQty(quantity, product.unit)} now · about {formatQty(need, product.unit)} covers it
+          {t('shopNowAboutCovers', lang, {
+            qty: formatQty(quantity, product.unit, lang),
+            need: formatQty(need, product.unit, lang),
+          })}
         </Small>
       </View>
       <Pressy
@@ -111,10 +138,13 @@ function CheckRow({ product }) {
         haptics="none"
         scale={0.95}
         style={styles.checkBtn}
-        accessibilityLabel={`Make ${product.name} ${formatQty(need, product.unit)}`}
+        accessibilityLabel={t('shopMakeNameA11y', lang, {
+          name: productLabel(product, lang),
+          qty: formatQty(need, product.unit, lang),
+        })}
       >
         <Small color={colors.inkOnDark} style={{ fontSize: 12.5 }}>
-          Make it {formatQty(need, product.unit)}
+          {t('shopMakeIt', lang, { qty: formatQty(need, product.unit, lang) })}
         </Small>
       </Pressy>
     </View>

@@ -20,6 +20,7 @@ import { useGetOrderQuery } from '../../src/api/api';
 import { colors, fonts, radius } from '../../src/theme';
 import { formatDateShort, windowLabel } from '../../src/lib/dates';
 import { selectLanguage } from '../../src/features/ui/uiSlice';
+import { t } from '../../src/lib/i18n';
 import { useSelector } from 'react-redux';
 
 function Burst() {
@@ -75,10 +76,9 @@ export default function OrderSuccess() {
           entering={FadeInDown.delay(300).duration(500).springify().damping(18)}
           style={{ alignItems: 'center', marginTop: 28 }}
         >
-          <Text style={styles.title}>Locked in.</Text>
+          <Text style={styles.title}>{t('buyLockedIn', lang)}</Text>
           <Small color="rgba(243,245,239,0.7)" center style={{ marginTop: 8, maxWidth: 280 }}>
-            The field gets your list tonight. We’ll message you when it’s packed and again when it
-            leaves.
+            {t('buySuccessBody', lang)}
           </Small>
         </Animated.View>
         {order ? (
@@ -89,7 +89,7 @@ export default function OrderSuccess() {
             <Glass tone="dark" radius={radius.xl} innerStyle={styles.card}>
               <View style={styles.row}>
                 <Small color="rgba(243,245,239,0.6)" style={{ flexShrink: 0 }}>
-                  Order
+                  {t('buyOrderLabel', lang)}
                 </Small>
                 <Mono
                   color={colors.sprout}
@@ -101,7 +101,7 @@ export default function OrderSuccess() {
               </View>
               <View style={styles.row}>
                 <Small color="rgba(243,245,239,0.6)" style={{ flexShrink: 0 }}>
-                  Arrives
+                  {t('buyArrivesLabel', lang)}
                 </Small>
                 <Text
                   variant="bodyMedium"
@@ -114,7 +114,7 @@ export default function OrderSuccess() {
               </View>
               <View style={styles.row}>
                 <Small color="rgba(243,245,239,0.6)" style={{ flexShrink: 0 }}>
-                  To
+                  {t('buyToLabel', lang)}
                 </Small>
                 <Text
                   variant="bodyMedium"
@@ -131,12 +131,12 @@ export default function OrderSuccess() {
       </View>
       <Animated.View entering={FadeInDown.delay(640).duration(500)} style={{ paddingBottom: 8 }}>
         <Button
-          title="Track this order"
+          title={t('buyTrackOrder', lang)}
           variant="accent"
           onPress={() => router.replace({ pathname: '/order/[id]', params: { id } })}
         />
         <Button
-          title="Back to catalog"
+          title={t('buyBackToCatalog', lang)}
           variant="glass"
           onPress={() => router.replace('/(tabs)')}
           style={{ marginTop: 6 }}

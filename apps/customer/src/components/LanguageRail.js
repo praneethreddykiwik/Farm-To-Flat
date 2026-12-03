@@ -12,9 +12,9 @@ import Animated, {
 } from 'react-native-reanimated';
 import { Text } from '../ui';
 import { colors, fonts } from '../theme';
-import { RAIL_WORDS } from '../lib/i18n';
+import { RAIL_WORDS, t } from '../lib/i18n';
 import { useSelector } from 'react-redux';
-import { selectReducedMotion } from '../features/ui/uiSlice';
+import { selectLanguage, selectReducedMotion } from '../features/ui/uiSlice';
 import { useIsFocused } from 'expo-router';
 import { lowEnd } from '../lib/deviceTier';
 
@@ -36,6 +36,7 @@ import { lowEnd } from '../lib/deviceTier';
  */
 export function LanguageRail({ speed = 42, scrollY, endY }) {
   const reduced = useSelector(selectReducedMotion);
+  const lang = useSelector(selectLanguage);
   const focused = useIsFocused();
   // Whether the strip is still on screen, worked out from how far the page has scrolled. Kept in
   // here so that crossing the line redraws this strip and nothing else.
@@ -80,7 +81,7 @@ export function LanguageRail({ speed = 42, scrollY, endY }) {
   const style = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
 
   return (
-    <View style={styles.root} accessibilityRole="text" accessibilityLabel="Fresh from the farm">
+    <View style={styles.root} accessibilityRole="text" accessibilityLabel={t('shopRailA11y', lang)}>
       <Animated.View style={[styles.track, style]}>
         <RailCopy items={items} onLayout={onLayout} />
         {/* The second copy is what makes the loop seamless; it must not be read out twice. */}

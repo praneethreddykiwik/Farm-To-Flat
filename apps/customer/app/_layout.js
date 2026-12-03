@@ -37,6 +37,7 @@ import { FlyToBagHost } from '../src/components/FlyToBag';
 import { KeyboardDoneBar } from '../src/ui/KeyboardDone';
 import { retrySessionNow, useSessionBootstrap } from '../src/hooks/useSession';
 import { selectAuth } from '../src/features/auth/authSlice';
+import { t } from '../src/lib/i18n';
 import {
   ROLE_META,
   roleResolved,
@@ -64,7 +65,7 @@ import { initTracking, readInstallReferrerOnce, track } from '../src/lib/trackin
 // on the very first launch after an install (Android), before anything else can clear it.
 initTracking(store.dispatch, api.endpoints.trackEvent);
 readInstallReferrerOnce();
-import { hydrateLanguage, readSavedLanguage } from '../src/features/ui/uiSlice';
+import { hydrateLanguage, readSavedLanguage, selectLanguage } from '../src/features/ui/uiSlice';
 
 // ESM imports are hoisted, so this still runs before any component renders — which is the point:
 // a crash during the first render is exactly the one worth catching.
@@ -279,20 +280,21 @@ function AuthGate({ ready }) {
  * routed the moment it answers.
  */
 function SigningInCover() {
+  const lang = useSelector(selectLanguage);
   const [lifted, setLifted] = useState(false);
   useEffect(() => {
-    const t = setTimeout(() => setLifted(true), 6000);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setLifted(true), 6000);
+    return () => clearTimeout(timer);
   }, []);
   if (lifted) return null;
   return (
     <View
       style={styles.signingIn}
       accessibilityRole="progressbar"
-      accessibilityLabel="Signing you in"
+      accessibilityLabel={t('authSigningIn', lang)}
     >
       <ActivityIndicator color={colors.leaf} size="large" />
-      <Text style={styles.signingInText}>Signing you in…</Text>
+      <Text style={styles.signingInText}>{t('authSigningInDots', lang)}</Text>
     </View>
   );
 }
@@ -304,24 +306,23 @@ function SigningInCover() {
  * cuts the wait between them short.
  */
 function ReconnectingCover() {
+  const lang = useSelector(selectLanguage);
   return (
     <View
       style={styles.signingIn}
       accessibilityRole="progressbar"
-      accessibilityLabel="Reconnecting"
+      accessibilityLabel={t('authReconnecting', lang)}
     >
       <ActivityIndicator color={colors.leaf} size="large" />
-      <Text style={styles.signingInText}>Reconnecting…</Text>
-      <Text style={styles.reconnectHint}>
-        {"You're still signed in. We'll carry on when the network does."}
-      </Text>
+      <Text style={styles.signingInText}>{t('authReconnectingDots', lang)}</Text>
+      <Text style={styles.reconnectHint}>{t('authStillSignedIn', lang)}</Text>
       <Pressable
         onPress={retrySessionNow}
         accessibilityRole="button"
         hitSlop={12}
         style={styles.reconnectBtn}
       >
-        <Text style={styles.reconnectBtnText}>Try again now</Text>
+        <Text style={styles.reconnectBtnText}>{t('authTryAgainNow', lang)}</Text>
       </Pressable>
     </View>
   );
@@ -468,7 +469,7 @@ export default function RootLayout() {
   // Outermost, so a render error anywhere — providers included — lands on a "Something went wrong
   // / Reload" screen and is reported, instead of a blank app (review #43, 21 Nov 2026).
   return (
-    <AppErrorBoundary>
+    <AppErrorBoundary getLang={() => selectLanguage(store.getState())}>
       <GestureHandlerRootView style={styles.root}>
         <SafeAreaProvider>
           <Provider store={store}>

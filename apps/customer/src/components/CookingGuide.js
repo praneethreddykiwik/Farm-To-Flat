@@ -9,13 +9,21 @@ import { colors, fonts, radius } from '../theme';
 import { haptic } from '../lib/haptics';
 import { lowEnd } from '../lib/deviceTier';
 import { ideas, suggest } from '../lib/cookbook';
-import { productLabel } from '../lib/i18n';
+import { productLabel, t } from '../lib/i18n';
 import { api } from '../api/api';
 import { useCartLine } from '../hooks/useCart';
 import { selectDietPref, selectLanguage, showToast } from '../features/ui/uiSlice';
 import { selectHousehold } from '../features/household/householdSlice';
+import { householdWords } from './FamilyHint';
 
-const UNIT = { KG: '/kg', BUNCH: '/bunch', PIECE: '/pc', DOZEN: '/dozen', PACK: '/pack' };
+// Keys, put into the reader's language where the price is drawn.
+const UNIT = {
+  KG: 'shopSlashKg',
+  BUNCH: 'shopSlashBunch',
+  PIECE: 'shopSlashPiece',
+  DOZEN: 'shopSlashDozen',
+  PACK: 'shopSlashPack',
+};
 const CARD_W = 172;
 
 /**
@@ -38,6 +46,7 @@ const CARD_W = 172;
  *   answer to show.
  */
 export function CookingGuide({ products, basket, onReveal }) {
+  const lang = useSelector(selectLanguage);
   const diet = useSelector(selectDietPref);
   const household = useSelector(selectHousehold);
   const [text, setText] = useState('');
@@ -99,17 +108,16 @@ export function CookingGuide({ products, basket, onReveal }) {
             <View style={styles.kicker}>
               <Sparkles size={12} color={colors.sprout} />
               <Small color={colors.sprout} style={styles.kickerText}>
-                KITCHEN GUIDE
+                {t('shopKitchenGuide', lang)}
               </Small>
             </View>
             <Text variant="h2" color={colors.inkOnDark} style={{ marginTop: 2 }}>
-              What are you cooking?
+              {t('shopWhatCooking', lang)}
             </Text>
           </View>
         </View>
         <Small color="rgba(243,245,239,0.72)" style={{ marginTop: 8 }}>
-          Name the dish. I’ll line up what goes into it from today’s harvest — and what would make
-          it better.
+          {t('shopCookIntro', lang)}
         </Small>
 
         <View style={styles.ask}>
@@ -118,21 +126,21 @@ export function CookingGuide({ products, basket, onReveal }) {
             value={text}
             onChangeText={setText}
             onSubmitEditing={() => ask(text)}
-            placeholder="Tomato curry, sambar, biryani…"
+            placeholder={t('shopCookPlaceholder', lang)}
             placeholderTextColor="rgba(243,245,239,0.45)"
             returnKeyType="search"
             autoCapitalize="sentences"
             autoCorrect={false}
             maxLength={60}
             style={styles.input}
-            accessibilityLabel="What are you cooking?"
+            accessibilityLabel={t('shopWhatCooking', lang)}
           />
           {asked ? (
             <Pressy
               onPress={clear}
               haptics="select"
               style={styles.clear}
-              accessibilityLabel="Clear"
+              accessibilityLabel={t('shopClear', lang)}
             >
               <X size={16} color="rgba(243,245,239,0.7)" />
             </Pressy>
@@ -142,7 +150,7 @@ export function CookingGuide({ products, basket, onReveal }) {
             haptics="none"
             scale={0.92}
             style={styles.go}
-            accessibilityLabel="Show me what goes into it"
+            accessibilityLabel={t('shopShowWhatGoes', lang)}
           >
             <ArrowRight size={20} color={colors.ink} strokeWidth={2.5} />
           </Pressy>
@@ -177,7 +185,7 @@ export function CookingGuide({ products, basket, onReveal }) {
       {asked && !answer ? (
         <Animated.View entering={FadeIn.duration(200)} style={styles.none}>
           <Small muted center>
-            Nothing on today’s shelf matches that. Try the name of a dish, or of a vegetable.
+            {t('shopCookNoMatch', lang)}
           </Small>
         </Animated.View>
       ) : null}
@@ -192,6 +200,16 @@ const wantOf = (x) => Number(x.quantity) || Number(x.product.increment) || 1;
 
 function Answer({ answer, onAsk }) {
   const dispatch = useDispatch();
+  const lang = useSelector(selectLanguage);
+  const household = useSelector(selectHousehold);
+  // The cookbook words "who it is for" in English; other languages are worded here from the same
+  // household numbers (two people until they are set).
+  const who =
+    lang === 'en'
+      ? answer.forLabel
+      : household
+        ? householdWords(household, lang)
+        : t('shopTwoPeople', lang);
   const [adding, setAdding] = useState(false);
   const missing = answer.picks.filter((x) => x.role === 'needs' && !x.enough);
   const missingPaise = missing.reduce(
@@ -216,12 +234,17 @@ function Answer({ answer, onAsk }) {
       }
       dispatch(
         showToast({
-          title: `Added ${missing.length} for ${answer.title.toLowerCase()}`,
+          title: t('shopAddedFor', lang, {
+            n: missing.length,
+            dish: answer.title.toLowerCase(),
+          }),
           tone: 'success',
         }),
       );
     } catch (e) {
-      dispatch(showToast({ title: e?.message || 'Could not add everything', tone: 'error' }));
+      dispatch(
+        showToast({ title: e?.message || t('shopCouldNotAddEverything', lang), tone: 'error' }),
+      );
     } finally {
       setAdding(false);
     }
@@ -234,13 +257,13 @@ function Answer({ answer, onAsk }) {
       <View style={styles.answerHead}>
         <View style={{ flex: 1 }}>
           <Small muted style={styles.for}>
-            FOR
+            {t('shopFor', lang)}
           </Small>
           <Text variant="h2" numberOfLines={1}>
             {answer.title}
           </Text>
           <Small muted style={{ marginTop: 2 }}>
-            {`Amounts for ${answer.forLabel}`}
+            {t('shopAmountsFor', lang, { who })}
           </Small>
         </View>
         {answer.total > 0 ? <Progress have={answer.have} total={answer.total} /> : null}
@@ -252,7 +275,7 @@ function Answer({ answer, onAsk }) {
       ) : null}
       {answer.others?.length ? (
         <View style={styles.others}>
-          <Small muted>Or did you mean</Small>
+          <Small muted>{t('shopOrDidYouMean', lang)}</Small>
           {answer.others.map((o) => (
             <Pressy
               key={o.id}
@@ -287,7 +310,7 @@ function Answer({ answer, onAsk }) {
 
       {answer.kitchen?.length ? (
         <View style={styles.kitchen}>
-          <Small style={{ fontFamily: fonts.bodySemi }}>From your kitchen</Small>
+          <Small style={{ fontFamily: fonts.bodySemi }}>{t('shopFromYourKitchen', lang)}</Small>
           <Small muted style={{ marginTop: 3 }}>
             {answer.kitchen.join(' · ')}
           </Small>
@@ -296,7 +319,7 @@ function Answer({ answer, onAsk }) {
 
       {missing.length ? (
         <Button
-          title={`Add the ${missing.length} you’re missing`}
+          title={t('shopAddMissing', lang, { n: missing.length })}
           trailing={<Money paise={missingPaise} variant="bodyMedium" color={colors.ink} />}
           variant="accent"
           size="md"
@@ -308,7 +331,7 @@ function Answer({ answer, onAsk }) {
         <View style={styles.ready}>
           <Check size={16} color={colors.leafDeep} strokeWidth={2.6} />
           <Small color={colors.leafDeep} style={{ fontFamily: fonts.bodySemi }}>
-            You have everything this dish needs.
+            {t('shopHaveEverything', lang)}
           </Small>
         </View>
       ) : null}
@@ -318,15 +341,17 @@ function Answer({ answer, onAsk }) {
 
 /** "2 of 4" with a dot for each thing the dish needs. */
 function Progress({ have, total }) {
+  const lang = useSelector(selectLanguage);
+  const words = t('shopOfInBasket', lang, { have, total });
   return (
-    <View style={styles.progress} accessibilityLabel={`${have} of ${total} in your basket`}>
+    <View style={styles.progress} accessibilityLabel={words}>
       <View style={styles.dots}>
         {Array.from({ length: total }, (_, i) => (
           <View key={i} style={[styles.dot, i < have && styles.dotOn]} />
         ))}
       </View>
       <Small muted style={{ fontSize: 11 }}>
-        {have} of {total} in your basket
+        {words}
       </Small>
     </View>
   );
@@ -361,13 +386,16 @@ function Pick({ pick }) {
             style={styles.tagText}
             color={have || role === 'needs' ? colors.inkOnDark : colors.ink}
           >
-            {have
-              ? 'IN BASKET'
-              : inBasket
-                ? 'ADD MORE'
-                : role === 'needs'
-                  ? 'NEEDED'
-                  : 'MAKES IT BETTER'}
+            {t(
+              have
+                ? 'shopTagInBasket'
+                : inBasket
+                  ? 'shopTagAddMore'
+                  : role === 'needs'
+                    ? 'shopTagNeeded'
+                    : 'shopTagBetter',
+              lang,
+            )}
           </Small>
         </View>
       </View>
@@ -376,11 +404,11 @@ function Pick({ pick }) {
       </Text>
       <Text numberOfLines={1}>
         <Money paise={product.pricePaise} variant="smallMedium" />
-        <Small muted>{` ${UNIT[product.unit] || ''}`}</Small>
+        <Small muted>{` ${UNIT[product.unit] ? t(UNIT[product.unit], lang) : ''}`}</Small>
       </Text>
       {amount ? (
         <Small color={colors.leafDeep} style={styles.amount} numberOfLines={1}>
-          {`About ${amount}`}
+          {t('shopAbout', lang, { amount })}
         </Small>
       ) : null}
       {/* The one line: why this, for this dish. Three lines of room so it is never cut mid-thought. */}

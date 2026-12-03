@@ -7,7 +7,7 @@ import { Button, Glass, Input, Money, ProductImage, Small, Text } from '../ui';
 import { Stepper } from '../ui/Stepper';
 import { DietToggle } from './DietToggle';
 import { colors, radius } from '../theme';
-import { productLabel } from '../lib/i18n';
+import { productLabel, t } from '../lib/i18n';
 import { selectDietPref, filterByDiet } from '../features/ui/uiSlice';
 
 const UNIT_SUFFIX = { KG: '/kg', G: '/100g', PIECE: ' each', BUNCH: '/bunch' };
@@ -97,12 +97,8 @@ export const AddItemsSheet = /** @type {any} */ (
     return (
       <Sheet
         ref={ref}
-        title={phase === 'review' ? 'Confirm these items' : 'Add items'}
-        subtitle={
-          phase === 'review'
-            ? 'Review what joins this order. Remove anything you changed your mind about.'
-            : "They'll join this order and arrive in the same delivery."
-        }
+        title={phase === 'review' ? t('buyAddConfirmTitle', lang) : t('buyAddItems', lang)}
+        subtitle={phase === 'review' ? t('buyAddReviewSub', lang) : t('buyAddPickSub', lang)}
         snapPoints={['86%']}
         scroll
         onDismiss={reset}
@@ -114,7 +110,7 @@ export const AddItemsSheet = /** @type {any} */ (
               <Input
                 value={q}
                 onChangeText={setQ}
-                placeholder="Search produce"
+                placeholder={t('buySearchProduce', lang)}
                 style={{ flex: 1 }}
                 autoCapitalize="none"
               />
@@ -158,7 +154,9 @@ export const AddItemsSheet = /** @type {any} */ (
               })}
               {shown.length === 0 ? (
                 <Small muted center style={{ paddingVertical: 24 }}>
-                  {q.trim() ? `Nothing matches “${q}”.` : 'Nothing available to add right now.'}
+                  {q.trim()
+                    ? t('buyNothingMatches', lang, { query: q })
+                    : t('buyNothingToAdd', lang)}
                 </Small>
               ) : null}
             </View>
@@ -167,8 +165,11 @@ export const AddItemsSheet = /** @type {any} */ (
             <Button
               title={
                 lineCount === 0
-                  ? 'Add items'
-                  : `Review ${lineCount} item${lineCount > 1 ? 's' : ''} · ${rupees(estPaise)}+`
+                  ? t('buyAddItems', lang)
+                  : t(lineCount > 1 ? 'buyReviewMany' : 'buyReviewOne', lang, {
+                      n: lineCount,
+                      amount: rupees(estPaise),
+                    })
               }
               variant="accent"
               onPress={() => setPhase('review')}
@@ -204,7 +205,7 @@ export const AddItemsSheet = /** @type {any} */ (
                       hitSlop={10}
                       style={styles.remove}
                       accessibilityRole="button"
-                      accessibilityLabel={`Remove ${label}`}
+                      accessibilityLabel={`${t('remove', lang)} ${label}`}
                     >
                       <X size={16} color={colors.ink2} />
                     </Pressable>
@@ -213,7 +214,7 @@ export const AddItemsSheet = /** @type {any} */ (
               })}
               {lineCount === 0 ? (
                 <Small muted center style={{ paddingVertical: 24 }}>
-                  Nothing left to add. Go back to pick some items.
+                  {t('buyNothingLeftToAdd', lang)}
                 </Small>
               ) : null}
             </View>
@@ -222,8 +223,11 @@ export const AddItemsSheet = /** @type {any} */ (
             <Button
               title={
                 lineCount === 0
-                  ? 'Confirm'
-                  : `Confirm & add ${lineCount} item${lineCount > 1 ? 's' : ''} · ${rupees(estPaise)}+`
+                  ? t('buyConfirm', lang)
+                  : t(lineCount > 1 ? 'buyConfirmAddMany' : 'buyConfirmAddOne', lang, {
+                      n: lineCount,
+                      amount: rupees(estPaise),
+                    })
               }
               variant="accent"
               onPress={confirm}
@@ -231,7 +235,7 @@ export const AddItemsSheet = /** @type {any} */ (
               disabled={lineCount === 0 || busy}
             />
             <Button
-              title="Back to items"
+              title={t('buyBackToItems', lang)}
               variant="ghost"
               onPress={() => setPhase('pick')}
               disabled={busy}
@@ -240,8 +244,7 @@ export const AddItemsSheet = /** @type {any} */ (
           </>
         )}
         <Small muted center style={{ marginTop: 8 }}>
-          Final total includes delivery &amp; taxes on the larger order — you&apos;ll see the exact
-          amount before paying.
+          {t('buyFinalTotalNote', lang)}
         </Small>
       </Sheet>
     );

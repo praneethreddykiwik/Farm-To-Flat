@@ -13,6 +13,8 @@ import { selectAiVisible, selectRoleState } from '../features/role/roleSlice';
 import { daySkipped, selectScheduled } from '../features/plan/planSlice';
 import { showToast } from '../features/ui/uiSlice';
 import { formatDateShort, todayISO } from '../lib/dates';
+import { t } from '../lib/i18n';
+import { deviceLang } from '../lib/lang';
 import {
   buildCard,
   cardSignature,
@@ -93,7 +95,7 @@ export function useOrderIsland() {
         dispatch(daySkipped({ id: p.id, date }));
         dispatch(
           showToast({
-            title: `Skipped ${formatDateShort(date)}`,
+            title: t('libIslandSkipped', deviceLang(), { date: formatDateShort(date) }),
             message: 'Nothing was ordered and nothing was charged.',
             tone: 'neutral',
           }),
@@ -127,7 +129,13 @@ export function useOrderIsland() {
         );
       const card = placed
         ? null
-        : buildCard({ plan, windows: windows?.windows, quote: priced?.quote, now });
+        : buildCard({
+            plan,
+            windows: windows?.windows,
+            quote: priced?.quote,
+            now,
+            lang: deviceLang(),
+          });
       const known =
         !!catalog && (!plan || (!!orders && !!windows && (!!priced || quoteFailed)) || placed);
       const saved = savedIsland();

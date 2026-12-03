@@ -6,6 +6,9 @@ import { colors, radius } from '../theme';
 import { canTakePhotos, pickPhoto } from '../lib/photoPicker';
 import { useAiIdentifyMutation } from '../api/api';
 import { haptic } from '../lib/haptics';
+import { useSelector } from 'react-redux';
+import { selectLanguage } from '../features/ui/uiSlice';
+import { t } from '../lib/i18n';
 
 /**
  * Lens — point the camera at a vegetable and we find it in the catalogue.
@@ -21,6 +24,7 @@ import { haptic } from '../lib/haptics';
  * @param {{ onResult: (r: any) => void, onError?: (m: string) => void }} props
  */
 export function LensButton({ onResult, onError }) {
+  const lang = useSelector(selectLanguage);
   const [identify] = useAiIdentifyMutation();
   const [busy, setBusy] = useState(false);
   if (!canTakePhotos()) return null;
@@ -46,7 +50,7 @@ export function LensButton({ onResult, onError }) {
       haptic.success();
       onResult(r);
     } catch (e) {
-      onError?.(e?.data?.error?.message || e?.message || 'Could not read that photo.');
+      onError?.(e?.data?.error?.message || e?.message || t('shopLensFail', lang));
     } finally {
       setBusy(false);
     }
@@ -56,9 +60,9 @@ export function LensButton({ onResult, onError }) {
     <Pressy
       onPress={run}
       haptics="tap"
-      accessibilityLabel="Search by photo"
+      accessibilityLabel={t('shopSearchByPhoto', lang)}
       accessibilityRole="button"
-      accessibilityHint="Opens the camera to identify a vegetable or fruit"
+      accessibilityHint={t('shopLensHint', lang)}
     >
       <View style={styles.lens}>
         {busy ? (

@@ -99,7 +99,11 @@ export default function Coupon() {
               {t('couponIntro', lang)}
             </Small>
           </View>
-          <Pressy onPress={() => router.back()} haptics="select" accessibilityLabel="Close">
+          <Pressy
+            onPress={() => router.back()}
+            haptics="select"
+            accessibilityLabel={t('close', lang)}
+          >
             <Glass radius={radius.pill} innerStyle={styles.close}>
               <X size={20} color={colors.ink} />
             </Glass>

@@ -221,8 +221,12 @@ export default function Checkout() {
   const finish = (order) => {
     haptic.success();
     notifyLocal(
-      'Order confirmed',
-      `${order.orderNumber} arrives ${formatDateShort(order.deliveryDate)}, ${windowLabel(order.window, null, lang).toLowerCase()}.`,
+      t('liveHead_CONFIRMED', lang),
+      t('buyNotifArrives', lang, {
+        number: order.orderNumber,
+        date: formatDateShort(order.deliveryDate),
+        window: windowLabel(order.window, null, lang).toLowerCase(),
+      }),
     );
     router.replace({ pathname: '/order/success', params: { id: order.id } });
   };
@@ -247,9 +251,8 @@ export default function Checkout() {
           showToast(
             result.declined
               ? {
-                  title: 'Payment declined',
-                  message:
-                    'Your bank or UPI app declined it. Nothing was charged — try another way.',
+                  title: t('buyPayDeclined', lang),
+                  message: t('buyPayDeclinedTryOther', lang),
                   tone: 'error',
                 }
               : {
@@ -368,8 +371,8 @@ export default function Checkout() {
             haptic.warning();
             dispatch(
               showToast({
-                title: 'Checking your payment',
-                message: 'If money left your account, this order confirms in a few minutes.',
+                title: t('buyCheckingPayment', lang),
+                message: t('buyCheckingPaymentBody', lang),
                 tone: 'neutral',
               }),
             );
@@ -392,7 +395,7 @@ export default function Checkout() {
         dispatch(
           showToast({
             title: t('paymentUnavailableTitle', lang),
-            message: 'We couldn’t start the payment. Your basket is safe — try again shortly.',
+            message: t('buyPayStartFailBasketSafe', lang),
             tone: 'error',
           }),
         );
@@ -437,7 +440,9 @@ export default function Checkout() {
         e?.code === 'COUPON_CAP_REACHED'
       ) {
         removeCoupon();
-        dispatch(showToast({ title: 'Coupon removed', message: e.message, tone: 'error' }));
+        dispatch(
+          showToast({ title: t('buyCouponRemoved', lang), message: e.message, tone: 'error' }),
+        );
       } else {
         dispatch(showToast({ title: e?.message || t('couldNotPlaceOrder', lang), tone: 'error' }));
       }
@@ -503,7 +508,7 @@ export default function Checkout() {
           title={
             chosenSlot
               ? `${formatDateShort(chosenSlot.date)} · ${windowLabel(chosenSlot.window, chosenWindow, lang)}`
-              : 'Choose a delivery window'
+              : t('chooseDeliveryWindow', lang)
           }
           subtitle={
             chosenSlot
@@ -554,8 +559,8 @@ export default function Checkout() {
                 onPress={() =>
                   dispatch(
                     showToast({
-                      title: 'Your wallet is empty',
-                      message: 'Add money to your wallet to pay with it.',
+                      title: t('buyWalletEmpty', lang),
+                      message: t('buyWalletEmptyBody', lang),
                       tone: 'neutral',
                     }),
                   )
@@ -772,7 +777,10 @@ export default function Checkout() {
         subtitle={
           address
             ? deliveryDayCount > 0
-              ? `${address.communityName} delivers ${deliveryDayCount} day${deliveryDayCount > 1 ? 's' : ''} a week`
+              ? t(deliveryDayCount > 1 ? 'buyDeliversDayMany' : 'buyDeliversDayOne', lang, {
+                  community: address.communityName,
+                  n: deliveryDayCount,
+                })
               : address.communityName
             : undefined
         }

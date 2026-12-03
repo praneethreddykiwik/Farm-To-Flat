@@ -1,11 +1,13 @@
 import React from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
-import { useDispatch } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, fonts } from '../theme';
 import { roleCleared } from '../features/role/roleSlice';
 import { useSignOut } from '../hooks/useSession';
+import { selectLanguage } from '../features/ui/uiSlice';
+import { t } from '../lib/i18n';
 
 /** The brand mark, shared with the app icon. */
 const MARK = require('../../assets/fooducia-mark.png');
@@ -19,6 +21,7 @@ export function StaffHeader({ title, subtitle, roleLabel, tabs, active }) {
   const dispatch = useDispatch();
   const signOut = useSignOut();
   const router = useRouter();
+  const lang = useSelector(selectLanguage);
   return (
     <View style={[styles.wrap, { paddingTop: insets.top + 10 }]}>
       <View style={styles.rail}>
@@ -37,7 +40,7 @@ export function StaffHeader({ title, subtitle, roleLabel, tabs, active }) {
           style={styles.signout}
           hitSlop={10}
         >
-          <Text style={styles.signoutText}>Sign out</Text>
+          <Text style={styles.signoutText}>{t('signOut', lang)}</Text>
         </Pressable>
       </View>
       <Text style={styles.title}>{title}</Text>
@@ -46,17 +49,17 @@ export function StaffHeader({ title, subtitle, roleLabel, tabs, active }) {
           notes — so give them a way between them rather than pinning each to one page. */}
       {tabs?.length ? (
         <View style={styles.tabs}>
-          {tabs.map((t) => {
-            const on = t.key === active;
+          {tabs.map((tab) => {
+            const on = tab.key === active;
             return (
               <Pressable
-                key={t.key}
-                onPress={() => (on ? null : router.replace(t.href))}
+                key={tab.key}
+                onPress={() => (on ? null : router.replace(tab.href))}
                 style={[styles.tab, on && styles.tabOn]}
                 accessibilityRole="tab"
                 accessibilityState={{ selected: on }}
               >
-                <Text style={[styles.tabText, on && styles.tabTextOn]}>{t.label}</Text>
+                <Text style={[styles.tabText, on && styles.tabTextOn]}>{tab.label}</Text>
               </Pressable>
             );
           })}

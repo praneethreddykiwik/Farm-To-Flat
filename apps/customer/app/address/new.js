@@ -8,18 +8,25 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Display, Glass, Pressy, Screen } from '../../src/ui';
 import { AddressForm } from '../../src/components/AddressForm';
 import { selectCustomer } from '../../src/features/auth/authSlice';
+import { selectLanguage } from '../../src/features/ui/uiSlice';
+import { t } from '../../src/lib/i18n';
 import { colors, radius } from '../../src/theme';
 
 export default function NewAddress() {
   const router = useRouter();
   const customer = useSelector(selectCustomer);
+  const lang = useSelector(selectLanguage);
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <BottomSheetModalProvider>
         <Screen edges={['top']}>
           <View style={styles.header}>
-            <Display>New address</Display>
-            <Pressy onPress={() => router.back()} haptics="select" accessibilityLabel="Close">
+            <Display>{t('authNewAddress', lang)}</Display>
+            <Pressy
+              onPress={() => router.back()}
+              haptics="select"
+              accessibilityLabel={t('close', lang)}
+            >
               <Glass radius={radius.pill} innerStyle={styles.close}>
                 <X size={20} color={colors.ink} />
               </Glass>

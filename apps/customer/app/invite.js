@@ -36,7 +36,7 @@ export default function Invite() {
           paddingBottom: insets.bottom + 40,
         }}
       >
-        <Pressy onPress={() => router.back()} haptics="select" accessibilityLabel="Back">
+        <Pressy onPress={() => router.back()} haptics="select" accessibilityLabel={t('back', lang)}>
           <Glass radius={radius.pill} innerStyle={styles.back}>
             <ArrowLeft size={20} color={colors.ink} />
           </Glass>
@@ -65,7 +65,9 @@ export default function Invite() {
               </Small>
               <Text
                 style={styles.code}
-                accessibilityLabel={`Code ${data?.code?.split('').join(' ') || ''}`}
+                accessibilityLabel={t('acctInviteCodeA11y', lang, {
+                  code: data?.code?.split('').join(' ') || '',
+                })}
               >
                 {isLoading ? '········' : data?.code}
               </Text>

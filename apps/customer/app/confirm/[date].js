@@ -22,7 +22,8 @@ import {
 } from '../../src/api/api';
 import { dayOrdered, daySkipped, selectScheduled } from '../../src/features/plan/planSlice';
 import { selectCustomer } from '../../src/features/auth/authSlice';
-import { showToast } from '../../src/features/ui/uiSlice';
+import { selectLanguage, showToast } from '../../src/features/ui/uiSlice';
+import { t } from '../../src/lib/i18n';
 import { mayAct } from '../../src/lib/orderIsland';
 import { askForIsland, claimIslandLink, orderIsland } from '../../src/lib/orderIslandNative';
 import { orderForMeals, quoteLines } from '../../src/lib/planOrder';
@@ -53,6 +54,7 @@ export default function ConfirmDay() {
   const insets = useSafeAreaInsets();
   const dispatch = useDispatch();
   const customer = useSelector(selectCustomer);
+  const lang = useSelector(selectLanguage);
   const canShowIsland = useSelector(selectAiVisible) && orderIsland.supported();
   const scheduled = useSelector(selectScheduled);
   const catalog = useGetCatalogQuery();
@@ -134,8 +136,8 @@ export default function ConfirmDay() {
     dispatch(daySkipped({ id: plan.id, date: dateISO }));
     dispatch(
       showToast({
-        title: `Skipped ${formatDateShort(dateISO)}`,
-        message: 'Nothing was ordered and nothing was charged.',
+        title: t('buySkippedDay', lang, { date: formatDateShort(dateISO) }),
+        message: t('buySkippedBody', lang),
         tone: 'neutral',
       }),
     );
@@ -174,6 +176,7 @@ export default function ConfirmDay() {
       quote,
       slotOnDay: slotIsOnDay && !past,
       ordered: alreadyOrdered,
+      lang,
     });
     if (verdict.go) confirm({ cash: doParam === 'cod' });
     else dispatch(showToast({ title: verdict.title, message: verdict.message, tone: 'neutral' }));
@@ -184,8 +187,12 @@ export default function ConfirmDay() {
     haptic.success();
     if (plan) dispatch(dayOrdered({ id: plan.id, date: dateISO, orderId: order.id }));
     notifyLocal(
-      'Order confirmed',
-      `${order.orderNumber} arrives ${formatDateShort(order.deliveryDate)}, ${windowLabel(order.window).toLowerCase()}.`,
+      t('liveHead_CONFIRMED', lang),
+      t('buyNotifArrives', lang, {
+        number: order.orderNumber,
+        date: formatDateShort(order.deliveryDate),
+        window: windowLabel(order.window, null, lang).toLowerCase(),
+      }),
     );
     router.replace({ pathname: '/order/success', params: { id: order.id } });
   };
@@ -206,17 +213,17 @@ export default function ConfirmDay() {
         haptic.error();
         dispatch(
           showToast({
-            title: result.declined ? 'Payment declined' : 'Payment not completed',
-            message: result.declined
-              ? 'Your bank or UPI app declined it. Nothing was charged.'
-              : 'Nothing was charged.',
+            title: result.declined ? t('buyPayDeclined', lang) : t('walNotCompleted', lang),
+            message: result.declined ? t('buyPayDeclinedBody', lang) : t('walNothingCharged', lang),
             tone: 'error',
           }),
         );
         idem.current = idempotencyKey();
       }
     } catch (e) {
-      dispatch(showToast({ title: e?.message || 'Could not confirm payment', tone: 'error' }));
+      dispatch(
+        showToast({ title: e?.message || t('couldNotConfirmPayment', lang), tone: 'error' }),
+      );
     } finally {
       simSheet.current?.dismiss();
       setIntent(null);
@@ -245,7 +252,7 @@ export default function ConfirmDay() {
       await fillBasket();
       router.push('/cart');
     } catch (e) {
-      dispatch(showToast({ title: e?.message || 'Could not open the basket', tone: 'error' }));
+      dispatch(showToast({ title: e?.message || t('buyOpenBasketFail', lang), tone: 'error' }));
     } finally {
       setBusy(false);
     }
@@ -253,19 +260,19 @@ export default function ConfirmDay() {
 
   const confirm = async ({ cash = false } = {}) => {
     if (!plan || lines.length === 0) {
-      dispatch(showToast({ title: 'Nothing to order for that day', tone: 'neutral' }));
+      dispatch(showToast({ title: t('buyNothingToOrder', lang), tone: 'neutral' }));
       return;
     }
     if (!address) {
-      dispatch(showToast({ title: 'Add a delivery address first', tone: 'neutral' }));
+      dispatch(showToast({ title: t('buyAddAddressFirst', lang), tone: 'neutral' }));
       router.push('/address/new');
       return;
     }
     if (!slot) {
       dispatch(
         showToast({
-          title: 'No delivery window left for that day',
-          message: 'Pick another window from the basket.',
+          title: t('buyNoWindowLeft', lang),
+          message: t('buyPickAnotherWindow', lang),
           tone: 'error',
         }),
       );
@@ -316,8 +323,8 @@ export default function ConfirmDay() {
             haptic.warning();
             dispatch(
               showToast({
-                title: 'Checking your payment',
-                message: 'If money left your account, this order confirms in a few minutes.',
+                title: t('buyCheckingPayment', lang),
+                message: t('buyCheckingPaymentBody', lang),
                 tone: 'neutral',
               }),
             );
@@ -338,8 +345,8 @@ export default function ConfirmDay() {
         setBusy(false);
         dispatch(
           showToast({
-            title: 'Couldn’t start the payment',
-            message: 'Nothing was charged. Please try again shortly.',
+            title: t('walStartFail', lang),
+            message: t('walTryAgain', lang),
             tone: 'error',
           }),
         );
@@ -348,7 +355,7 @@ export default function ConfirmDay() {
       haptic.error();
       idem.current = idempotencyKey();
       if (e?.code === 'PRICE_CHANGED') quoteQuery.refetch();
-      dispatch(showToast({ title: e?.message || 'Could not place the order', tone: 'error' }));
+      dispatch(showToast({ title: e?.message || t('buyPlaceOrderFail', lang), tone: 'error' }));
       setBusy(false);
     }
   };
@@ -368,7 +375,7 @@ export default function ConfirmDay() {
           <Pressy
             onPress={() => (router.canGoBack() ? router.back() : router.replace('/calendar'))}
             haptics="select"
-            accessibilityLabel="Back"
+            accessibilityLabel={t('back', lang)}
           >
             <Glass radius={radius.pill} innerStyle={styles.iconBtn}>
               <ArrowLeft size={20} color={colors.ink} />
@@ -377,12 +384,18 @@ export default function ConfirmDay() {
         </View>
 
         <Animated.View entering={FadeInDown.duration(360).springify().damping(18)}>
-          <Label>{isNear ? `${dayWord}’s plan` : 'Plan for'}</Label>
+          <Label>
+            {isNear
+              ? t(dayWord === 'Today' ? 'buyPlanToday' : 'buyPlanTomorrow', lang)
+              : t('buyPlanFor', lang)}
+          </Label>
           <Display style={{ marginTop: 2 }}>{formatDateShort(dateISO)}</Display>
           {empty ? null : (
             <Small muted style={{ marginTop: 4 }}>
-              {plan?.title || 'Your plan'} · {(meals || []).length}{' '}
-              {(meals || []).length === 1 ? 'meal' : 'meals'} · harvested for you once you confirm
+              {t((meals || []).length === 1 ? 'buyPlanLineOne' : 'buyPlanLineMany', lang, {
+                title: plan?.title || t('buyYourPlan', lang),
+                n: (meals || []).length,
+              })}
             </Small>
           )}
         </Animated.View>
@@ -393,19 +406,18 @@ export default function ConfirmDay() {
           <Animated.View entering={FadeInDown.delay(60).duration(320)} style={{ marginTop: 20 }}>
             <Glass radius={radius.lg} innerStyle={{ padding: 20 }}>
               <Text variant="bodyMedium">
-                {past ? 'This day has passed' : 'Nothing is planned for this day'}
+                {past ? t('buyDayPassed', lang) : t('buyNothingPlannedDay', lang)}
               </Text>
               <Small muted style={{ marginTop: 4 }}>
-                There is no order to confirm and nothing will be charged. Plan the day, or pick what
-                you want from today’s harvest.
+                {t('buyNoOrderToConfirm', lang)}
               </Small>
               <Button
-                title="Open the planner"
+                title={t('buyOpenPlanner', lang)}
                 onPress={() => router.replace('/(tabs)/plan')}
                 style={{ marginTop: 16 }}
               />
               <Button
-                title="Shop instead"
+                title={t('buyShopInstead', lang)}
                 variant="ghost"
                 onPress={() => router.replace('/(tabs)')}
                 style={{ marginTop: 6 }}
@@ -419,7 +431,7 @@ export default function ConfirmDay() {
             <Glass radius={radius.lg} innerStyle={styles.done}>
               <CalendarCheck size={20} color={colors.leafDeep} />
               <Text variant="bodyMedium" color={colors.leafDeep}>
-                Already ordered for this day
+                {t('buyAlreadyOrdered', lang)}
               </Text>
             </Glass>
           </Animated.View>
@@ -434,7 +446,7 @@ export default function ConfirmDay() {
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text variant="bodyMedium">
-                    {address ? `${address.block} · ${address.flat}` : 'Add a delivery address'}
+                    {address ? `${address.block} · ${address.flat}` : t('addDeliveryAddress', lang)}
                   </Text>
                   <Small muted>{address?.communityName}</Small>
                 </View>
@@ -447,34 +459,36 @@ export default function ConfirmDay() {
                 <View style={{ flex: 1 }}>
                   <Text variant="bodyMedium">
                     {slot
-                      ? `${slotIsOnDay ? '' : `${formatDateShort(slot.date)} · `}${windowLabel(slot.window, slot)}`
-                      : 'No window available'}
+                      ? `${slotIsOnDay ? '' : `${formatDateShort(slot.date)} · `}${windowLabel(slot.window, slot, lang)}`
+                      : t('buyNoWindowAvailable', lang)}
                   </Text>
                   <Small muted={slotIsOnDay} color={slotIsOnDay ? undefined : colors.amber}>
                     {!slot
-                      ? 'No delivery window is open right now'
+                      ? t('buyNoWindowOpen', lang)
                       : slotIsOnDay
-                        ? windowHours(slot.window, slot)
-                        : `We don’t deliver on ${formatDateShort(dateISO)} — nearest window shown`}
+                        ? windowHours(slot.window, slot, lang)
+                        : t('buyNearestWindow', lang, { date: formatDateShort(dateISO) })}
                   </Small>
                 </View>
               </Glass>
             </Animated.View>
 
-            <Label style={{ marginTop: 24, marginBottom: 8 }}>What you’ll cook</Label>
+            <Label style={{ marginTop: 24, marginBottom: 8 }}>{t('buyWhatYoullCook', lang)}</Label>
             <View style={{ gap: 10 }}>
               {(meals || []).map((m, i) => (
                 <MealCard key={i} meal={m} productsById={productsById} index={i} compact />
               ))}
             </View>
 
-            <Label style={{ marginTop: 24, marginBottom: 8 }}>What we’ll harvest</Label>
+            <Label style={{ marginTop: 24, marginBottom: 8 }}>
+              {t('buyWhatWellHarvest', lang)}
+            </Label>
             <PlanShoppingList shopping={shopping} productsById={productsById} compact />
 
             {/* Cash, when the shop takes it for an order this size. The same answer the card gives. */}
             {plan && !alreadyOrdered && !belowMin && slot && quote?.codAllowed ? (
               <Button
-                title={`Cash on delivery · ${formatPaise(total)}`}
+                title={`${t('cashOnDelivery', lang)} · ${formatPaise(total)}`}
                 variant="ghost"
                 disabled={busy}
                 onPress={() => confirm({ cash: true })}
@@ -483,7 +497,7 @@ export default function ConfirmDay() {
             ) : null}
             {plan && !alreadyOrdered && !skipped && canShowIsland && dayWord === 'Tomorrow' ? (
               <Button
-                title="Show on Dynamic Island"
+                title={t('buyShowIsland', lang)}
                 variant="ghost"
                 onPress={askForIsland}
                 style={{ marginTop: 6 }}
@@ -491,7 +505,7 @@ export default function ConfirmDay() {
             ) : null}
             {plan && !alreadyOrdered ? (
               <Button
-                title="Skip this day — order nothing"
+                title={t('buySkipDay', lang)}
                 variant="ghost"
                 onPress={skip}
                 style={{ marginTop: 18 }}
@@ -500,16 +514,18 @@ export default function ConfirmDay() {
             {belowMin ? (
               <Glass radius={radius.lg} innerStyle={{ padding: 14 }} style={{ marginTop: 14 }}>
                 <Text variant="smallMedium">
-                  Orders start at ₹{rupees(minOrder)}. This day comes to ₹{rupees(subtotal)}.
+                  {t('buyOrdersStartAt', lang, {
+                    min: rupees(minOrder),
+                    total: rupees(subtotal),
+                  })}
                 </Text>
                 <Small muted style={{ marginTop: 2 }}>
-                  Add ₹{rupees(minOrder - subtotal)} more in the basket and order from there.
+                  {t('buyAddMoreInBasket', lang, { more: rupees(minOrder - subtotal) })}
                 </Small>
               </Glass>
             ) : null}
             <Small muted center style={{ marginTop: 10, fontSize: 11.5 }}>
-              You pay only when you press the button below. Prices are the ones shown; anything sold
-              by weight is billed on what is actually packed.
+              {t('buyPayOnlyWhenPress', lang)}
             </Small>
           </>
         )}
@@ -527,22 +543,25 @@ export default function ConfirmDay() {
             <View style={{ flex: 1 }}>
               <Small color="rgba(243,245,239,0.65)" numberOfLines={1}>
                 {gateway === 0
-                  ? 'Paid from your wallet'
+                  ? t('buyPaidFromYourWallet', lang)
                   : walletApplied > 0
-                    ? `Wallet ₹${rupees(walletApplied)} + ₹${rupees(gateway)} to pay`
-                    : 'UPI, card or netbanking'}
+                    ? t('buyWalletPlusToPay', lang, {
+                        wallet: rupees(walletApplied),
+                        pay: rupees(gateway),
+                      })
+                    : t('buyUpiCardNetbanking', lang)}
               </Small>
               <Money paise={total} animated color={colors.inkOnDark} variant="h2" />
             </View>
             <Button
               title={
                 belowMin
-                  ? 'Open basket'
+                  ? t('buyOpenBasket', lang)
                   : gateway > 0
-                    ? `Pay ₹${rupees(gateway)}`
+                    ? t('buyPayAmount', lang, { amount: rupees(gateway) })
                     : alreadyOrdered
-                      ? 'Order again'
-                      : 'Confirm order'
+                      ? t('buyOrderAgain', lang)
+                      : t('buyConfirmOrder', lang)
               }
               variant="accent"
               size="md"
