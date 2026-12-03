@@ -44,7 +44,7 @@ export function refundOrderWallet(order, note) {
   const outstanding =
     order.walletAppliedPaise - refundedForOrder(order.customerId, order.orderNumber);
   if (outstanding <= 0) return 0;
-  ledgerPush(
+  const entry = ledgerPush(
     order.customerId,
     'CREDIT',
     outstanding,
@@ -52,7 +52,8 @@ export function refundOrderWallet(order, note) {
     order.orderNumber,
     note || `Refund for ${order.orderNumber}`,
   );
-  return outstanding;
+  // Already refunded (the ledger holds this exact movement): nothing was paid this time.
+  return entry.duplicate ? 0 : outstanding;
 }
 
 /**

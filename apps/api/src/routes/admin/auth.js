@@ -137,6 +137,8 @@ const RULES = [
   // SUPER_ADMIN short-circuits roleMayAccess above, so an empty roles list means "super only".
   { when: (p) => p === '/orders/close-stale', roles: [] },
   { when: (p) => p.startsWith('/audit'), roles: [] },
+  // Every customer's wallet balance and where it came from: owner only.
+  { when: (p) => p.startsWith('/wallet-audit'), roles: [] },
   // Who may open the admin panel with Google is as sensitive as it gets: an ADMIN who could add
   // addresses could grant access to anyone. Owner only.
   { when: (p) => p.startsWith('/admin-emails'), roles: [] },

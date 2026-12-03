@@ -350,6 +350,7 @@ export async function loadTransactional() {
     carts,
     notifications,
     mealLogs,
+    ledgerEntries,
   ] = await Promise.all([
     prisma.customer.findMany(),
     prisma.address.findMany(),
@@ -379,6 +380,15 @@ export async function loadTransactional() {
       console.error('[persist] mealLog table unavailable:', e?.message);
       return [];
     }),
+    // The wallet ledger TABLE is the record of every movement. Balances and the history shown to a
+    // customer used to be rebuilt from a JSON copy on the customer row, which is only refreshed at
+    // sign-in — so after a restart a recent refund could be missing from memory, and the guard that
+    // stops an order being refunded twice could not see it.
+    prisma.walletLedger.findMany({ orderBy: { createdAt: 'desc' } }).catch((e) => {
+      // eslint-disable-next-line no-console
+      console.error('[persist] walletLedger table unavailable:', e?.message);
+      return [];
+    }),
   ]);
   return {
     customers,
@@ -391,6 +401,7 @@ export async function loadTransactional() {
     carts,
     notifications,
     mealLogs,
+    ledgerEntries,
   };
 }
 

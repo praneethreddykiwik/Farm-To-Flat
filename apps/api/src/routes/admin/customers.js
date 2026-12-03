@@ -35,8 +35,11 @@ import {
   getCustomerIdByMobile,
   getWallet,
   ledgerPush,
+  listCustomerRecords,
   updateCustomer,
 } from '../../customer-store.js';
+import { findStaffByMobile } from '../../access-store.js';
+import { summariseWallet } from '../../lib/wallet-audit.js';
 import { getOps, listOps, removeOps } from '../../ops-store.js';
 import {
   deletionConsentsOf,
@@ -250,6 +253,48 @@ adminCustomersRouter.patch(
     updateCustomer(c.id, { name: req.body.name });
     await recordAction({ staff: req.staff, action: 'CUSTOMER_NAME_CHANGED', target: c.id });
     res.json({ account: accountView(getCustomer(c.id)) });
+  }),
+);
+
+/**
+ * Every wallet that holds money, and where that money came from (owner only, read-only). Built so
+ * test balances can be found and cleared before launch without touching a balance a customer paid
+ * for. Mobile numbers are masked, as everywhere else in the console.
+ */
+adminCustomersRouter.get(
+  '/wallet-audit',
+  asyncHandler(async (_req, res) => {
+    const wallets = [];
+    for (const c of listCustomerRecords()) {
+      const w = getWallet(c.id);
+      if (!(w.balancePaise > 0)) continue;
+      const sum = summariseWallet(w.ledger);
+      wallets.push({
+        key: c.id,
+        name: c.name || null,
+        mobileMasked: isErased(c) ? null : maskMobile(c.mobile),
+        erased: isErased(c),
+        staffRole: findStaffByMobile(c.mobile)?.role || null,
+        createdAt: c.createdAt || null,
+        balancePaise: String(w.balancePaise),
+        ...Object.fromEntries(
+          Object.entries(sum).map(([k, v]) => [k, typeof v === 'number' ? String(v) : v]),
+        ),
+      });
+    }
+    wallets.sort((a, b) => Number(b.balancePaise) - Number(a.balancePaise));
+    const total = (pick) =>
+      String(wallets.filter(pick).reduce((s, w) => s + Number(w.balancePaise), 0));
+    res.json({
+      wallets,
+      totals: {
+        count: wallets.length,
+        balancePaise: total(() => true),
+        noCashPaise: total((w) => w.backing === 'NO_CASH'),
+        mixedPaise: total((w) => w.backing === 'MIXED'),
+        cashPaise: total((w) => w.backing === 'CASH'),
+      },
+    });
   }),
 );
 
