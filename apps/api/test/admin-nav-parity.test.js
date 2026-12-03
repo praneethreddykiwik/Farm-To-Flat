@@ -31,6 +31,7 @@ const PAGE_API = {
   '/charges': '/charges',
   '/settings': '/support',
   '/audit': '/audit',
+  '/wallets': '/wallet-audit',
 };
 const ROLES = ['SUPER_ADMIN', 'ADMIN', 'PROCUREMENT', 'FULFILMENT'];
 

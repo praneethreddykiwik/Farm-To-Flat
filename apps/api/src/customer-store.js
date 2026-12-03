@@ -838,6 +838,8 @@ export async function deleteCustomerAccount(customerId) {
 
 // ── customer / addresses ──────────────────────────────────────────────────────
 export const getCustomer = (cid) => cs.customers.get(cid) || null;
+/** Every customer record. For owner-only reports; never serialise it to a client as is. */
+export const listCustomerRecords = () => [...cs.customers.values()];
 /** Resolve a mobile number to its customer id (null if that number never signed in). */
 export const getCustomerIdByMobile = (mobile) => cs.byMobile.get(mobile) || null;
 export function updateCustomer(cid, patch) {

@@ -18,6 +18,7 @@ const PAGE_ROLES = {
   '/orders': ['ADMIN', 'SUPER_ADMIN', 'FULFILMENT'],
   // Owner only on the server.
   '/audit': ['SUPER_ADMIN'],
+  '/wallets': ['SUPER_ADMIN'],
 };
 
 /**

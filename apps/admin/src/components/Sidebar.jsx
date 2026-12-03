@@ -62,6 +62,7 @@ const NAV = [
   { to: '/payments', label: 'Payments & COD', icon: IconRupee },
   { to: '/charges', label: 'Fees & tax', icon: IconReceipt },
   { to: '/settings', label: 'Support contact', icon: IconLifeBuoy },
+  { to: '/wallets', label: 'Wallet balances', icon: IconRupee },
   { to: '/audit', label: 'Audit log', icon: IconBook },
 ];
 
