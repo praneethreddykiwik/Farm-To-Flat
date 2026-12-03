@@ -89,9 +89,14 @@ describe('refunds are idempotent and never stranded', () => {
       .post(`/api/v1/orders/${order.id}/cancel`)
       .set(auth(ctx.token))
       .send({});
-    expect(cancel.status).toBe(200);
-    expect(cancel.body.order.status).toBe('CANCELLED');
+    // A failed payment is already dead and refunded: the customer cannot "cancel" it (it used to
+    // say a refund was on its way, and released the coupon a second time).
+    expect(cancel.status).toBe(409);
+    expect(cancel.body.error.code).toBe('CANNOT_CANCEL');
     expect(await balance(ctx.token)).toBe(topped); // NOT refunded a second time
+    const seen = await request(app).get(`/api/v1/orders/${order.id}`).set(auth(ctx.token));
+    expect(seen.body.order.status).toBe('PAYMENT_FAILED');
+    expect(seen.body.order.canCancel).toBe(false);
   });
 
   it('admin "Cancelled" from the board refunds the wallet (was stranded before)', async () => {

@@ -52,6 +52,17 @@ function resolveCommunity(req, { communityId, addressId }) {
     const address = cid && listAddresses(cid).find((a) => a.id === addressId);
     return address ? getCommunity(address.communityId) : null;
   }
+  // No hint at all (the app's home screen asks this way): a signed-in customer means THEIR
+  // community, the one their default address is in. Only a signed-out caller gets the first one.
+  const header = req.headers.authorization || '';
+  const token = header.startsWith('Bearer ') ? header.slice(7) : null;
+  const cid = token && resolveAccess(token);
+  if (cid) {
+    const mine = listAddresses(cid);
+    const home = mine.find((a) => a.isDefault) || mine[0];
+    const community = home && getCommunity(home.communityId);
+    if (community) return community;
+  }
   return listCommunities()[0] || null;
 }
 

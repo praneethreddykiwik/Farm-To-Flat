@@ -24,7 +24,9 @@ export const personName = z
   .trim()
   .min(2, 'Name is too short')
   .max(40, 'Name is too long')
-  .regex(/^[\p{L}\s.'-]+$/u, 'Name has invalid characters');
+  // \p{M} as well as \p{L}: Telugu and Hindi write vowels as combining marks, so letters alone
+  // refused (or, in the app, silently stripped) most Indian-script names.
+  .regex(/^[\p{L}\p{M}\s.'-]+$/u, 'Name has invalid characters');
 
 export const email = z.string().trim().email('Invalid email').max(120);
 

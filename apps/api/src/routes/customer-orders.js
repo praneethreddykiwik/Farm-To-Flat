@@ -134,9 +134,14 @@ customerOrdersRouter.post(
     const priced = priceCart(cid);
     if (priced.items.length === 0) throw fail(422, 'CART_EMPTY', 'Your basket is empty.');
     if (!priced.meetsMinimum)
-      throw fail(422, 'MIN_ORDER_NOT_MET', 'Minimum order value is ₹500.', {
-        minOrderPaise: String(constants().minOrderValuePaise),
-      });
+      throw fail(
+        422,
+        'MIN_ORDER_NOT_MET',
+        `Minimum order value is ₹${Math.round(Number(constants().minOrderValuePaise) / 100)}.`,
+        {
+          minOrderPaise: String(constants().minOrderValuePaise),
+        },
+      );
 
     // A typed code is checked BEFORE anything is committed: a typo is a message to fix, not a
     // credit silently lost after the money is taken.
@@ -642,6 +647,15 @@ customerOrdersRouter.post(
     if (existing.status === 'CANCELLED') throw fail(409, 'CANNOT_CANCEL', 'Already cancelled.');
     if (existing.status === 'DELIVERED')
       throw fail(409, 'CANNOT_CANCEL', 'This order has already been delivered.');
+    // The payment failed, the basket went back and any wallet money was returned at that moment.
+    // "Cancelling" it again told the customer a refund was on its way and released the coupon a
+    // second time.
+    if (existing.status === 'PAYMENT_FAILED')
+      throw fail(
+        409,
+        'CANNOT_CANCEL',
+        'This order was not placed: the payment did not go through.',
+      );
     // Packed or on the road: the goods exist and are allocated, so this becomes a request rather
     // than a cancellation. Idempotent — asking twice is the same as asking once.
     if (existing.status === 'PACKING' || existing.status === 'OUT_FOR_DELIVERY') {

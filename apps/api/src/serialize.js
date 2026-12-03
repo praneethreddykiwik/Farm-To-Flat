@@ -315,8 +315,10 @@ export function orderCustomer(o) {
     // Mirrors the cancel route exactly: free until the packing bench, refused after. Kept in step
     // with it so the app never offers a button the server will reject.
     canCancel:
-      !['DELIVERED', 'CANCELLED', 'PACKING', 'OUT_FOR_DELIVERY'].includes(o.status) &&
-      !o.cancelRequested,
+      // A failed payment is already dead and already refunded: there is nothing left to cancel.
+      !['DELIVERED', 'CANCELLED', 'PACKING', 'OUT_FOR_DELIVERY', 'PAYMENT_FAILED'].includes(
+        o.status,
+      ) && !o.cancelRequested,
     // From the packing bench onwards the customer can still ASK. Separate flag so the app can word
     // the button honestly — "Request cancellation", not "Cancel" — and stop offering it once asked.
     canRequestCancel: ['PACKING', 'OUT_FOR_DELIVERY'].includes(o.status) && !o.cancelRequested,

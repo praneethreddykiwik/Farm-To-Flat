@@ -1325,7 +1325,9 @@ export function restoreCartFromOrder(cid, order) {
   const cur = cart(cid);
   if (cur.items.length) return false;
   const items = (order?.items || [])
-    .filter((i) => i.productId)
+    // A coupon's free gift is not something the customer put in the basket; restored as a line it
+    // came back at full price. The coupon is restored below and will add the gift again.
+    .filter((i) => i.productId && !i.free)
     .map((i) => ({
       id: id('ci', 8),
       productId: i.productId,
