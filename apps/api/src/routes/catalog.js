@@ -29,23 +29,52 @@ const ListQuery = z.object({
   seasonal: z.enum(['0', '1']).optional(),
 });
 
+/**
+ * The catalogue is the same for everyone and is the largest thing the API sends, and it used to be
+ * filtered, mapped and turned into JSON again for every single request. Under load that was the
+ * first thing to slow down. The finished text is now kept for a few seconds per filter, so a
+ * thousand people opening the app in the same moment cost one build, not a thousand.
+ *
+ * Five seconds, on purpose: a price or stock change in the console shows within that time, and the
+ * basket and checkout never read this copy — they price and check stock from the live data.
+ */
+// Read per call so it can be tuned without a deploy; off under test unless a test turns it on, so
+// the suite keeps seeing every change at once.
+const catalogTtl = () =>
+  Number(process.env.CATALOG_CACHE_MS ?? (process.env.NODE_ENV === 'test' ? 0 : 5000));
+/** @type {Map<string, { at: number, body: string }>} */
+const catalogCache = new Map();
+/** For tests and for anything that must see a change at once. */
+export const clearCatalogCache = () => catalogCache.clear();
+
+function catalogBody(diet, seasonal) {
+  const key = `${diet || ''}|${seasonal || ''}`;
+  const now = Date.now();
+  const hit = catalogCache.get(key);
+  const ttl = catalogTtl();
+  if (hit && ttl > 0 && now - hit.at < ttl) return hit.body;
+  const body = JSON.stringify({
+    categories: listCategories()
+      .sort((a, b) => a.order - b.order)
+      .map(categoryPublic),
+    products: listProducts()
+      .filter((p) => p.isActive !== false)
+      .filter(dietFilter(diet))
+      .filter(seasonalFilter(seasonal === '1'))
+      .map(productPublic),
+    generatedAt: new Date(now).toISOString(),
+  });
+  catalogCache.set(key, { at: now, body });
+  return body;
+}
+
 catalogRouter.get(
   '/',
   validateQuery(ListQuery),
   asyncHandler(async (req, res) => {
     // validatedQuery is attached by validateQuery
     const { diet, seasonal } = req.validatedQuery;
-    res.json({
-      categories: listCategories()
-        .sort((a, b) => a.order - b.order)
-        .map(categoryPublic),
-      products: listProducts()
-        .filter((p) => p.isActive !== false)
-        .filter(dietFilter(diet))
-        .filter(seasonalFilter(seasonal === '1'))
-        .map(productPublic),
-      generatedAt: new Date().toISOString(),
-    });
+    res.type('application/json').send(catalogBody(diet, seasonal));
   }),
 );
 
