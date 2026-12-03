@@ -60,6 +60,12 @@ export function routeForNotification({ actionIdentifier, data } = {}) {
   const action = Object.values(ACTION).includes(actionIdentifier) ? actionIdentifier : null;
 
   // staff alerts
+  // Every alert the server saves carries its id. Open the Alerts list ON that alert, so the
+  // message that was tapped is the first thing on screen — with its reason, what to do, and the
+  // button to the orders or complaints page. (3 Dec 2026: a refund alert opened the whole orders
+  // list, leaving the owner to hunt for an order the alert had already named.)
+  if (d.alertId && /^[A-Za-z0-9_-]{3,80}$/.test(String(d.alertId)))
+    return { pathname: '/staff/alerts', params: { alert: String(d.alertId) } };
   if (d.kind === 'PROCUREMENT_BUFFER') return { pathname: '/staff/approvals' };
   // Alerts about SOMEONE ELSE'S order, sent to the operators. They carry an orderId, so they used to
   // fall through to the customer's own order page below — which can only load the reader's own

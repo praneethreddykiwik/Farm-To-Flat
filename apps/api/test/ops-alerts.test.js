@@ -10,7 +10,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 
 process.env.NODE_ENV = 'test';
-const gateway = { fail: null, refundCalls: 0, refundedAtGateway: null };
+const gateway = { fail: null, refundCalls: 0, refundedAtGateway: null, canRead: null };
 vi.mock('../src/lib/razorpay.js', async (importOriginal) => ({
   ...(await importOriginal()),
   razorpayEnabled: true,
@@ -23,6 +23,7 @@ vi.mock('../src/lib/razorpay.js', async (importOriginal) => ({
   },
   fetchRazorpayPayment: async () =>
     gateway.refundedAtGateway == null ? null : { amount_refunded: gateway.refundedAtGateway },
+  probeRazorpayPayment: async () => ({ canRead: gateway.canRead, httpStatus: null, said: null }),
   fetchPaymentsForOrder: async () => [],
 }));
 
@@ -89,6 +90,7 @@ beforeEach(() => {
   gateway.fail = null;
   gateway.refundCalls = 0;
   gateway.refundedAtGateway = null;
+  gateway.canRead = null;
 });
 
 describe('a refund Razorpay keeps refusing', () => {
@@ -247,6 +249,34 @@ describe('the alerts list in the console', () => {
     const open = await request(app).get('/api/v1/admin/alerts?status=open');
     expect(open.body.alerts.some((x) => x.id === a.id)).toBe(false);
     expect((await request(app).post('/api/v1/admin/alerts/nope/done').send({})).status).toBe(404);
+  });
+
+  it('explains "Access is forbidden" by whether the keys can open the payment, and shows the money', async () => {
+    gateway.fail = 'Access is forbidden';
+    gateway.canRead = true;
+    const a = await paidOrder();
+    cancelOrder(a.orderId);
+    await settle();
+    expect(refundState(a.paymentId).advice).toMatch(/refunds through the API are not switched on/);
+
+    gateway.canRead = false;
+    const b = await paidOrder();
+    cancelOrder(b.orderId);
+    await settle();
+    expect(refundState(b.paymentId).advice).toMatch(/cannot open this payment at all/);
+    expect(refundState(b.paymentId).advice).toMatch(/test mode/i);
+
+    const list = await request(app).get('/api/v1/admin/alerts?status=open');
+    const row = list.body.alerts.find((x) => x.data?.paymentId === b.paymentId);
+    expect(row.refund.gatewayCanRead).toBe(false);
+    expect(row.refund.razorpayPaymentId).toMatch(/^pay_gw_/);
+    // The numbers that explain "order total" against "amount to refund".
+    const pay = getPayment(b.paymentId);
+    expect(row.refund.paidViaRazorpayPaise).toBe(String(pay.amountPaise));
+    expect(Number(row.refund.orderTotalPaise)).toBe(
+      Number(row.refund.paidViaRazorpayPaise) + Number(row.refund.paidFromWalletPaise),
+    );
+    expect(row.refund.orderPayments).toHaveLength(1);
   });
 
   it('is for admins and the owner only', () => {

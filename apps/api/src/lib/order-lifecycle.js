@@ -20,7 +20,12 @@ import {
   savePayment,
   paymentForOrder,
 } from '../customer-store.js';
-import { createRazorpayRefund, fetchRazorpayPayment, razorpayEnabled } from './razorpay.js';
+import {
+  createRazorpayRefund,
+  fetchRazorpayPayment,
+  probeRazorpayPayment,
+  razorpayEnabled,
+} from './razorpay.js';
 import { closeAlertByKey, notifyAdmins } from './staff-notify.js';
 import { getOps, putOpsSoft } from '../ops-store.js';
 import { IS_TEST } from './env.js';
@@ -137,7 +142,20 @@ const REFUND_ADVICE = [
     'Razorpay did not answer. This usually clears by itself; it will be tried again.',
   ],
 ];
-export function refundAdvice(reason) {
+/**
+ * @param {string} reason  Razorpay's sentence
+ * @param {{ canRead?: boolean|null }} [probe]  whether this server's keys can open the payment
+ */
+export function refundAdvice(reason, probe) {
+  // "Access is forbidden" says nothing by itself. Whether the same keys can READ the payment
+  // tells the two causes apart, and they need different people to fix them.
+  if (/forbidden|access denied|not authori[sz]ed/i.test(String(reason || ''))) {
+    if (probe?.canRead === true)
+      return 'Razorpay lets this server see the payment but refuses to refund it: refunds through the API are not switched on for this Razorpay account or key. Refund it in the Razorpay dashboard now, and ask Razorpay support to allow refunds through the API so the next ones go through by themselves.';
+    if (probe?.canRead === false)
+      return 'This server’s Razorpay keys cannot open this payment at all. It was made under different keys — most likely in test mode before live payments were switched on — or Razorpay only accepts calls from approved IP addresses. Look for the payment in the Razorpay dashboard in both Test and Live mode.';
+    return 'Razorpay refused this server. Either refunds through the API are not allowed on the account, or the payment was made under different keys (test mode). Find the payment in the Razorpay dashboard, in Test and in Live mode, and refund it there.';
+  }
   const hit = REFUND_ADVICE.find(([re]) => re.test(String(reason || '')));
   return hit
     ? hit[1]
@@ -211,6 +229,8 @@ async function refundGatewayPayment(order, pay, note) {
     console.error(
       `[refund] ${order.orderNumber}: gateway refund of ${outstanding} paise FAILED (attempt ${attempts}) — ${said}`,
     );
+    // Ask Razorpay whether these keys can open the payment at all — it decides the advice.
+    const probe = await probeRazorpayPayment(pay.razorpayPaymentId).catch(() => null);
     const gaveUp = attempts >= REFUND_MAX_ATTEMPTS;
     // Tell the owner it needs them once: after an hour of failing — or straight away for a refund
     // that was already failing before its tries were being saved, since nobody was ever given the
@@ -225,7 +245,17 @@ async function refundGatewayPayment(order, pay, note) {
       amountPaise: outstanding,
       attempts,
       reason,
-      advice: refundAdvice(reason),
+      advice: refundAdvice(reason, probe),
+      // what Razorpay showed when asked about the payment itself (null = could not be asked)
+      gateway: probe
+        ? {
+            canRead: probe.canRead,
+            httpStatus: probe.httpStatus,
+            said: probe.said,
+            status: probe.status || null,
+            method: probe.method || null,
+          }
+        : state.gateway || null,
       firstFailedAt: state.firstFailedAt || pay.refundFailedAt || now,
       lastTriedAt: now,
       nextRetryAt: gaveUp

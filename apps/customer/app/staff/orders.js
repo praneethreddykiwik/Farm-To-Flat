@@ -15,7 +15,11 @@ import { adminApi } from '../../src/lib/adminApi';
 import { useStaffRefresh } from '../../src/hooks/useStaffRefresh';
 import { selectEffectiveRole } from '../../src/features/role/roleSlice';
 
-const inr = (paise) => `₹${(Number(paise) / 100).toLocaleString('en-IN')}`;
+// Paise always shown as two digits: "₹717.1" for ₹717.10 read as a different amount.
+const inr = (paise) => {
+  const n = Number(paise) / 100;
+  return `₹${n.toLocaleString('en-IN', Number.isInteger(n) ? {} : { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+};
 const cap = (s) =>
   String(s)
     .replace(/_/g, ' ')
