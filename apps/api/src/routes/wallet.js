@@ -81,6 +81,40 @@ walletRouter.post(
 
 export const paymentsRouter = Router();
 
+/**
+ * The answer for a payment that was captured before this call arrived. On the live gateway that is
+ * the usual case, not the rare one: Razorpay's webhook normally captures a top-up a moment before
+ * the app's own /verify lands. The app reads `walletBalancePaise` for its "Wallet credited"
+ * message, and without it said "Your balance is now ₹0" over a wallet that had just been filled
+ * (tracker 4 Dec 2026, #6). The caller has already been checked as the payment's owner.
+ *
+ * The same holds for an order's payment (sweep 8 Dec 2026): the first answer carries `order`, and
+ * for money that arrived too late `orphaned`, `reason` and the wallet balance. This one carried
+ * none of them, so the app fell back to the order it held from before paying and said "confirmed"
+ * over one the webhook had just turned away. Both answers now say the same thing.
+ */
+const alreadyCaptured = (pay, cid) => {
+  if (pay.purpose === 'TOPUP')
+    return {
+      status: 'CAPTURED',
+      duplicate: true,
+      walletBalancePaise: money(getWallet(cid).balancePaise),
+    };
+  const order = pay.orderId ? getOrder(pay.orderId) : null;
+  return {
+    status: 'CAPTURED',
+    duplicate: true,
+    ...(pay.orphan
+      ? {
+          orphaned: true,
+          ...(pay.orphanReason ? { reason: pay.orphanReason } : {}),
+          walletBalancePaise: money(getWallet(cid).balancePaise),
+        }
+      : {}),
+    order: order ? orderCustomer(order) : null,
+  };
+};
+
 paymentsRouter.post(
   '/verify',
   validateBody(
@@ -97,7 +131,7 @@ paymentsRouter.post(
     const { paymentId, razorpayPaymentId, success } = req.body;
     const pay = getPayment(paymentId);
     if (!pay || pay.customerId !== cid) throw fail(404, 'NOT_FOUND', 'Payment not found');
-    if (pay.status === 'CAPTURED') return res.json({ status: 'CAPTURED', duplicate: true });
+    if (pay.status === 'CAPTURED') return res.json(alreadyCaptured(pay, cid));
 
     if (success === false) {
       pay.status = 'FAILED';
@@ -206,7 +240,7 @@ paymentsRouter.post(
         expectedPaise: r.expectedPaise,
         gotPaise: r.gotPaise,
       });
-    if (r.outcome === 'already') return res.json({ status: 'CAPTURED', duplicate: true });
+    if (r.outcome === 'already') return res.json(alreadyCaptured(pay, cid));
     if (pay.purpose === 'TOPUP')
       return res.json({
         status: 'CAPTURED',

@@ -250,6 +250,10 @@ adminCustomersRouter.patch(
   validateBody(z.object({ name: z.string().trim().min(1).max(80) })),
   asyncHandler(async (req, res) => {
     const c = accountOr404(req.params.key);
+    // The name it already has: nothing to save, and no "name changed" in the trail for a name
+    // that did not change.
+    if ((c.name || '') === req.body.name)
+      return res.json({ account: accountView(c), unchanged: true });
     updateCustomer(c.id, { name: req.body.name });
     await recordAction({ staff: req.staff, action: 'CUSTOMER_NAME_CHANGED', target: c.id });
     res.json({ account: accountView(getCustomer(c.id)) });
@@ -349,6 +353,17 @@ adminCustomersRouter.post(
         'ORDERS_IN_PROGRESS',
         `${blocking.length} order(s) are still in progress. Finish or cancel them first.`,
       );
+    // Already scheduled: the first request stands, untouched. Asking again used to start the
+    // 60 days over, write a second consent record and a second audit row, and sign the customer
+    // out again (sweep 8 Dec 2026).
+    const scheduled = getOps('deletion', c.id);
+    if (scheduled)
+      return res.json({
+        scheduled: true,
+        deleteAfter: scheduled.deleteAfter,
+        walletBalancePaise: getWallet(c.id).balancePaise,
+        unchanged: true,
+      });
     const r = await requestDeletion(c.id, {
       walletBalancePaise: getWallet(c.id).balancePaise,
       via: 'ADMIN_ON_REQUEST',

@@ -5,17 +5,27 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useResource, usePager, toast } from '../lib/useApi.js';
+import { confirmAsk, toast, usePager, useResource } from '../lib/useApi.js';
 import { api } from '../lib/api.js';
-import { Drawer as UiDrawer, ErrorNote, Pager, TableSkeleton, Thumb } from '../components/ui.jsx';
+import {
+  Drawer as UiDrawer,
+  ErrorNote,
+  Needed,
+  Pager,
+  TableSkeleton,
+  Thumb,
+} from '../components/ui.jsx';
 import { IconBook, IconEdit, IconPlus, IconSearch, IconTrash } from '../components/icons.jsx';
 import { ProductStoryDrawer } from './ProductStory.jsx';
-import { UNIT_LABEL, inr, noLead, num, toPaise, toRupees } from '../lib/format.js';
+import { UNIT_LABEL, inr, noLead, num, toPaise, toRupees, unitWord } from '../lib/format.js';
 
 /** Drawers are portalled to <body> so no card's stacking layer paints over them. */
 const Drawer = (props) => createPortal(<UiDrawer {...props} />, document.body);
 
 const UNITS = ['KG', 'BUNCH', 'PIECE', 'DOZEN', 'PACK'];
+/** The server's limits for a product's aliases (routes/admin/products.js): how many, how long. */
+const MAX_ALIASES = 12;
+const MAX_ALIAS_CHARS = 60;
 /** Category colours the API accepts (the chip and placeholder tile in the app). */
 const TINTS = ['mint', 'butter', 'sky', 'blush', 'lilac', 'sand', 'leaf', 'peach'];
 
@@ -154,8 +164,8 @@ export function Catalog() {
                       </td>
                       <td className="muted">{p.categoryName}</td>
                       <td className="muted">
-                        {p.unit}
-                        {p.variableWeight ? ' ·wt' : ''}
+                        {unitWord(p.unit)}
+                        {p.variableWeight ? ' · variable weight' : ''}
                       </td>
                       <td style={{ textAlign: 'right' }}>
                         <span className="rupee">{inr(p.pricePaise)}</span>
@@ -413,10 +423,12 @@ function CategoryRow({ category, onChanged, onDeleted }) {
     order: String(category.order ?? ''),
   });
   const [busy, setBusy] = useState(false);
+  // An emptied Position box is not a change: there is nothing to send for it, and Save used to
+  // light up and then do nothing.
   const dirty =
     f.name.trim() !== category.name ||
     f.tint !== (category.tint || 'mint') ||
-    f.order !== String(category.order ?? '');
+    (f.order !== '' && f.order !== String(category.order ?? ''));
 
   async function save() {
     const name = f.name.trim();
@@ -440,9 +452,9 @@ function CategoryRow({ category, onChanged, onDeleted }) {
 
   async function remove() {
     if (
-      !window.confirm(
+      !(await confirmAsk(
         `Delete the category “${category.name}”?\n\nIt disappears from the app's catalog. Only an empty category can be deleted — if products are still in it, move them to another category first.`,
-      )
+      ))
     )
       return;
     setBusy(true);
@@ -519,6 +531,10 @@ function ProductForm({ product, categories, onClose, onSaved, onEditStory }) {
     availability: product ? availOf(product) : 'AVAILABLE',
     variableWeight: product ? product.variableWeight : false,
   }));
+  // The form as it opened. Save stays off until something differs from it, so "Product saved" is
+  // never said for a save that changed nothing.
+  const [start] = useState(f);
+  const dirty = isNew || Object.keys(f).some((k) => String(f[k]) !== String(start[k]));
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   // Hindi + Telugu name suggestions for the English name, from the server's Groq endpoint.
@@ -572,6 +588,8 @@ function ProductForm({ product, categories, onClose, onSaved, onEditStory }) {
     .filter(Boolean);
   const addAlias = (value) => {
     if (!value || aliasList.includes(value)) return;
+    if (aliasList.length >= MAX_ALIASES)
+      return toast(`Aliases: at most ${MAX_ALIASES}. Remove one to add another.`, 'err');
     setF((st) => ({ ...st, aliases: [...aliasList, value].join(', ') }));
   };
   const set = (k) => (e) =>
@@ -610,6 +628,20 @@ function ProductForm({ product, categories, onClose, onSaved, onEditStory }) {
 
   async function save() {
     if (!f.name.trim() || !(price > 0)) return toast('Name and a price are required.', 'err');
+    // The same limits the server applies, said here with the name of the box.
+    if (aliasList.length > MAX_ALIASES)
+      return toast(`Aliases: at most ${MAX_ALIASES} — there are ${aliasList.length}.`, 'err');
+    const longAlias = aliasList.find((a) => a.length > MAX_ALIAS_CHARS);
+    if (longAlias)
+      return toast(
+        `Aliases: “${longAlias.slice(0, 24)}…” is over ${MAX_ALIAS_CHARS} characters.`,
+        'err',
+      );
+    if (!/^\d+(\.\d+)?$/.test(String(f.increment)))
+      return toast('Increment must be a number like 0.25 or 1.', 'err');
+    const cap = Number(f.dailyCap);
+    if (!Number.isInteger(cap) || cap < 1 || cap > 100000)
+      return toast('Daily cap must be a whole number from 1 to 1,00,000.', 'err');
     setSaving(true);
     const payload = {
       name: f.name.trim(),
@@ -621,11 +653,12 @@ function ProductForm({ product, categories, onClose, onSaved, onEditStory }) {
       dailyCap: Number(f.dailyCap),
       bufferPct: Number(f.bufferPct),
       farm: f.farm.trim() || undefined,
-      aliases: f.aliases
-        .split(',')
-        .map((a) => a.trim())
-        .filter(Boolean),
-      image: f.image.trim() || null,
+      aliases: aliasList,
+      // The picture is sent only when it was changed in this drawer. The list hands back a proxied
+      // address for display; posting that back overwrote the stored one on every save.
+      ...(isNew || f.image.trim() !== String(start.image || '').trim()
+        ? { image: f.image.trim() || null }
+        : {}),
       availability: f.availability,
       variableWeight: !!f.variableWeight,
     };
@@ -642,7 +675,7 @@ function ProductForm({ product, categories, onClose, onSaved, onEditStory }) {
   }
 
   async function remove() {
-    if (!confirm(`Remove ${product.name} from the catalog?`)) return;
+    if (!(await confirmAsk(`Remove ${product.name} from the catalog?`))) return;
     try {
       await api.del(`/admin/products/${product.id}`);
       toast('Product removed');
@@ -671,14 +704,21 @@ function ProductForm({ product, categories, onClose, onSaved, onEditStory }) {
           <button className="btn btn--ghost" onClick={onClose}>
             Cancel
           </button>
-          <button className="btn btn--primary" onClick={save} disabled={saving}>
+          <button
+            className="btn btn--primary"
+            onClick={save}
+            disabled={saving || !dirty}
+            title={dirty ? undefined : 'Nothing was changed'}
+          >
             {saving ? 'Saving…' : isNew ? 'Add product' : 'Save changes'}
           </button>
         </>
       }
     >
       <div className="field">
-        <label className="field__label">Name</label>
+        <label className="field__label">
+          Name <Needed />
+        </label>
         <input
           className="field__input"
           value={f.name}
@@ -689,7 +729,9 @@ function ProductForm({ product, categories, onClose, onSaved, onEditStory }) {
       </div>
       <div className="field__row">
         <div className="field">
-          <label className="field__label">Category</label>
+          <label className="field__label">
+            Category <Needed />
+          </label>
           <select className="field__select" value={f.category} onChange={set('category')}>
             {categories.map((c) => (
               <option key={c.id} value={c.id}>
@@ -699,11 +741,13 @@ function ProductForm({ product, categories, onClose, onSaved, onEditStory }) {
           </select>
         </div>
         <div className="field">
-          <label className="field__label">Unit</label>
+          <label className="field__label">
+            Unit <Needed />
+          </label>
           <select className="field__select" value={f.unit} onChange={set('unit')}>
             {UNITS.map((u) => (
               <option key={u} value={u}>
-                {u}
+                {unitWord(u)}
               </option>
             ))}
           </select>
@@ -711,7 +755,9 @@ function ProductForm({ product, categories, onClose, onSaved, onEditStory }) {
       </div>
       <div className="field__row">
         <div className="field">
-          <label className="field__label">Price (₹)</label>
+          <label className="field__label">
+            Price (₹) <Needed />
+          </label>
           <input
             className="field__input"
             type="number"
@@ -763,7 +809,9 @@ function ProductForm({ product, categories, onClose, onSaved, onEditStory }) {
       </div>
       <div className="field__row">
         <div className="field">
-          <label className="field__label">Increment</label>
+          <label className="field__label">
+            Increment <Needed />
+          </label>
           <input
             className="field__input"
             inputMode="decimal"
@@ -771,9 +819,12 @@ function ProductForm({ product, categories, onClose, onSaved, onEditStory }) {
             onChange={(e) => setF((s) => ({ ...s, increment: num(e.target.value, { max: 1000 }) }))}
             placeholder="0.25"
           />
+          <p className="field__hint">A number like 0.25 or 1.</p>
         </div>
         <div className="field">
-          <label className="field__label">Daily cap</label>
+          <label className="field__label">
+            Daily cap <Needed />
+          </label>
           <input
             className="field__input"
             type="number"
@@ -784,6 +835,7 @@ function ProductForm({ product, categories, onClose, onSaved, onEditStory }) {
               setF((s) => ({ ...s, dailyCap: num(e.target.value, { max: 100000, integer: true }) }))
             }
           />
+          <p className="field__hint">Whole number, 1 to 1,00,000.</p>
         </div>
       </div>
       <div className="field">
@@ -824,7 +876,10 @@ function ProductForm({ product, categories, onClose, onSaved, onEditStory }) {
           placeholder="tamata, tamatar, టమాటా"
           maxLength={200}
         />
-        <p className="field__hint">Powers alias search in the app — add Telugu / Hindi names.</p>
+        <p className="field__hint">
+          Powers alias search in the app — add Telugu / Hindi names. Up to {MAX_ALIASES} aliases,{' '}
+          {MAX_ALIAS_CHARS} characters each ({aliasList.length} of {MAX_ALIASES} used).
+        </p>
         {suggesting && <p className="field__hint">Suggesting Hindi and Telugu names…</p>}
         {suggErr && <p className="field__hint">{suggErr}</p>}
         {sugg && (
@@ -838,7 +893,7 @@ function ProductForm({ product, categories, onClose, onSaved, onEditStory }) {
                     type="button"
                     className="chip"
                     onClick={() => addAlias(name)}
-                    disabled={added}
+                    disabled={added || aliasList.length >= MAX_ALIASES}
                     title={`Add ${k === 'hi' ? 'Hindi' : 'Telugu'} name to aliases`}
                   >
                     {k === 'hi' ? 'हिंदी' : 'తెలుగు'} · {name}

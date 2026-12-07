@@ -16,14 +16,26 @@ export function useResource(path) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(/** @type {Error|null} */ (null));
   const live = useRef(true);
+  // Which request is the newest, and which path the data on screen belongs to. A `reload()` after a
+  // small save keeps what is on screen until the fresh copy lands — it used to flip `loading` back
+  // on, so every page that shows a skeleton while loading blanked itself after each save. An older,
+  // slower answer can no longer overwrite a newer one either (typing in a search box).
+  const seq = useRef(0);
+  const shown = useRef(/** @type {string|null} */ (null));
 
   const load = useCallback(() => {
-    setLoading(true);
+    const mine = ++seq.current;
+    if (shown.current !== path) setLoading(true);
     api
       .get(path)
-      .then((d) => live.current && (setData(d), setError(null)))
-      .catch((e) => live.current && setError(e))
-      .finally(() => live.current && setLoading(false));
+      .then((d) => {
+        if (!live.current || mine !== seq.current) return;
+        shown.current = path;
+        setData(d);
+        setError(null);
+      })
+      .catch((e) => live.current && mine === seq.current && setError(e))
+      .finally(() => live.current && mine === seq.current && setLoading(false));
   }, [path]);
 
   useEffect(() => {
@@ -58,6 +70,50 @@ export function usePager(items, pageSize = 25, resetKey = '') {
   const to = Math.min(total, current * pageSize);
   const slice = items.slice((current - 1) * pageSize, current * pageSize);
   return { page: current, setPage, pageCount, slice, from, to, total };
+}
+
+/**
+ * The one box on the page that asks (components/ui.jsx, ConfirmHost). `input` set = a typed answer.
+ * @type {((q: {message: string, input?: object, done: (answer: any) => void}) => void)|null}
+ */
+let askHost = null;
+
+/**
+ * "Are you sure?" in the middle of the page, in the panel's own style, instead of the browser's box
+ * at the top of the window (tracker 4 Dec 2026, #17). Same contract as window.confirm — it answers
+ * true only when the operator presses Yes — but it is a promise, so EVERY call must be awaited:
+ * an un-awaited call is always truthy and would skip the question.
+ * @param {string} message
+ * @returns {Promise<boolean>}
+ */
+export function confirmAsk(message) {
+  // No host on the page (it always is, inside the panel): fall back to the browser's own box
+  // rather than ever going ahead unasked.
+  if (!askHost) return Promise.resolve(window.confirm(message));
+  return new Promise((resolve) => askHost?.({ message: String(message), done: resolve }));
+}
+/**
+ * The centred box with a place to type (a reason, a note) — instead of the browser's `prompt`,
+ * which opens at the top of the window like `confirm` did (tracker 4 Dec 2026, row 17). Resolves
+ * to the typed text, or to null on Cancel / Escape, exactly as `window.prompt` does, so a caller's
+ * `if (answer === null) return;` keeps meaning "they backed out".
+ * @param {string} message
+ * @param {{ maxLength?: number, placeholder?: string, okLabel?: string }} [opts] maxLength is the
+ *   server's own limit for the field, shown as a counter so nobody learns it from an error.
+ * @returns {Promise<string|null>}
+ */
+export function promptAsk(message, opts = {}) {
+  if (!askHost) return Promise.resolve(window.prompt(message, ''));
+  return new Promise((resolve) =>
+    askHost?.({ message: String(message), input: opts, done: resolve }),
+  );
+}
+/** @returns {() => void} unregister */
+export function onConfirmAsk(fn) {
+  askHost = fn;
+  return () => {
+    if (askHost === fn) askHost = null;
+  };
 }
 
 /** Toast bus — dead simple pub/sub so any screen can `toast(msg)`. */

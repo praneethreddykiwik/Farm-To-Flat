@@ -15,6 +15,7 @@ import PDFDocument from 'pdfkit';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { orderBill } from './charges.js';
+import { unitLabel } from './i18n.js';
 
 // Brand palette (matches the app / landing).
 const BRAND = '#1E7A4C';
@@ -88,17 +89,51 @@ export function taxNote(bill) {
   return parts.join(', ');
 }
 
-const dateStr = (iso) => {
-  const d = iso ? new Date(iso) : new Date();
+/**
+ * A date as the customer lived it: India time, whatever clock the server keeps (an order placed at
+ * 1 am IST was printed with the day before). A missing date prints nothing — it used to print
+ * today's date, which read as a real order or delivery day (sweep 8 Dec 2026).
+ */
+export const dateStr = (iso) => {
+  if (!iso) return '';
+  const d = new Date(iso);
   return Number.isNaN(d.getTime())
     ? ''
-    : d.toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+    : d.toLocaleString('en-IN', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        timeZone: 'Asia/Kolkata',
+      });
 };
 
-const qtyStr = (q, unit) => {
+/** "2 kg", "1 pc" — the unit in the words the app uses, not the stored code ("2 KG", "1 PIECE"). */
+export const qtyStr = (q, unit) => {
   const n = Number(q);
   const num = Number.isFinite(n) ? (n % 1 === 0 ? String(n) : n.toFixed(3).replace(/0+$/, '')) : '';
-  return `${num}${unit ? ` ${unit}` : ''}`;
+  return `${num}${unit ? ` ${unitLabel(unit, 'en')}` : ''}`;
+};
+
+/** "OUT_FOR_DELIVERY" → "Out for delivery". */
+export const statusWords = (status) => {
+  const s = String(status || '')
+    .replace(/_/g, ' ')
+    .toLowerCase();
+  return s.charAt(0).toUpperCase() + s.slice(1);
+};
+
+/**
+ * How the order was paid, from the money itself. Every order that was not cash on delivery said
+ * "Paid online", including one settled wholly from the wallet with no gateway payment at all.
+ */
+export const paymentWords = (order) => {
+  const wallet = Number(order?.walletAppliedPaise || 0) > 0;
+  if ((order?.paymentMethod || 'PREPAID') === 'COD')
+    return wallet ? 'Wallet + cash on delivery' : 'Cash on delivery';
+  const online = Number(order?.gatewayAmountPaise || 0) > 0;
+  if (wallet && online) return 'Wallet + paid online';
+  if (wallet) return 'Paid from wallet';
+  return 'Paid online';
 };
 
 /** A stable, human invoice number derived from the order number. */
@@ -184,13 +219,10 @@ export function buildInvoicePdf(order) {
     ].filter(Boolean);
     const orderRows = [
       ['Order No', order.orderNumber || ''],
-      [
-        'Payment',
-        (order.paymentMethod || 'PREPAID') === 'COD' ? 'Cash on delivery' : 'Paid online',
-      ],
+      ['Payment', paymentWords(order)],
       ['Order date', dateStr(order.createdAt)],
       ['Delivery', dateStr(order.deliveryDate)],
-      ['Status', String(order.status || '').replace(/_/g, ' ')],
+      ['Status', statusWords(order.status)],
     ];
     const gap = 14;
     const cw = (W - gap) / 2;

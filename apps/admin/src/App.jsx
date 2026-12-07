@@ -5,7 +5,7 @@
  */
 import { useEffect, useState } from 'react';
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
-import { Background, Toaster } from './components/ui.jsx';
+import { Background, ConfirmHost, Toaster } from './components/ui.jsx';
 import { Sidebar } from './components/Sidebar.jsx';
 import { IconLeaf, IconMenu } from './components/icons.jsx';
 import { Dashboard } from './screens/Dashboard.jsx';
@@ -113,6 +113,7 @@ function AdminShell() {
         </main>
       </div>
       <Toaster />
+      <ConfirmHost />
     </>
   );
 }

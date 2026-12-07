@@ -98,6 +98,8 @@ export const getAlert = (id) => getOps('staffAlert', id) || null;
 export function closeAlert(id, { by, note } = {}) {
   const a = getOps('staffAlert', id);
   if (!a) return null;
+  // Closed once is closed: the first person's name, time and note are the record.
+  if (a.status === 'DONE') return a;
   const next = {
     ...a,
     status: 'DONE',

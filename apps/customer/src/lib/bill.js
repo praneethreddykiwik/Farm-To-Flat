@@ -54,3 +54,32 @@ export function orderBillRows(order) {
     });
   return rows;
 }
+
+/**
+ * The row that says how a placed order is settled, or null when there is nothing true to say.
+ *
+ * It used to read "Paid via Razorpay ₹X" on every order that was not cash: over an order still
+ * waiting for its payment (where X is what is asked for, not what was paid), and as "Paid via
+ * Razorpay ₹0" over one the wallet covered in full. `gatewayAmountPaise` is the amount INTENDED for
+ * the gateway (apps/api serialize.js `orderCustomer`), so the status decides the wording.
+ * @param {any} order
+ * @returns {{ label: string, paise: string|number } | null}
+ */
+export function orderPaymentRow(order) {
+  if (!order) return null;
+  if (order.paymentMethod === 'COD') return { label: 'Pay at the door', paise: order.codDuePaise };
+  const amount = Number(order.gatewayAmountPaise);
+  if (!(amount > 0)) return null;
+  // A payment that failed bought nothing; whatever did arrive late is in the wallet, not here.
+  if (order.status === 'PAYMENT_FAILED') return null;
+  if (order.status === 'PENDING_PAYMENT')
+    return { label: 'To pay', paise: order.gatewayAmountPaise };
+  return { label: 'Paid via Razorpay', paise: order.gatewayAmountPaise };
+}
+
+/**
+ * The lines of a past order to put back in the basket. A coupon's free gift is a ₹0 line on the
+ * order (`free: true`); re-adding it would turn the gift into something the customer pays for.
+ * @param {any[]} items
+ */
+export const reorderLines = (items) => (items || []).filter((it) => it && it.productId && !it.free);

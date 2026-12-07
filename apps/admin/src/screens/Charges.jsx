@@ -52,6 +52,24 @@ const toRule = (f) => ({
     : { valueBps: Math.round((Number(f.percent) || 0) * 100) }),
 });
 
+const TAX_DEFAULT = { enabled: false, label: 'GST', goodsRateBps: 0, feeRateBps: 1800 };
+
+/** The largest values the server takes (routes/admin/charges.js): ₹10,000 and 50%. */
+const MIN_BASKET_MAX_PAISE = 1000000;
+const TAX_MAX_BPS = 5000;
+
+/** Exactly what Save sends. Built from the form, and from the saved copy to tell "nothing changed". */
+const bodyOf = (rules, tax, minBasketPaise) => ({
+  charges: rules.map(toRule),
+  tax: {
+    enabled: tax.enabled,
+    label: tax.label,
+    goodsRateBps: tax.goodsRateBps,
+    feeRateBps: tax.feeRateBps,
+  },
+  minOrderValuePaise: Math.max(0, Math.round(Number(minBasketPaise) || 0)),
+});
+
 /**
  * The same arithmetic the server does, so the preview is honest.
  *
@@ -131,25 +149,33 @@ export function Charges() {
     });
   })();
   const badPercent = rules.some((r) => r.kind === 'PERCENT' && Number(r.percent) > 50);
-  const blocked = nameless || dupes || badPercent;
+  const badTax = tax.goodsRateBps > TAX_MAX_BPS || tax.feeRateBps > TAX_MAX_BPS;
+  const badMin = minBasketPaise > MIN_BASKET_MAX_PAISE;
+  const blocked = nameless || dupes || badPercent || badTax || badMin;
+
+  // Nothing on the form differs from what is saved: Save would only write the same bill again.
+  const same = useMemo(
+    () =>
+      !!data &&
+      JSON.stringify(bodyOf(rules, tax, minBasketPaise)) ===
+        JSON.stringify(
+          bodyOf(
+            (data.charges || []).map(toForm),
+            { ...TAX_DEFAULT, ...(data.tax || {}) },
+            Number(data.minOrderValuePaise) || 0,
+          ),
+        ),
+    [data, rules, tax, minBasketPaise],
+  );
 
   // What the change actually costs the customer, in rupees, before it is committed.
   const delta = savedTotal == null ? null : bill.total - savedTotal;
 
   async function save() {
-    if (blocked) return;
+    if (blocked || same) return;
     setSaving(true);
     try {
-      const body = {
-        charges: rules.map(toRule),
-        tax: {
-          enabled: tax.enabled,
-          label: tax.label,
-          goodsRateBps: tax.goodsRateBps,
-          feeRateBps: tax.feeRateBps,
-        },
-        minOrderValuePaise: Math.max(0, Math.round(Number(minBasketPaise) || 0)),
-      };
+      const body = bodyOf(rules, tax, minBasketPaise);
       const r = await api.put('/admin/charges', body);
       setSavedTotal(Number(r?.preview?.totalPaise) || null);
       toast('Bill updated — the app shows it on the next basket');
@@ -207,6 +233,9 @@ export function Charges() {
                   aria-label="Minimum basket in rupees"
                 />
               </div>
+              <p className="field__hint" style={badMin ? { color: 'var(--tomato)' } : undefined}>
+                {badMin ? 'Minimum basket must be ₹10,000 or less.' : '₹0 to ₹10,000.'}
+              </p>
             </div>
 
             {/* ── fee lines ─────────────────────────────────────────────── */}
@@ -380,7 +409,14 @@ export function Charges() {
                       }))
                     }
                   />
-                  <p className="field__hint">0 for fresh produce.</p>
+                  <p
+                    className="field__hint"
+                    style={tax.goodsRateBps > TAX_MAX_BPS ? { color: 'var(--tomato)' } : undefined}
+                  >
+                    {tax.goodsRateBps > TAX_MAX_BPS
+                      ? 'Tax on items must be 50% or less.'
+                      : '0 for fresh produce. 50 at most.'}
+                  </p>
                 </div>
                 <div className="field" style={{ flex: '0 0 150px' }}>
                   <label className="field__label">On fees (%)</label>
@@ -398,7 +434,14 @@ export function Charges() {
                       }))
                     }
                   />
-                  <p className="field__hint">18 for services.</p>
+                  <p
+                    className="field__hint"
+                    style={tax.feeRateBps > TAX_MAX_BPS ? { color: 'var(--tomato)' } : undefined}
+                  >
+                    {tax.feeRateBps > TAX_MAX_BPS
+                      ? 'Tax on fees must be 50% or less.'
+                      : '18 for services. 50 at most.'}
+                  </p>
                 </div>
               </div>
             </div>
@@ -441,7 +484,8 @@ export function Charges() {
             <button
               className="btn btn--primary"
               style={{ width: '100%', marginTop: 12 }}
-              disabled={saving || blocked}
+              disabled={saving || blocked || same}
+              title={!blocked && same ? 'Nothing was changed' : undefined}
               onClick={save}
             >
               {saving ? 'Saving…' : 'Save'}
@@ -455,7 +499,11 @@ export function Charges() {
                   ? 'Give every fee a name before saving — the red box above is empty.'
                   : dupes
                     ? 'Two fees share a name. Rename one before saving.'
-                    : 'A percentage must be 50% or less.'}
+                    : badMin
+                      ? 'Minimum basket must be ₹10,000 or less.'
+                      : badTax
+                        ? `Tax on ${tax.goodsRateBps > TAX_MAX_BPS ? 'items' : 'fees'} must be 50% or less.`
+                        : 'A fee percentage must be 50% or less.'}
               </p>
             )}
             <p className="field__hint" style={{ marginTop: 8 }}>

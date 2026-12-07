@@ -6,7 +6,7 @@
  * procurement figure. The admin serialiser is the operator panel and DOES expose cost + margin, so
  * Tharun can price. There is a test (serialize.test.js) that greps the public shape for leaks.
  */
-import { getProduct, listCategories } from './store.js';
+import { getProduct, rawCategories } from './store.js';
 import { money } from './lib/money.js';
 import { proxyImageUrl } from './lib/public-image.js';
 import { orderBill, taxRatesOf } from './lib/charges.js';
@@ -66,8 +66,11 @@ export function couponAdmin(c) {
   };
 }
 
-let _cats = null;
-const cats = () => (_cats ||= listCategories());
+// Read from the live list on every call. This used to be a copy taken the first time anything was
+// serialised and kept until the next deploy, so a category added, renamed or re-coloured in the
+// console never reached the catalogue: its products went out with no category name and no tint
+// (sweep 8 Dec 2026).
+const cats = () => rawCategories();
 const tintFor = (categoryId) => cats().find((c) => c.id === categoryId)?.tint;
 const catName = (categoryId) => cats().find((c) => c.id === categoryId)?.name;
 
@@ -251,6 +254,9 @@ function orderItemsCustomer(items) {
     unitPricePaise: money(it.unitPricePaise),
     lineTotalPaise: money(it.lineTotalPaise),
     note: it.note || null,
+    // A coupon's gift, at ₹0. Said out loud so the app can leave it out of "order again": it came
+    // with the coupon, not from the basket, and re-adding it would charge full price for it.
+    ...(it.free ? { free: true } : {}),
   }));
 }
 

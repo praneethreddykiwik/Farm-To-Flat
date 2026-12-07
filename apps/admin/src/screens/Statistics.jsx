@@ -19,7 +19,7 @@ import {
 import { useResource } from '../lib/useApi.js';
 import { CountRupee, ErrorNote, Stat } from '../components/ui.jsx';
 import { IconRupee, IconBox, IconTag, IconReceipt } from '../components/icons.jsx';
-import { dayLabel, inr, titleCase } from '../lib/format.js';
+import { dayLabel, inr, inrSigned, titleCase } from '../lib/format.js';
 
 /** distinct, on-brand colours, one per community (assigned by index) */
 const SERIES = ['#1e7a4c', '#2c7fc0', '#d89b1a'];
@@ -99,7 +99,7 @@ export function Statistics() {
           tint="sprout"
           value={<CountRupee paise={totals.revenuePaise} />}
           label="Total revenue"
-          delta={{ kind: 'up', text: `${leaders.revenue} leads` }}
+          delta={leaders.revenue ? { kind: 'up', text: `${leaders.revenue} leads` } : undefined}
         />
         <Stat
           icon={<IconBox size={20} />}
@@ -110,13 +110,13 @@ export function Statistics() {
           icon={<IconTag size={20} />}
           value={<CountRupee paise={totals.profitPaise} />}
           label="Total profit"
-          delta={{ kind: 'up', text: `${leaders.profit} leads` }}
+          delta={leaders.profit ? { kind: 'up', text: `${leaders.profit} leads` } : undefined}
         />
         <Stat
           icon={<IconReceipt size={20} />}
           value={<span>{blendedMargin}%</span>}
           label="Blended margin"
-          delta={{ kind: 'flat', text: `${leaders.margin} highest` }}
+          delta={leaders.margin ? { kind: 'flat', text: `${leaders.margin} highest` } : undefined}
         />
       </section>
 
@@ -161,7 +161,7 @@ export function Statistics() {
           <div className="card__head">
             <h2 className="card__title">Average order value</h2>
             <span className="muted" style={{ fontSize: 12.5 }}>
-              {leaders.aov} highest
+              {leaders.aov ? `${leaders.aov} highest` : ''}
             </span>
           </div>
           <div className="vstack" style={{ gap: 16, paddingTop: 6 }}>
@@ -200,7 +200,7 @@ export function Statistics() {
                     />
                   </div>
                   <div className="muted" style={{ fontSize: 11.5, marginTop: 5 }}>
-                    {c.orders} orders · {c.marginPct}% margin
+                    {c.orders} order{c.orders === 1 ? '' : 's'} · {c.marginPct}% margin
                   </div>
                 </div>
               );
@@ -356,7 +356,7 @@ export function Statistics() {
                         className="muted"
                         style={{ fontSize: 11.5, marginTop: 2, marginLeft: 17 }}
                       >
-                        {c.area} · {c.blocks} blocks
+                        {c.area} · {c.blocks} block{c.blocks === 1 ? '' : 's'}
                         {c.cancelled ? ` · ${c.cancelled} cancelled` : ''}
                       </div>
                     </td>
@@ -367,7 +367,7 @@ export function Statistics() {
                       <span className="rupee">{inr(c.revenuePaise)}</span>
                     </td>
                     <td style={{ textAlign: 'right' }}>
-                      <span className="rupee">{inr(c.profitPaise)}</span>
+                      <span className="rupee">{inrSigned(c.profitPaise)}</span>
                     </td>
                     <td style={{ textAlign: 'right' }}>
                       <span

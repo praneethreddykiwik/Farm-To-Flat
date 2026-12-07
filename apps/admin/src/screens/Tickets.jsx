@@ -10,7 +10,7 @@
  *      DELETE /admin/tickets/:id. Admins and the owner only.
  */
 import { useMemo, useState } from 'react';
-import { toast, useResource } from '../lib/useApi.js';
+import { confirmAsk, toast, useResource } from '../lib/useApi.js';
 import { api } from '../lib/api.js';
 import { ErrorNote } from '../components/ui.jsx';
 import { IconLifeBuoy, IconTrash } from '../components/icons.jsx';
@@ -23,6 +23,8 @@ const TABS = [
   { key: 'CLOSED', label: 'Closed' },
   { key: '', label: 'All' },
 ];
+/** Where the ticket was raised, in words — the stored value is 'ios' | 'android' | 'web'. */
+const PLATFORM_LABEL = { ios: 'iPhone', android: 'Android', web: 'Website' };
 const STATUS_LABEL = {
   OPEN: 'New',
   IN_PROGRESS: 'In progress',
@@ -130,7 +132,8 @@ function TicketCard({ tk, onChanged }) {
   }
 
   async function remove() {
-    if (!window.confirm(`Delete ${tk.number}? The customer will no longer see it either.`)) return;
+    if (!(await confirmAsk(`Delete ${tk.number}? The customer will no longer see it either.`)))
+      return;
     setBusy(true);
     try {
       await api.del(`/admin/tickets/${tk.id}`);
@@ -162,7 +165,7 @@ function TicketCard({ tk, onChanged }) {
             <div className="muted" style={{ fontSize: 12 }}>
               {[
                 `Raised ${dateTime(tk.createdAt)}`,
-                ctx.platform ? `${ctx.platform === 'ios' ? 'iPhone' : ctx.platform}` : null,
+                ctx.platform ? PLATFORM_LABEL[ctx.platform] || ctx.platform : null,
                 ctx.appVersion ? `app ${ctx.appVersion}` : null,
                 ctx.screen ? `on ${ctx.screen}` : null,
               ]
@@ -194,7 +197,7 @@ function TicketCard({ tk, onChanged }) {
               {m.from === 'TEAM' ? `Team${m.actor ? ` (${m.actor})` : ''}` : 'Customer'} ·{' '}
               {dateTime(m.at)}
             </div>
-            <div style={{ whiteSpace: 'pre-wrap' }}>{m.text}</div>
+            <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{m.text}</div>
           </div>
         ))}
       </div>

@@ -608,6 +608,19 @@ table.data tbody tr:hover {
 table.data tbody tr:last-child td {
   border-bottom: none;
 }
+/* The same table inside a 460px drawer: less air around each cell so four columns fit. */
+table.data.data--tight th,
+table.data.data--tight td {
+  padding: 10px 8px;
+}
+table.data.data--tight th:first-child,
+table.data.data--tight td:first-child {
+  padding-left: 4px;
+}
+table.data.data--tight th:last-child,
+table.data.data--tight td:last-child {
+  padding-right: 4px;
+}
 .num {
   font-variant-numeric: tabular-nums;
   font-family: var(--font-mono);
@@ -969,6 +982,48 @@ table.data tbody tr:last-child td {
 }
 
 /* toast */
+/* The panel's own "are you sure?" — centred, above drawers (41) and toasts (60). */
+.ask-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: var(--scrim);
+  backdrop-filter: blur(3px);
+  animation: fadein 0.18s var(--ease-out) both;
+}
+.ask {
+  width: min(460px, 100%);
+  max-height: 80vh;
+  overflow: auto;
+  padding: 22px 22px 18px;
+  border-radius: 18px;
+  background: linear-gradient(180deg, #fbfcf8, var(--canvas));
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-lift);
+}
+.ask__text {
+  margin: 0 0 18px;
+  font-size: 14.5px;
+  line-height: 1.5;
+  color: var(--ink);
+  white-space: pre-wrap; /* the questions use blank lines and bullet lines */
+  overflow-wrap: anywhere;
+}
+.ask__input {
+  margin: -6px 0 16px;
+}
+.ask__input textarea {
+  width: 100%;
+  resize: vertical;
+}
+.ask__count {
+  margin-top: 4px;
+  font-size: 12px;
+  text-align: right;
+}
 .toast-host {
   position: fixed;
   bottom: 24px;
@@ -1332,7 +1387,8 @@ table.data tbody tr:last-child td {
   border-color: var(--leaf);
 }
 .buf-input {
-  width: 48px;
+  /* 64px, not 48: a number box keeps ~16px for its up/down arrows, which cut "100" to "10". */
+  width: 64px;
   padding: 5px 6px;
   border-radius: 8px;
   border: 1px solid var(--hairline);

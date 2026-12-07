@@ -24,6 +24,7 @@ import { useGetOrdersQuery } from '../../src/api/api';
 import { colors, motion, radius } from '../../src/theme';
 import { arrivalPhrase, formatDateShort, windowLabel } from '../../src/lib/dates';
 import { STEP_LABELS, isLiveStatus, liveStep, orderListRows } from '../../src/lib/liveOrder';
+import { orderStatusLabel } from '../../src/lib/orderStatus';
 import { selectLanguage } from '../../src/features/ui/uiSlice';
 import { productLabel } from '../../src/lib/i18n';
 import { useSelector } from 'react-redux';
@@ -33,7 +34,7 @@ export default function Orders() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   // Keep the list live so status changes from the ops board appear without a manual pull-to-refresh.
-  const { data, isLoading, isFetching, refetch } = useGetOrdersQuery(undefined, {
+  const { data, isLoading, isFetching, isError, refetch } = useGetOrdersQuery(undefined, {
     pollingInterval: 15000,
     refetchOnFocus: true,
     refetchOnReconnect: true,
@@ -86,6 +87,15 @@ export default function Orders() {
               <Skeleton height={112} radius={radius.lg} />
               <Skeleton height={112} radius={radius.lg} />
             </View>
+          ) : isError && !data ? (
+            // The list could not be fetched. Saying "No orders yet" here told a customer with
+            // orders on the way that they had none.
+            <EmptyState
+              icon={<PackageOpen size={30} color={colors.ink2} />}
+              title="Couldn’t load your orders"
+              message="Your orders are safe. Check your connection and try again."
+              action={{ title: 'Try again', onPress: refetch }}
+            />
           ) : (
             <EmptyState
               icon={<PackageOpen size={30} color={colors.ink2} />}
@@ -129,7 +139,7 @@ function OrderCard({ order: o, index, lang }) {
         onPress={() => router.push({ pathname: '/order/[id]', params: { id: o.id } })}
         haptics="soft"
         scale={0.985}
-        accessibilityLabel={`Order ${o.orderNumber}, ${o.items.length} items, ${STATUS_WORD[o.status] || o.status}`}
+        accessibilityLabel={`Order ${o.orderNumber}, ${o.items.length} items, ${STATUS_WORD[o.status] || orderStatusLabel(o.status).toLowerCase()}`}
       >
         <Glass radius={radius.lg} innerStyle={styles.card}>
           <View style={styles.top}>

@@ -34,7 +34,7 @@ import { notifyBufferExceeded } from '../../lib/staff-notify.js';
 import { money, formatINR } from '../../lib/money.js';
 import { csvEscape } from '../../lib/csv.js';
 import { todayISO } from '../../lib/dates.js';
-import { communityWindows } from '../../lib/windows.js';
+import { LEGACY_WINDOWS, communityWindows } from '../../lib/windows.js';
 import {
   CSV_HEADERS,
   LANGS,
@@ -55,6 +55,17 @@ const DEFAULT_STATUSES = ['CONFIRMED', 'PACKING'];
 // so it survives a deploy.
 // The 'already bought' checklist is keyed per run, and 'all' is its own bucket.
 const dateKeyOf = (query) => query.date || 'all';
+
+/** "OUT_FOR_DELIVERY" → "Out for delivery": a stored code as words, for a sheet people read. */
+const inWords = (code) =>
+  String(code)
+    .replace(/[_-]+/g, ' ')
+    .toLowerCase()
+    .replace(/^./, (c) => c.toUpperCase());
+
+/** "EVENING" → "Evening", "LATE_NIGHT" → "Late night": a window key as words, for a slot no
+ *  community lists any more (its own label went with it). */
+const retiredWindowName = (key) => LEGACY_WINDOWS.find((w) => w.key === key)?.label || inWords(key);
 
 function collect(query) {
   const statuses = query.status ? String(query.status).split(',') : DEFAULT_STATUSES;
@@ -139,6 +150,29 @@ export function resolveDate(query, available, today = todayISO()) {
   return available.find((d) => d >= today) || available[available.length - 1] || today;
 }
 
+/**
+ * Category, then name. A line whose product has no category (deleted, or never given one) sorts
+ * first instead of throwing — `undefined.localeCompare` turned the whole export into an error page.
+ */
+const byCategoryThenName = (a, b) =>
+  String(a.categoryId || '').localeCompare(String(b.categoryId || '')) ||
+  String(a.name || '').localeCompare(String(b.name || ''));
+
+/**
+ * The run a price or a decision belongs to when the request names no date: the SAME run GET
+ * /procurement shows when it is asked for none (resolveDate over every date with an open order).
+ *
+ * The buyer's screen in the app loads the list without a date and posts the price without one.
+ * The list was for the next run; the price was judged against every open order on every date and
+ * filed under "all" — so the variance, and with it auto-approve or "needs approval", came from a
+ * different quantity than the one on screen, and the price vanished from the list on the next
+ * refresh (sweep 8 Dec 2026).
+ */
+function runDateFor(asked) {
+  const everyDate = [...new Set(collect({ date: 'all' }).orders.map((o) => o.deliveryDate))].sort();
+  return resolveDate({ date: asked }, everyDate);
+}
+
 /** run-level buffer override, 0..100, or null */
 function overrideOf(query) {
   if (query.bufferPct == null || query.bufferPct === '') return null;
@@ -218,8 +252,12 @@ adminProcurementRouter.get(
     for (const c of all) for (const w of communityWindows(c)) labelFor.set(w.key, w.label);
     // A window an order still references but no community configures any more (renamed or removed)
     // must stay selectable, or that order's items become unbuyable through the filter.
+    // It is named in words, and as what it is. It used to be listed by its raw key — "EVENING"
+    // beside "Morning" — which read as a slot the Communities page had lost (tracker 4 Dec 2026,
+    // #23), when it is a slot that was removed while orders placed against it are still open.
     for (const o of allOrders)
-      if (o.window && !labelFor.has(o.window)) labelFor.set(o.window, o.window);
+      if (o.window && !labelFor.has(o.window))
+        labelFor.set(o.window, `${retiredWindowName(o.window)} (no longer offered)`);
     const windows = [...labelFor.entries()]
       .map(([key, label]) => ({ key, label }))
       .sort((a, b) => String(a.label).localeCompare(String(b.label)));
@@ -292,22 +330,33 @@ adminProcurementRouter.post(
       productId: z.string().min(1),
       date: z.string().optional(),
       actualCostPaise: z.number().int().nonnegative(),
+      // The run-level buffer the list was showing, if one was set — so the price is judged
+      // against the estimate the buyer was looking at. Same bounds as the list's own override.
+      bufferPct: z.number().min(0).max(100).optional(),
     }),
   ),
   asyncHandler(async (req, res) => {
     const product = getProduct(req.body.productId);
     if (!product)
       return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Unknown product.' } });
+    // No date sent means the run on screen, not every date at once — see runDateFor.
+    const date = runDateFor(req.body.date);
+    const dateKey = dateKeyOf({ date });
+    // The same price for the same line, sent again (a double tap, a retry): the record stands.
+    // It used to be rebuilt — which threw away an admin's Approve or Reject and pushed "buffer
+    // exceeded" to every admin a second time.
+    const stored = getProcurementRecord(req.body.productId, dateKey);
+    if (stored && Number(stored.actualCostPaise) === req.body.actualCostPaise)
+      return res.json({ record: stored, unchanged: true });
     // Re-derive the estimate for this line from the current open orders, so it can't be spoofed.
-    const { agg } = collect({ date: req.body.date });
+    const { agg } = collect({ date });
     const a = agg.get(req.body.productId);
-    const line = a
-      ? toLine(a, { override: overrideOf(req.query), dateKey: req.body.date || 'all' })
-      : null;
+    const override = req.body.bufferPct ?? overrideOf(req.query);
+    const line = a ? toLine(a, { override, dateKey }) : null;
     const estCostPaise = line ? Number(line.procureCostPaise) : Math.round(product.costPaise ?? 0);
     const record = submitProcurementCost({
       productId: req.body.productId,
-      dateKey: req.body.date,
+      dateKey,
       estCostPaise,
       actualCostPaise: req.body.actualCostPaise,
     });
@@ -339,6 +388,22 @@ adminProcurementRouter.get(
   }),
 );
 
+/**
+ * Which cost record a decision is about. The date sent, when one is; otherwise the run the list
+ * shows (as POST /cost files it). The console's approvals list sends no date and may be answering
+ * an earlier run — or a price filed under "all" before 8 Dec 2026 — so failing that, it is the
+ * product's price still waiting on a decision, newest first.
+ */
+function recordKeyFor(productId, asked) {
+  if (asked) return asked;
+  const run = dateKeyOf({ date: runDateFor() });
+  if (getProcurementRecord(productId, run)) return run;
+  const waiting = listProcurementRecords()
+    .filter((r) => r.productId === productId && r.status === 'NEEDS_APPROVAL')
+    .sort((a, b) => (a.submittedAt < b.submittedAt ? 1 : -1))[0];
+  return waiting?.dateKey || run;
+}
+
 adminProcurementRouter.post(
   '/procurement/approve',
   validateBody(
@@ -351,7 +416,7 @@ adminProcurementRouter.post(
   asyncHandler(async (req, res) => {
     const record = decideProcurementCost({
       productId: req.body.productId,
-      dateKey: req.body.date,
+      dateKey: recordKeyFor(req.body.productId, req.body.date),
       decision: req.body.decision,
     });
     if (!record)
@@ -377,7 +442,7 @@ adminProcurementRouter.get(
     const override = overrideOf(req.query);
     const lines = [...agg.values()]
       .map((a) => toLine(a, { override, dateKey }))
-      .sort((a, b) => a.categoryId.localeCompare(b.categoryId) || a.name.localeCompare(b.name));
+      .sort(byCategoryThenName);
     const esc = csvEscape; // shared, formula-injection safe
     const rows = lines.map((l) => {
       const product = getProduct(l.productId);
@@ -431,7 +496,7 @@ adminProcurementRouter.get(
     const override = overrideOf(req.query);
     const lines = [...agg.values()]
       .map((a) => toLine(a, { override, dateKey }))
-      .sort((a, b) => a.categoryId.localeCompare(b.categoryId) || a.name.localeCompare(b.name));
+      .sort(byCategoryThenName);
 
     const H = CSV_HEADERS[lang];
     const rows = lines.map((l) => {
@@ -451,10 +516,22 @@ adminProcurementRouter.get(
     });
 
     const R = RUN_DETAILS[lang];
-    const communityName =
-      orders.find((o) => o.address?.communityId === req.query.communityId)?.address?.community ||
-      req.query.communityId ||
-      R.allCommunities;
+    // The community by its NAME. This read `address.community`, a field orders do not have (it is
+    // `communityName`), so the sheet printed the id.
+    const everyCommunity = listCommunities();
+    const communityName = req.query.communityId
+      ? everyCommunity.find((c) => c.id === req.query.communityId)?.name ||
+        orders.find((o) => o.address?.communityId === req.query.communityId)?.address
+          ?.communityName ||
+        String(req.query.communityId)
+      : R.allCommunities;
+    // The window by the name a community gives it; one no community offers any more, in words.
+    const windowLabels = new Map();
+    for (const c of everyCommunity)
+      for (const w of communityWindows(c)) windowLabels.set(w.key, w.label);
+    const windowName = req.query.window
+      ? windowLabels.get(String(req.query.window)) || retiredWindowName(req.query.window)
+      : R.allWindows;
 
     const buf = await buildWorkbook(
       [
@@ -483,11 +560,24 @@ adminProcurementRouter.get(
             { header: R.value, key: 'v', width: 40 },
           ],
           rows: [
-            { k: R.generated, v: new Date().toISOString() },
-            { k: R.deliveryDay, v: req.query.date || R.allDays },
-            { k: R.window, v: req.query.window || R.allWindows },
+            // When it was made, as the clock in India read it (this was a UTC timestamp).
+            {
+              k: R.generated,
+              v: `${new Date().toLocaleString('en-IN', {
+                timeZone: 'Asia/Kolkata',
+                day: 'numeric',
+                month: 'short',
+                year: 'numeric',
+                hour: 'numeric',
+                minute: '2-digit',
+              })} IST`,
+            },
+            // The day the list is actually FOR. With no date asked for, the list is narrowed to
+            // the next run above — and this row went on saying "All open days".
+            { k: R.deliveryDay, v: query.date === 'all' ? R.allDays : query.date },
+            { k: R.window, v: windowName },
             { k: R.community, v: communityName },
-            { k: R.statuses, v: statuses.join(', ') },
+            { k: R.statuses, v: statuses.map(inWords).join(', ') },
             { k: R.bufferOverride, v: override == null ? R.perProduct : `${override}%` },
             { k: R.ordersCovered, v: orders.length },
             { k: R.distinctProducts, v: lines.length },
@@ -498,7 +588,8 @@ adminProcurementRouter.get(
       { title: R.title },
     );
 
-    const stamp = req.query.date || todayISO();
+    // Named for the run it holds — the resolved date, as the sheet now says inside.
+    const stamp = query.date === 'all' ? todayISO() : query.date;
     const scope = req.query.communityId
       ? `-${String(req.query.communityId).replace(/[^a-z0-9]/gi, '')}`
       : '';

@@ -1,20 +1,30 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
-import { ArrowDownLeft, ArrowUpRight, RotateCcw, SlidersHorizontal } from 'lucide-react-native';
+import {
+  ArrowDownLeft,
+  ArrowUpRight,
+  Gift,
+  RotateCcw,
+  SlidersHorizontal,
+} from 'lucide-react-native';
 import { Money, Small, Text } from '../ui';
 import { colors } from '../theme';
-import { formatDateTime } from '../lib/dates';
+import { ledgerRowText } from '../lib/ledger';
 
+// Icons and colours only — the words, and the guards for an entry with no date, reference or
+// running balance, are in lib/ledger.js (pure, unit-tested).
 const SOURCE = {
-  TOPUP: { label: 'Top-up', Icon: ArrowDownLeft, bg: colors.leafSoft, fg: colors.leafDeep },
-  ORDER: { label: 'Order', Icon: ArrowUpRight, bg: colors.butter, fg: '#6B4E00' },
-  REFUND: { label: 'Refund', Icon: RotateCcw, bg: colors.sky, fg: '#1E4E7A' },
-  ADJUSTMENT: { label: 'Adjustment', Icon: SlidersHorizontal, bg: colors.lilac, fg: '#4A3A7A' },
+  TOPUP: { Icon: ArrowDownLeft, bg: colors.leafSoft, fg: colors.leafDeep },
+  ORDER: { Icon: ArrowUpRight, bg: colors.butter, fg: '#6B4E00' },
+  REFUND: { Icon: RotateCcw, bg: colors.sky, fg: '#1E4E7A' },
+  ADJUSTMENT: { Icon: SlidersHorizontal, bg: colors.lilac, fg: '#4A3A7A' },
+  REFERRAL: { Icon: Gift, bg: colors.leafSoft, fg: colors.leafDeep },
 };
 
 /** @param {{ entry: any }} props */
 export function LedgerRow({ entry }) {
-  const s = SOURCE[entry.source] || SOURCE.ADJUSTMENT;
+  const row = ledgerRowText(entry);
+  const s = SOURCE[row.sourceKey];
   const credit = entry.direction === 'CREDIT';
   return (
     <View style={styles.row}>
@@ -22,10 +32,8 @@ export function LedgerRow({ entry }) {
         <s.Icon size={18} color={s.fg} strokeWidth={2.2} />
       </View>
       <View style={{ flex: 1 }}>
-        <Text variant="bodyMedium">{entry.note || s.label}</Text>
-        <Small muted>
-          {formatDateTime(entry.createdAt)} · {entry.reference}
-        </Small>
+        <Text variant="bodyMedium">{row.title}</Text>
+        {row.meta ? <Small muted>{row.meta}</Small> : null}
       </View>
       <View style={{ alignItems: 'flex-end' }}>
         <Money
@@ -34,9 +42,13 @@ export function LedgerRow({ entry }) {
           variant="bodyMedium"
           color={credit ? colors.leafDeep : colors.ink}
         />
-        <Small muted style={{ fontSize: 11 }}>
-          bal ₹{Math.round(Number(entry.balanceAfterPaise) / 100)}
-        </Small>
+        {/* Same formatter as every other amount: ₹1,500, and paise kept (was "₹1500", rounded).
+            Left out altogether when the entry carries no running balance — never "bal ₹0". */}
+        {row.balance ? (
+          <Small muted style={{ fontSize: 11 }}>
+            bal {row.balance}
+          </Small>
+        ) : null}
       </View>
     </View>
   );

@@ -11,7 +11,7 @@
  * question that gets asked days later.
  */
 import { useMemo, useState, useCallback, useEffect, useRef } from 'react';
-import { toast, useResource } from '../lib/useApi.js';
+import { promptAsk, toast, useResource } from '../lib/useApi.js';
 import { api } from '../lib/api.js';
 import { ErrorNote } from '../components/ui.jsx';
 import { IconAlert } from '../components/icons.jsx';
@@ -64,10 +64,12 @@ export function ComplaintsPanel() {
     // Cancel must cancel. `prompt` returns null on Cancel and '' on OK-with-nothing, and the old
     // `|| undefined` flattened both to undefined — so a cancelled Decline fell straight through to
     // the POST and the complaint was declined anyway, with no reason attached.
-    const answered =
+    const answered = await promptAsk(
       status === 'RESOLVED'
-        ? window.prompt('What did you do about it? (shown to the customer)')
-        : window.prompt('Why are you declining it? (shown to the customer)');
+        ? 'What did you do about it? (shown to the customer)'
+        : 'Why are you declining it? (shown to the customer)',
+      { maxLength: 400, okLabel: status === 'RESOLVED' ? 'Mark as put right' : 'Decline' },
+    );
     if (answered === null) return;
     const resolution = answered.trim() || undefined;
     setBusy(iss.id);

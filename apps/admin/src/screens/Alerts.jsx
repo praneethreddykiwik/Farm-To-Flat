@@ -11,7 +11,7 @@
  */
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useResource, toast } from '../lib/useApi.js';
+import { promptAsk, useResource, toast } from '../lib/useApi.js';
 import { api } from '../lib/api.js';
 import { ErrorNote, TableSkeleton } from '../components/ui.jsx';
 import { dateTime, inr } from '../lib/format.js';
@@ -90,7 +90,10 @@ export function Alerts() {
   const rows = data?.alerts || [];
 
   const markDone = async (a) => {
-    const note = window.prompt('What was done about it? (optional — kept with the alert)', '');
+    const note = await promptAsk('What was done about it? (optional — kept with the alert)', {
+      maxLength: 300,
+      okLabel: 'Mark done',
+    });
     if (note === null) return;
     setBusy(a.id);
     try {
@@ -98,7 +101,7 @@ export function Alerts() {
       toast('Marked as done');
       reload();
     } catch (e) {
-      toast(e?.message || 'Could not save that', 'error');
+      toast(e?.message || 'Could not save that', 'err');
     } finally {
       setBusy(null);
     }
@@ -114,10 +117,10 @@ export function Alerts() {
             ? 'Razorpay shows this is already refunded'
             : `Refunded ${inr(result.refundedPaise)}`,
         );
-      else toast(`Still not refunded: ${result.reason || 'Razorpay refused'}`, 'error');
+      else toast(`Still not refunded: ${result.reason || 'Razorpay refused'}`, 'err');
       reload();
     } catch (e) {
-      toast(e?.message || 'Could not try the refund', 'error');
+      toast(e?.message || 'Could not try the refund', 'err');
     } finally {
       setBusy(null);
     }

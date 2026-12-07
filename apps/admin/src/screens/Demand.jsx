@@ -322,9 +322,24 @@ function SetupNote({ sql }) {
 function AreaDrawer({ areaKey, onClose, onChanged }) {
   const { data, loading, error, reload } = useResource(areaPath(areaKey));
   const { data: comData } = useResource('/admin/communities');
-  const area = data?.area;
+  // A status or note change answers with the area as saved. Showing that, instead of fetching the
+  // whole drawer again, takes two round trips off every press — on the live site each one is a
+  // trip to the database, and the buttons stayed grey for all three (tracker 4 Dec 2026, #24).
+  const [saved, setSaved] = useState(/** @type {any} */ (null));
+  const [picked, setPicked] = useState(/** @type {string|null} */ (null));
+  useEffect(() => setSaved(null), [data]);
+  const area = saved || data?.area;
   const subscribers = data?.subscribers || [];
   const pending = subscribers.filter((s) => !s.notifiedAt);
+  // When they were told: the area's own stamp, else the latest person's. The area is stamped last,
+  // so it can be missing while every person has one — which printed "told on ." with no date.
+  const toldOn =
+    area?.notifiedAt ||
+    subscribers
+      .map((s) => s.notifiedAt)
+      .filter(Boolean)
+      .sort()
+      .pop();
 
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -341,15 +356,19 @@ function AreaDrawer({ areaKey, onClose, onChanged }) {
     setBusy(true);
     setRefused('');
     try {
-      await api.patch(areaPath(areaKey), body);
+      const res = await api.patch(areaPath(areaKey), body);
       toast(done);
-      changed();
+      if (res?.area) {
+        setSaved(res.area);
+        onChanged(); // the list behind the drawer; nobody waits for it
+      } else changed();
     } catch (e) {
       // NOT_READY carries the statement that creates the missing tables. Keep it on screen.
       if (e.code === 'NOT_READY') setRefused(e.message);
       else toast(e.message || 'Could not save', 'err');
     } finally {
       setBusy(false);
+      setPicked(null);
     }
   }
 
@@ -415,21 +434,23 @@ function AreaDrawer({ areaKey, onClose, onChanged }) {
                 <button
                   key={code}
                   type="button"
-                  className={`seg__btn${area.status === code ? ` is-active dm-${code}` : ''}`}
+                  className={`seg__btn${(picked || area.status) === code ? ` is-active dm-${code}` : ''}`}
                   disabled={busy}
                   title={s.hint}
-                  aria-pressed={area.status === code}
-                  onClick={() =>
-                    area.status !== code &&
-                    patch({ status: code }, `Marked ${s.label.toLowerCase()}`)
-                  }
+                  aria-pressed={(picked || area.status) === code}
+                  onClick={() => {
+                    if (area.status === code) return;
+                    setPicked(code); // shows at once; put back if the save is refused
+                    patch({ status: code }, `Marked ${s.label.toLowerCase()}`);
+                  }}
                 >
                   {s.label}
                 </button>
               ))}
             </div>
             <p className="field__hint">
-              {STATUS[area.status]?.hint} Changing this tells nobody — it is your own record.
+              {busy && picked ? 'Saving… ' : `${STATUS[area.status]?.hint} `}Changing this tells
+              nobody — it is your own record.
             </p>
             <div className="field" style={{ marginTop: 12, marginBottom: 0 }}>
               <label className="field__label" htmlFor="demand-note">
@@ -497,7 +518,7 @@ function AreaDrawer({ areaKey, onClose, onChanged }) {
                 </button>
                 <span className="muted" style={{ fontSize: 12.5 }}>
                   {pending.length === 0
-                    ? `Everyone waiting was told on ${dateTime(area.notifiedAt)}.`
+                    ? `Everyone waiting was told${toldOn ? ` on ${dateTime(toldOn)}` : ''}.`
                     : subscribers.length > pending.length
                       ? `${subscribers.length - pending.length} already told; they will not be told again.`
                       : 'A notification in the app, and on their phone if they allow them. You will see the message before it goes.'}

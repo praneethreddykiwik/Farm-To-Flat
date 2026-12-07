@@ -57,10 +57,26 @@ const topupChecks = new Map();
 const TOPUP_MAX_CHECKS = 6; // ~an hour of passes
 
 /**
+ * May this abandoned top-up be asked about on this pass? Only the timer's own passes use up its
+ * six chances. The Payments page runs a pass every time it is opened, and each of those used to
+ * count too — six looks at the page inside a minute and a top-up that would have been paid a
+ * little later was never asked about again until the next restart (sweep 8 Dec 2026).
+ * @param {string} payId
+ * @param {boolean} scheduled true for the ten-minute timer, false for a pass someone asked for
+ */
+export function mayCheckTopup(payId, scheduled) {
+  const n = topupChecks.get(payId) || 0;
+  if (n >= TOPUP_MAX_CHECKS) return false;
+  if (scheduled) topupChecks.set(payId, n + 1);
+  return true;
+}
+
+/**
  * One pass.
+ * @param {{ now?: number, scheduled?: boolean }} [opts] `scheduled` marks the timer's own pass.
  * @returns {Promise<{checked:number, captured:number, flagged:number, skipped:string}>}
  */
-export async function reconcileOnce({ now = Date.now() } = {}) {
+export async function reconcileOnce({ now = Date.now(), scheduled = false } = {}) {
   if (!razorpayEnabled) return { checked: 0, captured: 0, flagged: 0, skipped: 'gateway-disabled' };
 
   const candidates = listOrders().filter((o) => {
@@ -128,9 +144,7 @@ export async function reconcileOnce({ now = Date.now() } = {}) {
   let topups = 0;
   for (const pay of listPayments()) {
     if (pay.purpose !== 'TOPUP' || pay.status !== 'CREATED' || !pay.razorpayOrderId) continue;
-    const n = topupChecks.get(pay.id) || 0;
-    if (n >= TOPUP_MAX_CHECKS) continue;
-    topupChecks.set(pay.id, n + 1);
+    if (!mayCheckTopup(pay.id, scheduled)) continue;
     topups += 1;
     const attempts = await fetchPaymentsForOrder(pay.razorpayOrderId);
     if (!attempts?.length) continue;
@@ -168,7 +182,7 @@ if (!IS_TEST)
   setInterval(
     () =>
       isLeader() &&
-      reconcileOnce().catch((e) => {
+      reconcileOnce({ scheduled: true }).catch((e) => {
         // eslint-disable-next-line no-console
         console.error('[reconcile] pass failed', e?.message || e);
       }),

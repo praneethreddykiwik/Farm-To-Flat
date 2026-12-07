@@ -445,7 +445,10 @@ export function demandArea(key, now = Date.now()) {
   };
 }
 
-/** The operator's status and note. @returns {Promise<{ before: any, after: any } | null>} */
+/**
+ * The operator's status and note.
+ * @returns {Promise<{ before: any, after: any, unchanged?: boolean } | null>}
+ */
 export async function updateArea(key, patch, by) {
   const a = ds.areas.get(key);
   if (!a) return null;
@@ -453,6 +456,18 @@ export async function updateArea(key, patch, by) {
   if (patch.status !== undefined) next.status = patch.status;
   if (patch.note !== undefined) next.note = clean(patch.note, 300);
   if (patch.notifiedAt !== undefined) next.notifiedAt = patch.notifiedAt;
+  // Saved as it already is: nothing is written, and `updatedBy` keeps the name of whoever
+  // actually changed it last.
+  if (
+    next.status === a.status &&
+    (next.note ?? null) === (a.note ?? null) &&
+    (next.notifiedAt ?? null) === (a.notifiedAt ?? null)
+  )
+    return {
+      unchanged: true,
+      before: { status: a.status, note: a.note },
+      after: { status: a.status, note: a.note },
+    };
   try {
     await demandDb.saveArea(next);
   } catch (e) {

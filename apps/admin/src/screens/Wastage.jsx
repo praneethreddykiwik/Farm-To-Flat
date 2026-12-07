@@ -7,7 +7,7 @@
  * API: GET /admin/procurement/wastage?from&to, PUT/DELETE /admin/procurement/wastage/:date/:productId
  */
 import { useEffect, useMemo, useState } from 'react';
-import { toast, usePager, useResource } from '../lib/useApi.js';
+import { confirmAsk, toast, usePager, useResource } from '../lib/useApi.js';
 import { api } from '../lib/api.js';
 import { ErrorNote, Pager, Stat, TableSkeleton } from '../components/ui.jsx';
 import { IconBasket, IconRupee, IconTrash, IconTrend } from '../components/icons.jsx';
@@ -249,7 +249,8 @@ function WastageRow({ d, onChanged }) {
     }
   }
   async function clear() {
-    if (!confirm(`Clear what was recorded for ${d.name} on ${shortDate(d.date)}?`)) return;
+    if (!(await confirmAsk(`Clear what was recorded for ${d.name} on ${shortDate(d.date)}?`)))
+      return;
     setBusy(true);
     try {
       await api.del(`/admin/procurement/wastage/${d.date}/${encodeURIComponent(d.productId)}`);
@@ -315,6 +316,7 @@ function WastageRow({ d, onChanged }) {
         <input
           className="field__input cell-input cell-input--wide"
           value={f.note}
+          title={f.note || undefined}
           maxLength={200}
           placeholder="Optional"
           onChange={(e) => setF((s) => ({ ...s, note: noLead(e.target.value) }))}
