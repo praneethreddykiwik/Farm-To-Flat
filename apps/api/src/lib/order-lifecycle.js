@@ -12,6 +12,7 @@
 import { getOrder, patchOrder, rawOrders } from '../store.js';
 import {
   refundablePaymentsForOrder,
+  getPayment,
   getWallet,
   ledgerPush,
   releaseCoupon,
@@ -19,8 +20,14 @@ import {
   savePayment,
   paymentForOrder,
 } from '../customer-store.js';
-import { createRazorpayRefund, razorpayEnabled } from './razorpay.js';
-import { notifyAdmins } from './staff-notify.js';
+import {
+  createRazorpayRefund,
+  fetchRazorpayPayment,
+  probeRazorpayPayment,
+  razorpayEnabled,
+} from './razorpay.js';
+import { closeAlertByKey, notifyAdmins } from './staff-notify.js';
+import { getOps, putOpsSoft } from '../ops-store.js';
 import { IS_TEST } from './env.js';
 import { isLeader } from './leader.js';
 
@@ -83,12 +90,94 @@ export async function refundOrderGateway(order, note) {
   return total;
 }
 
-/** One payment's share of refundOrderGateway. @returns {Promise<number>} paise accepted */
+/**
+ * When to try a failed refund again, counted from the try that just failed (3 Dec 2026).
+ *
+ * It used to be twelve tries ten minutes apart and then nothing, ever. Two hours is too short for
+ * the commonest cause — not enough balance in the Razorpay account — which is fixed by the next
+ * day's payments or by the owner adding funds, long after the retries had stopped. So: every ten
+ * minutes for the first hour (a blip clears), every hour for the first day, every six hours until
+ * day three. About forty tries, and the refund goes through by itself once the cause is gone.
+ */
+export const REFUND_HUMAN_AFTER = 6; // tries before the owner is told it needs them (one hour)
+export const REFUND_MAX_ATTEMPTS = 41; // then it stops; "Retry now" in the console still works
+export function refundRetryDelayMs(attempts) {
+  if (attempts < 6) return 10 * 60 * 1000;
+  if (attempts < 29) return 60 * 60 * 1000;
+  return 6 * 60 * 60 * 1000;
+}
+
+/**
+ * What to do about each reason Razorpay gives, in the owner's words. Matched on Razorpay's own
+ * sentence (their documented refund errors); anything else gets the general advice.
+ */
+/** @type {[RegExp, string][]} */
+const REFUND_ADVICE = [
+  [
+    /enough balance/i,
+    'Add funds to the Razorpay account. The refund then goes through by itself on the next try.',
+  ],
+  [
+    /fully refunded already|already been processed/i,
+    'Razorpay says this was already refunded. Check the payment in the Razorpay dashboard, then mark this done.',
+  ],
+  [
+    /should be captured|not captured/i,
+    'Razorpay never captured this payment, so there is nothing to refund. Check the payment in the Razorpay dashboard.',
+  ],
+  [
+    /not a valid id|not found/i,
+    'Razorpay does not know this payment under the current keys. It was probably made in test mode. Check which mode the payment was made in.',
+  ],
+  [
+    /dispute/i,
+    'The payment is under a dispute at Razorpay, so refunds are blocked until it is settled.',
+  ],
+  [
+    /not supported/i,
+    'Razorpay cannot refund this payment method. Return the money to the customer another way and mark this done.',
+  ],
+  [
+    /timeout|timed out|aborted|network|fetch failed|ECONN|5\d\d/i,
+    'Razorpay did not answer. This usually clears by itself; it will be tried again.',
+  ],
+];
+/**
+ * @param {string} reason  Razorpay's sentence
+ * @param {{ canRead?: boolean|null }} [probe]  whether this server's keys can open the payment
+ */
+export function refundAdvice(reason, probe) {
+  // "Access is forbidden" says nothing by itself. Whether the same keys can READ the payment
+  // tells the two causes apart, and they need different people to fix them.
+  if (/forbidden|access denied|not authori[sz]ed/i.test(String(reason || ''))) {
+    if (probe?.canRead === true)
+      return 'Razorpay lets this server see the payment but refuses to refund it: refunds through the API are not switched on for this Razorpay account or key. Refund it in the Razorpay dashboard now, and ask Razorpay support to allow refunds through the API so the next ones go through by themselves.';
+    if (probe?.canRead === false)
+      return 'This server’s Razorpay keys cannot open this payment at all. It was made under different keys — most likely in test mode before live payments were switched on — or Razorpay only accepts calls from approved IP addresses. Look for the payment in the Razorpay dashboard in both Test and Live mode.';
+    return 'Razorpay refused this server. Either refunds through the API are not allowed on the account, or the payment was made under different keys (test mode). Find the payment in the Razorpay dashboard, in Test and in Live mode, and refund it there.';
+  }
+  const hit = REFUND_ADVICE.find(([re]) => re.test(String(reason || '')));
+  return hit
+    ? hit[1]
+    : 'Open the payment in the Razorpay dashboard and refund it there, then mark this done.';
+}
+
+/** The saved state of one payment's refund: tries, Razorpay's reason, when it is next due. */
+export const refundState = (paymentId) => getOps('refundState', String(paymentId)) || null;
+const refundAlertKey = (pay) => `refund:${pay.id}`;
+const rupees = (paise) => `₹${Math.round(Number(paise) / 100)}`;
+
+/**
+ * One payment's share of refundOrderGateway.
+ * @returns {Promise<number>} paise accepted by the gateway on this call
+ */
 async function refundGatewayPayment(order, pay, note) {
   if (!pay?.razorpayPaymentId) return 0;
   const already = Number(pay.refundedPaise || 0);
   const outstanding = Number(pay.amountPaise || 0) - already;
   if (outstanding <= 0) return 0;
+  const state = refundState(pay.id) || { attempts: 0 };
+  const now = new Date().toISOString();
   try {
     const refund = await createRazorpayRefund({
       paymentId: pay.razorpayPaymentId,
@@ -99,47 +188,160 @@ async function refundGatewayPayment(order, pay, note) {
     });
     pay.refundedPaise = already + outstanding;
     pay.refundId = refund?.id || null;
-    pay.refundedAt = new Date().toISOString();
+    pay.refundedAt = now;
     pay.refundFailed = null;
     savePayment(pay);
+    if (state.attempts > 0) {
+      // It had been failing and the owner was told. Say it is over, and take it off their list.
+      putOpsSoft('refundState', pay.id, {
+        ...state,
+        resolved: 'REFUNDED',
+        resolvedAt: now,
+        nextRetryAt: null,
+      });
+      closeAlertByKey(refundAlertKey(pay), {
+        by: 'system',
+        note: `Refunded automatically after ${state.attempts} failed tries.`,
+      });
+      if (state.humanAlertAt)
+        notifyAdmins({
+          key: refundAlertKey(pay),
+          done: true,
+          title: 'Refund went through',
+          body: `${order.orderNumber} · ${rupees(outstanding)} has now been refunded. Nothing more to do.`,
+          data: { type: 'REFUND_DONE', orderId: order.id, paymentId: pay.id },
+        });
+    }
     return outstanding;
   } catch (e) {
-    const firstFailure = !pay.refundFailed;
-    pay.refundFailed = e?.message || 'Refund failed';
-    pay.refundFailedAt = pay.refundFailedAt || new Date().toISOString();
-    pay.refundAttempts = Number(pay.refundAttempts || 0) + 1;
+    const reason = e?.message || 'Refund failed';
+    // Razorpay's sentences end with a full stop; a timeout's does not. One either way.
+    const said = /[.!?]$/.test(reason) ? reason : `${reason}.`;
+    // After a restart `pay.refundFailed` is only true/false (the database keeps no reason) and
+    // there may be no saved state yet: a refund that was already failing before this version.
+    const firstFailure = !pay.refundFailed && state.attempts === 0;
+    const attempts = Number(state.attempts || 0) + 1;
+    pay.refundFailed = reason;
+    pay.refundFailedAt = pay.refundFailedAt || now;
+    pay.refundAttempts = attempts;
     savePayment(pay);
     // eslint-disable-next-line no-console
     console.error(
-      `[refund] ${order.orderNumber}: gateway refund of ${outstanding} paise FAILED (attempt ${pay.refundAttempts}) — ${pay.refundFailed}.`,
+      `[refund] ${order.orderNumber}: gateway refund of ${outstanding} paise FAILED (attempt ${attempts}) — ${said}`,
     );
-    // Tell the operators once when it first fails (it will be retried automatically), and again
-    // only when the retries give up and a person has to refund it by hand.
-    if (firstFailure || pay.refundAttempts === REFUND_MAX_ATTEMPTS)
+    // Ask Razorpay whether these keys can open the payment at all — it decides the advice.
+    const probe = await probeRazorpayPayment(pay.razorpayPaymentId).catch(() => null);
+    const gaveUp = attempts >= REFUND_MAX_ATTEMPTS;
+    // Tell the owner it needs them once: after an hour of failing — or straight away for a refund
+    // that was already failing before its tries were being saved, since nobody was ever given the
+    // reason for those.
+    const needsHuman =
+      !state.humanAlertAt && (attempts >= REFUND_HUMAN_AFTER || (!firstFailure && attempts === 1));
+    const next = {
+      ...state,
+      paymentId: pay.id,
+      orderId: order.id,
+      orderNumber: order.orderNumber,
+      amountPaise: outstanding,
+      attempts,
+      reason,
+      advice: refundAdvice(reason, probe),
+      // what Razorpay showed when asked about the payment itself (null = could not be asked)
+      gateway: probe
+        ? {
+            canRead: probe.canRead,
+            httpStatus: probe.httpStatus,
+            said: probe.said,
+            status: probe.status || null,
+            method: probe.method || null,
+          }
+        : state.gateway || null,
+      firstFailedAt: state.firstFailedAt || pay.refundFailedAt || now,
+      lastTriedAt: now,
+      nextRetryAt: gaveUp
+        ? null
+        : new Date(Date.now() + refundRetryDelayMs(attempts)).toISOString(),
+      humanAlertAt: needsHuman ? now : state.humanAlertAt || null,
+      gaveUpAt: gaveUp ? state.gaveUpAt || now : null,
+      resolved: null,
+    };
+    putOpsSoft('refundState', pay.id, next);
+    const data = { type: 'REFUND_FAILED', orderId: order.id, paymentId: pay.id, reason };
+    const key = refundAlertKey(pay);
+    if (firstFailure)
       notifyAdmins({
-        title: firstFailure ? 'Refund failed — retrying' : 'Refund needs a human',
-        body: firstFailure
-          ? `${order.orderNumber} · ₹${Math.round(outstanding / 100)} could not be refunded yet. We will keep trying.`
-          : `${order.orderNumber} · ₹${Math.round(outstanding / 100)} still not refunded after ${REFUND_MAX_ATTEMPTS} tries. Refund it in the Razorpay dashboard.`,
-        data: { type: 'REFUND_FAILED', orderId: order.id },
+        key,
+        title: 'Refund failed — retrying',
+        body: `${order.orderNumber} · ${rupees(outstanding)} could not be refunded yet. Razorpay said: ${said} We will keep trying.`,
+        data,
+      });
+    else if (needsHuman)
+      notifyAdmins({
+        key,
+        title: 'Refund needs you',
+        body: `${order.orderNumber} · ${rupees(outstanding)} is still not refunded. Razorpay said: ${said} ${next.advice}`,
+        data,
+      });
+    else if (gaveUp && !state.gaveUpAt)
+      notifyAdmins({
+        key,
+        title: 'Refund stopped retrying',
+        body: `${order.orderNumber} · ${rupees(outstanding)} was not refunded after ${attempts} tries over three days. Razorpay said: ${said} ${next.advice}`,
+        data,
       });
     return 0;
   }
 }
 
 /**
- * Retry gateway refunds that failed (review #4, 21 Nov 2026).
+ * Has the gateway already returned this money some other way — refunded by hand in the Razorpay
+ * dashboard? Then record what Razorpay reports and stop asking. Read from Razorpay itself, never
+ * assumed. Returns true when nothing is left to refund.
+ */
+async function settledAtGateway(order, pay) {
+  const gw = await fetchRazorpayPayment(pay.razorpayPaymentId);
+  const refunded = Number(gw?.amount_refunded);
+  if (!gw || !Number.isFinite(refunded)) return false;
+  if (refunded <= Number(pay.refundedPaise || 0)) return false;
+  pay.refundedPaise = Math.min(refunded, Number(pay.amountPaise || 0));
+  if (pay.refundedPaise < Number(pay.amountPaise || 0)) {
+    savePayment(pay);
+    return false; // partly refunded outside: the rest is still owed and still tried
+  }
+  const now = new Date().toISOString();
+  pay.refundedAt = pay.refundedAt || now;
+  pay.refundFailed = null;
+  savePayment(pay);
+  const state = refundState(pay.id) || { attempts: 0 };
+  putOpsSoft('refundState', pay.id, {
+    ...state,
+    resolved: 'REFUNDED_AT_GATEWAY',
+    resolvedAt: now,
+    nextRetryAt: null,
+  });
+  closeAlertByKey(refundAlertKey(pay), {
+    by: 'system',
+    note: 'Razorpay shows this payment as fully refunded.',
+  });
+  // eslint-disable-next-line no-console
+  console.log(
+    `[refund] ${order.orderNumber}: Razorpay already shows ${refunded} paise refunded — recorded, no further tries.`,
+  );
+  return true;
+}
+
+/**
+ * Retry gateway refunds that failed (review #4, 21 Nov 2026; schedule and saved state 3 Dec 2026).
  *
- * A failed refund used to be attempted exactly once: it was flagged and the operators were told,
- * but if nobody acted, the customer simply never got their money back. Now cancelled orders with a
- * failed refund are retried every pass, under the SAME idempotency key (so a refund that actually
- * went through the first time is returned, never made twice), up to REFUND_MAX_ATTEMPTS.
+ * Cancelled orders with a failed refund are tried again when each is due (refundRetryDelayMs),
+ * under the same idempotency key, up to REFUND_MAX_ATTEMPTS. The tries and Razorpay's reason are
+ * SAVED: they used to live in memory, so every deploy started the count again and two hours later
+ * the owner was told "Refund needs a human" about the same old refund, once per deploy.
  *
- * Note: `refundAttempts` is kept in memory; after a restart the count starts again, which only
- * means a few more (safe, idempotent) tries.
+ * @param {{ now?: number }} [opts]  the time to judge "due" against (tests move it forward)
  * @returns {Promise<{ tried: number, refundedPaise: number }>}
  */
-export async function retryFailedRefunds() {
+export async function retryFailedRefunds({ now = Date.now() } = {}) {
   if (!razorpayEnabled) return { tried: 0, refundedPaise: 0 };
   let tried = 0;
   let refundedPaise = 0;
@@ -147,14 +349,66 @@ export async function retryFailedRefunds() {
     if (o.status !== 'CANCELLED') continue;
     for (const pay of refundablePaymentsForOrder(o.id)) {
       if (!pay.refundFailed) continue;
-      if (Number(pay.refundAttempts || 0) >= REFUND_MAX_ATTEMPTS) continue;
+      const state = refundState(pay.id);
+      if (state?.gaveUpAt || Number(state?.attempts || 0) >= REFUND_MAX_ATTEMPTS) continue;
+      if (state?.nextRetryAt && Date.parse(state.nextRetryAt) > now) continue;
+      if (await settledAtGateway(o, pay)) continue;
       tried += 1;
       refundedPaise += await refundGatewayPayment(o, pay, 'Order cancelled (retry)');
     }
   }
   return { tried, refundedPaise };
 }
-const REFUND_MAX_ATTEMPTS = 12; // every 10 minutes → about two hours of retries
+
+/**
+ * Try one failed refund now, whatever its schedule says — the console's "Retry now" button, for
+ * after the owner has fixed the cause (added funds, say). Works on a refund that has stopped
+ * retrying too. Safe to press twice: Razorpay refuses to refund more than was paid.
+ *
+ * @param {string} paymentId  our payment id
+ * @returns {Promise<{ ok: boolean, refundedPaise: number, reason?: string, advice?: string, code?: string }>}
+ */
+export async function retryRefundNow(paymentId) {
+  const pay = getPayment(paymentId);
+  const order = pay?.orderId ? rawOrders().find((o) => o.id === pay.orderId) : null;
+  if (!pay || !order)
+    return { ok: false, refundedPaise: 0, code: 'NOT_FOUND', reason: 'No such payment.' };
+  if (order.status !== 'CANCELLED')
+    return {
+      ok: false,
+      refundedPaise: 0,
+      code: 'NOT_CANCELLED',
+      reason: 'This order is not cancelled, so nothing is owed back.',
+    };
+  if (!razorpayEnabled)
+    return {
+      ok: false,
+      refundedPaise: 0,
+      code: 'GATEWAY_OFF',
+      reason: 'Razorpay is not configured on this server.',
+    };
+  if (!refundablePaymentsForOrder(order.id).some((p) => p.id === pay.id))
+    return {
+      ok: false,
+      refundedPaise: 0,
+      code: 'NOT_REFUNDABLE',
+      reason: 'This payment was not captured for an order.',
+    };
+  const owed = () => Number(pay.amountPaise || 0) - Number(pay.refundedPaise || 0);
+  if (owed() <= 0 || (await settledAtGateway(order, pay)))
+    return { ok: true, refundedPaise: 0, code: 'ALREADY_REFUNDED' };
+  const refundedPaise = await refundGatewayPayment(order, pay, 'Order cancelled (retry by staff)');
+  if (refundedPaise > 0) return { ok: true, refundedPaise };
+  const state = refundState(pay.id);
+  return {
+    ok: false,
+    refundedPaise: 0,
+    code: 'REFUND_FAILED',
+    reason: state?.reason,
+    advice: state?.advice,
+  };
+}
+
 if (!IS_TEST)
   setInterval(
     () =>

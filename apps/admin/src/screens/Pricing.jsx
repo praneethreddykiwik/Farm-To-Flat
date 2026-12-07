@@ -8,7 +8,7 @@ import { useResource, usePager, toast } from '../lib/useApi.js';
 import { api } from '../lib/api.js';
 import { ErrorNote, Pager, TableSkeleton, Thumb } from '../components/ui.jsx';
 import { IconCheck } from '../components/icons.jsx';
-import { inr, num, toPaise, toRupees } from '../lib/format.js';
+import { inr, num, toPaise, toRupees, unitWord } from '../lib/format.js';
 
 export function Pricing() {
   const { data, loading, error, reload } = useResource('/admin/products');
@@ -39,6 +39,8 @@ export function Pricing() {
   );
   const pager = usePager(shown, 25, cat);
 
+  const [savingId, setSavingId] = useState(null);
+
   function edit(id, key, val, base) {
     setEdits((s) => {
       const cur = {
@@ -56,6 +58,8 @@ export function Pricing() {
     const pricePaise = toPaise(e.priceR);
     const costPaise = toPaise(e.costR);
     if (!(pricePaise > 0)) return toast('Price must be greater than zero.', 'err');
+    if (savingId === p.id) return; // a double click used to send the same save twice
+    setSavingId(p.id);
     try {
       await api.patch(`/admin/products/${p.id}`, { pricePaise, costPaise });
       toast(`${p.name} repriced`);
@@ -67,6 +71,8 @@ export function Pricing() {
       reload();
     } catch (err) {
       toast(err.message || 'Could not save', 'err');
+    } finally {
+      setSavingId(null);
     }
   }
 
@@ -123,6 +129,8 @@ export function Pricing() {
           <ErrorNote error={error} onRetry={reload} />
         ) : loading ? (
           <TableSkeleton />
+        ) : shown.length === 0 ? (
+          <div className="empty">No products in this category.</div>
         ) : (
           <>
             {/* The pager must sit OUTSIDE .table-wrap: inside a horizontal scroller it is laid out at
@@ -160,7 +168,7 @@ export function Pricing() {
                             <div>
                               <div className="prodcell__name">{p.name}</div>
                               <div className="prodcell__alias">
-                                {p.categoryName} · {p.unit}
+                                {[p.categoryName, unitWord(p.unit)].filter(Boolean).join(' · ')}
                               </div>
                             </div>
                           </div>
@@ -204,11 +212,11 @@ export function Pricing() {
                         <td>
                           <button
                             className="btn btn--accent btn--sm"
-                            disabled={!dirty}
+                            disabled={!dirty || savingId === p.id}
                             onClick={() => save(p)}
                             style={{ opacity: dirty ? 1 : 0.4 }}
                           >
-                            <IconCheck size={15} /> Save
+                            <IconCheck size={15} /> {savingId === p.id ? 'Saving…' : 'Save'}
                           </button>
                         </td>
                       </tr>

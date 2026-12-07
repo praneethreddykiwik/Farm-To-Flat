@@ -9,8 +9,7 @@ import { DietToggle } from './DietToggle';
 import { colors, radius } from '../theme';
 import { productLabel, t } from '../lib/i18n';
 import { selectDietPref, filterByDiet } from '../features/ui/uiSlice';
-
-const UNIT_SUFFIX = { KG: '/kg', G: '/100g', PIECE: ' each', BUNCH: '/bunch' };
+import { unitSuffix } from '../lib/units';
 
 /**
  * Pick extra items to add to an order that's still inside its edit window. The sheet only COLLECTS a
@@ -138,7 +137,7 @@ export const AddItemsSheet = /** @type {any} */ (
                       </Text>
                       <View style={{ flexDirection: 'row', alignItems: 'baseline' }}>
                         <Money paise={p.pricePaise} variant="small" />
-                        <Small muted>{UNIT_SUFFIX[p.unit] || ''}</Small>
+                        <Small muted>{` ${unitSuffix(p.unit)}`}</Small>
                       </View>
                     </View>
                     <Stepper

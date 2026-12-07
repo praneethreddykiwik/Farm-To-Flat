@@ -5,7 +5,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { IconX } from './icons.jsx';
-import { onToast } from '../lib/useApi.js';
+import { onConfirmAsk, onToast } from '../lib/useApi.js';
 import { inr, titleCase } from '../lib/format.js';
 
 /** Aurora + grain background — fixed, behind everything. */
@@ -56,7 +56,11 @@ export function CountUp({
 
 /** Money count-up (paise in). */
 export const CountRupee = ({ paise, decimals = 0 }) => (
-  <CountUp value={Number(paise)} format={(v) => inr(v, { decimals })} />
+  <CountUp
+    value={Number(paise)}
+    // A loss reads "−₹350", not "₹-350".
+    format={(v) => (v < 0 ? `−${inr(-v, { decimals })}` : inr(v, { decimals }))}
+  />
 );
 
 /** @param {{ icon: any, value: any, label: any, delta?: { kind?: string, text: any }, tint?: string }} props */
@@ -201,6 +205,96 @@ export function Toaster() {
 }
 
 /**
+ * The one confirmation box for the whole panel — see `confirmAsk` in lib/useApi.js. Centred, above
+ * drawers and toasts. Yes has the focus (Enter confirms, as the browser's box did); Escape, Cancel
+ * or a click outside all answer No. A second question while one is open answers the first No.
+ */
+export function ConfirmHost() {
+  const [q, setQ] = useState(/** @type {any} */ (null));
+  const [text, setText] = useState('');
+  const yes = useRef(/** @type {HTMLButtonElement|null} */ (null));
+  const box = useRef(/** @type {HTMLTextAreaElement|null} */ (null));
+  // What "they backed out" resolves to: false for a yes/no question, null for a typed answer.
+  const backedOut = (question) => (question?.input ? null : false);
+  useEffect(
+    () =>
+      onConfirmAsk((next) =>
+        setQ((cur) => {
+          cur?.done(backedOut(cur));
+          setText('');
+          return next;
+        }),
+      ),
+    [],
+  );
+  const answer = (ok) => {
+    q?.done(q.input ? (ok ? text : null) : ok);
+    setQ(null);
+  };
+  useEffect(() => {
+    if (!q) return undefined;
+    (q.input ? box.current : yes.current)?.focus();
+    // Capture phase, and stopped here, so Escape closes the question and not the drawer under it.
+    const onKey = (e) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      q.done(backedOut(q));
+      setQ(null);
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [q]);
+  if (!q) return null;
+  const max = q.input?.maxLength;
+  return (
+    <div className="ask-scrim" onClick={() => answer(false)}>
+      <div
+        className="ask"
+        role="alertdialog"
+        aria-modal="true"
+        aria-label={q.input ? 'Please answer' : 'Please confirm'}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <p className="ask__text">{q.message}</p>
+        {q.input && (
+          <div className="ask__input">
+            <textarea
+              ref={box}
+              className="field__input"
+              rows={3}
+              value={text}
+              maxLength={max}
+              placeholder={q.input.placeholder || ''}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => {
+                // Enter sends, Shift+Enter makes a new line — the same as a chat box.
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault();
+                  answer(true);
+                }
+              }}
+            />
+            {max ? (
+              <div className="muted ask__count">
+                {text.length} of {max} characters
+              </div>
+            ) : null}
+          </div>
+        )}
+        <div className="hstack" style={{ gap: 8, justifyContent: 'flex-end' }}>
+          <button className="btn btn--ghost" onClick={() => answer(false)}>
+            Cancel
+          </button>
+          <button ref={yes} className="btn btn--primary" onClick={() => answer(true)}>
+            {q.input ? q.input.okLabel || 'Save' : 'Yes'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
  * Pagination footer for a table. Pairs with `usePager` from lib/useApi.js. Shows the visible range
  * and Prev / numbered pages / Next; hidden entirely when everything fits on one page.
  */
@@ -267,6 +361,18 @@ export function TableSkeleton({ rows = 6 }) {
         />
       ))}
     </div>
+  );
+}
+
+/**
+ * The red star after a label the form will not save without. One component so every screen shows
+ * the same mark that the store-review form introduced (tracker 4 Dec 2026, #20).
+ */
+export function Needed() {
+  return (
+    <span style={{ color: 'var(--tomato)' }} title="Needed" aria-label="needed">
+      *
+    </span>
   );
 }
 

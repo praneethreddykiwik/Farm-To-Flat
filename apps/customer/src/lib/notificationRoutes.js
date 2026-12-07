@@ -60,7 +60,23 @@ export function routeForNotification({ actionIdentifier, data } = {}) {
   const action = Object.values(ACTION).includes(actionIdentifier) ? actionIdentifier : null;
 
   // staff alerts
+  // Every alert the server saves carries its id. Open the Alerts list ON that alert, so the
+  // message that was tapped is the first thing on screen — with its reason, what to do, and the
+  // button to the orders or complaints page. (3 Dec 2026: a refund alert opened the whole orders
+  // list, leaving the owner to hunt for an order the alert had already named.)
+  if (d.alertId && /^[A-Za-z0-9_-]{3,80}$/.test(String(d.alertId)))
+    return { pathname: '/staff/alerts', params: { alert: String(d.alertId) } };
   if (d.kind === 'PROCUREMENT_BUFFER') return { pathname: '/staff/approvals' };
+  // Alerts about SOMEONE ELSE'S order, sent to the operators. They carry an orderId, so they used to
+  // fall through to the customer's own order page below — which can only load the reader's own
+  // orders and sat on its loading placeholders for ever (3 Dec 2026: "Refund needs a human").
+  // A refund alert opens the Alerts list, which is where Razorpay's reason, what to do about it
+  // and "Retry refund now" are. A support request has no staff screen in the app, so it opens the
+  // same list rather than doing nothing.
+  if (d.type === 'REFUND_FAILED' || d.type === 'REFUND_DONE' || d.type === 'SUPPORT_TICKET')
+    return { pathname: '/staff/alerts' };
+  if (d.type === 'CANCEL_REQUEST') return { pathname: '/staff/orders' };
+  if (d.type === 'ORDER_ISSUE') return { pathname: '/staff/complaints' };
 
   // meal-time reminder
   if (d.kind === 'MEAL_CHECKIN') {

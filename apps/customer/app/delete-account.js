@@ -52,7 +52,11 @@ export default function DeleteAccount() {
   const lang = useSelector(selectLanguage);
   const customer = useSelector(selectCustomer);
   const signOut = useSignOut();
-  const { data, isLoading, refetch } = useGetDeletionStatusQuery();
+  const { data, isLoading, isError, refetch } = useGetDeletionStatusQuery();
+  // The status could not be fetched. Carrying on as if it had come back empty dropped the "you have
+  // ₹X in your wallet" warning and the list of open orders — the two things this screen exists to
+  // put in front of someone before they delete.
+  const failed = isError && !data;
   const [requestCode, { isLoading: sending }] = useRequestDeletionCodeMutation();
   const [confirm, { isLoading: confirming }] = useConfirmDeletionMutation();
   const [step, setStep] = useState(/** @type {'why'|'info'|'code'|'done'} */ ('why'));
@@ -200,6 +204,22 @@ export default function DeleteAccount() {
               ) : null}
             </Glass>
 
+            {failed ? (
+              <Glass radius={radius.lg} innerStyle={{ padding: 16, marginTop: 16 }}>
+                <Text variant="bodyMedium">{t('deleteLoadFailedTitle', lang)}</Text>
+                <Small muted style={{ marginTop: 4 }}>
+                  {t('deleteLoadFailedBody', lang)}
+                </Small>
+                <Button
+                  title={t('tryAgain', lang)}
+                  onPress={refetch}
+                  size="md"
+                  full={false}
+                  style={{ marginTop: 12 }}
+                />
+              </Glass>
+            ) : null}
+
             {blockers.length ? (
               <Animated.View entering={FadeInDown.duration(300)}>
                 <Label style={{ marginTop: 24, marginBottom: 8 }}>
@@ -311,7 +331,7 @@ export default function DeleteAccount() {
                   variant="danger"
                   onPress={send}
                   loading={sending || isLoading}
-                  disabled={isLoading || blockers.length > 0 || !agreed}
+                  disabled={isLoading || failed || blockers.length > 0 || !agreed}
                 />
                 <Button
                   title={t('keepAccount', lang)}

@@ -51,6 +51,8 @@ import { showToast, selectLanguage } from '../src/features/ui/uiSlice';
 import { productLabel, t } from '../src/lib/i18n';
 import { colors, fonts, motion, radius } from '../src/theme';
 import { haptic } from '../src/lib/haptics';
+import { unitSuffix } from '../src/lib/units';
+import { couponState } from '../src/lib/coupon';
 import { CookingGuide } from '../src/components/CookingGuide';
 import { FamilyHint } from '../src/components/FamilyHint';
 import { HouseholdSheet } from '../src/components/HouseholdSheet';
@@ -117,8 +119,7 @@ function LineImpl({ item, catalogProduct }) {
           {name}
         </Text>
         <Small muted>
-          ₹{Math.round(Number(item.unitPricePaise) / 100)}{' '}
-          {item.unit === 'KG' ? '/kg' : `/${item.unit.toLowerCase()}`}
+          ₹{Math.round(Number(item.unitPricePaise) / 100)} {unitSuffix(item.unit)}
         </Small>
         {item.variableWeight ? <VariableWeightNote /> : null}
         {/* The stepper and the note button share a row: a basket of nine things used to need nine
@@ -281,6 +282,21 @@ export default function Cart() {
   const dispatch = useDispatch();
   const { cart, isLoading } = useCart();
   const [removeCoupon] = useRemoveCouponMutation();
+  // What the code on the basket is really doing: taking money off, giving a free item, or refused
+  // with a reason (lib/coupon.js). A code being on the basket is not the same as it being applied.
+  const couponNow = useMemo(() => couponState(cart), [cart]);
+  // Waited for, and a failure said out loud: the tap used to fire and forget, so a removal that did
+  // not go through left the code sitting there with nothing to explain why.
+  const takeOffCoupon = async () => {
+    try {
+      await removeCoupon().unwrap();
+    } catch (e) {
+      haptic.error();
+      dispatch(
+        showToast({ title: t('couponRemoveFailed', lang), message: e?.message, tone: 'error' }),
+      );
+    }
+  };
   // The next coupon the basket hasn't unlocked yet — drives the progressive "spend ₹X more" nudge.
   const { data: couponData } = useGetCouponsQuery(Number(cart?.subtotalPaise || 0), {
     skip: !cart,
@@ -463,7 +479,7 @@ export default function Cart() {
               style={{ marginTop: 14 }}
             >
               <Pressy
-                onPress={() => (cart.coupon ? removeCoupon() : router.push('/coupon'))}
+                onPress={() => (cart.coupon ? takeOffCoupon() : router.push('/coupon'))}
                 haptics="soft"
                 scale={0.985}
               >
@@ -471,24 +487,43 @@ export default function Cart() {
                   <View
                     style={[
                       styles.couponIcon,
-                      { backgroundColor: cart.coupon ? colors.leafSoft : colors.butter },
+                      { backgroundColor: couponNow.applied ? colors.leafSoft : colors.butter },
                     ]}
                   >
-                    <Ticket size={18} color={cart.coupon ? colors.leafDeep : '#7A5A00'} />
+                    <Ticket size={18} color={couponNow.applied ? colors.leafDeep : '#7A5A00'} />
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text variant="bodyMedium">
                       {cart.coupon ? cart.coupon.code : t('addCoupon', lang)}
                     </Text>
+                    {/* A code checkout would refuse stays on the basket so it can be taken off,
+                        but takes nothing off the bill. Say why, in the server's own words — it
+                        used to sit here beside "₹0" with no reason at all. */}
+                    {couponNow.error != null ? (
+                      <Small color={colors.tomato}>
+                        {couponNow.error || t('couponNotApplied', lang)}
+                      </Small>
+                    ) : null}
+                    {/* A free-item code takes no money off either: its gift is the whole point. */}
+                    {couponNow.freeItem ? (
+                      <Small color={colors.leafDeep}>
+                        {t('freeItemLine', lang, {
+                          name: productLabel(
+                            byId.get(couponNow.freeItem.productId) || couponNow.freeItem,
+                            lang,
+                          ),
+                        })}
+                      </Small>
+                    ) : null}
                     <Small muted>
                       {cart.coupon
-                        ? `${cart.coupon.label} · ${t('tapToRemove', lang)}`
+                        ? [cart.coupon.label, t('tapToRemove', lang)].filter(Boolean).join(' · ')
                         : t('couponSource', lang)}
                     </Small>
                   </View>
-                  {cart.coupon ? (
+                  {couponNow.applied && couponNow.discountPaise > 0 ? (
                     <Money
-                      paise={-Number(cart.coupon.discountPaise)}
+                      paise={-couponNow.discountPaise}
                       variant="bodyMedium"
                       color={colors.leafDeep}
                     />
@@ -526,7 +561,7 @@ export default function Cart() {
                   minimum={cart.minOrderValuePaise}
                   nextCoupon={nextCoupon}
                   availableCoupon={availableCoupon}
-                  appliedCoupon={cart.coupon}
+                  appliedCoupon={couponNow.applied ? cart.coupon : null}
                 />
               </Glass>
             </Animated.View>
@@ -543,7 +578,7 @@ export default function Cart() {
                 {/* Said here, beside the button, so a tap on Checkout is never a surprise. */}
                 {!cart.meetsMinimum ? (
                   <Small color={colors.sprout} style={{ marginTop: 2 }} numberOfLines={1}>
-                    {t('buyMoreToCheckout', lang, {
+                    {t('moreToCheckOut', lang, {
                       more: Math.ceil(
                         (Number(cart.minOrderValuePaise) - Number(cart.subtotalPaise)) / 100,
                       ),

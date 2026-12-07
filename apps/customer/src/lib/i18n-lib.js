@@ -109,6 +109,13 @@ export const LIB_STRINGS = {
     libIslandSkipped: 'Skipped {date}',
     libSlowServer:
       'Waking up the server — the first request after a quiet spell can take up to a minute.',
+    // Words lib/bill.js and lib/orderStatus.js return (8 Dec 2026), found by tMsg
+    libPayAtDoor: 'Pay at the door',
+    libToPay: 'To pay',
+    libPaidRazorpay: 'Paid via Razorpay',
+    libIssueOpen: 'Being reviewed',
+    libIssueResolved: 'Resolved',
+    libIssueDeclined: 'Declined',
   },
 
   hi: {
@@ -200,6 +207,12 @@ export const LIB_STRINGS = {
     libIslandLeave: 'देखने के लिए ऐप से बाहर जाएँ। खोलने के लिए आइलैंड को दबाकर रखें।',
     libIslandSkipped: '{date} छोड़ दिया',
     libSlowServer: 'सर्वर चालू हो रहा है — कुछ देर बाद की पहली बार में एक मिनट तक लग सकता है।',
+    libPayAtDoor: 'दरवाज़े पर देना है',
+    libToPay: 'देना बाकी',
+    libPaidRazorpay: 'Razorpay से दिया',
+    libIssueOpen: 'जाँच हो रही है',
+    libIssueResolved: 'हल हो गया',
+    libIssueDeclined: 'अस्वीकार',
   },
 
   te: {
@@ -294,5 +307,11 @@ export const LIB_STRINGS = {
     libIslandLeave: 'చూడటానికి యాప్ నుండి బయటకు వెళ్లండి. తెరవడానికి ఐలాండ్‌ను నొక్కి పట్టుకోండి.',
     libIslandSkipped: '{date} వదిలేశారు',
     libSlowServer: 'సర్వర్ మొదలవుతోంది — కొంత విరామం తర్వాత మొదటిసారి ఒక నిమిషం వరకు పట్టవచ్చు.',
+    libPayAtDoor: 'తలుపు దగ్గర చెల్లించాలి',
+    libToPay: 'చెల్లించాలి',
+    libPaidRazorpay: 'Razorpay ద్వారా చెల్లించారు',
+    libIssueOpen: 'పరిశీలనలో ఉంది',
+    libIssueResolved: 'పరిష్కరించబడింది',
+    libIssueDeclined: 'తిరస్కరించబడింది',
   },
 };

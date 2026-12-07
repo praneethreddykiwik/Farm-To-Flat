@@ -5,7 +5,7 @@
  */
 import { useEffect, useState } from 'react';
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
-import { Background, Toaster } from './components/ui.jsx';
+import { Background, ConfirmHost, Toaster } from './components/ui.jsx';
 import { Sidebar } from './components/Sidebar.jsx';
 import { IconLeaf, IconMenu } from './components/icons.jsx';
 import { Dashboard } from './screens/Dashboard.jsx';
@@ -32,6 +32,7 @@ import { Charges } from './screens/Charges.jsx';
 import Payments from './screens/Payments.jsx';
 import { Audit } from './screens/Audit.jsx';
 import { Wallets } from './screens/Wallets.jsx';
+import { Alerts } from './screens/Alerts.jsx';
 import { Tickets } from './screens/Tickets.jsx';
 import { Privacy } from './screens/Privacy.jsx';
 import { Terms } from './screens/Terms.jsx';
@@ -106,11 +107,13 @@ function AdminShell() {
             <Route path="/payments" element={<Payments />} />
             <Route path="/audit" element={<Audit />} />
             <Route path="/wallets" element={<Wallets />} />
+            <Route path="/alerts" element={<Alerts />} />
             <Route path="/tickets" element={<Tickets />} />
           </Routes>
         </main>
       </div>
       <Toaster />
+      <ConfirmHost />
     </>
   );
 }
@@ -155,6 +158,7 @@ const ADMIN_PATHS = new Set([
   '/payments',
   '/audit',
   '/wallets',
+  '/alerts',
   '/tickets',
 ]);
 

@@ -17,7 +17,7 @@
  */
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { toast, useResource } from '../lib/useApi.js';
+import { confirmAsk, toast, useResource } from '../lib/useApi.js';
 import { api } from '../lib/api.js';
 import { getCredential, getOperator } from '../lib/auth.js';
 import { Drawer as UiDrawer, ErrorNote, TableSkeleton } from '../components/ui.jsx';
@@ -54,9 +54,9 @@ const OwnerOnly = () => (
 );
 
 /**
- * @param {{ customerKey: string, onChanged?: () => void }} props
+ * @param {{ customerKey: string, onChanged?: () => void, onNamed?: (name: string) => void }} props
  */
-export function AccountPanel({ customerKey, onChanged }) {
+export function AccountPanel({ customerKey, onChanged, onNamed }) {
   const path = `/admin/customers/${encodeURIComponent(customerKey)}/account`;
   const { data, loading, error, reload } = useResource(path);
   const owner = isOwner();
@@ -91,7 +91,14 @@ export function AccountPanel({ customerKey, onChanged }) {
 
   return (
     <div className="vstack" style={{ gap: 14 }}>
-      <NameRow account={a} path={path} onSaved={changed} />
+      <NameRow
+        account={a}
+        path={path}
+        onSaved={(name) => {
+          changed();
+          onNamed?.(name);
+        }}
+      />
       <div className="muted" style={{ fontSize: 12.5 }}>
         <span className="mono">{a.mobileMasked || 'No number'}</span>
         {a.createdAt && ` · account since ${longDate(a.createdAt)}`}
@@ -123,7 +130,7 @@ export function AccountPanel({ customerKey, onChanged }) {
           </p>
         ) : (
           <div className="table-wrap">
-            <table className="table">
+            <table className="data data--tight">
               <thead>
                 <tr>
                   <th>When</th>
@@ -176,16 +183,21 @@ function NameRow({ account, path, onSaved }) {
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(account.name || '');
   const [busy, setBusy] = useState(false);
+  const same = name.trim() === (account.name || '');
 
   async function save() {
     const v = name.trim();
     if (!v) return toast('Enter a name.', 'err');
+    if (same) {
+      setEditing(false);
+      return toast('Nothing was changed');
+    }
     setBusy(true);
     try {
       await api.patch(path, { name: v });
       toast('Name saved');
       setEditing(false);
-      onSaved();
+      onSaved(v);
     } catch (e) {
       toast(e.message || 'Could not save the name.', 'err');
     } finally {
@@ -224,7 +236,12 @@ function NameRow({ account, path, onSaved }) {
           onChange={(e) => setName(noLead(e.target.value))}
           onKeyDown={(e) => e.key === 'Enter' && save()}
         />
-        <button className="btn btn--primary btn--sm" onClick={save} disabled={busy}>
+        <button
+          className="btn btn--primary btn--sm"
+          onClick={save}
+          disabled={busy || same}
+          title={same ? 'Nothing was changed' : undefined}
+        >
           {busy ? 'Saving…' : 'Save'}
         </button>
         <button className="btn btn--ghost btn--sm" onClick={() => setEditing(false)}>
@@ -251,7 +268,7 @@ function WalletForm({ customerKey, name, balancePaise, owner, onDone }) {
   async function submit() {
     if (!valid) return;
     const who = name || 'this customer';
-    const ok = window.confirm(
+    const ok = await confirmAsk(
       direction === 'CREDIT'
         ? `Add ${inr(paise)} to ${who}'s wallet?\n\nThey will see this in their wallet history: “${r}”.\nThis is recorded against your name.`
         : `Take ${inr(paise)} out of ${who}'s wallet?\n\nThe balance goes from ${inr(balancePaise)} to ${inr(balancePaise - paise)}. They will see: “${r}”.\nThis is recorded against your name.`,
@@ -355,7 +372,7 @@ function DeletionBlock({ customerKey, account, owner, onDone }) {
   async function schedule() {
     const r = reason.trim();
     if (r.length < 3) return toast('Say why — for example “Asked by phone on 20 Nov”.', 'err');
-    const ok = window.confirm(
+    const ok = await confirmAsk(
       `Delete ${who}'s account?\n\n` +
         `• They are signed out of the app on every phone, now.\n` +
         `• The account is erased for good in 60 days. Until then it can be cancelled here, or by them signing in again.\n` +
@@ -382,9 +399,9 @@ function DeletionBlock({ customerKey, account, owner, onDone }) {
 
   async function cancel() {
     if (
-      !window.confirm(
+      !(await confirmAsk(
         `Cancel the deletion of ${who}'s account? It is kept, and they can sign in again as normal.`,
-      )
+      ))
     )
       return;
     setBusy(true);
@@ -499,14 +516,16 @@ function howAsked(d, short = false) {
 
 /** The Account panel on its own — for an account found by number, or opened from deletions. */
 export function AccountDrawer({ account, onClose, onChanged }) {
+  // The heading follows a name saved in this drawer; `account` is only what it was opened with.
+  const [name, setName] = useState(account.name);
   return (
     <Drawer
-      title={account.name || 'Customer account'}
+      title={name || 'Customer account'}
       subtitle={account.mobileMasked || undefined}
       onClose={onClose}
       footer={null}
     >
-      <AccountPanel customerKey={account.key} onChanged={onChanged} />
+      <AccountPanel customerKey={account.key} onChanged={onChanged} onNamed={setName} />
       <p className="field__hint" style={{ marginTop: 18 }}>
         Their orders, if any, are on the Customers list.
       </p>
@@ -574,9 +593,9 @@ export function DeletionsDrawer({ data, error, reload, onOpen, onClose }) {
 
   async function cancel(d) {
     if (
-      !window.confirm(
+      !(await confirmAsk(
         `Cancel the deletion of ${d.name || 'this account'}? It is kept, and they can sign in again as normal.`,
-      )
+      ))
     )
       return;
     try {
@@ -604,53 +623,50 @@ export function DeletionsDrawer({ data, error, reload, onOpen, onClose }) {
           No account is waiting to be deleted.
         </div>
       ) : (
-        <div className="table-wrap">
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Customer</th>
-                <th>Asked</th>
-                <th>How</th>
-                <th>Erased on</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((d) => (
-                <tr key={d.key}>
-                  <td>
+        // One block per account, not a table: the drawer is 460px wide and five columns never
+        // fitted — the dates broke over three lines and the buttons scrolled off the side
+        // (tracker 4 Dec 2026, #1 and #22).
+        <ul className="vstack" style={{ gap: 10, listStyle: 'none', margin: 0, padding: 0 }}>
+          {rows.map((d) => (
+            <li key={d.key} className="demand__confirm">
+              <div
+                className="hstack"
+                style={{ justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}
+              >
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontWeight: 600, overflowWrap: 'anywhere' }}>
                     {d.name || <span className="muted">No name given</span>}
-                    <div className="muted mono" style={{ fontSize: 12 }}>
-                      {d.mobileMasked || ''}
-                    </div>
-                  </td>
-                  <td style={{ fontSize: 12.5 }}>{longDate(d.requestedAt)}</td>
-                  <td
-                    className="muted"
-                    style={{ fontSize: 12, whiteSpace: 'nowrap' }}
-                    title={howAsked(d)}
-                  >
-                    {howAsked(d, true)}
-                  </td>
-                  <td style={{ fontSize: 12.5, fontWeight: 600 }}>{longDate(d.deleteAfter)}</td>
-                  <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                    <button className="btn btn--ghost btn--sm" onClick={() => onOpen(d)}>
-                      Open
-                    </button>
-                    <button
-                      className="btn btn--ghost btn--sm"
-                      onClick={() => cancel(d)}
-                      disabled={!owner}
-                      title={owner ? undefined : 'Only the owner can cancel a deletion'}
-                    >
-                      Cancel deletion
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                  </div>
+                  <div className="muted mono" style={{ fontSize: 12 }}>
+                    {d.mobileMasked || ''}
+                  </div>
+                </div>
+                <div style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                  <div className="muted" style={{ fontSize: 11.5 }}>
+                    Erased on
+                  </div>
+                  <div style={{ fontSize: 13.5, fontWeight: 600 }}>{longDate(d.deleteAfter)}</div>
+                </div>
+              </div>
+              <div className="muted" style={{ fontSize: 12.5, marginTop: 8 }} title={howAsked(d)}>
+                Asked on {longDate(d.requestedAt)} · {howAsked(d, true)}
+              </div>
+              <div className="hstack" style={{ gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
+                <button className="btn btn--ghost btn--sm" onClick={() => onOpen(d)}>
+                  Open
+                </button>
+                <button
+                  className="btn btn--ghost btn--sm"
+                  onClick={() => cancel(d)}
+                  disabled={!owner}
+                  title={owner ? undefined : 'Only the owner can cancel a deletion'}
+                >
+                  Cancel deletion
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
       )}
       <p className="field__hint" style={{ marginTop: 14 }}>
         A customer who signs in again before the date also cancels their own deletion.

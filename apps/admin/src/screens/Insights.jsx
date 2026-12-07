@@ -27,7 +27,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { toast, useResource } from '../lib/useApi.js';
+import { confirmAsk, toast, useResource } from '../lib/useApi.js';
 import { api } from '../lib/api.js';
 import { Drawer as UiDrawer, ErrorNote, Stat, TableSkeleton } from '../components/ui.jsx';
 import {
@@ -52,7 +52,7 @@ import {
   sentence,
   useDateRange,
 } from '../components/business.jsx';
-import { dateTime, dayLabel, inr, noLead, num, shortDate } from '../lib/format.js';
+import { dateTime, dayLabel, inr, inrSigned, noLead, num, shortDate } from '../lib/format.js';
 
 const TABS = [
   { key: 'first', label: 'First orders' },
@@ -518,6 +518,13 @@ function ReminderDrawer({ reminder, communities, onClose, onSaved }) {
     note: reminder.note || '',
   });
   const [busy, setBusy] = useState(false);
+  // The form as it opened: Save stays off until something differs from it.
+  const [start] = useState(f);
+  const dirty =
+    f.at !== start.at ||
+    f.channel !== start.channel ||
+    f.communityId !== start.communityId ||
+    f.note.trim() !== start.note.trim();
 
   async function save() {
     const t = new Date(f.at);
@@ -525,7 +532,9 @@ function ReminderDrawer({ reminder, communities, onClose, onSaved }) {
     setBusy(true);
     try {
       await api.patch(`/admin/insights/reminders/${encodeURIComponent(reminder.id)}`, {
-        at: t.toISOString(),
+        // Only when the time box was touched: it shows minutes, so sending it back untouched
+        // rounded the stored time down to the minute.
+        ...(f.at !== start.at ? { at: t.toISOString() } : {}),
         channel: f.channel,
         communityId: f.communityId || null,
         note: f.note.trim() || null,
@@ -549,7 +558,12 @@ function ReminderDrawer({ reminder, communities, onClose, onSaved }) {
           <button className="btn btn--ghost" onClick={onClose} disabled={busy}>
             Cancel
           </button>
-          <button className="btn btn--primary" onClick={save} disabled={busy}>
+          <button
+            className="btn btn--primary"
+            onClick={save}
+            disabled={busy || !dirty}
+            title={dirty ? undefined : 'Nothing was changed'}
+          >
             {busy ? 'Saving…' : 'Save'}
           </button>
         </>
@@ -718,7 +732,10 @@ function Routine({ r, onChanged }) {
     }
   }
   async function removeReminder(x) {
-    if (!confirm(`Delete the ${channelLabel(x.channel)} reminder from ${dateTime(x.at)}?`)) return;
+    if (
+      !(await confirmAsk(`Delete the ${channelLabel(x.channel)} reminder from ${dateTime(x.at)}?`))
+    )
+      return;
     try {
       await api.del(`/admin/insights/reminders/${x.id}`);
       toast('Reminder deleted');
@@ -828,7 +845,10 @@ function Routine({ r, onChanged }) {
                     <td className="data__name">{dateTime(x.at)}</td>
                     <td className="data__name">{channelLabel(x.channel)}</td>
                     <td className="data__name">{nameOf(x.communityId)}</td>
-                    <td className="muted" style={{ fontSize: 12.5, maxWidth: 260 }}>
+                    <td
+                      className="muted"
+                      style={{ fontSize: 12.5, maxWidth: 260, overflowWrap: 'anywhere' }}
+                    >
                       {x.note || '—'}
                       {x.by && <div style={{ fontSize: 11 }}>by {x.by}</div>}
                     </td>
@@ -1145,7 +1165,7 @@ function DelayEditor({ o, reasons, onChanged }) {
     }
   }
   async function clear() {
-    if (!confirm(`Clear the late reason on ${o.orderNumber}?`)) return;
+    if (!(await confirmAsk(`Clear the late reason on ${o.orderNumber}?`))) return;
     setBusy(true);
     try {
       await api.del(`/admin/insights/delays/${encodeURIComponent(o.id)}`);
@@ -1161,7 +1181,7 @@ function DelayEditor({ o, reasons, onChanged }) {
     <div className="hstack" style={{ gap: 6, flexWrap: 'wrap' }}>
       <select
         className="field__select"
-        style={{ width: 200, padding: '7px 10px', fontSize: 13 }}
+        style={{ minWidth: 200, width: 'auto', padding: '7px 10px', fontSize: 13 }}
         value={reason}
         onChange={(e) => setReason(e.target.value)}
         aria-label={`Why ${o.orderNumber} was late`}
@@ -1176,6 +1196,7 @@ function DelayEditor({ o, reasons, onChanged }) {
       <input
         className="field__input"
         style={{ width: 180, padding: '7px 10px', fontSize: 13 }}
+        title={note || undefined}
         value={note}
         maxLength={200}
         placeholder="Note (optional)"
@@ -1283,7 +1304,7 @@ function Offers({ o }) {
                       <td className="num">
                         {used ? (
                           <>
-                            {inr(c.marginAfterDiscountPaise)}{' '}
+                            {inrSigned(c.marginAfterDiscountPaise)}{' '}
                             <span className="muted">({pctText(c.marginAfterDiscountPct)})</span>
                           </>
                         ) : (
@@ -1328,9 +1349,9 @@ function Products({ qs }) {
 
   async function park(p) {
     if (
-      !confirm(
+      !(await confirmAsk(
         `Park ${p.name}?\n\nIt will be hidden from the app catalog (availability: Hidden). You can bring it back any time from Products.`,
-      )
+      ))
     )
       return;
     try {
@@ -1370,7 +1391,7 @@ function Products({ qs }) {
   return (
     <div className="vstack" style={{ gap: 16, opacity: loading ? 0.6 : 1 }}>
       <div className="grid-2 grid-2--even">
-        <Card title="Winners · most profit">
+        <Card title="Most profitable products">
           {data.winners.length === 0 ? (
             <Empty>Nothing sold in this range.</Empty>
           ) : (
@@ -1392,7 +1413,7 @@ function Products({ qs }) {
                     </span>
                   </span>
                   <span className="rupee" style={{ color: 'var(--leaf-deep)' }}>
-                    {inr(p.profitPaise)}
+                    {inrSigned(p.profitPaise)}
                   </span>
                 </li>
               ))}
@@ -1400,7 +1421,7 @@ function Products({ qs }) {
           )}
         </Card>
         <Card
-          title="Losers · least ordered"
+          title="Least ordered products"
           hint={`${data.neverOrdered} live ${data.neverOrdered === 1 ? 'product was' : 'products were'} not ordered at all in this range. Parking hides a product from the app; it stays in Products.`}
         >
           {data.losers.length === 0 ? (
@@ -1422,7 +1443,7 @@ function Products({ qs }) {
                     <span className="muted" style={{ fontSize: 12 }}>
                       {p.orders === 0
                         ? 'no orders'
-                        : `${plural(p.orders, 'order')} · ${inr(p.profitPaise)} profit`}
+                        : `${plural(p.orders, 'order')} · ${inrSigned(p.profitPaise)} profit`}
                     </span>
                   </span>
                   {p.availability !== 'HIDDEN' && (
@@ -1485,7 +1506,7 @@ function Products({ qs }) {
                         color: Number(p.profitPaise) < 0 ? 'var(--tomato)' : undefined,
                       }}
                     >
-                      {inr(p.profitPaise)}
+                      {inrSigned(p.profitPaise)}
                     </td>
                     <td className="num">{pctText(p.marginPct)}</td>
                     <td className="num">{pctText(p.revenueSharePct)}</td>

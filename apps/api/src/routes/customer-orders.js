@@ -759,6 +759,17 @@ customerOrdersRouter.post(
  * file host.
  */
 const ISSUE_WINDOW_HOURS = 48;
+/**
+ * The words staff read in the alert and the push — never the stored code ("WRONG_ITEM"). The same
+ * words the customer tapped in the app (apps/customer/src/components/ReportIssue.js).
+ */
+const ISSUE_REASON_LABEL = {
+  DAMAGED: 'Damaged',
+  MISSING: 'Missing item',
+  WRONG_ITEM: 'Wrong item',
+  QUALITY: 'Not fresh',
+  OTHER: 'Something else',
+};
 const IssueBody = z.object({
   reason: z.enum(['DAMAGED', 'MISSING', 'WRONG_ITEM', 'QUALITY', 'OTHER']).optional(),
   note: z.string().trim().max(500).optional(),
@@ -816,7 +827,7 @@ customerOrdersRouter.post(
     // complaint process at all.
     notifyAdmins({
       title: 'Problem reported',
-      body: `${order.orderNumber} · ${order.customerName} · ${issue.reason}`,
+      body: `${order.orderNumber} · ${order.customerName} · ${ISSUE_REASON_LABEL[issue.reason] || 'Something else'}`,
       data: { type: 'ORDER_ISSUE', orderId: order.id, issueId: issue.id },
     });
     res.status(201).json({

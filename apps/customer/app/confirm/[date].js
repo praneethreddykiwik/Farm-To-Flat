@@ -40,6 +40,7 @@ import { idempotencyKey } from '../../src/lib/ids';
 import { classifyGatewayError, openRazorpay, paymentPathFor } from '../../src/lib/razorpay';
 import { haptic } from '../../src/lib/haptics';
 import { notifyLocal } from '../../src/lib/notifications';
+import { apiMessage, orderNotPlacedCopy, verifyOutcome } from '../../src/lib/paymentOutcome';
 import { colors, radius } from '../../src/theme';
 
 /**
@@ -66,7 +67,6 @@ export default function ConfirmDay() {
   const [verifyPayment] = useVerifyPaymentMutation();
   const [busy, setBusy] = useState(false);
   const [intent, setIntent] = useState(null);
-  const [pendingOrder, setPendingOrder] = useState(null);
   const idem = useRef(idempotencyKey());
   const simSheet = useRef(null);
 
@@ -87,11 +87,15 @@ export default function ConfirmDay() {
   const subtotal = lines.reduce((s, l) => s + l.paise, 0);
 
   // The real bill, fees and tax included. Until it answers (or if it cannot), the items alone are
-  // shown, and the server still decides what is charged.
+  // shown as a figure — but there is nothing to pay yet (see `quoteFailed` below).
   const quoteArgs = useMemo(() => quoteLines(lines), [lines]);
   const quoteQuery = useQuoteItemsQuery(quoteArgs, { skip: quoteArgs.length === 0 });
   const quote = quoteQuery.currentData?.quote || null;
   const total = quote ? Number(quote.totalPaise) : subtotal;
+  // No bill yet (still loading) or none at all (it failed). The items-only figure is not what the
+  // order costs, and without the quote the server cannot be told which total the customer saw — so
+  // there is nothing to pay until it is in. The button waits, or offers to try again.
+  const quoteFailed = !quote && quoteQuery.isError;
 
   const address =
     (addresses.data?.addresses || []).find((a) => a.isDefault) ||
@@ -197,7 +201,11 @@ export default function ConfirmDay() {
     router.replace({ pathname: '/order/success', params: { id: order.id } });
   };
 
-  const settle = async (pi, result) => {
+  // The order comes in as an argument, as on the checkout screen. It used to be read from state
+  // set a line earlier — still null in this closure — so when the server answered an
+  // already-captured payment without an order, finish() threw on `order.id` after the money had
+  // gone, or on a second attempt confirmed the PREVIOUS attempt's order.
+  const settle = async (pi, result, order) => {
     try {
       const res = await verifyPayment({
         paymentId: pi.paymentId,
@@ -208,8 +216,27 @@ export default function ConfirmDay() {
         razorpaySignature: result.signature,
         success: result.success,
       }).unwrap();
-      if (result.success) finish(res.order || pendingOrder);
-      else {
+      if (result.success) {
+        // Paid is not the same as placed: money that lands after the order was cancelled is kept in
+        // the wallet, and the server says so (lib/paymentOutcome.js).
+        const outcome = verifyOutcome(res, order);
+        if (outcome.placed && outcome.order) finish(outcome.order);
+        else if (outcome.placed) {
+          // Captured, but neither the answer nor this screen has the order to show. Say only what
+          // is known and let the orders tab show the rest.
+          haptic.success();
+          dispatch(showToast({ title: 'Payment received', tone: 'success' }));
+          router.replace('/(tabs)/orders');
+        } else {
+          haptic.warning();
+          dispatch(showToast({ ...orderNotPlacedCopy(outcome), tone: 'error' }));
+          idem.current = idempotencyKey();
+          orderIsland.endAll();
+          if (outcome.order?.id)
+            router.replace({ pathname: '/order/[id]', params: { id: outcome.order.id } });
+          else router.replace('/(tabs)/wallet');
+        }
+      } else {
         haptic.error();
         dispatch(
           showToast({
@@ -221,8 +248,9 @@ export default function ConfirmDay() {
         idem.current = idempotencyKey();
       }
     } catch (e) {
+      // The server's own words, or ours — never a JavaScript error's.
       dispatch(
-        showToast({ title: e?.message || t('couldNotConfirmPayment', lang), tone: 'error' }),
+        showToast({ title: apiMessage(e, t('couldNotConfirmPayment', lang)), tone: 'error' }),
       );
     } finally {
       simSheet.current?.dismiss();
@@ -252,7 +280,7 @@ export default function ConfirmDay() {
       await fillBasket();
       router.push('/cart');
     } catch (e) {
-      dispatch(showToast({ title: e?.message || t('buyOpenBasketFail', lang), tone: 'error' }));
+      dispatch(showToast({ title: apiMessage(e, t('buyOpenBasketFail', lang)), tone: 'error' }));
     } finally {
       setBusy(false);
     }
@@ -278,6 +306,18 @@ export default function ConfirmDay() {
       );
       return;
     }
+    if (!quote) {
+      // Every way in — the button, the cash button, the island link — stops here without a bill.
+      quoteQuery.refetch();
+      dispatch(
+        showToast({
+          title: 'Still working out the total',
+          message: 'Nothing was ordered. Try again in a moment.',
+          tone: 'neutral',
+        }),
+      );
+      return;
+    }
     setBusy(true);
     haptic.soft();
     try {
@@ -290,15 +330,15 @@ export default function ConfirmDay() {
         useWallet: !cash,
         paymentMethod: cash ? 'COD' : 'PREPAID',
         // The total on this screen (or on the island card). A different one is refused, not charged.
-        expectedTotalPaise: quote ? String(quote.totalPaise) : undefined,
+        expectedTotalPaise: String(quote.totalPaise),
       }).unwrap();
-      setPendingOrder(res.order);
       if (!res.paymentIntent) {
         finish(res.order);
         setBusy(false);
         return;
       }
-      setIntent(res.paymentIntent);
+      // The order rides with the intent, so the simulated sheet settles the same order too.
+      setIntent({ ...res.paymentIntent, order: res.order });
       // Review #46 (21 Nov 2026): this fell through to the simulated sheet in a production build
       // whenever the SDK was missing. Shared rule: lib/paymentPath.js.
       const path = paymentPathFor(res.paymentIntent);
@@ -309,12 +349,16 @@ export default function ConfirmDay() {
             contact: customer?.mobile,
             name: customer?.name,
           });
-          await settle(res.paymentIntent, {
-            success: true,
-            paymentId: r.razorpay_payment_id,
-            razorpayOrderId: r.razorpay_order_id,
-            signature: r.razorpay_signature,
-          });
+          await settle(
+            res.paymentIntent,
+            {
+              success: true,
+              paymentId: r.razorpay_payment_id,
+              razorpayOrderId: r.razorpay_order_id,
+              signature: r.razorpay_signature,
+            },
+            res.order,
+          );
         } catch (gatewayError) {
           const kind = classifyGatewayError(gatewayError);
           if (kind === 'unknown') {
@@ -335,7 +379,11 @@ export default function ConfirmDay() {
               router.replace({ pathname: '/order/[id]', params: { id: res.order.id } });
             return;
           }
-          await settle(res.paymentIntent, { success: false, declined: kind === 'failed' });
+          await settle(
+            res.paymentIntent,
+            { success: false, declined: kind === 'failed' },
+            res.order,
+          );
         }
       } else if (path === 'simulated') {
         setTimeout(() => simSheet.current?.present(), 200);
@@ -355,7 +403,7 @@ export default function ConfirmDay() {
       haptic.error();
       idem.current = idempotencyKey();
       if (e?.code === 'PRICE_CHANGED') quoteQuery.refetch();
-      dispatch(showToast({ title: e?.message || t('buyPlaceOrderFail', lang), tone: 'error' }));
+      dispatch(showToast({ title: apiMessage(e, t('buyPlaceOrderFail', lang)), tone: 'error' }));
       setBusy(false);
     }
   };
@@ -542,14 +590,18 @@ export default function ConfirmDay() {
           <Glass tone="dark" radius={radius.xl} liquid innerStyle={styles.footerInner}>
             <View style={{ flex: 1 }}>
               <Small color="rgba(243,245,239,0.65)" numberOfLines={1}>
-                {gateway === 0
-                  ? t('buyPaidFromYourWallet', lang)
-                  : walletApplied > 0
-                    ? t('buyWalletPlusToPay', lang, {
-                        wallet: rupees(walletApplied),
-                        pay: rupees(gateway),
-                      })
-                    : t('buyUpiCardNetbanking', lang)}
+                {!quote
+                  ? quoteFailed
+                    ? t('ordTotalFail', lang)
+                    : t('ordTotalWorking', lang)
+                  : gateway === 0
+                    ? t('buyPaidFromYourWallet', lang)
+                    : walletApplied > 0
+                      ? t('buyWalletPlusToPay', lang, {
+                          wallet: rupees(walletApplied),
+                          pay: rupees(gateway),
+                        })
+                      : t('buyUpiCardNetbanking', lang)}
               </Small>
               <Money paise={total} animated color={colors.inkOnDark} variant="h2" />
             </View>
@@ -557,17 +609,23 @@ export default function ConfirmDay() {
               title={
                 belowMin
                   ? t('buyOpenBasket', lang)
-                  : gateway > 0
-                    ? t('buyPayAmount', lang, { amount: rupees(gateway) })
-                    : alreadyOrdered
-                      ? t('buyOrderAgain', lang)
-                      : t('buyConfirmOrder', lang)
+                  : !quote
+                    ? quoteFailed
+                      ? t('tryAgain', lang)
+                      : t('ordOneMoment', lang)
+                    : gateway > 0
+                      ? t('buyPayAmount', lang, { amount: rupees(gateway) })
+                      : alreadyOrdered
+                        ? t('buyOrderAgain', lang)
+                        : t('buyConfirmOrder', lang)
               }
               variant="accent"
               size="md"
               full={false}
               loading={busy}
-              onPress={belowMin ? toBasket : () => confirm()}
+              // Nothing to pay until the bill is in; if it failed, the button fetches it again.
+              disabled={!belowMin && !quote && !quoteFailed}
+              onPress={belowMin ? toBasket : !quote ? () => quoteQuery.refetch() : () => confirm()}
             />
           </Glass>
         </View>
@@ -576,7 +634,7 @@ export default function ConfirmDay() {
       <PaymentSimulator
         ref={simSheet}
         intent={intent}
-        onResult={(r) => intent && settle(intent, r)}
+        onResult={(r) => intent && settle(intent, r, intent.order)}
       />
     </View>
   );

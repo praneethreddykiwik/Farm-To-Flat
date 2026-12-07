@@ -126,6 +126,9 @@ export async function capturePayment({
     // as orphaned and return the full amount to the wallet, visibly.
     if (!ord || ord.status !== 'CONFIRMED' || !pend || pend.paymentId !== pay.id || lateForCutoff) {
       pay.orphan = true;
+      // Kept beside the flag so a second /verify for the same payment (the webhook usually gets
+      // here first) can give the customer the same reason the first answer did.
+      if (lateForCutoff) pay.orphanReason = 'ORDER_CUTOFF_PASSED';
       savePayment(pay);
       const ref = ord?.orderNumber || pay.orderId;
       ledgerPush(

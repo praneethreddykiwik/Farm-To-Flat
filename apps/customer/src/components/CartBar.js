@@ -11,6 +11,7 @@ import { useGetCouponsQuery } from '../api/api';
 import { useSelector } from 'react-redux';
 import { selectLanguage } from '../features/ui/uiSlice';
 import { t } from '../lib/i18n';
+import { appliedCoupon } from '../lib/coupon';
 import { useBagBounce, useBagTarget } from './FlyToBag';
 
 /**
@@ -60,7 +61,9 @@ export function CartBar({ bottom }) {
   // `discountText`, so they stay English rather than reading half-translated.
   const rupeesTo = (n) => Math.ceil((n - subtotal) / 100);
   // Live nudge: reach ₹500 (and the first offer it qualifies for), then each higher coupon tier.
-  const applied = cart.coupon;
+  // Only a code that is really taking effect: one checkout would refuse is still on the basket,
+  // with its reason, and must not be announced as applied (lib/coupon.js).
+  const applied = appliedCoupon(cart);
   let nudge;
   let chasing = true;
   if (short > 0) {

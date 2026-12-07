@@ -240,6 +240,9 @@ adminProductsRouter.put(
       });
 
     const before = getKnowledgeOverride(product.id)?.data || null;
+    // The text it already has, saved again: nothing to store and nothing to record.
+    if (before && JSON.stringify(before) === JSON.stringify(data))
+      return res.json({ ...editorView(product), unchanged: true });
     const by = req.staff?.email || req.staff?.name || null;
     // The database first, memory second: if the write fails, the app must not start showing text
     // that will be gone at the next restart.

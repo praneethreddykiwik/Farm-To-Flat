@@ -17,7 +17,7 @@ import {
   Wallet,
   XCircle,
 } from 'lucide-react-native';
-import { Ambient, Glass, Pressy, Skeleton, Small, Text, Title } from '../src/ui';
+import { Ambient, Button, Glass, Pressy, Skeleton, Small, Text, Title } from '../src/ui';
 import {
   useGetNotificationsQuery,
   useMarkAllNotificationsReadMutation,
@@ -63,7 +63,7 @@ export default function Notifications() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const lang = useSelector(selectLanguage);
-  const { data, isLoading, isFetching, refetch } = useGetNotificationsQuery(undefined, {
+  const { data, isLoading, isFetching, isError, refetch } = useGetNotificationsQuery(undefined, {
     pollingInterval: 20000,
     refetchOnFocus: true,
     refetchOnReconnect: true,
@@ -120,6 +120,23 @@ export default function Notifications() {
             <Skeleton height={82} radius={radius.lg} />
             <Skeleton height={82} radius={radius.lg} />
             <Skeleton height={82} radius={radius.lg} />
+          </View>
+        ) : isError && !data ? (
+          // Could not be fetched — not the same as having none. "Nothing yet" here hid updates
+          // the customer was waiting for.
+          <View style={styles.empty}>
+            <BellOff size={30} color={colors.ink3} />
+            <Title style={{ marginTop: 14 }}>Couldn’t load notifications</Title>
+            <Small muted style={{ marginTop: 6, textAlign: 'center', maxWidth: 260 }}>
+              Check your connection and try again.
+            </Small>
+            <Button
+              title="Try again"
+              onPress={refetch}
+              size="md"
+              full={false}
+              style={{ marginTop: 16 }}
+            />
           </View>
         ) : items.length === 0 ? (
           <View style={styles.empty}>

@@ -17,6 +17,7 @@ import { useApplyCouponMutation, useGetCartQuery, useGetCouponsQuery } from '../
 import { selectLanguage, showToast } from '../src/features/ui/uiSlice';
 import { haptic } from '../src/lib/haptics';
 import { t } from '../src/lib/i18n';
+import { couponState } from '../src/lib/coupon';
 import { colors, fonts, radius } from '../src/theme';
 
 /**
@@ -66,6 +67,17 @@ export default function Coupon() {
     setCode(c);
     try {
       const res = await apply(c).unwrap();
+      // Accepted onto the basket is not the same as taking effect: the server can put a code on
+      // and, in the same answer, say why it takes nothing off (a free gift that has sold out). That
+      // answer used to get the "Coupon applied" toast like any other.
+      const now = couponState(res?.cart);
+      if (res?.cart && !now.applied && now.error != null) {
+        haptic.error();
+        const message = now.error || t('couponFailed', lang);
+        setError(message);
+        dispatch(showToast({ title: t('couponNotApplied', lang), message, tone: 'error' }));
+        return;
+      }
       haptic.success();
       dispatch(
         showToast({

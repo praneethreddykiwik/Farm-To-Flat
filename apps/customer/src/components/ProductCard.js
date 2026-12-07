@@ -13,9 +13,11 @@ import { selectLanguage, showToast } from '../features/ui/uiSlice';
 import { productLabel, t } from '../lib/i18n';
 import { DietMark } from './DietMark';
 import { canFly, flyToBag } from '../lib/flyToBag';
+import { unitSuffix } from '../lib/units';
 
-// Keys, put into the reader's language where the price is drawn.
-const UNIT_SUFFIX = {
+// The same units as lib/units.js, as keys, for a reader in Hindi or Telugu. English uses
+// unitSuffix itself, so the two can never disagree there.
+const UNIT_KEY = {
   KG: 'shopSlashKg',
   BUNCH: 'shopSlashBunch',
   PIECE: 'shopSlashPiece',
@@ -147,9 +149,11 @@ function ProductCardBase({ product, index = 0, width }) {
         <View style={styles.footer}>
           <Text numberOfLines={1}>
             <Money paise={product.pricePaise} variant="price" />
-            <Small
-              muted
-            >{` ${UNIT_SUFFIX[product.unit] ? t(UNIT_SUFFIX[product.unit], lang) : ''}`}</Small>
+            <Small muted>{` ${
+              lang !== 'en' && UNIT_KEY[product.unit]
+                ? t(UNIT_KEY[product.unit], lang)
+                : unitSuffix(product.unit)
+            }`}</Small>
           </Text>
           <View style={styles.stepperRow}>
             {soldOut ? (

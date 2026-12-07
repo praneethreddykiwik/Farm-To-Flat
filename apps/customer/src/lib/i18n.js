@@ -409,6 +409,7 @@ const STRINGS = {
     qualifyForOffer: 'You qualify for {discount} — add a coupon below to use it',
     offerAvailableNudge: '{discount} available — add it in your basket',
     addMoreToReachMin: 'Add ₹{more} more to reach ₹{min}',
+    moreToCheckOut: '₹{more} more to check out',
     couponAppliedShort: '{label} applied',
     overMinimum: 'Your basket is over the minimum',
     total: 'Total',
@@ -428,6 +429,21 @@ const STRINGS = {
     deliverTo: 'Deliver to',
     defaultAddress: 'Default',
     addAnotherAddress: 'Add another address',
+    // Sweep 8 Dec 2026: strings that were hard-coded English inside the translated basket and
+    // checkout, and the ones the coupon and late-payment answers needed.
+    orderConfirmedTitle: 'Order confirmed',
+    orderConfirmedBody: '{number} arrives {date}, {window}.',
+    paymentDeclinedTitle: 'Payment declined',
+    paymentDeclinedBody: 'Your bank or UPI app declined it. Nothing was charged — try another way.',
+    couponRemoved: 'Coupon removed',
+    couponRemoveFailed: 'Could not remove the coupon',
+    freeItemLine: 'Free: {name}',
+    deleteLoadFailedTitle: 'Couldn’t check your account',
+    deleteLoadFailedBody:
+      'We could not load your wallet balance and open orders, so the account cannot be deleted yet. Check your connection and try again.',
+    orderNotPlacedTitle: 'Order not placed',
+    paidInWallet: 'The amount you paid is in your wallet.',
+    paidInWalletBalance: 'The amount you paid is in your wallet. Wallet balance {balance}.',
   },
   hi: {
     consentAgreeRich: 'मैंने {privacy} पढ़ ली है और {terms} से सहमत हूँ।',
@@ -767,6 +783,7 @@ const STRINGS = {
     qualifyForOffer: 'आपको {discount} मिल सकता है — नीचे कूपन जोड़ें',
     offerAvailableNudge: '{discount} उपलब्ध है — इसे अपनी टोकरी में जोड़ें',
     addMoreToReachMin: '₹{min} तक पहुँचने के लिए ₹{more} और जोड़ें',
+    moreToCheckOut: 'चेकआउट के लिए ₹{more} और जोड़ें',
     couponAppliedShort: '{label} लग गया',
     overMinimum: 'आपकी टोकरी न्यूनतम राशि से ऊपर है',
     total: 'कुल',
@@ -786,6 +803,21 @@ const STRINGS = {
     deliverTo: 'यहाँ पहुँचाएँ',
     defaultAddress: 'मुख्य',
     addAnotherAddress: 'दूसरा पता जोड़ें',
+    // Sweep 8 Dec 2026 — see the English block. Not yet read by a native speaker.
+    orderConfirmedTitle: 'ऑर्डर पक्का हो गया',
+    orderConfirmedBody: '{number} {date}, {window} को पहुँचेगा।',
+    paymentDeclinedTitle: 'भुगतान अस्वीकार हुआ',
+    paymentDeclinedBody:
+      'आपके बैंक या UPI ऐप ने इसे अस्वीकार कर दिया। कोई पैसा नहीं कटा — दूसरा तरीका आज़माएँ।',
+    couponRemoved: 'कूपन हटा दिया गया',
+    couponRemoveFailed: 'कूपन हटाया नहीं जा सका',
+    freeItemLine: 'मुफ़्त: {name}',
+    deleteLoadFailedTitle: 'आपका खाता जाँचा नहीं जा सका',
+    deleteLoadFailedBody:
+      'हम आपका वॉलेट बैलेंस और चालू ऑर्डर नहीं देख पाए, इसलिए अभी खाता हटाया नहीं जा सकता। अपना कनेक्शन जाँचें और फिर से कोशिश करें।',
+    orderNotPlacedTitle: 'ऑर्डर नहीं हुआ',
+    paidInWallet: 'आपने जो राशि चुकाई वह आपके वॉलेट में है।',
+    paidInWalletBalance: 'आपने जो राशि चुकाई वह आपके वॉलेट में है। वॉलेट बैलेंस {balance}।',
   },
   te: {
     consentAgreeRich: 'నేను {privacy} చదివాను, {terms}కు అంగీకరిస్తున్నాను.',
@@ -1126,6 +1158,7 @@ const STRINGS = {
     qualifyForOffer: 'మీకు {discount} వర్తిస్తుంది — కింద కూపన్ జోడించండి',
     offerAvailableNudge: '{discount} అందుబాటులో ఉంది — మీ బుట్టలో జోడించండి',
     addMoreToReachMin: '₹{min} చేరడానికి ఇంకా ₹{more} జోడించండి',
+    moreToCheckOut: 'చెక్అవుట్‌కు ఇంకా ₹{more} జోడించండి',
     couponAppliedShort: '{label} వేయబడింది',
     overMinimum: 'మీ బుట్ట కనిష్ఠాన్ని దాటింది',
     total: 'మొత్తం',
@@ -1145,6 +1178,21 @@ const STRINGS = {
     deliverTo: 'ఇక్కడికి పంపండి',
     defaultAddress: 'ప్రధానం',
     addAnotherAddress: 'మరో చిరునామా జోడించండి',
+    // Sweep 8 Dec 2026 — see the English block. Not yet read by a native speaker.
+    orderConfirmedTitle: 'ఆర్డర్ నిర్ధారించబడింది',
+    orderConfirmedBody: '{number} {date}, {window} వస్తుంది.',
+    paymentDeclinedTitle: 'చెల్లింపు తిరస్కరించబడింది',
+    paymentDeclinedBody:
+      'మీ బ్యాంక్ లేదా UPI యాప్ దీన్ని తిరస్కరించింది. డబ్బు కట్ కాలేదు — వేరే పద్ధతిలో ప్రయత్నించండి.',
+    couponRemoved: 'కూపన్ తీసేయబడింది',
+    couponRemoveFailed: 'కూపన్ తీసేయలేకపోయాం',
+    freeItemLine: 'ఉచితం: {name}',
+    deleteLoadFailedTitle: 'మీ ఖాతాను తనిఖీ చేయలేకపోయాం',
+    deleteLoadFailedBody:
+      'మీ వాలెట్ బ్యాలెన్స్, కొనసాగుతున్న ఆర్డర్లను చూడలేకపోయాం, కాబట్టి ఖాతాను ఇప్పుడే తొలగించలేము. మీ కనెక్షన్ చూసి మళ్లీ ప్రయత్నించండి.',
+    orderNotPlacedTitle: 'ఆర్డర్ కాలేదు',
+    paidInWallet: 'మీరు చెల్లించిన మొత్తం మీ వాలెట్‌లో ఉంది.',
+    paidInWalletBalance: 'మీరు చెల్లించిన మొత్తం మీ వాలెట్‌లో ఉంది. వాలెట్ బ్యాలెన్స్ {balance}.',
   },
 };
 

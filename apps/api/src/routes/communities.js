@@ -44,7 +44,12 @@ const WindowsQuery = z.object({
  * Sat) never saw Sundays. A hint that can't be resolved is now a 404, never a silent wrong answer.
  */
 function resolveCommunity(req, { communityId, addressId }) {
-  if (communityId) return getCommunity(communityId);
+  // A community the list above no longer shows has no schedule to offer a caller who names it by
+  // id either; a customer's own saved address (below) still resolves, as it always has.
+  if (communityId) {
+    const named = getCommunity(communityId);
+    return named && named.isActive !== false ? named : null;
+  }
   if (addressId) {
     const header = req.headers.authorization || '';
     const token = header.startsWith('Bearer ') ? header.slice(7) : null;
@@ -63,7 +68,7 @@ function resolveCommunity(req, { communityId, addressId }) {
     const community = home && getCommunity(home.communityId);
     if (community) return community;
   }
-  return listCommunities()[0] || null;
+  return listCommunities().find((c) => c.isActive !== false) || null;
 }
 
 export const windowsRouter = Router();

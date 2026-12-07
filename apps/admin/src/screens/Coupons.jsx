@@ -5,7 +5,7 @@
  * free-item dropdown. Coupons have no cost/margin — this screen never shows either.
  */
 import { useState } from 'react';
-import { toast, useResource } from '../lib/useApi.js';
+import { confirmAsk, toast, useResource } from '../lib/useApi.js';
 import { api } from '../lib/api.js';
 import { ErrorNote, TableSkeleton } from '../components/ui.jsx';
 import { IconPlus, IconTicket, IconTrash } from '../components/icons.jsx';
@@ -45,6 +45,7 @@ export function Coupons() {
     setFormErr('');
     const code = f.code.trim().toUpperCase();
     if (!/^[A-Z0-9-]+$/.test(code)) return setFormErr('Code must be letters, numbers or dashes.');
+    if (code.length < 3) return setFormErr('Code must be at least 3 characters.');
 
     const body = {
       code,
@@ -94,7 +95,7 @@ export function Coupons() {
   }
 
   async function remove(c) {
-    if (!confirm(`Remove coupon ${c.code}?`)) return;
+    if (!(await confirmAsk(`Remove coupon ${c.code}?`))) return;
     try {
       await api.del(`/admin/coupons/${c.code}`);
       toast('Coupon removed');
@@ -137,6 +138,7 @@ export function Coupons() {
               placeholder="FRESH10"
               maxLength={24}
             />
+            <p className="field__hint">3 to 24 letters, numbers or dashes.</p>
           </div>
           <div className="field">
             <label className="field__label">Label (optional)</label>

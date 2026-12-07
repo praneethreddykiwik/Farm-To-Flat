@@ -25,6 +25,37 @@ export class ApiError extends Error {
 }
 
 /**
+ * A refused form used to say only "Invalid request." — the operator could not tell which box was
+ * wrong (tracker 4 Dec 2026, #15). The API already sends which field failed and why; say that.
+ * Only wording changes here: the server still refuses exactly what it refused before.
+ */
+function readable(e) {
+  const issue = e?.code === 'VALIDATION' && Array.isArray(e.details) ? e.details[0] : null;
+  if (!issue?.message) return e?.message;
+  const kind = issue.origin || issue.type; // what was measured: a string, a list, a number
+  let why = issue.message;
+  if (issue.code === 'too_big')
+    why =
+      kind === 'string'
+        ? `it is too long (at most ${issue.maximum} characters)`
+        : kind === 'array'
+          ? `there are too many (at most ${issue.maximum})`
+          : `it is too big (at most ${issue.maximum})`;
+  else if (issue.code === 'too_small')
+    why =
+      kind === 'string'
+        ? issue.minimum > 1
+          ? `it is too short (at least ${issue.minimum} characters)`
+          : 'it is empty'
+        : `it is too small (at least ${issue.minimum})`;
+  else if (issue.code === 'invalid_type') why = 'it is missing, or not the kind of value expected';
+  const field = (issue.path || []).find((p) => typeof p === 'string');
+  if (!field) return `Please check what you entered: ${why}`;
+  const words = field.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase();
+  return `Please check “${words}”: ${why}`;
+}
+
+/**
  * A token the API rejects is a dead session, so drop it and let the shell show the sign-in screen.
  * Without this the panel sat there retrying with a token that would never work again — exactly what
  * happens the first time someone rotates ADMIN_TOKEN on Render.
@@ -54,7 +85,7 @@ async function request(method, path, body) {
   if (!res.ok) {
     const e = isJson && data?.error ? data.error : { code: 'HTTP', message: `HTTP ${res.status}` };
     signOutIfRejected(res.status);
-    throw new ApiError(res.status, e.code, e.message, e.details);
+    throw new ApiError(res.status, e.code, readable(e), e.details);
   }
   return data;
 }
@@ -82,7 +113,7 @@ async function download(path, filename) {
     const data = isJson ? await res.json().catch(() => null) : null;
     const e = data?.error || { code: 'HTTP', message: `HTTP ${res.status}` };
     signOutIfRejected(res.status);
-    throw new ApiError(res.status, e.code, e.message, e.details);
+    throw new ApiError(res.status, e.code, readable(e), e.details);
   }
   const blob = await res.blob();
   const url = URL.createObjectURL(blob);

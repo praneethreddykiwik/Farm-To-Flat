@@ -76,7 +76,7 @@ export function Join() {
             <div className="join__code">{code}</div>
             <p className="join__how">
               Install the Fooducia app, fill your basket, and enter <b>{code}</b> at your first
-              order{tag.r ? ' — you and your neighbour both get ₹30.' : '.'}
+              order{tag.r ? ' — you and your neighbour both get a reward.' : '.'}
             </p>
           </>
         ) : (
@@ -125,13 +125,16 @@ export function Join() {
             <b>Google Play</b>
           </span>
         </a>
-        <p className="join__note">
-          {live
-            ? APP_STORE_URL
-              ? 'Keep this code for your first order.'
-              : 'On an iPhone? The iPhone app is on its way — keep this code for your first order.'
-            : 'Launching on Google Play shortly. Keep this code for your first order.'}
-        </p>
+        {/* "Keep this code" only when a code is on the page — a plain /join link shows none. */}
+        {(code || !live || !APP_STORE_URL) && (
+          <p className="join__note">
+            {live
+              ? APP_STORE_URL
+                ? 'Keep this code for your first order.'
+                : `On an iPhone? The iPhone app is on its way${code ? ' — keep this code for your first order' : ''}.`
+              : `Launching on Google Play shortly.${code ? ' Keep this code for your first order.' : ''}`}
+          </p>
+        )}
       </div>
     </main>
   );

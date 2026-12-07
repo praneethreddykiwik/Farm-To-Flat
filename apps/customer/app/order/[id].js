@@ -45,9 +45,11 @@ import { formatQty } from '../../src/ui/Stepper';
 import { notifyLocal } from '../../src/lib/notifications';
 import { selectLanguage } from '../../src/features/ui/uiSlice';
 import { productLabel, t, tMsg } from '../../src/lib/i18n';
-import { openRazorpay, paymentPathFor } from '../../src/lib/razorpay';
+import { classifyGatewayError, openRazorpay, paymentPathFor } from '../../src/lib/razorpay';
 import { haptic } from '../../src/lib/haptics';
-import { orderBillRows } from '../../src/lib/bill';
+import { orderBillRows, orderPaymentRow, reorderLines } from '../../src/lib/bill';
+import { issueStatusLabel } from '../../src/lib/orderStatus';
+import { itemsAddedCopy, itemsNotAddedCopy, verifyOutcome } from '../../src/lib/paymentOutcome';
 import { useSelector } from 'react-redux';
 import { track } from '../../src/lib/tracking';
 
@@ -69,7 +71,7 @@ export default function OrderDetail() {
   const dispatch = useDispatch();
   // Poll while this screen is open so an admin status change (Confirmed → Packing → …) shows up
   // within a few seconds and the timeline animates forward on its own.
-  const { data, isLoading, refetch, fulfilledTimeStamp } = useGetOrderQuery(id, {
+  const { data, isLoading, isError, refetch, fulfilledTimeStamp } = useGetOrderQuery(id, {
     pollingInterval: 10000,
     refetchOnFocus: true,
     refetchOnReconnect: true,
@@ -110,6 +112,7 @@ export default function OrderDetail() {
     }
   };
   const order = data?.order;
+  const payRow = orderPaymentRow(order);
 
   // Fire a local banner when the status actually changes (not on first load).
   const prevStatus = useRef(null);
@@ -142,7 +145,7 @@ export default function OrderDetail() {
     const msg = [
       `Fooducia — invoice`,
       `${order.orderNumber} · ${formatDateShort(order.deliveryDate)} · ${windowLabel(order.window, null, lang)}`,
-      `${order.address.block} · ${order.address.flat}, ${order.address.communityName}`,
+      addressLine(order.address),
       '',
       lines,
       '',
@@ -169,13 +172,15 @@ export default function OrderDetail() {
     if (!order) return;
     setReordering(true);
     try {
-      for (const it of order.items) {
+      // Not the coupon's free gift: re-adding that line would charge for what was a present.
+      const lines = reorderLines(order.items);
+      for (const it of lines) {
         await setCartItem({ productId: it.productId, quantity: String(it.quantity) }).unwrap();
       }
       track('repeat_basket_used', {
         from: 'order',
         order_id: order.id,
-        items_count: order.items.length,
+        items_count: lines.length,
       });
       dispatch(showToast({ title: t('ordAddedBasket', lang), tone: 'success' }));
       router.push('/cart');
@@ -190,16 +195,23 @@ export default function OrderDetail() {
   // order uses. On success the lines attach server-side (capture.js) — we just refetch to show them.
   const settleAdd = async (pi, result) => {
     try {
-      await verifyPayment({
+      const res = await verifyPayment({
         paymentId: pi.paymentId,
         razorpayPaymentId: result.paymentId,
         razorpayOrderId: result.razorpayOrderId,
         razorpaySignature: result.signature,
         success: result.success,
       }).unwrap();
-      if (result.success) {
+      // Paid is not the same as added: if the order closed for changes while the payment sheet was
+      // open, the server keeps the money in the wallet and says so (`orphaned`). This used to say
+      // "Items added" for any answer at all.
+      const outcome = verifyOutcome(res);
+      if (result.success && outcome.placed) {
         haptic.success();
         dispatch(showToast({ title: t('ordItemsAdded', lang), tone: 'success' }));
+      } else if (result.success) {
+        haptic.warning();
+        dispatch(showToast({ ...itemsNotAddedCopy(outcome, lang), tone: 'error' }));
       } else {
         haptic.error();
         dispatch(showToast({ title: t('ordPayCancelled', lang), tone: 'neutral' }));
@@ -221,9 +233,9 @@ export default function OrderDetail() {
       addSheet.current?.dismiss();
       const pi = res.paymentIntent;
       if (!pi) {
-        // COD — nothing to collect online.
+        // COD — nothing to collect online. Say what the door amount grew by, when the server did.
         haptic.success();
-        dispatch(showToast({ title: t('ordItemsAdded', lang), tone: 'success' }));
+        dispatch(showToast({ ...itemsAddedCopy(res, lang), tone: 'success' }));
         refetch();
         return;
       }
@@ -239,7 +251,24 @@ export default function OrderDetail() {
             razorpayOrderId: r.razorpay_order_id,
             signature: r.razorpay_signature,
           });
-        } catch {
+        } catch (gatewayError) {
+          // Same rule as checkout (review #3): a connection that dropped mid-payment may have taken
+          // the money, so it is neither reported to the server as failed nor to the customer as
+          // "nothing was added". The server settles it from the gateway's own record.
+          if (classifyGatewayError(gatewayError) === 'unknown') {
+            haptic.warning();
+            setIntent(null);
+            dispatch(
+              showToast({
+                title: 'Checking your payment',
+                message:
+                  'If money left your account, the items are added to this order in a few minutes.',
+                tone: 'neutral',
+              }),
+            );
+            refetch();
+            return;
+          }
           await settleAdd(pi, { success: false });
         }
       } else if (path === 'simulated') {
@@ -344,7 +373,17 @@ export default function OrderDetail() {
           ) : null}
         </View>
 
-        {isLoading || !order ? (
+        {isError && !order ? (
+          // The order could not be loaded (not this account's order, or no connection). Say so,
+          // rather than leaving the loading placeholders up for ever.
+          <View style={{ marginTop: 48, alignItems: 'center', gap: 12 }}>
+            <Title>We couldn’t open this order</Title>
+            <Small muted center>
+              It may belong to another account, or the connection dropped.
+            </Small>
+            <Button title="Try again" variant="glass" onPress={refetch} full={false} />
+          </View>
+        ) : isLoading || !order ? (
           <View style={{ gap: 12, marginTop: 12 }}>
             <Skeleton height={120} radius={radius.lg} />
             <Skeleton height={200} radius={radius.lg} />
@@ -364,9 +403,7 @@ export default function OrderDetail() {
               ) : null}
               <View style={styles.addr}>
                 <MapPin size={14} color={colors.leaf} />
-                <Small color={colors.ink2}>
-                  {order.address.block} · {order.address.flat}, {order.address.communityName}
-                </Small>
+                <Small color={colors.ink2}>{addressLine(order.address)}</Small>
               </View>
             </Animated.View>
 
@@ -449,11 +486,9 @@ export default function OrderDetail() {
                   ) : null}
                   {/* A cash order settles at the door, so the gateway line is always ₹0 — printing
                       "Paid via Razorpay ₹0" under a ₹520 total read as though nothing was owed. */}
-                  {order.paymentMethod === 'COD' ? (
-                    <Row label={t('ordPayAtDoor', lang)} paise={order.codDuePaise} />
-                  ) : (
-                    <Row label={t('ordPaidRazorpay', lang)} paise={order.gatewayAmountPaise} />
-                  )}
+                  {/* And a card order says "paid" only when something was: "To pay" while it waits
+                      for its payment, and no row at all when the wallet covered it (lib/bill.js). */}
+                  {payRow ? <Row label={tMsg(payRow.label, lang)} paise={payRow.paise} /> : null}
                   <View style={[styles.row, { marginTop: 4 }]}>
                     <Text variant="bodyMedium">{t('total', lang)}</Text>
                     <Money paise={order.totalPaise} variant="h3" />
@@ -563,7 +598,7 @@ export default function OrderDetail() {
                         month: 'short',
                       })}
                       {' · '}
-                      {iss.status === 'OPEN' ? t('ordIssueOpen', lang) : iss.status.toLowerCase()}
+                      {tMsg(issueStatusLabel(iss.status), lang)}
                     </Small>
                     {iss.note ? <Text style={{ marginTop: 4 }}>{iss.note}</Text> : null}
                     {iss.photos?.length ? (
@@ -619,6 +654,10 @@ export default function OrderDetail() {
     </View>
   );
 }
+
+/** "B · 204, Green Meadows" — without printing "undefined" for a part the address has lost. */
+const addressLine = (a) =>
+  [[a?.block, a?.flat].filter(Boolean).join(' · '), a?.communityName].filter(Boolean).join(', ');
 
 /** @param {any} props */
 function Row({ label, paise, color = undefined }) {

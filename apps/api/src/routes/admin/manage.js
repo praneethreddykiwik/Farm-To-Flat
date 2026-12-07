@@ -11,7 +11,7 @@
  */
 import { Router } from 'express';
 import { z } from 'zod';
-import { asyncHandler, fail } from '../../http.js';
+import { asyncHandler, changesNothing, fail } from '../../http.js';
 import { validateBody } from '../../validate.js';
 import { recordAction } from '../../lib/audit.js';
 import {
@@ -19,6 +19,7 @@ import {
   deleteCategory,
   getCommunity,
   getOrder,
+  rawCategories,
   updateCategory,
 } from '../../store.js';
 import { getOps, putOps, removeOps } from '../../ops-store.js';
@@ -56,6 +57,10 @@ adminManageRouter.patch(
   '/categories/:id',
   validateBody(CategoryBody.partial()),
   asyncHandler(async (req, res) => {
+    // Saved with the name, colour and position it already has: not an edit, so not in the trail.
+    const stored = rawCategories().find((c) => c.id === req.params.id);
+    if (changesNothing(stored, req.body))
+      return res.json({ category: { ...stored }, unchanged: true });
     const r = unwrap(updateCategory(req.params.id, req.body));
     await recordAction({
       staff: req.staff,
@@ -92,18 +97,33 @@ adminManageRouter.patch(
     if (code && !getOps('promoter', code))
       throw fail(422, 'VALIDATION', `No promoter with the code ${code}.`);
     const heard = req.body.heardFrom || null;
-    if (heard && !heardFromLabels()[heard])
+    // The household's first order also carries its acquisition record.
+    const acq = o.customerId ? getOps('attribution', o.customerId) : null;
+    const isFirst = !!acq && acq.firstOrderId === o.id;
+    // The answer the order already has is not being chosen now, so it is not checked against
+    // today's list. The form sends it back with every save, and once that answer had been taken
+    // off the question it refused the whole save — even one that only corrected the promoter.
+    // Any OTHER answer must still be one of the answers.
+    const keepsStoredAnswer = !!acq && (acq.heardFrom || null) === heard;
+    if (heard && !keepsStoredAnswer && !heardFromLabels()[heard])
       throw fail(422, 'VALIDATION', 'That is not one of the answers.');
     const now = new Date().toISOString();
-    const attr = getOps('orderAttr', o.id) || { orderId: o.id, customerId: o.customerId, at: now };
+    const stored = getOps('orderAttr', o.id);
+    const attr = stored || { orderId: o.id, customerId: o.customerId, at: now };
+    // Save pressed with nothing altered is not a correction. It used to stamp `correctedAt` and
+    // write ORDER_SOURCE_CORRECTED to the audit trail anyway, so the trail recorded changes that
+    // never happened (tracker 4 Dec 2026, #5). Say so and write nothing.
+    const samePromoter =
+      req.body.promoterCode === undefined || (stored?.promoterCode || null) === code;
+    const sameHeard =
+      req.body.heardFrom === undefined || !isFirst || (acq.heardFrom || null) === heard;
+    if (samePromoter && sameHeard) return res.json({ ok: true, unchanged: true });
     if (req.body.promoterCode !== undefined) {
       attr.promoterCode = code;
       attr.stall = code ? getOps('promoter', code)?.stall || null : null;
     }
     await putOps('orderAttr', o.id, { ...attr, correctedAt: now });
-    // The household's first order also carries its acquisition record.
-    const acq = o.customerId ? getOps('attribution', o.customerId) : null;
-    if (acq && acq.firstOrderId === o.id) {
+    if (isFirst) {
       const next = { ...acq, correctedAt: now };
       if (req.body.promoterCode !== undefined) next.promoterCode = code;
       if (req.body.heardFrom !== undefined) next.heardFrom = heard;
@@ -185,6 +205,7 @@ adminManageRouter.patch(
     if (!cur) throw fail(404, 'NOT_FOUND', 'No such reminder.');
     if (req.body.communityId && !getCommunity(req.body.communityId))
       throw fail(422, 'VALIDATION', 'That community does not exist.');
+    if (changesNothing(cur, req.body)) return res.json({ reminder: cur, unchanged: true });
     const saved = await putOps('reminder', cur.id, { ...cur, ...req.body });
     await recordAction({ staff: req.staff, action: 'REMINDER_UPDATED', target: cur.id });
     res.json({ reminder: saved });

@@ -833,6 +833,20 @@ export const COUPONS = [
     isActive: true,
     label: 'Free coriander bunch',
   },
+  // A free-item code that can actually be used (the one above has reached its cap, to show that
+  // refusal). Lets the basket's "Free: …" line and the ₹0 gift line on the order be seen locally.
+  {
+    code: 'FARM-FREEMINT',
+    batchId: 'batch_brochure1',
+    type: 'FREE_ITEM',
+    freeProductId: 'p_mint',
+    minOrderPaise: 50000,
+    expiresAt: '2027-12-31T23:59:59+05:30',
+    globalCap: null,
+    redeemedCount: 0,
+    isActive: true,
+    label: 'Free mint bunch',
+  },
   {
     code: 'FARM-EXPIRED',
     batchId: 'batch_old',

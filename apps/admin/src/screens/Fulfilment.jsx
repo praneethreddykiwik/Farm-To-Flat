@@ -9,7 +9,7 @@
  *    it the moment it reads from here (USE_MOCKS=0). Tapping a card opens the full order drawer.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { toast, useResource } from '../lib/useApi.js';
+import { confirmAsk, toast, useResource } from '../lib/useApi.js';
 import { api } from '../lib/api.js';
 import { ErrorNote } from '../components/ui.jsx';
 import { IconDownload, IconPlus } from '../components/icons.jsx';
@@ -206,7 +206,9 @@ export function Fulfilment() {
     // Approving refunds the customer at once: one stray click on the board should not do that.
     if (
       decision === 'APPROVE' &&
-      !window.confirm(`Approve the cancellation of ${order.orderNumber} and refund the customer?`)
+      !(await confirmAsk(
+        `Approve the cancellation of ${order.orderNumber} and refund the customer?`,
+      ))
     )
       return;
     setBusy(`cancel:${order.id}`);

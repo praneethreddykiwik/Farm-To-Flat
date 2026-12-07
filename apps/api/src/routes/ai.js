@@ -258,12 +258,11 @@ aiRouter.post(
   asyncHandler(async (req, res) => {
     const groq = process.env.GROQ_API_KEY;
     const gemini = process.env.GEMINI_API_KEY;
-    if (!groq && !gemini)
-      throw fail(
-        501,
-        'NOT_IMPLEMENTED',
-        'AI planner needs a server key (GROQ_API_KEY or GEMINI_API_KEY). In dev the app calls the provider directly.',
-      );
+    if (!groq && !gemini) {
+      // The setting's name is for whoever runs the server, not for the customer holding the phone.
+      console.error('[ai] planner refused: neither GROQ_API_KEY nor GEMINI_API_KEY is set');
+      throw fail(501, 'NOT_IMPLEMENTED', 'The planner is not available just now.');
+    }
     // Spend the shared daily unit only for a request that will really reach the model.
     if (!takeDaily('ai'))
       throw fail(503, 'DAILY_LIMIT', 'The planner is resting for today. Please try tomorrow.');
@@ -346,7 +345,10 @@ aiRouter.post(
   validateBody(IdentifyBody),
   asyncHandler(async (req, res) => {
     const key = process.env.GROQ_API_KEY;
-    if (!key) throw fail(501, 'NOT_IMPLEMENTED', 'Photo search needs GROQ_API_KEY on the server.');
+    if (!key) {
+      console.error('[ai] photo search refused: GROQ_API_KEY is not set on the server');
+      throw fail(501, 'NOT_IMPLEMENTED', 'Photo search is not available just now.');
+    }
 
     // Verify the bytes really are the declared image (security pentest 21 Nov 2026), as /meals/log
     // does: the schema alone let any bytes — SVG/script, base64 garbage — through to a paid vision

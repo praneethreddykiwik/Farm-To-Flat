@@ -49,6 +49,7 @@ const state = {
   payments: {},
   redemptions: new Set(),
   windows: new Map(), // key `${communityId}|${date}|${window}` -> booked count
+  notifications: [], // oldest first, as the server stores them
   otp: null,
 };
 
@@ -64,6 +65,7 @@ function persist() {
       payments: state.payments,
       redemptions: [...state.redemptions],
       windows: [...state.windows.entries()],
+      notifications: state.notifications,
     });
   } catch {}
 }
@@ -80,6 +82,7 @@ function persist() {
   state.payments = saved.payments || {};
   state.redemptions = new Set(saved.redemptions || []);
   state.windows = new Map(saved.windows || []);
+  state.notifications = saved.notifications || [];
 })();
 
 /** Test/dev helper: wipe persisted mock state. */
@@ -94,6 +97,7 @@ export function resetMockState() {
   state.payments = {};
   state.redemptions = new Set();
   state.windows = new Map();
+  state.notifications = [];
   state.otp = null;
   if (kv) kv.remove(PERSIST_KEY);
 }
@@ -247,36 +251,71 @@ function searchProducts(q) {
     .map((x) => serialiseProduct(x.p));
 }
 
+/** One priced line of a basket or an order, in the server's shape. */
+function pricedLine(p, quantity, { id = `ci_${shortId(8)}`, note = null, free = false } = {}) {
+  const qty = Number(quantity);
+  return {
+    id,
+    productId: p.id,
+    name: p.name,
+    unit: p.unit,
+    increment: p.increment,
+    image: p.image,
+    blurhash: p.blurhash || null,
+    tint: CATEGORIES.find((c) => c.id === p.category)?.tint,
+    variableWeight: !!p.variableWeight,
+    quantity: qty.toFixed(3),
+    unitPricePaise: money(free ? 0 : p.pricePaise),
+    lineTotalPaise: money(free ? 0 : Math.round(p.pricePaise * qty)),
+    note: note || null,
+    ...(free ? { free: true } : {}),
+  };
+}
+
 function priceCart() {
-  const items = state.cart.items.map((it) => {
-    const p = PRODUCTS.find((x) => x.id === it.productId);
-    const qty = Number(it.quantity);
-    const line = Math.round(p.pricePaise * qty);
-    return {
-      id: it.id,
-      productId: p.id,
-      name: p.name,
-      unit: p.unit,
-      increment: p.increment,
-      image: p.image,
-      blurhash: p.blurhash || null,
-      tint: CATEGORIES.find((c) => c.id === p.category)?.tint,
-      variableWeight: !!p.variableWeight,
-      quantity: qty.toFixed(3),
-      unitPricePaise: money(p.pricePaise),
-      lineTotalPaise: money(line),
-      note: it.note || null,
-    };
-  });
+  const items = state.cart.items.map((it) =>
+    pricedLine(
+      PRODUCTS.find((x) => x.id === it.productId),
+      it.quantity,
+      { id: it.id, note: it.note },
+    ),
+  );
   const subtotal = items.reduce((s, i) => s + Number(i.lineTotalPaise), 0);
+  // The same shape the real basket sends (apps/api customer-store.js priceCart). The code is
+  // checked again on every pricing, as checkout would check it: one that would be refused stays on
+  // the basket so it can be seen and removed, takes nothing off, and says why (`couponError`, and
+  // again on `coupon.error`). A FREE_ITEM code takes no money off either — its gift is `freeItem`.
+  // The mock used to do neither, so the app's handling of both went untested (sweep 8 Dec 2026).
   let coupon = null;
   let discount = 0;
+  let freeItem = null;
+  let couponError = null;
   if (state.cart.couponCode) {
-    const c = COUPONS.find((x) => x.code === state.cart.couponCode);
-    if (c) {
-      discount = couponDiscount(c, subtotal);
-      coupon = { code: c.code, type: c.type, label: c.label, discountPaise: money(discount) };
+    const ev = evaluateCoupon(state.cart.couponCode, subtotal);
+    const c = ev.coupon || COUPONS.find((x) => x.code === state.cart.couponCode);
+    if (ev.status) couponError = { code: ev.body.error.code, message: ev.body.error.message };
+    else {
+      discount = ev.discountPaise;
+      if (ev.freeLine) {
+        const fp = PRODUCTS.find((x) => x.id === ev.freeLine.productId);
+        freeItem = {
+          productId: fp.id,
+          name: fp.name,
+          unit: fp.unit,
+          quantity: ev.freeLine.quantity.toFixed(3),
+          image: fp.image,
+          valuePaise: money(fp.pricePaise * ev.freeLine.quantity),
+        };
+      }
     }
+    if (c)
+      coupon = {
+        code: c.code,
+        type: c.type,
+        label: c.label || couponDiscountText(c),
+        discountPaise: money(discount),
+        ...(couponError ? { error: couponError } : {}),
+      };
   }
   const delivery = DELIVERY_CHARGE_PAISE;
   const total = Math.max(0, subtotal - discount + delivery);
@@ -284,11 +323,22 @@ function priceCart() {
     items,
     subtotalPaise: money(subtotal),
     couponDiscountPaise: money(discount),
+    // The mock shop runs no launch offer, sets no fee but delivery, and charges no tax — but the
+    // fields are all here, in the server's shapes, so a screen that reads them is exercised.
+    offer: null,
     deliveryChargePaise: money(delivery),
+    chargeLines:
+      delivery > 0 ? [{ id: 'delivery', label: 'Delivery fee', amountPaise: money(delivery) }] : [],
+    chargesTotalPaise: money(delivery),
+    taxLabel: 'GST',
+    taxPaise: money(0),
+    taxRates: null,
     totalPaise: money(total),
     minOrderValuePaise: money(MIN_ORDER_VALUE_PAISE),
     meetsMinimum: subtotal >= MIN_ORDER_VALUE_PAISE,
     coupon,
+    couponError,
+    freeItem,
     walletBalancePaise: money(state.wallet.balancePaise),
   };
 }
@@ -296,11 +346,41 @@ function priceCart() {
 function couponDiscount(c, subtotal) {
   if (c.type === 'PERCENT') return Math.round((subtotal * c.valueBp) / 10000);
   if (c.type === 'FLAT') return Math.min(subtotal, c.valuePaise);
-  if (c.type === 'FREE_ITEM') {
-    const p = PRODUCTS.find((x) => x.id === c.freeProductId);
-    return p ? p.pricePaise : 0;
-  }
+  // A free item is a gift line on the order, not money off the bill (server: evaluateCoupon).
   return 0;
+}
+
+/** "10% off", "₹100 off", "Free Coriander" — apps/api serialize.js couponDiscountText. */
+function couponDiscountText(c) {
+  if (c.type === 'PERCENT') return `${Math.round(c.valueBp / 100)}% off`;
+  if (c.type === 'FLAT') return `₹${Math.round(c.valuePaise / 100).toLocaleString('en-IN')} off`;
+  if (c.type === 'FREE_ITEM')
+    return `Free ${PRODUCTS.find((x) => x.id === c.freeProductId)?.name || 'item'}`;
+  return c.label || 'Discount';
+}
+
+/**
+ * What a code gives on this basket, or the error checkout would refuse it with — the server's
+ * evaluateCoupon. The basket preview and the order use this one function, as they do there.
+ * @returns {{ status?: number, body?: any, coupon?: any, discountPaise?: number, freeLine?: any }}
+ */
+function evaluateCoupon(code, subtotal) {
+  const r = validateCoupon(code, subtotal);
+  if (r.status) return r;
+  const c = r.coupon;
+  if (c.type === 'FREE_ITEM') {
+    // `any`: no mock product is switched off or sold out today, but the rule is the server's.
+    const fp = /** @type {any} */ (PRODUCTS.find((x) => x.id === c.freeProductId));
+    if (!fp || fp.isActive === false || (fp.availability && fp.availability !== 'AVAILABLE'))
+      return err(
+        409,
+        'COUPON_ITEM_UNAVAILABLE',
+        'The free item on this code is not available right now. Remove the code to continue.',
+      );
+    const quantity = Number(fp.increment) > 0 ? Number(fp.increment) : 1;
+    return { coupon: c, discountPaise: 0, freeLine: { productId: fp.id, quantity, name: fp.name } };
+  }
+  return { coupon: c, discountPaise: couponDiscount(c, subtotal), freeLine: null };
 }
 
 /**
@@ -442,11 +522,77 @@ function serialiseOrder(o) {
     couponCode: o.couponCode,
     deliveryDate: o.deliveryDate,
     window: o.window,
+    deliveryNote: o.deliveryNote || null,
     address: o.address,
     createdAt: o.createdAt,
     timeline: o.timeline,
-    canCancel: ['CONFIRMED', 'PENDING_PAYMENT'].includes(o.status),
+    // Everything below is what the real order carries and the mock used to leave out (apps/api
+    // serialize.js orderCustomer). Without them a cash order read "Pay at the door ₹0" here, and
+    // the add-items, cancel-request and reported-problem parts of the order screen never appeared.
+    cancelRequested: !!o.cancelRequested,
+    cancelReason: o.cancelReason || null,
+    // What is still owed at the door: the whole order until the cash has been collected.
+    codDuePaise: money(
+      o.paymentMethod === 'COD' ? Math.max(0, o.total - (o.codCollected || 0)) : 0,
+    ),
+    deliveryOtp: o.status === 'OUT_FOR_DELIVERY' ? o.deliveryOtp || null : null,
+    deliveredAt: o.deliveredAt || null,
+    issues: (o.issues || []).map((i) => ({
+      id: i.id,
+      reason: i.reason,
+      note: i.note || null,
+      photos: i.photos || [],
+      status: i.status,
+      createdAt: i.createdAt,
+      resolution: i.resolution || null,
+    })),
+    canCancel:
+      !['DELIVERED', 'CANCELLED', 'PACKING', 'OUT_FOR_DELIVERY', 'PAYMENT_FAILED'].includes(
+        o.status,
+      ) && !o.cancelRequested,
+    canRequestCancel: ['PACKING', 'OUT_FOR_DELIVERY'].includes(o.status) && !o.cancelRequested,
+    canAddItems: o.status === 'CONFIRMED',
   };
+}
+
+/** One entry in the notification centre, in the server's shape (customer-store.js addNotification). */
+function notify(type, title, body, data = {}) {
+  state.notifications.push({
+    id: `ntf_${shortId(10)}`,
+    customerId: state.customer?.id || null,
+    type,
+    title,
+    body,
+    data,
+    readAt: null,
+    createdAt: new Date().toISOString(),
+  });
+  if (state.notifications.length > 100) state.notifications.splice(0, 1);
+}
+
+/** Attach added lines to an order and grow its bill by what they cost (server: applyOrderAddition). */
+function applyAddition(o, lines, gatewayPaid) {
+  const delta = lines.reduce((sum, l) => sum + Number(l.lineTotalPaise), 0);
+  o.items = [...o.items, ...lines];
+  o.subtotal += delta;
+  o.total += delta;
+  o.gatewayAmount += gatewayPaid;
+  o.pendingAddition = null;
+  notify('ORDER_UPDATED', 'Items added', `${lines.length} item(s) added to ${o.orderNumber}.`, {
+    orderId: o.id,
+    orderNumber: o.orderNumber,
+    action: 'track',
+  });
+}
+
+/** The server's ORDER_PLACED entry (lib/notify.js COPY), written when an order becomes confirmed. */
+function notifyPlaced(o) {
+  notify(
+    'ORDER_PLACED',
+    'Order placed 🌱',
+    `${o.orderNumber} is confirmed — we'll harvest it fresh. Tap to track your order.`,
+    { orderId: o.id, orderNumber: o.orderNumber, action: 'track' },
+  );
 }
 
 function requireAuth(headers) {
@@ -562,9 +708,71 @@ async function route(method, path, body, headers = {}) {
     return ok({ product: serialiseProduct(prod) });
   }
 
+  // What the app shows for support, whether cash is on offer and up to what order value, and the
+  // Home nudges (apps/api routes/support.js). This route did not exist here, so cash on delivery —
+  // which the mock's own POST /orders handles — could never be chosen on the checkout screen.
+  if (method === 'GET' && p === '/support')
+    return ok({
+      support: { email: 'support@fooducia.health', phone: null },
+      payment: { codEnabled: true, codMaxOrderPaise: money(300000) },
+      features: { nudges: { countdown: true, countdownHours: 12, repeatBasket: true } },
+    });
+  // The offers a shopper can see, with the terms spelled out (apps/api routes/coupons.js and
+  // serialize.js couponPublic). Without it the coupon screen listed nothing and the basket's
+  // "add ₹X more to qualify" line never appeared.
+  if (method === 'GET' && p === '/coupons') {
+    const subtotal = Number(query.subtotal) || 0;
+    const rupees = (n) => `₹${Math.round(n / 100).toLocaleString('en-IN')}`;
+    const coupons = COUPONS.filter((c) => c.isActive !== false)
+      .filter((c) => new Date(c.expiresAt).getTime() > Date.now())
+      .filter((c) => !(c.globalCap && c.redeemedCount >= c.globalCap))
+      .map((c) => {
+        const min = Number(c.minOrderPaise || 0);
+        const met = subtotal >= min;
+        return {
+          code: c.code,
+          label: c.label || couponDiscountText(c),
+          type: c.type,
+          discountText: couponDiscountText(c),
+          minOrderPaise: money(min),
+          minOrderText: min > 0 ? `Spend ${rupees(min)} to unlock` : 'No minimum',
+          unlockText: !met && min > 0 ? `Add ${rupees(min - subtotal)} more to unlock` : null,
+          meetsMinimum: met,
+          expiresAt: c.expiresAt,
+          alreadyUsed: state.redemptions.has(c.code),
+        };
+      })
+      .sort(
+        (a, b) =>
+          Number(a.alreadyUsed) - Number(b.alreadyUsed) ||
+          Number(b.meetsMinimum) - Number(a.meetsMinimum),
+      );
+    return ok({ coupons });
+  }
+
   // ---------- AUTHENTICATED ----------
   const unauth = requireAuth(headers);
   if (unauth) return unauth;
+
+  // The notification centre (apps/api routes/notifications.js): newest first, at most 50.
+  if (p.startsWith('/notifications')) {
+    const unread = () => state.notifications.filter((n) => !n.readAt).length;
+    const now = new Date().toISOString();
+    if (method === 'GET' && p === '/notifications')
+      return ok({ notifications: state.notifications.slice(-50).reverse(), unread: unread() });
+    if (method === 'GET' && p === '/notifications/unread-count') return ok({ count: unread() });
+    if (method === 'POST' && p === '/notifications/read-all') {
+      const fresh = state.notifications.filter((n) => !n.readAt);
+      fresh.forEach((n) => (n.readAt = now));
+      return ok({ ok: true, updated: fresh.length });
+    }
+    const one = p.match(/^\/notifications\/([^/]+)\/read$/);
+    if (method === 'POST' && one) {
+      const n = state.notifications.find((x) => x.id === one[1]) || null;
+      if (n && !n.readAt) n.readAt = now;
+      return ok({ ok: true, notification: n });
+    }
+  }
 
   // DPDP consent (21 Nov 2026): the mock customer has already agreed unless MOCK_CONSENT_PENDING.
   if (method === 'GET' && p === '/me/consent') {
@@ -668,12 +876,12 @@ async function route(method, path, body, headers = {}) {
         missing: [],
         subtotalPaise: c.subtotalPaise,
         discountPaise: c.couponDiscountPaise,
-        chargesTotalPaise: c.deliveryChargePaise,
-        taxPaise: money(0),
+        chargesTotalPaise: c.chargesTotalPaise,
+        taxPaise: c.taxPaise,
         totalPaise: c.totalPaise,
         minOrderValuePaise: c.minOrderValuePaise,
         meetsMinimum: c.meetsMinimum,
-        couponError: null,
+        couponError: c.couponError,
         walletBalancePaise: c.walletBalancePaise,
         codAllowed: Number(c.totalPaise) <= 300000,
       },
@@ -738,7 +946,7 @@ async function route(method, path, body, headers = {}) {
 
   // ---------- ORDERS ----------
   if (method === 'POST' && p === '/orders') {
-    const { addressId, deliveryDate, window, couponCode, useWallet } = body || {};
+    const { addressId, deliveryDate, window, couponCode, useWallet, deliveryNote } = body || {};
     const cod = body?.paymentMethod === 'COD';
     const cart = priceCart();
     if (cart.items.length === 0) return err(422, 'CART_EMPTY', 'Your basket is empty.');
@@ -761,13 +969,24 @@ async function route(method, path, body, headers = {}) {
     const subtotal = Number(cart.subtotalPaise);
     let discount = 0;
     const code = couponCode || state.cart.couponCode;
+    // A free-item code adds its gift to the order as a ₹0 line marked `free`, as the server does —
+    // it is packed and delivered, and a reorder must not charge for it.
+    let freeLine = null;
     if (code) {
-      const res = validateCoupon(code, subtotal);
+      const res = evaluateCoupon(code, subtotal);
       if (res.status) return res;
-      discount = couponDiscount(res.coupon, subtotal);
+      discount = res.discountPaise;
+      freeLine = res.freeLine;
       state.redemptions.add(res.coupon.code);
       res.coupon.redeemedCount += 1;
     }
+    const gift = freeLine && PRODUCTS.find((x) => x.id === freeLine.productId);
+    const orderItems = gift
+      ? [
+          ...cart.items,
+          pricedLine(gift, freeLine.quantity, { note: `Free with ${code}`, free: true }),
+        ]
+      : cart.items;
     const key = `${address.communityId}|${deliveryDate}|${window}`;
     state.windows.set(key, (state.windows.get(key) || 0) + 1);
     const delivery = DELIVERY_CHARGE_PAISE;
@@ -786,7 +1005,7 @@ async function route(method, path, body, headers = {}) {
       id,
       orderNumber,
       status: gatewayAmount > 0 ? 'PENDING_PAYMENT' : 'CONFIRMED',
-      items: cart.items,
+      items: orderItems,
       subtotal,
       discount,
       delivery,
@@ -797,15 +1016,18 @@ async function route(method, path, body, headers = {}) {
       couponCode: code || null,
       deliveryDate,
       window,
+      deliveryNote: deliveryNote || null,
       address,
       createdAt: now,
       timeline: [{ status: gatewayAmount > 0 ? 'PENDING_PAYMENT' : 'CONFIRMED', at: now }],
     };
     state.orders.unshift(order);
     state.cart = { items: [], couponCode: null };
+    if (order.status === 'CONFIRMED') notifyPlaced(order);
     let paymentIntent = null;
     if (gatewayAmount > 0) {
       const payId = `pay_${shortId(10)}`;
+      order.paymentId = payId;
       state.payments[payId] = {
         id: payId,
         purpose: 'ORDER',
@@ -836,17 +1058,79 @@ async function route(method, path, body, headers = {}) {
     if (!o) return err(404, 'NOT_FOUND', 'Order not found');
     return ok({ order: serialiseOrder(o) });
   }
+  // Items added to an order that is still CONFIRMED (apps/api routes/customer-orders.js). A cash
+  // order just grows; a prepaid one hands back a payment for the difference, and the lines attach
+  // when that payment is captured — or, if the order has moved on by then, the money goes to the
+  // wallet (see /payments/verify). The order now says `canAddItems`, so the route has to exist.
+  if (method === 'POST' && /^\/orders\/[^/]+\/add-items$/.test(p)) {
+    const o = state.orders.find((x) => x.id === p.split('/')[2]);
+    if (!o) return err(404, 'NOT_FOUND', 'Order not found');
+    if (o.status !== 'CONFIRMED')
+      return err(409, 'NOT_EDITABLE', 'This order is already being prepared and can’t be edited.');
+    const lines = (body?.items || []).map((l) => {
+      const prod = PRODUCTS.find((x) => x.id === l.productId);
+      return prod && Number(l.quantity) > 0 ? pricedLine(prod, l.quantity) : null;
+    });
+    if (lines.includes(null))
+      return err(409, 'UNAVAILABLE', 'One of those items is no longer available.');
+    const delta = lines.reduce((sum, l) => sum + Number(l.lineTotalPaise), 0);
+    if (delta <= 0) return err(422, 'NOTHING_TO_ADD', 'Add at least one item.');
+    if (o.paymentMethod === 'COD') {
+      applyAddition(o, lines, 0);
+      return ok({ order: serialiseOrder(o), addedPaise: money(delta), paymentIntent: null });
+    }
+    const payId = `pay_${shortId(10)}`;
+    state.payments[payId] = {
+      id: payId,
+      purpose: 'ORDER_ADDITION',
+      orderId: o.id,
+      amountPaise: delta,
+      status: 'CREATED',
+      razorpayOrderId: `order_${shortId(14)}`,
+    };
+    o.pendingAddition = { paymentId: payId, lines };
+    return ok({
+      order: serialiseOrder(o),
+      addedPaise: money(delta),
+      paymentIntent: {
+        paymentId: payId,
+        razorpayOrderId: state.payments[payId].razorpayOrderId,
+        amountPaise: money(delta),
+        description: `Add to ${o.orderNumber}`,
+      },
+    });
+  }
   if (method === 'POST' && /^\/orders\/[^/]+\/cancel$/.test(p)) {
     const o = state.orders.find((x) => x.id === p.split('/')[2]);
     if (!o) return err(404, 'NOT_FOUND', 'Order not found');
+    // The server's answer says which of the two happened (apps/api routes/customer-orders.js):
+    // cancelled outright, or — from the packing bench on — a REQUEST the team has to approve.
+    if (['PACKING', 'OUT_FOR_DELIVERY'].includes(o.status)) {
+      if (!o.cancelRequested) {
+        o.cancelRequested = true;
+        o.cancelReason = body?.reason || null;
+        o.timeline.push({ status: 'CANCEL_REQUESTED', at: new Date().toISOString() });
+      }
+      return ok({ order: serialiseOrder(o), cancelled: false, requested: true });
+    }
     if (!['CONFIRMED', 'PENDING_PAYMENT'].includes(o.status))
-      return err(409, 'CANNOT_CANCEL', 'This order has already been packed.');
+      return err(409, 'CANNOT_CANCEL', 'This order can no longer be cancelled.');
+    const paid = state.payments[o.paymentId]?.status === 'CAPTURED' ? o.gatewayAmount : 0;
     o.status = 'CANCELLED';
     o.timeline.push({ status: 'CANCELLED', at: new Date().toISOString() });
     if (o.walletApplied > 0)
       ledgerPush('CREDIT', o.walletApplied, 'REFUND', o.orderNumber, `Refund for ${o.orderNumber}`);
     if (o.couponCode) state.redemptions.delete(o.couponCode);
-    return ok({ order: serialiseOrder(o) });
+    const refundPaise = o.walletApplied + paid;
+    notify(
+      'ORDER_CANCELLED',
+      'Order cancelled',
+      `${o.orderNumber} was cancelled before packing.${
+        refundPaise ? ` ₹${Math.round(refundPaise / 100)} will be refunded.` : ''
+      }`,
+      { orderId: o.id, orderNumber: o.orderNumber, refundPaise },
+    );
+    return ok({ order: serialiseOrder(o), cancelled: true, requested: false });
   }
 
   // ---------- WALLET ----------
@@ -887,7 +1171,21 @@ async function route(method, path, body, headers = {}) {
     const { paymentId, razorpayPaymentId, success } = body || {};
     const pay = state.payments[paymentId];
     if (!pay) return err(404, 'NOT_FOUND', 'Payment not found');
-    if (pay.status === 'CAPTURED') return ok({ status: 'CAPTURED', duplicate: true });
+    // Like the server (apps/api routes/wallet.js alreadyCaptured): a repeat says everything the
+    // first answer did — the balance for a top-up, the order for an order's payment, and for money
+    // that arrived too late `orphaned` with the balance — so the app never has to guess.
+    if (pay.status === 'CAPTURED') {
+      const paidFor = state.orders.find((x) => x.id === pay.orderId);
+      return ok({
+        status: 'CAPTURED',
+        duplicate: true,
+        ...(paidFor ? { order: serialiseOrder(paidFor) } : {}),
+        ...(pay.orphan ? { orphaned: true } : {}),
+        ...(pay.purpose === 'TOPUP' || pay.orphan
+          ? { walletBalancePaise: money(state.wallet.balancePaise) }
+          : {}),
+      });
+    }
     if (success === false) {
       pay.status = 'FAILED';
       if (pay.purpose === 'ORDER') {
@@ -915,9 +1213,42 @@ async function route(method, path, body, headers = {}) {
       return ok({ status: 'CAPTURED', walletBalancePaise: money(state.wallet.balancePaise) });
     }
     const o = state.orders.find((x) => x.id === pay.orderId);
-    if (o && o.status === 'PENDING_PAYMENT') {
+    // Money that can no longer buy what it was paid for. The server never swallows it: the capture
+    // is recorded as orphaned, the amount goes to the wallet, and the answer says so (apps/api
+    // lib/capture.js). The mock used to answer "CAPTURED" with the dead order and nothing else,
+    // which the app showed as "Order confirmed".
+    const orphan = (ref, note) => {
+      pay.orphan = true;
+      ledgerPush('CREDIT', pay.amountPaise, 'REFUND', ref, note);
+      return ok({
+        status: 'CAPTURED',
+        orphaned: true,
+        order: o ? serialiseOrder(o) : null,
+        walletBalancePaise: money(state.wallet.balancePaise),
+      });
+    };
+    if (pay.purpose === 'ORDER_ADDITION') {
+      // The lines attach only if the order can still take them and this is the addition it is
+      // waiting for — otherwise it was cancelled or packed while the payment sheet was open.
+      const pend = o?.pendingAddition;
+      const ref = o?.orderNumber || pay.orderId;
+      if (!o || o.status !== 'CONFIRMED' || !pend || pend.paymentId !== pay.id)
+        return orphan(
+          `${ref}:addition:${pay.id}`,
+          `Payment for items added to ${ref} could not be applied — returned to wallet`,
+        );
+      applyAddition(o, pend.lines, pay.amountPaise);
+      return ok({ status: 'CAPTURED', order: serialiseOrder(o) });
+    }
+    if (o && o.status !== 'PENDING_PAYMENT')
+      return orphan(
+        `${o.orderNumber}:gateway`,
+        `Payment received after ${o.orderNumber} was ${o.status.toLowerCase().replace('_', ' ')} — returned to wallet`,
+      );
+    if (o) {
       o.status = 'CONFIRMED';
       o.timeline.push({ status: 'CONFIRMED', at: new Date().toISOString() });
+      notifyPlaced(o);
     }
     return ok({ status: 'CAPTURED', order: o ? serialiseOrder(o) : null });
   }

@@ -47,6 +47,8 @@ import { idempotencyKey } from '../src/lib/ids';
 import { classifyGatewayError, openRazorpay, paymentPathFor } from '../src/lib/razorpay';
 import { haptic } from '../src/lib/haptics';
 import { notifyLocal } from '../src/lib/notifications';
+import { couponState } from '../src/lib/coupon';
+import { orderNotPlacedCopy, verifyOutcome } from '../src/lib/paymentOutcome';
 
 /** @param {any} props */
 function Card({
@@ -221,14 +223,28 @@ export default function Checkout() {
   const finish = (order) => {
     haptic.success();
     notifyLocal(
-      t('liveHead_CONFIRMED', lang),
-      t('buyNotifArrives', lang, {
+      t('orderConfirmedTitle', lang),
+      t('orderConfirmedBody', lang, {
         number: order.orderNumber,
         date: formatDateShort(order.deliveryDate),
         window: windowLabel(order.window, null, lang).toLowerCase(),
       }),
     );
     router.replace({ pathname: '/order/success', params: { id: order.id } });
+  };
+
+  // What the code on the basket is really doing (lib/coupon.js): applied, or refused with a reason.
+  const couponNow = couponState(cart);
+  // Waited for, and a failure said out loud — the tap used to fire and forget.
+  const takeOffCoupon = async () => {
+    try {
+      await removeCoupon().unwrap();
+    } catch (e) {
+      haptic.error();
+      dispatch(
+        showToast({ title: t('couponRemoveFailed', lang), message: e?.message, tone: 'error' }),
+      );
+    }
   };
 
   const settle = async (pi, result, order = pendingOrder) => {
@@ -244,15 +260,28 @@ export default function Checkout() {
         razorpaySignature: result.signature,
         success: result.success,
       }).unwrap();
-      if (result.success) finish(res.order || order);
-      else {
+      if (result.success) {
+        // "The gateway took the money" is not "the order was placed": a payment that lands after
+        // the order was cancelled is kept safe in the wallet, and the server says so (orphaned).
+        // That used to get the "Order confirmed" notification and the success screen all the same.
+        const outcome = verifyOutcome(res, order);
+        if (outcome.placed) finish(outcome.order);
+        else {
+          haptic.warning();
+          dispatch(showToast({ ...orderNotPlacedCopy(outcome, lang), tone: 'error' }));
+          idem.current = idempotencyKey();
+          if (outcome.order?.id)
+            router.replace({ pathname: '/order/[id]', params: { id: outcome.order.id } });
+          else router.replace('/(tabs)/wallet');
+        }
+      } else {
         haptic.error();
         dispatch(
           showToast(
             result.declined
               ? {
-                  title: t('buyPayDeclined', lang),
-                  message: t('buyPayDeclinedTryOther', lang),
+                  title: t('paymentDeclinedTitle', lang),
+                  message: t('paymentDeclinedBody', lang),
                   tone: 'error',
                 }
               : {
@@ -440,9 +469,7 @@ export default function Checkout() {
         e?.code === 'COUPON_CAP_REACHED'
       ) {
         removeCoupon();
-        dispatch(
-          showToast({ title: t('buyCouponRemoved', lang), message: e.message, tone: 'error' }),
-        );
+        dispatch(showToast({ title: t('couponRemoved', lang), message: e.message, tone: 'error' }));
       } else {
         dispatch(showToast({ title: e?.message || t('couldNotPlaceOrder', lang), tone: 'error' }));
       }
@@ -530,9 +557,11 @@ export default function Checkout() {
                 ? `${cart.offer.label} · ${t('offerStandsAside', lang)}`
                 : t('onePerOrder', lang)
           }
-          onPress={() => (cart.coupon ? removeCoupon() : router.push('/coupon'))}
+          onPress={() => (cart.coupon ? takeOffCoupon() : router.push('/coupon'))}
           right={
-            cart.coupon || cart.offer ? (
+            // Only when something is really coming off: a refused code, or a free-item one, used
+            // to print "₹0" here.
+            Number(cart.couponDiscountPaise) > 0 && (couponNow.applied || cart.offer) ? (
               <Money
                 paise={-Number(cart.couponDiscountPaise)}
                 variant="bodyMedium"
@@ -541,7 +570,25 @@ export default function Checkout() {
             ) : null
           }
           delay={120}
-        />
+        >
+          {/* A code the order would be refused with stays visible so it can be removed — with the
+              server's reason, rather than letting the customer find out by pressing Pay. */}
+          {couponNow.error != null ? (
+            <Small color={colors.tomato} style={styles.couponNote}>
+              {couponNow.error || t('couponNotApplied', lang)}
+            </Small>
+          ) : null}
+          {couponNow.freeItem ? (
+            <Small color={colors.leafDeep} style={styles.couponNote}>
+              {t('freeItemLine', lang, {
+                name: productLabel(
+                  byId.get(couponNow.freeItem.productId) || couponNow.freeItem,
+                  lang,
+                ),
+              })}
+            </Small>
+          ) : null}
+        </Card>
 
         <Card
           icon={<Wallet size={18} color={colors.ink} />}
@@ -868,6 +915,8 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 8 },
   iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   cardRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  // Sits under the card's text column: past the 40-wide icon and its 12 gap.
+  couponNote: { marginTop: 6, marginLeft: 52 },
   cardIcon: {
     width: 40,
     height: 40,

@@ -31,7 +31,8 @@ import { selectLanguage, showToast } from '../../src/features/ui/uiSlice';
 import { t } from '../../src/lib/i18n';
 import { colors, fonts, radius } from '../../src/theme';
 import { formatPaise } from '../../src/lib/money';
-import { openRazorpay, paymentPathFor } from '../../src/lib/razorpay';
+import { classifyGatewayError, openRazorpay, paymentPathFor } from '../../src/lib/razorpay';
+import { statementHeading } from '../../src/lib/ledger';
 import { haptic } from '../../src/lib/haptics';
 import { notifyLocal } from '../../src/lib/notifications';
 
@@ -39,14 +40,19 @@ export default function Wallet() {
   const lang = useSelector(selectLanguage);
   const insets = useSafeAreaInsets();
   const dispatch = useDispatch();
-  const { data, isLoading, isFetching, refetch } = useGetWalletQuery();
+  const { data, isLoading, isFetching, isError, refetch } = useGetWalletQuery();
+  // The wallet could not be fetched and there is nothing older to show. This used to fall through
+  // to a ₹0 balance over "No movements yet" — the worst thing to tell someone about their money.
+  const failed = isError && !data;
   const [createTopup, { isLoading: creating }] = useCreateTopupMutation();
   const [verifyPayment] = useVerifyPaymentMutation();
   const [amount, setAmount] = useState(null);
   const [intent, setIntent] = useState(null);
   const topupSheet = useRef(null);
   const simSheet = useRef(null);
-  const denominations = data?.denominationsPaise || ['50000', '100000', '200000', '500000'];
+  // Only the amounts the server offers: it refuses any other, so a made-up list shown before the
+  // wallet had loaded offered amounts that could then be turned down.
+  const denominations = data?.denominationsPaise || [];
 
   const settle = async (paymentId, result) => {
     try {
@@ -62,16 +68,23 @@ export default function Wallet() {
       }).unwrap();
       if (result.success) {
         haptic.success();
+        // Say the balance only when the server sent one. When the payment gateway's own message
+        // reaches the server first, an older server answers without it, and "no balance" was
+        // printed as "₹0" straight after a ₹500 top-up (tracker 4 Dec 2026, #6).
+        const known = res?.walletBalancePaise != null;
+        const balance = known ? formatPaise(res.walletBalancePaise) : '';
         dispatch(
           showToast({
             title: t('walToppedUp', lang),
-            message: t('walBalanceIs', lang, { amount: formatPaise(res.walletBalancePaise) }),
+            message: known
+              ? t('walBalanceIs', lang, { amount: balance })
+              : t('walMoneyAdded', lang),
             tone: 'success',
           }),
         );
         notifyLocal(
           t('walCredited', lang),
-          t('walCreditedBody', lang, { amount: formatPaise(res.walletBalancePaise) }),
+          known ? t('walCreditedBody', lang, { amount: balance }) : t('walTopupAdded', lang),
         );
       } else {
         dispatch(
@@ -111,7 +124,25 @@ export default function Wallet() {
             razorpayOrderId: r.razorpay_order_id,
             signature: r.razorpay_signature,
           });
-        } catch {
+        } catch (gatewayError) {
+          // Same rule as checkout (review #3): only a payment the customer backed out of, or the
+          // bank declined, is reported as not made. A connection that dropped mid-payment may have
+          // taken the money — telling the server "failed" and the customer "nothing was charged"
+          // was wrong on both counts. The server settles it from the gateway's own record.
+          const kind = classifyGatewayError(gatewayError);
+          if (kind === 'unknown') {
+            haptic.warning();
+            setIntent(null);
+            dispatch(
+              showToast({
+                title: 'Checking your payment',
+                message: 'If money left your account, it is added to your wallet in a few minutes.',
+                tone: 'neutral',
+              }),
+            );
+            refetch();
+            return;
+          }
           await settle(pi.paymentId, { success: false });
         }
       } else if (path === 'simulated') {
@@ -175,6 +206,10 @@ export default function Wallet() {
                   height={40}
                   style={{ marginTop: 10, backgroundColor: 'rgba(255,255,255,0.15)' }}
                 />
+              ) : failed ? (
+                <Text variant="h3" color={colors.inkOnDark} style={{ marginTop: 10 }}>
+                  Couldn’t load your balance
+                </Text>
               ) : (
                 <Money
                   paise={data?.balancePaise || 0}
@@ -191,6 +226,8 @@ export default function Wallet() {
                 <Button
                   title={t('walAddMoney', lang)}
                   variant="accent"
+                  // Not until the wallet has loaded: the amounts on offer come with it.
+                  disabled={!data}
                   onPress={() => topupSheet.current?.present()}
                   icon={<Plus size={18} color={colors.ink} strokeWidth={2.5} />}
                   full={false}
@@ -201,12 +238,24 @@ export default function Wallet() {
           </View>
         </Animated.View>
 
-        <Label style={{ marginTop: 28, marginBottom: 6 }}>{t('walStatement', lang)}</Label>
+        {/* The count says this is the whole history, not just the latest movement — a single
+            top-up row under the balance was read as "it only shows the last amount". */}
+        <Label style={{ marginTop: 28, marginBottom: 6 }}>
+          {lang === 'en'
+            ? statementHeading(data?.ledger?.length)
+            : `${t('walStatement', lang)}${data?.ledger?.length ? ` · ${data.ledger.length}` : ''}`}
+        </Label>
         {isLoading ? (
           <View style={{ gap: 10 }}>
             <Skeleton height={64} />
             <Skeleton height={64} />
           </View>
+        ) : failed ? (
+          <EmptyState
+            title="Couldn’t load your wallet"
+            message="Your money is safe. Check your connection and try again."
+            action={{ title: 'Try again', onPress: refetch }}
+          />
         ) : (data?.ledger || []).length === 0 ? (
           <EmptyState title={t('walEmptyTitle', lang)} message={t('walEmptyBody', lang)} />
         ) : (
@@ -245,11 +294,13 @@ export default function Wallet() {
                     {formatPaise(d)}
                   </Text>
                   <Small color={active ? 'rgba(243,245,239,0.7)' : colors.ink3}>
-                    {Number(d) >= 200000
-                      ? t('walMonth', lang)
-                      : Number(d) >= 100000
-                        ? t('walTwoWeeks', lang)
-                        : t('walOneBasket', lang)}
+                    {Number(d) >= 500000
+                      ? t('walTwoMonths', lang)
+                      : Number(d) >= 200000
+                        ? t('walMonth', lang)
+                        : Number(d) >= 100000
+                          ? t('walTwoWeeks', lang)
+                          : t('walOneBasket', lang)}
                   </Small>
                 </Glass>
               </Pressy>

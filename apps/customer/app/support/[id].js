@@ -36,7 +36,7 @@ export default function SupportThread() {
   const insets = useSafeAreaInsets();
   const lang = useSelector(selectLanguage);
   const { id } = useLocalSearchParams();
-  const { data, isLoading } = useGetTicketQuery(String(id), {
+  const { data, isLoading, isError, refetch } = useGetTicketQuery(String(id), {
     pollingInterval: 30000,
     refetchOnFocus: true,
   });
@@ -78,7 +78,19 @@ export default function SupportThread() {
           </Glass>
         </Pressy>
 
-        {isLoading || !tk ? (
+        {isError && !tk ? (
+          // Could not be loaded (not this account's request, or no connection). Say so instead of
+          // leaving the loading placeholder up for ever — the same fault the order page had.
+          <View style={{ marginTop: 48, alignItems: 'center', gap: 12 }}>
+            <Small muted center>
+              We couldn’t open this request. It may belong to another account, or the connection
+              dropped.
+            </Small>
+            <Pressy onPress={refetch} haptics="select">
+              <Small color={colors.leafDeep}>{t('tryAgain', lang)}</Small>
+            </Pressy>
+          </View>
+        ) : isLoading || !tk ? (
           <Skeleton height={120} radius={radius.lg} style={{ marginTop: 20 }} />
         ) : (
           <>

@@ -78,7 +78,10 @@ export function itemsSummary(order, max = 5) {
         ? String(q)
         : q.toFixed(2).replace(/0$/, '')
       : '';
-    const unit = l.unit && l.unit !== 'piece' && l.unit !== 'pc' ? ` ${l.unit}` : '';
+    // Units are stored in capitals (KG, BUNCH, PIECE…). Compared as written, "piece" never
+    // matched and the push read "Tomato · 1 KG, Coconut · 2 PIECE" (sweep 8 Dec 2026).
+    const u = String(l.unit || '').toLowerCase();
+    const unit = u && u !== 'piece' && u !== 'pc' ? ` ${u}` : '';
     return `${l.name}${qty ? ` · ${qty}${unit}` : ''}`;
   };
   const shown = items.slice(0, max).map(fmt).join(', ');
@@ -114,7 +117,9 @@ export const COPY = {
   }),
   ORDER_CANCELLED: (o) => ({
     title: 'Order cancelled',
-    body: `${o.orderNumber} was cancelled before packing.${
+    // "before packing" is said only when it is so: a request approved after the bag was packed
+    // passes beforePacking: false (routes/admin/orders.js).
+    body: `${o.orderNumber} was cancelled${o.beforePacking === false ? '' : ' before packing'}.${
       o.refundPaise ? ` ${rupees(o.refundPaise)} will be refunded.` : ''
     }`,
   }),

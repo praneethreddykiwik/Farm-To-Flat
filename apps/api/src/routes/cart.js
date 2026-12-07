@@ -83,7 +83,7 @@ cartRouter.put(
     z.object({
       productId: z.string().min(1),
       quantity: z.union([z.number(), z.string()]),
-      note: z.string().max(140).nullable().optional(),
+      note: z.string().max(140, 'Keep the note to 140 characters.').nullable().optional(),
     }),
   ),
   asyncHandler(async (req, res) => {

@@ -3,13 +3,13 @@
  * flat, open an order to see items + timeline and advance its fulfilment state, and export the
  * current filter as a packing list or driver manifest CSV.
  */
-import { useMemo, useState } from 'react';
-import { useResource, usePager, toast } from '../lib/useApi.js';
+import { useEffect, useMemo, useState } from 'react';
+import { confirmAsk, promptAsk, toast, usePager, useResource } from '../lib/useApi.js';
 import { api } from '../lib/api.js';
 import { Drawer, ErrorNote, Pager, StatusBadge, TableSkeleton } from '../components/ui.jsx';
 import { IconDownload, IconSearch } from '../components/icons.jsx';
 import { CloseStaleDialog } from '../components/CloseStaleDialog.jsx';
-import { billRows, inr, shortDate, titleCase, ordinal, todayIST } from '../lib/format.js';
+import { billRows, inr, shortDate, titleCase, ordinal, todayIST, unitWord } from '../lib/format.js';
 import { getCredential, getOperator } from '../lib/auth.js';
 
 /** Mirrors the server's fulfilment state machine (routes/admin/orders.js). */
@@ -46,9 +46,24 @@ const isCancelRequest = (o) => o.cancelRequested && !['CANCELLED', 'DELIVERED'].
 // procurement buy list.
 const isStale = (o) => o.stale === true;
 
+/**
+ * "My Home Avatar · B 1204" from whatever parts of the address this operator may see. Flat, block
+ * and area are withheld from some roles and for an erased customer; the separators must go with
+ * them (it read "My Home Avatar ·  " and ", · ").
+ */
+const placeLine = (a) =>
+  [a?.communityName, [a?.block, a?.flat].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
+
 export function Orders() {
   const [status, setStatus] = useState('all');
   const [q, setQ] = useState('');
+  // What is actually searched for: the box, once typing has paused. Every letter used to fetch the
+  // whole order list again.
+  const [term, setTerm] = useState('');
+  useEffect(() => {
+    const t = setTimeout(() => setTerm(q.trim()), 300);
+    return () => clearTimeout(t);
+  }, [q]);
   const query = new URLSearchParams();
   // "Cancel requests", "Stale" and "New customers" are client-side views over ALL orders
   // (the server filters by status only).
@@ -56,7 +71,7 @@ export function Orders() {
   const staleView = status === 'STALE';
   const firstView = status === 'FIRST_ORDER';
   if (status !== 'all' && !cancelView && !staleView && !firstView) query.set('status', status);
-  if (q.trim()) query.set('q', q.trim());
+  if (term) query.set('q', term);
   const qs = query.toString();
   const { data, loading, error, reload } = useResource(`/admin/orders${qs ? `?${qs}` : ''}`);
   const [openId, setOpenId] = useState(null);
@@ -84,7 +99,7 @@ export function Orders() {
   // Derived from the loaded page; accurate on the unfiltered / New-customers views, hidden under a
   // status filter (where `all` is only that status) — same pattern as the cancel/stale counts.
   const firstCount = status === 'all' || firstView ? all.filter((o) => o.firstOrder).length : null;
-  const pager = usePager(orders, 25, `${status}|${q}`);
+  const pager = usePager(orders, 25, `${status}|${term}`);
 
   // Only real statuses: the counts also carry two cross-cutting views (cancel requests, past
   // delivery day) whose orders are already counted under their own status.
@@ -92,6 +107,12 @@ export function Orders() {
   // Closing stale orders refunds them and is owner-only on the server; do not offer it to anyone
   // the server will refuse.
   const isOwner = getOperator()?.role === 'SUPER_ADMIN' || getCredential()?.kind === 'token';
+  // The sheets are built by the server, which knows the status tabs only. On these three tabs it
+  // would hand over the "All" sheet — a different list from the one on screen — so they are off.
+  const noSheet =
+    cancelView || staleView || firstView
+      ? 'Not available on this tab — the sheet cannot be limited to these orders. Pick All or a status tab.'
+      : undefined;
 
   async function download(type) {
     const p = new URLSearchParams(query);
@@ -111,7 +132,10 @@ export function Orders() {
         <div>
           <h1 className="page-title">Orders</h1>
           <p className="page-sub">
-            {data?.total ?? '—'} matching · {totalOrders} total
+            {/* The three views filtered on this page count what is on this page; the server's
+                total only knows its own status filter and said "11 matching" above 7 rows. */}
+            {data ? (cancelView || staleView || firstView ? orders.length : data.total) : '—'}{' '}
+            matching · {totalOrders} total
           </p>
         </div>
         <div className="topbar__actions">
@@ -126,10 +150,20 @@ export function Orders() {
               Close {orders.length} and refund
             </button>
           )}
-          <button className="btn btn--ghost" onClick={() => download('packing')}>
+          <button
+            className="btn btn--ghost"
+            onClick={() => download('packing')}
+            disabled={!!noSheet}
+            title={noSheet}
+          >
             <IconDownload size={17} /> Packing sheet
           </button>
-          <button className="btn btn--ghost" onClick={() => download('manifest')}>
+          <button
+            className="btn btn--ghost"
+            onClick={() => download('manifest')}
+            disabled={!!noSheet}
+            title={noSheet}
+          >
             <IconDownload size={17} /> Driver manifest
           </button>
         </div>
@@ -254,7 +288,7 @@ export function Orders() {
                           ) : null}
                         </div>
                         <div className="muted" style={{ fontSize: 12 }}>
-                          {o.address?.communityName} · {o.address?.block} {o.address?.flat}
+                          {placeLine(o.address)}
                         </div>
                       </td>
                       <td>
@@ -329,10 +363,12 @@ export function OrderDrawer({ id, onClose, onChanged }) {
     // Cancel must cancel. `prompt` returns null on Cancel and '' on OK-with-nothing, and the old
     // `|| undefined` flattened both to undefined — so a cancelled Decline fell straight through to
     // the POST and the complaint was declined anyway, with no reason attached.
-    const answered =
+    const answered = await promptAsk(
       status === 'RESOLVED'
-        ? window.prompt('What did you do about it? (shown to the customer)')
-        : window.prompt('Why are you declining it? (shown to the customer)');
+        ? 'What did you do about it? (shown to the customer)'
+        : 'Why are you declining it? (shown to the customer)',
+      { maxLength: 400, okLabel: status === 'RESOLVED' ? 'Mark as put right' : 'Decline' },
+    );
     if (answered === null) return;
     const resolution = answered.trim() || undefined;
     setBusy(true);
@@ -355,7 +391,7 @@ export function OrderDrawer({ id, onClose, onChanged }) {
         ...(needsCode ? { otp: otp.trim() } : {}),
         ...(due > 0 ? { collectedPaise: due } : {}),
       });
-      toast(due > 0 ? `Delivered · ₹${Math.round(due / 100)} collected` : 'Delivered');
+      toast(due > 0 ? `Delivered · ${inr(due)} collected` : 'Delivered');
       setOtp('');
       reload();
       onChanged?.();
@@ -370,9 +406,9 @@ export function OrderDrawer({ id, onClose, onChanged }) {
     // Cancelling refunds the customer at once and cannot be undone: ask first, and say how much.
     if (
       status === 'CANCELLED' &&
-      !window.confirm(
+      !(await confirmAsk(
         `Cancel ${o?.orderNumber || 'this order'} and refund ${inr(o?.totalPaise || 0)}? This cannot be undone.`,
-      )
+      ))
     )
       return;
     setBusy(true);
@@ -415,7 +451,7 @@ export function OrderDrawer({ id, onClose, onChanged }) {
   return (
     <Drawer
       title={o ? o.orderNumber : 'Order'}
-      subtitle={o ? `${o.customerName} · ${o.mobile}` : undefined}
+      subtitle={o ? [o.customerName, o.mobile].filter(Boolean).join(' · ') : undefined}
       onClose={onClose}
       footer={
         atTheDoor ? (
@@ -433,7 +469,7 @@ export function OrderDrawer({ id, onClose, onChanged }) {
               >
                 <span style={{ fontSize: 13, fontWeight: 600 }}>Collect in cash</span>
                 <span style={{ fontSize: 20, fontWeight: 700, color: 'var(--tomato)' }}>
-                  ₹{Math.round(due / 100)}
+                  {inr(due)}
                 </span>
               </div>
             )}
@@ -455,9 +491,7 @@ export function OrderDrawer({ id, onClose, onChanged }) {
                 disabled={busy || (needsCode && otp.length !== 4)}
                 onClick={completeDelivery}
               >
-                {due > 0
-                  ? `Collected ₹${Math.round(due / 100)} · mark delivered`
-                  : 'Mark delivered'}
+                {due > 0 ? `Collected ${inr(due)} · mark delivered` : 'Mark delivered'}
               </button>
             </div>
             <span className="muted" style={{ fontSize: 12 }}>
@@ -558,7 +592,9 @@ export function OrderDrawer({ id, onClose, onChanged }) {
           <div className="glass--flat glass" style={{ padding: 14, marginBottom: 18 }}>
             <div style={{ fontWeight: 600 }}>{o.address?.communityName}</div>
             <div className="muted" style={{ fontSize: 13, marginTop: 2 }}>
-              {o.address?.block}, {o.address?.flat} · {o.address?.area}
+              {[[o.address?.block, o.address?.flat].filter(Boolean).join(', '), o.address?.area]
+                .filter(Boolean)
+                .join(' · ')}
             </div>
           </div>
 
@@ -672,7 +708,7 @@ export function OrderDrawer({ id, onClose, onChanged }) {
                 </div>
                 <div className="hstack" style={{ gap: 14 }}>
                   <span className="mono muted" style={{ fontSize: 12.5 }}>
-                    {Number(it.quantity)} {it.unit}
+                    {Number(it.quantity)} {unitWord(it.unit)}
                   </span>
                   <span className="rupee" style={{ minWidth: 60, textAlign: 'right' }}>
                     {inr(it.lineTotalPaise)}
@@ -776,11 +812,12 @@ function OrderSource({ orderId }) {
   async function save() {
     setBusy(true);
     try {
-      await api.patch(`/admin/orders/${orderId}/source`, {
+      const res = await api.patch(`/admin/orders/${orderId}/source`, {
         promoterCode: promoter || null,
         ...(data?.isFirstOrder ? { heardFrom: heard || null } : {}),
       });
-      toast('Order source corrected');
+      // The server writes (and audit-logs) nothing when the answers are the ones already on file.
+      toast(res?.unchanged ? 'Nothing was changed' : 'Order source corrected');
       setEditing(false);
       reload();
     } catch (e) {
@@ -791,6 +828,10 @@ function OrderSource({ orderId }) {
   }
 
   if (error) return null; // older servers have no source route; the rest of the order still shows
+  // Save stays off until something differs from what is on file, so "corrected" is never a lie.
+  const dirty =
+    promoter !== (data?.promoterCode || '') ||
+    (!!data?.isFirstOrder && heard !== (data?.heardFromKey || ''));
   // Keep the current code selectable even if that promoter was since switched off or removed.
   const codes =
     promoter && !(promoterList || []).some((p) => p.code === promoter)
@@ -860,7 +901,12 @@ function OrderSource({ orderId }) {
             >
               Cancel
             </button>
-            <button className="btn btn--primary btn--sm" onClick={save} disabled={busy}>
+            <button
+              className="btn btn--primary btn--sm"
+              onClick={save}
+              disabled={busy || !dirty}
+              title={dirty ? undefined : 'Choose a different promoter or answer first'}
+            >
               Save
             </button>
           </div>
