@@ -35,7 +35,7 @@
  */
 import { Router } from 'express';
 import { z } from 'zod';
-import { asyncHandler, fail } from '../../http.js';
+import { asyncHandler, changesNothing, fail } from '../../http.js';
 import { validateBody } from '../../validate.js';
 import { recordAction } from '../../lib/audit.js';
 import { id as newId } from '../../lib/ids.js';
@@ -188,6 +188,10 @@ adminBusinessRouter.patch(
     if (!cur) throw fail(404, 'NOT_FOUND', 'No promoter with that code.');
     if (req.body.communityId && !getCommunity(req.body.communityId))
       throw fail(422, 'VALIDATION', 'That community does not exist.');
+    // Save on a form nobody altered is not an edit: no write, no line in the audit trail
+    // (the rule from the order-source save, applied here in the sweep of 8 Dec 2026).
+    if (changesNothing(cur, req.body))
+      return res.json({ promoter: { code, ...cur }, unchanged: true });
     const saved = await savePromoter(code, {
       ...cur,
       ...req.body,
@@ -270,6 +274,8 @@ adminBusinessRouter.put(
   '/growth/settings',
   validateBody(GrowthSettingsBody),
   asyncHandler(async (req, res) => {
+    const current = getSettings('growth');
+    if (changesNothing(current, req.body)) return res.json({ settings: current, unchanged: true });
     const settings = await saveSettings('growth', req.body);
     await recordAction({ staff: req.staff, action: 'GROWTH_SETTINGS_CHANGED', details: req.body });
     res.json({ settings });
@@ -356,6 +362,11 @@ adminBusinessRouter.patch(
     if (!cur) throw fail(404, 'NOT_FOUND', 'Not on the waitlist.');
     if (req.body.communityId && !getCommunity(req.body.communityId))
       throw fail(422, 'VALIDATION', 'That community does not exist.');
+    if (changesNothing(cur, req.body))
+      return res.json({
+        community: waitlistView(cur, getSettings('growth').waitlistOpenAt),
+        unchanged: true,
+      });
     const saved = await putOps('waitlist', cur.id, {
       ...cur,
       ...req.body,
@@ -544,6 +555,29 @@ adminBusinessRouter.get(
 // The list as a spreadsheet — the same rows the page shows for the same range. Until this existed
 // the only download on the page was the import TEMPLATE, whose two example rows were taken for the
 // operator's own data (tracker 4 Dec 2026, #13).
+
+/** "Mon 2 Nov 2026" for a stored YYYY-MM-DD date. */
+const dayInWords = (iso) =>
+  new Date(`${iso}T00:00:00Z`)
+    .toLocaleDateString('en-IN', {
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      timeZone: 'UTC',
+    })
+    .replace(/,/g, '');
+/** The moment a file was made, as the clock in India read it. */
+const nowInIndia = () =>
+  new Date().toLocaleString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+
 adminBusinessRouter.get(
   '/finance/expenses/export.xlsx',
   asyncHandler(async (req, res) => {
@@ -580,6 +614,30 @@ adminBusinessRouter.get(
             { header: 'Note', key: 'note', width: 60 },
           ],
           rows,
+        },
+        // Which dates this file covers and when it was made, inside the file. They were only in
+        // the file name and the workbook's hidden title — the first things lost when a file is
+        // renamed or forwarded (the weekly report's fault of 4 Dec, found again here on 8 Dec).
+        {
+          name: 'About this file',
+          filter: false,
+          columns: [
+            { header: 'Field', key: 'k', width: 22 },
+            { header: 'Value', key: 'v', width: 60 },
+          ],
+          rows: [
+            {
+              k: 'Period',
+              v: all
+                ? 'Every expense on record'
+                : `${dayInWords(range.from)} to ${dayInWords(range.to)}`,
+            },
+            ...(all
+              ? []
+              : [{ k: 'Also listed', v: 'Monthly repeating expenses, whenever they started' }]),
+            { k: 'Downloaded on', v: `${nowInIndia()} (India time)` },
+            { k: 'Expenses listed', v: rows.length },
+          ],
         },
       ],
       { title: all ? 'Fooducia expenses (all)' : `Fooducia expenses ${range.from} to ${range.to}` },
@@ -632,10 +690,20 @@ adminBusinessRouter.patch(
   asyncHandler(async (req, res) => {
     const cur = getOps('expense', req.params.id);
     if (!cur) throw fail(404, 'NOT_FOUND', 'No such expense.');
+    // Nothing altered: the row keeps its "last updated" time and the trail gains nothing.
+    if (changesNothing({ ...cur, amountPaise: Number(cur.amountPaise) }, req.body))
+      return res.json({ expense: expenseView(cur), unchanged: true });
     const merged = { ...cur, ...req.body };
     const check = ExpenseBody.safeParse({ ...merged, amountPaise: Number(merged.amountPaise) });
     if (!check.success)
-      throw fail(422, 'VALIDATION', check.error.issues[0]?.message || 'Check the expense.');
+      // With the issues attached, as validateBody attaches them, so the console can name the
+      // box that is wrong instead of repeating a sentence with no field in it.
+      throw fail(
+        422,
+        'VALIDATION',
+        check.error.issues[0]?.message || 'Check the expense.',
+        check.error.issues,
+      );
     const saved = await saveExpense(cur.id, merged, req.staff, cur);
     await recordAction({
       staff: req.staff,
@@ -688,6 +756,8 @@ adminBusinessRouter.put(
   '/finance/settings',
   validateBody(z.object({ incomeTaxPct: z.number().min(0).max(60) })),
   asyncHandler(async (req, res) => {
+    const current = getSettings('finance');
+    if (changesNothing(current, req.body)) return res.json({ settings: current, unchanged: true });
     const settings = await saveSettings('finance', req.body);
     await recordAction({ staff: req.staff, action: 'FINANCE_SETTINGS_CHANGED', details: req.body });
     res.json({ settings });
@@ -794,8 +864,14 @@ adminBusinessRouter.put(
   asyncHandler(async (req, res) => {
     const cur = getOps('review', req.params.orderId);
     if (!cur) throw fail(404, 'NOT_FOUND', 'No review on that order.');
+    // The same reply sent again is not a new reply: it keeps the time it was written and the
+    // name of who wrote it. Nothing altered at all: nothing saved.
+    const sameReply =
+      req.body.reply === undefined || (cur.reply || null) === (req.body.reply || null);
+    const sameHidden = req.body.hidden === undefined || !!cur.hidden === req.body.hidden;
+    if (sameReply && sameHidden) return res.json({ review: reviewView(cur), unchanged: true });
     const next = { ...cur };
-    if (req.body.reply !== undefined) {
+    if (!sameReply) {
       next.reply = req.body.reply || null;
       next.repliedAt = req.body.reply ? new Date().toISOString() : null;
       next.repliedBy = req.body.reply
@@ -1045,8 +1121,16 @@ adminBusinessRouter.put(
     if (!schema) throw fail(404, 'NOT_FOUND', 'No such settings.');
     const r = schema.safeParse(req.body || {});
     if (!r.success)
-      throw fail(422, 'VALIDATION', r.error.issues[0]?.message || 'Check the values.');
-    const next = { ...getSettings(req.params.name), ...r.data };
+      // The issues go with it (as validateBody sends them), so the console can say which
+      // setting was refused. The message alone named no field.
+      throw fail(
+        422,
+        'VALIDATION',
+        r.error.issues[0]?.message || 'Check the values.',
+        r.error.issues,
+      );
+    const current = getSettings(req.params.name);
+    const next = { ...current, ...r.data };
     if (req.params.name === 'launchOffer' && next.endDate < next.startDate)
       throw fail(422, 'VALIDATION', 'The offer ends before it starts.');
     if (req.params.name === 'sourceQuestion' && r.data.options) {
@@ -1056,6 +1140,8 @@ adminBusinessRouter.put(
       if (!r.data.options.some((o) => o.enabled !== false))
         throw fail(422, 'VALIDATION', 'Keep at least one answer switched on.');
     }
+    // Checked, valid, and exactly what is already saved: not a change of settings.
+    if (changesNothing(current, r.data)) return res.json({ settings: current, unchanged: true });
     const settings = await saveSettings(req.params.name, r.data);
     await recordAction({
       staff: req.staff,
@@ -1106,6 +1192,13 @@ adminBusinessRouter.get(
           minute: '2-digit',
         }),
         cut: 'India time',
+      },
+      // Said in the sheet itself. It was passed to the workbook as a "subtitle", which the
+      // builder does not write anywhere, so the file never carried it (sweep 8 Dec 2026).
+      {
+        metric: 'Privacy',
+        value: 'Households are one-way keys — no names, numbers or flats.',
+        cut: '',
       },
       {
         metric: 'Weekly ordering households',
@@ -1325,6 +1418,7 @@ adminBusinessRouter.patch(
     if (!cur) throw fail(404, 'NOT_FOUND', 'No such link.');
     if (req.body.p && !getOps('promoter', normaliseCode(req.body.p)))
       throw fail(422, 'VALIDATION', `No promoter with the code ${normaliseCode(req.body.p)}.`);
+    if (changesNothing(cur, req.body)) return res.json({ link: linkView(cur), unchanged: true });
     const saved = await putOps('tagLink', cur.id, {
       ...cur,
       ...req.body,
@@ -1396,12 +1490,13 @@ adminBusinessRouter.patch(
     const cur = getOps('installSource', req.params.id);
     if (!cur) throw fail(404, 'NOT_FOUND', 'No install source for that customer.');
     const t = tagOf({ ...cur, ...req.body });
+    const tag = { src: t.src || null, p: t.p || null, c: t.c || null, r: t.r || null };
+    // The tag it already has: not a correction, so no `correctedAt` and nothing in the trail
+    // (the twin of the order-source save, tracker 4 Dec 2026 #5).
+    if (changesNothing(cur, tag)) return res.json({ install: cur, unchanged: true });
     const saved = await putOps('installSource', cur.id, {
       ...cur,
-      src: t.src || null,
-      p: t.p || null,
-      c: t.c || null,
-      r: t.r || null,
+      ...tag,
       correctedAt: new Date().toISOString(),
     });
     await recordAction({

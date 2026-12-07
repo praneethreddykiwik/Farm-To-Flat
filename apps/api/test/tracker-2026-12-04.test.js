@@ -265,3 +265,29 @@ describe('#23 a slot no community offers any more', () => {
     expect(p.body.windows.filter((w) => /no longer offered/.test(w.label))).toHaveLength(1);
   });
 });
+
+/**
+ * Found by looking for the same KIND of mistake elsewhere, not by a tracker row: the staff alert
+ * for a customer's complaint printed the stored code ("F2F-4220 · Asha · WRONG_ITEM"), the same
+ * slip as the raw "EVENING" slot in #23.
+ */
+describe('a complaint alert names the reason in words', () => {
+  it('says "Wrong item", never the stored code', async () => {
+    const s = await shopper();
+    const o = await order(s);
+    expect(o.status).toBe(201);
+    patchOrder(o.body.order.id, (x) => {
+      x.status = 'DELIVERED';
+      x.deliveredAt = new Date().toISOString();
+    });
+    const r = await request(app)
+      .post(`/api/v1/orders/${o.body.order.id}/issue`)
+      .set(auth(s.token))
+      .send({ reason: 'WRONG_ITEM', note: 'Got beans, ordered peas.' });
+    expect(r.status).toBe(201);
+    const a = await request(app).get(`${A}/alerts?status=open`);
+    const mine = a.body.alerts.find((x) => x.data?.issueId === r.body.issue.id);
+    expect(mine?.body).toContain('Wrong item');
+    expect(mine?.body).not.toContain('WRONG_ITEM');
+  });
+});

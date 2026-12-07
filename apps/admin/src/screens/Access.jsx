@@ -23,9 +23,12 @@ export function Access() {
   const staff = data?.staff || [];
   const [f, setF] = useState({ mobile: '', role: 'ADMIN', name: '', aiAccess: false });
 
+  const [adding, setAdding] = useState(false);
   async function add() {
+    if (adding) return;
     if (!/^[6-9]\d{9}$/.test(f.mobile))
       return toast('Enter a valid 10-digit mobile number.', 'err');
+    setAdding(true);
     try {
       await api.post('/admin/access', {
         mobile: f.mobile,
@@ -38,6 +41,8 @@ export function Access() {
       reload();
     } catch (e) {
       toast(e.message || 'Could not add', 'err');
+    } finally {
+      setAdding(false);
     }
   }
   async function remove(s) {
@@ -143,8 +148,12 @@ export function Access() {
               )}
             </span>
           </label>
-          <button className="btn btn--primary" onClick={add} disabled={!isMobile(f.mobile)}>
-            <IconPlus size={17} /> Add member
+          <button
+            className="btn btn--primary"
+            onClick={add}
+            disabled={adding || !isMobile(f.mobile)}
+          >
+            <IconPlus size={17} /> {adding ? 'Adding…' : 'Add member'}
           </button>
         </div>
       </div>

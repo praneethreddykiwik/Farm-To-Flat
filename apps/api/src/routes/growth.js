@@ -168,18 +168,21 @@ growthRouter.post(
       (w.status === 'REQUESTED' && w.requestedBy !== cid)
     )
       throw fail(404, 'NOT_FOUND', 'That community isn’t on our list.');
+    // Already counted in: nothing is written, so the day they joined stays the day they joined
+    // (a second tap used to overwrite it with today).
     const already = !!getOps('waitlistJoin', `${w.id}:${cid}`);
-    await putOps('waitlistJoin', `${w.id}:${cid}`, {
-      waitlistId: w.id,
-      customerId: cid,
-      at: new Date().toISOString(),
-    });
-    if (!already)
+    if (!already) {
+      await putOps('waitlistJoin', `${w.id}:${cid}`, {
+        waitlistId: w.id,
+        customerId: cid,
+        at: new Date().toISOString(),
+      });
       track(
         'waitlist_vote',
         { community: w.name, area: w.area || null, via: 'waitlist' },
         { customerId: cid },
       );
+    }
     res.json({ community: view(w, cid, getSettings('growth').waitlistOpenAt) });
   }),
 );
@@ -231,11 +234,21 @@ growthRouter.post(
     );
     const threshold = getSettings('growth').waitlistOpenAt;
     if (same && (same.status === 'WAITLIST' || same.requestedBy === cid)) {
-      await putOps('waitlistJoin', `${same.id}:${cid}`, {
-        waitlistId: same.id,
-        customerId: cid,
-        at: new Date().toISOString(),
-      });
+      // The same join as POST /waitlist/:id/join, so it is counted the same way: once, and as a
+      // vote. This branch joined without recording the vote, so the weekly report's "Waitlist
+      // votes" missed everyone who typed a name that was already on the list (sweep 8 Dec 2026).
+      if (!getOps('waitlistJoin', `${same.id}:${cid}`)) {
+        await putOps('waitlistJoin', `${same.id}:${cid}`, {
+          waitlistId: same.id,
+          customerId: cid,
+          at: new Date().toISOString(),
+        });
+        track(
+          'waitlist_vote',
+          { community: same.name, area: same.area || null, via: 'request' },
+          { customerId: cid },
+        );
+      }
       return res.json({ community: view(same, cid, threshold), existing: true });
     }
     const wid = newId('wl', 8);

@@ -153,6 +153,15 @@ function withoutLocation(body) {
 /** Apply a location change, database first, and record who made it. */
 async function applyLocation(req, community, change) {
   const before = communityGeo(community);
+  // The pin and radius it already has (the form's Save is live whenever the pin is valid), or a
+  // location removed that was never set: nothing is saved and nothing is written to the trail.
+  const same = change.clear
+    ? !before
+    : !!before &&
+      Number(before.lat) === Number(change.set.lat) &&
+      Number(before.lng) === Number(change.set.lng) &&
+      Number(before.radiusM) === Number(change.set.radiusM);
+  if (same) return;
   const by = req.staff?.email || req.staff?.name || null;
   if (change.clear) await clearCommunityLocation(community.id);
   else await setCommunityLocation(community.id, change.set, by);

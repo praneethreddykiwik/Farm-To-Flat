@@ -10,7 +10,7 @@ import { toast, useResource } from '../lib/useApi.js';
 import { api } from '../lib/api.js';
 import { CountRupee, ErrorNote, TableSkeleton, Thumb } from '../components/ui.jsx';
 import { IconCheck, IconDownload, IconCopy } from '../components/icons.jsx';
-import { inr, num, shortDate, titleCase } from '../lib/format.js';
+import { inr, num, shortDate, titleCase, unitWord } from '../lib/format.js';
 import { Tabs } from '../components/business.jsx';
 import { WastagePanel } from './Wastage.jsx';
 
@@ -58,7 +58,14 @@ function BuyList({ tabs }) {
   const [date, setDate] = useState('');
   const [communityId, setCommunityId] = useState('all');
   const [win, setWin] = useState('all');
-  const [override, setOverride] = useState(''); // run-level buffer override %
+  const [override, setOverride] = useState(''); // run-level buffer override %, as applied
+  // What is in the box. It is applied once typing pauses: "15" used to fetch the whole list for
+  // "1" and then again for "15".
+  const [overrideText, setOverrideText] = useState('');
+  useEffect(() => {
+    const t = setTimeout(() => setOverride(overrideText), 400);
+    return () => clearTimeout(t);
+  }, [overrideText]);
   const [editBuf, setEditBuf] = useState({});
   const [langMenu, setLangMenu] = useState(false);
 
@@ -122,35 +129,55 @@ function BuyList({ tabs }) {
     if (settings && n === Number(settings.costBufferPct)) return;
     saveSettings({ costBufferPct: n }, 'Buffer saved');
   }
+  // Save stays off until the number differs from the one on file — it used to be a live button
+  // that did nothing.
+  const costBufferSame =
+    !!settings && bufPct !== '' && Number(bufPct) === Number(settings.costBufferPct);
   function toggleAutoApprove() {
     const next = !autoApprove;
     setAutoApprove(next); // optimistic — reverted on error
     saveSettings({ autoApprove: next }, next ? 'Auto-approve on' : 'Every buy needs approval');
   }
 
-  async function decide(productId, decision) {
-    setDeciding((s) => ({ ...s, [productId]: decision }));
+  // One product can be waiting for two delivery days at once, so a line is "day + product" — for
+  // the React key, for the busy mark, and for the server, which files each cost under its day.
+  // Sending the product alone made the server look under "all days" and answer "No submitted cost
+  // for that line" for every cost entered against a particular day.
+  const lineKey = (a) => `${a.dateKey || 'all'}|${a.productId}`;
+  async function decide(a, decision) {
+    const k = lineKey(a);
+    setDeciding((s) => ({ ...s, [k]: decision }));
     try {
-      await api.post('/admin/procurement/approve', { productId, decision });
+      await api.post('/admin/procurement/approve', {
+        productId: a.productId,
+        date: a.dateKey || undefined,
+        decision,
+      });
       toast(decision === 'APPROVE' ? 'Buy approved' : 'Buy rejected');
       reloadApprovals();
       reload();
     } catch (e) {
       toast(e.message || 'Could not update', 'err');
+    } finally {
       setDeciding((s) => {
         const n = { ...s };
-        delete n[productId];
+        delete n[k];
         return n;
       });
     }
   }
 
+  // No estimate to compare with (the server sends null) is not "0%": say so, in a neutral colour.
   const varPct = (v) =>
-    `${v > 0 ? '+' : ''}${Number(v).toLocaleString('en-IN', { maximumFractionDigits: 1 })}%`;
+    v == null
+      ? 'no estimate'
+      : `${v > 0 ? '+' : ''}${Number(v).toLocaleString('en-IN', { maximumFractionDigits: 1 })}%`;
   const varTint = (v) =>
-    v > 0
-      ? { bg: '#fbe3e1', fg: 'var(--tomato)' }
-      : { bg: 'var(--leaf-soft)', fg: 'var(--leaf-deep)' };
+    v == null
+      ? { bg: 'rgba(14, 27, 20, 0.06)', fg: 'var(--ink-2)' }
+      : v > 0
+        ? { bg: '#fbe3e1', fg: 'var(--tomato)' }
+        : { bg: 'var(--leaf-soft)', fg: 'var(--leaf-deep)' };
 
   const dates = data?.dates || [];
   const communities = data?.communities || [];
@@ -284,14 +311,14 @@ function BuyList({ tabs }) {
           </p>
         </div>
         <div className="topbar__actions">
-          {/* CSV is for the spreadsheet; this is for the person in the market reading it on a
+          {/* The spreadsheet is for the desk; this is for the person in the market reading it on a
               phone. Same list, one item per line, quantity first. */}
           <button className="btn" onClick={copyList} disabled={!data || !data.skuCount}>
             <IconCopy size={17} /> Copy buy list
           </button>
           <div className="dropdown">
             <button className="btn btn--accent" onClick={() => setLangMenu((v) => !v)}>
-              <IconDownload size={17} /> Purchase list CSV ▾
+              <IconDownload size={17} /> Purchase list (.xlsx) ▾
             </button>
             {langMenu && (
               <>
@@ -345,7 +372,8 @@ function BuyList({ tabs }) {
               <button
                 className="btn btn--primary"
                 onClick={saveCostBuffer}
-                disabled={savingSettings}
+                disabled={savingSettings || costBufferSame}
+                title={costBufferSame ? 'Nothing was changed' : undefined}
               >
                 Save
               </button>
@@ -388,10 +416,10 @@ function BuyList({ tabs }) {
             <div className="vstack" style={{ gap: 0 }}>
               {approvals.map((a, i) => {
                 const tint = varTint(a.variancePct);
-                const busy = deciding[a.productId];
+                const busy = deciding[lineKey(a)];
                 return (
                   <div
-                    key={a.productId}
+                    key={lineKey(a)}
                     className="hstack"
                     style={{
                       justifyContent: 'space-between',
@@ -410,20 +438,20 @@ function BuyList({ tabs }) {
                       <div className="muted" style={{ fontSize: 12, marginTop: 3 }}>
                         <span className="rupee">{inr(a.estCostPaise)}</span> →{' '}
                         <span className="rupee">{inr(a.actualCostPaise)}</span>
-                        {a.unit ? ` · ${a.unit}` : ''}
+                        {a.unit ? ` · ${unitWord(a.unit)}` : ''}
                       </div>
                     </div>
                     <div className="hstack" style={{ gap: 6 }}>
                       <button
                         className="btn btn--primary"
-                        onClick={() => decide(a.productId, 'APPROVE')}
+                        onClick={() => decide(a, 'APPROVE')}
                         disabled={!!busy}
                       >
                         {busy === 'APPROVE' ? '…' : 'Approve'}
                       </button>
                       <button
                         className="btn btn--ghost"
-                        onClick={() => decide(a.productId, 'REJECT')}
+                        onClick={() => decide(a, 'REJECT')}
                         style={{ color: 'var(--tomato)' }}
                         disabled={!!busy}
                       >
@@ -554,15 +582,23 @@ function BuyList({ tabs }) {
           max="100"
           inputMode="numeric"
           placeholder="auto"
-          value={override}
-          onChange={(e) => setOverride(num(e.target.value, { max: 100, integer: true }))}
-          style={{ width: 62 }}
+          value={overrideText}
+          onChange={(e) => setOverrideText(num(e.target.value, { max: 100, integer: true }))}
+          onKeyDown={(e) => e.key === 'Enter' && setOverride(overrideText)}
+          onBlur={() => setOverride(overrideText)}
         />
         <span className="muted" style={{ fontSize: 12 }}>
           %
         </span>
         {overrideActive && (
-          <button className="chip is-active" onClick={() => setOverride('')} title="Clear override">
+          <button
+            className="chip is-active"
+            onClick={() => {
+              setOverrideText('');
+              setOverride('');
+            }}
+            title="Clear override"
+          >
             override on ✕
           </button>
         )}

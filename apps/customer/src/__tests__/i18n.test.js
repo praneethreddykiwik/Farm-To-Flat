@@ -77,4 +77,45 @@ describe('language selection', () => {
     expect(devanagari.test(t('addToBasket', 'hi'))).toBe(true);
     expect(telugu.test(t('addToBasket', 'te'))).toBe(true);
   });
+
+  it('has the basket and checkout strings added on 8 Dec 2026 in all three languages', () => {
+    const devanagari = /[ऀ-ॿ]/;
+    const telugu = /[ఀ-౿]/;
+    const keys = [
+      'orderConfirmedTitle',
+      'orderConfirmedBody',
+      'paymentDeclinedTitle',
+      'paymentDeclinedBody',
+      'couponRemoved',
+      'couponRemoveFailed',
+      'freeItemLine',
+      'orderNotPlacedTitle',
+      'paidInWallet',
+      'paidInWalletBalance',
+      'deleteLoadFailedTitle',
+      'deleteLoadFailedBody',
+      // already there, now used where English was hard-coded
+      'chooseDeliveryWindow',
+      'close',
+    ];
+    for (const k of keys) {
+      expect(t(k, 'en'), k).not.toBe(k);
+      expect(devanagari.test(t(k, 'hi')), `${k} hi`).toBe(true);
+      expect(telugu.test(t(k, 'te')), `${k} te`).toBe(true);
+    }
+  });
+
+  it('keeps every placeholder in every language, so nothing prints as {name}', () => {
+    const cases = {
+      orderConfirmedBody: { number: 'F2F-1', date: 'Sat 5 Dec', window: 'morning' },
+      freeItemLine: { name: 'Mint' },
+      paidInWalletBalance: { balance: '₹620' },
+    };
+    for (const [k, params] of Object.entries(cases))
+      for (const lang of ['en', 'hi', 'te']) {
+        const out = t(k, lang, params);
+        expect(out, `${k} ${lang}`).not.toMatch(/[{}]/);
+        for (const v of Object.values(params)) expect(out, `${k} ${lang}`).toContain(v);
+      }
+  });
 });

@@ -1012,6 +1012,18 @@ table.data.data--tight td:last-child {
   white-space: pre-wrap; /* the questions use blank lines and bullet lines */
   overflow-wrap: anywhere;
 }
+.ask__input {
+  margin: -6px 0 16px;
+}
+.ask__input textarea {
+  width: 100%;
+  resize: vertical;
+}
+.ask__count {
+  margin-top: 4px;
+  font-size: 12px;
+  text-align: right;
+}
 .toast-host {
   position: fixed;
   bottom: 24px;

@@ -4,7 +4,7 @@
  * two visibility chips save on click (optimistic, one field), the text fields save on Save.
  */
 import { useEffect, useState } from 'react';
-import { toast, useResource } from '../lib/useApi.js';
+import { confirmAsk, toast, useResource } from '../lib/useApi.js';
 import { api } from '../lib/api.js';
 import { ErrorNote, TableSkeleton } from '../components/ui.jsx';
 import { IconCheck, IconLifeBuoy } from '../components/icons.jsx';
@@ -40,13 +40,20 @@ function AdminEmails() {
     }
   }
 
+  const [removing, setRemoving] = useState('');
   async function remove(e) {
+    if (removing) return;
+    if (!(await confirmAsk(`Remove ${e}? They lose access to the admin panel straight away.`)))
+      return;
+    setRemoving(e);
     try {
       await api.del(`/admin/admin-emails/${encodeURIComponent(e)}`);
       toast(`${e} removed`);
       reload();
     } catch (err) {
       toast(err.message || 'Could not remove', 'err');
+    } finally {
+      setRemoving('');
     }
   }
 
@@ -110,9 +117,10 @@ function AdminEmails() {
                 <button
                   className="btn btn--ghost"
                   onClick={() => remove(m.email)}
+                  disabled={!!removing}
                   style={{ flexShrink: 0 }}
                 >
-                  Remove
+                  {removing === m.email ? 'Removing…' : 'Remove'}
                 </button>
               </div>
             ))}
@@ -171,8 +179,9 @@ export function Settings() {
     const next = !f[key];
     setF((s) => ({ ...s, [key]: next })); // optimistic
     try {
+      // No re-read here: it would put the saved Email and Phone back over whatever is being typed
+      // in those boxes. The chip already shows the new state, and Save re-reads everything.
       await api.patch('/admin/support', { [key]: next });
-      reload();
     } catch (e) {
       setF((s) => ({ ...s, [key]: !next })); // roll back
       toast(e.message || 'Could not update', 'err');
@@ -183,8 +192,14 @@ export function Settings() {
   const emailBad = !!f.email.trim() && !isEmail(f.email.trim());
   const phoneBad = !!f.phone && !isMobile(f.phone);
 
+  // Email and phone exactly as saved: nothing for Save to send.
+  const same =
+    !!data?.support &&
+    f.email.trim() === (data.support.email || '') &&
+    f.phone.trim() === (data.support.phone || '');
+
   async function save() {
-    if (emailBad || phoneBad) return;
+    if (emailBad || phoneBad || same) return;
     setSaving(true);
     try {
       await api.patch('/admin/support', { email: f.email.trim(), phone: f.phone.trim() });
@@ -298,7 +313,8 @@ export function Settings() {
             <button
               className="btn btn--primary"
               onClick={save}
-              disabled={saving || emailBad || phoneBad}
+              disabled={saving || emailBad || phoneBad || same}
+              title={same ? 'Nothing was changed' : undefined}
             >
               <IconCheck size={17} /> {saving ? 'Saving…' : 'Save'}
             </button>

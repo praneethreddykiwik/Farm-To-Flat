@@ -13,8 +13,7 @@ import { selectLanguage, showToast } from '../features/ui/uiSlice';
 import { productLabel } from '../lib/i18n';
 import { DietMark } from './DietMark';
 import { canFly, flyToBag } from '../lib/flyToBag';
-
-const UNIT_SUFFIX = { KG: '/kg', BUNCH: '/bunch', PIECE: '/pc', DOZEN: '/dozen', PACK: '/pack' };
+import { unitSuffix } from '../lib/units';
 
 /**
  * Catalog tile. Photo (or botanical fallback), name with one alias, price per unit and a stepper
@@ -136,7 +135,7 @@ function ProductCardBase({ product, index = 0, width }) {
         <View style={styles.footer}>
           <Text numberOfLines={1}>
             <Money paise={product.pricePaise} variant="price" />
-            <Small muted>{` ${UNIT_SUFFIX[product.unit] || ''}`}</Small>
+            <Small muted>{` ${unitSuffix(product.unit)}`}</Small>
           </Text>
           <View style={styles.stepperRow}>
             {soldOut ? (

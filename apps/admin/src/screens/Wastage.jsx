@@ -316,6 +316,7 @@ function WastageRow({ d, onChanged }) {
         <input
           className="field__input cell-input cell-input--wide"
           value={f.note}
+          title={f.note || undefined}
           maxLength={200}
           placeholder="Optional"
           onChange={(e) => setF((s) => ({ ...s, note: noLead(e.target.value) }))}

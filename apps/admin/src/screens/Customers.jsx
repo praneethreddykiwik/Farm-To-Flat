@@ -433,7 +433,14 @@ function CustomerDrawer({ customerKey, reasons, onClose, onAccountChanged }) {
           {hasAccount(customerKey) && !c.erased && (
             <section className="demand__section">
               <h4>Account</h4>
-              <AccountPanel customerKey={customerKey} onChanged={onAccountChanged} />
+              <AccountPanel
+                customerKey={customerKey}
+                onChanged={() => {
+                  // The heading and the figures above come from this drawer's own copy.
+                  reload();
+                  onAccountChanged?.();
+                }}
+              />
             </section>
           )}
 

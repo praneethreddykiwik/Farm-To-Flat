@@ -321,6 +321,8 @@ export function syncOrderSeq() {
 // ── reads ────────────────────────────────────────────────────────────────
 export const listCategories = () =>
   clone(db.categories).sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
+/** The live list, uncopied — for a lookup by id that must see a category the moment it changes. */
+export const rawCategories = () => db.categories;
 
 /** Categories (admin → Catalog → Categories). A category with products cannot be deleted. */
 export function createCategory({ id, name, tint, order }) {
@@ -574,6 +576,7 @@ export async function removeAdminEmail(email) {
  * customer's bill, and a typo in a percentage is a charge nobody authorised.
  */
 export async function updateCharges({ charges, tax }) {
+  const asItWas = JSON.stringify({ charges: db.constants.charges, tax: db.constants.tax });
   if (charges !== undefined) {
     if (!Array.isArray(charges)) return { error: 'charges must be a list' };
     if (charges.length > 12) return { error: 'That is too many fees for one bill (max 12).' };
@@ -624,6 +627,14 @@ export async function updateCharges({ charges, tax }) {
     }
     db.constants.tax = t;
   }
+  // Saved exactly as it already stood: nothing to write, and the caller is told so it does not
+  // record a change to what customers are charged when there was none.
+  if (JSON.stringify({ charges: db.constants.charges, tax: db.constants.tax }) === asItWas)
+    return {
+      charges: clone(db.constants.charges),
+      tax: clone(db.constants.tax),
+      unchanged: true,
+    };
   await persistConfigDurably({ charges: db.constants.charges, tax: db.constants.tax });
   return { charges: clone(db.constants.charges), tax: clone(db.constants.tax) };
 }

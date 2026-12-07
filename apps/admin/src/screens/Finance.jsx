@@ -13,7 +13,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Papa from 'papaparse';
 import { confirmAsk, toast, useResource } from '../lib/useApi.js';
 import { api } from '../lib/api.js';
-import { Drawer, ErrorNote, Stat, TableSkeleton } from '../components/ui.jsx';
+import { Drawer, ErrorNote, Needed, Stat, TableSkeleton } from '../components/ui.jsx';
 import {
   IconDownload,
   IconEdit,
@@ -93,7 +93,7 @@ function ProfitAndLoss({ qs }) {
           icon={<IconRupee size={20} />}
           tint="sprout"
           value={signed(L.netSalesPaise)}
-          label={`Net sales · ${data.orders} orders`}
+          label={`Net sales · ${data.orders} order${data.orders === 1 ? '' : 's'}`}
         />
         <Stat
           icon={<IconTrend size={20} />}
@@ -290,6 +290,12 @@ function TaxRate({ pct, onSaved }) {
     const n = Number(v);
     if (v === '' || !(n >= 0 && n <= 60))
       return toast('Enter a tax rate between 0 and 60%.', 'err');
+    if (busy) return;
+    // The same rate again is not a change: say so and send nothing.
+    if (n === Number(pct)) {
+      setEditing(false);
+      return toast('Nothing was changed');
+    }
     setBusy(true);
     try {
       await api.put('/admin/finance/settings', { incomeTaxPct: n });
@@ -562,6 +568,11 @@ function ExpenseDrawer({ expense, categories, onClose, onSaved }) {
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setF((s) => ({ ...s, [k]: e.target.value }));
+  // The form as it opened. Save stays off until something differs, so "Expense saved" is never
+  // said (or audit-logged) for a save that changed nothing.
+  const [start] = useState(f);
+  const dirty =
+    isNew || Object.keys(f).some((k) => String(f[k]).trim() !== String(start[k]).trim());
 
   async function save() {
     setErr('');
@@ -602,7 +613,12 @@ function ExpenseDrawer({ expense, categories, onClose, onSaved }) {
       footer={
         <div className="hstack" style={{ justifyContent: 'space-between', width: '100%' }}>
           <span style={{ fontSize: 12.5, color: 'var(--tomato)' }}>{err}</span>
-          <button className="btn btn--primary" onClick={save} disabled={busy}>
+          <button
+            className="btn btn--primary"
+            onClick={save}
+            disabled={busy || !dirty}
+            title={dirty ? undefined : 'Nothing was changed'}
+          >
             {busy ? 'Saving…' : isNew ? 'Add expense' : 'Save'}
           </button>
         </div>
@@ -610,11 +626,15 @@ function ExpenseDrawer({ expense, categories, onClose, onSaved }) {
     >
       <div className="field__row">
         <div className="field">
-          <label className="field__label">{f.recurring === 'MONTHLY' ? 'Starts on' : 'Date'}</label>
+          <label className="field__label">
+            {f.recurring === 'MONTHLY' ? 'Starts on' : 'Date'} <Needed />
+          </label>
           <input type="date" className="field__input" value={f.date} onChange={set('date')} />
         </div>
         <div className="field">
-          <label className="field__label">Amount (₹)</label>
+          <label className="field__label">
+            Amount (₹) <Needed />
+          </label>
           <input
             className="field__input"
             inputMode="decimal"
@@ -775,6 +795,10 @@ function checkRow(raw, categories) {
   const endDate = endIn ? readDate(endIn) : null;
   if (endIn && !endDate) errors.push('end date is not a date');
   if (endDate && date && endDate < date) errors.push('end date is before the date');
+  // Over the limit is an error on the row, never a silent cut: the operator would not know the
+  // saved text was shorter than the file's.
+  if (g('vendor').length > 80) errors.push('vendor is over 80 characters');
+  if (g('note').length > 200) errors.push('note is over 200 characters');
   const vendor = g('vendor').slice(0, 80) || null;
   const note = g('note').slice(0, 200) || null;
   return {

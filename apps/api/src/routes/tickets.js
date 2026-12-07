@@ -155,6 +155,10 @@ adminTicketsRouter.patch(
   ),
   asyncHandler(async (req, res) => {
     const before = getTicket(req.params.id);
+    // The status it already has and no reply: nothing happened. It used to move the ticket to
+    // the top of the list as "just updated" and log a change "from OPEN to OPEN".
+    if (before && !req.body.reply && req.body.status === before.status)
+      return res.json({ ticket: ticketAdmin(before), unchanged: true });
     const { ticket } = unwrap(
       await teamUpdate(req.params.id, { ...req.body, actor: req.staff?.email || 'admin' }),
     );

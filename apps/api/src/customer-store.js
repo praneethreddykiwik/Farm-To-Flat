@@ -11,6 +11,7 @@ import {
   getProduct,
   listCommunities,
   listCoupons,
+  rawCategories,
 } from './store.js';
 import { id, shortId } from './lib/ids.js';
 import { channelStatus, deliverOtp, msg91Enabled } from './lib/msg91.js';
@@ -1142,6 +1143,9 @@ export function priceCart(cid, lines) {
   // A product the admin removed from the catalog can still sit in a basket; drop such lines here
   // instead of dereferencing null (which turned the whole cart screen into a 500).
   cur.items = cur.items.filter((it) => getProduct(it.productId));
+  // The colour belongs to the category, not the product: `p.tint` was never set, so every basket
+  // line went out with no tint.
+  const tintOf = new Map(rawCategories().map((c) => [c.id, c.tint]));
   const items = cur.items.map((it) => {
     const p = getProduct(it.productId);
     const qty = Number(it.quantity);
@@ -1166,7 +1170,7 @@ export function priceCart(cid, lines) {
       // rest of the app never talks to, which is why basket rows fell back to a letter.
       image: proxyImageUrl(p.image),
       blurhash: p.blurhash || null,
-      tint: p.tint,
+      tint: tintOf.get(p.category),
       variableWeight: !!p.variableWeight,
       quantity: qty.toFixed(3),
       unitPricePaise: String(p.pricePaise),
@@ -1183,7 +1187,9 @@ export function priceCart(cid, lines) {
     // The same evaluator checkout uses (evaluateCoupon). A code that checkout would refuse stays
     // visible — so the customer can see it and remove it — but takes nothing off, and says why.
     const ev = evaluateCoupon(cid, cur.couponCode, subtotal);
-    const c = ev.coupon || listCoupons().find((x) => x.code === cur.couponCode);
+    // Found the way checkout finds it (validateCoupon): whatever the case it was typed in.
+    const wanted = String(cur.couponCode).trim().toLowerCase();
+    const c = ev.coupon || listCoupons().find((x) => x.code.toLowerCase() === wanted);
     if (ev.error) couponError = { code: ev.error.code, message: ev.error.message };
     else {
       discount = ev.discountPaise;
@@ -1209,6 +1215,19 @@ export function priceCart(cid, lines) {
         label: c.label || couponDiscountText(c),
         discountPaise: String(discount),
         ...(couponError ? { error: couponError } : {}),
+      };
+    // The code is still on the basket but its coupon has been deleted, so there is nothing to
+    // look up. Checkout will refuse the order because of it, so it has to stay on screen — named,
+    // with the reason, and removable. It used to vanish from the basket (and a launch offer was
+    // previewed in its place) while checkout went on refusing a code nobody could see
+    // (sweep 8 Dec 2026).
+    else if (couponError)
+      coupon = {
+        code: String(cur.couponCode),
+        type: null,
+        label: 'No longer available',
+        discountPaise: '0',
+        error: couponError,
       };
   }
   // Launch offer (lib/launch-offer.js) — only when no coupon is applied: one discount per order.

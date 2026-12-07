@@ -102,6 +102,9 @@ adminAlertsRouter.post(
   asyncHandler(async (req, res) => {
     const before = getAlert(req.params.id);
     if (!before) throw fail(404, 'NOT_FOUND', 'No such alert.');
+    // Already marked done: who closed it, when, and their note stay as they were. A second tap
+    // (or a second person) used to replace all three and add another row to the trail.
+    if (before.status === 'DONE') return res.json({ alert: present(before), unchanged: true });
     const alert = closeAlert(req.params.id, {
       by: req.staff?.name || req.staff?.mobile || req.staff?.role || 'staff',
       note: req.body.note,

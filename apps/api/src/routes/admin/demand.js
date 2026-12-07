@@ -132,6 +132,9 @@ adminDemandRouter.patch(
     } catch (e) {
       throw writeError(e);
     }
+    // "Save note" on a note nobody touched, or the status it already has: not a change, so the
+    // trail does not say there was one.
+    if (change?.unchanged) return res.json({ area, unchanged: true });
     await recordAction({
       staff: req.staff,
       action: 'DEMAND_AREA_UPDATED',

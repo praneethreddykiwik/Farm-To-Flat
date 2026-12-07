@@ -30,6 +30,34 @@ const fromLines = (text) =>
     .map((l) => l.trim())
     .filter(Boolean);
 
+/** The server's own limits on a recipe (routes/admin/products.js). */
+const RECIPE = { mins: 1440, serves: 50, needs: 30, needChars: 160, steps: 20, stepChars: 500 };
+
+/** What in the recipe boxes is over one of those limits, said against the box it is in. */
+function recipeLimits(f) {
+  const out = [];
+  const add = (field, message) => out.push({ field, label: '', message });
+  const whole = (v, field, name, max) => {
+    const t = String(v).trim();
+    if (t && !(/^\d+$/.test(t) && Number(t) >= 1 && Number(t) <= max))
+      add(field, `${name} must be a whole number from 1 to ${max.toLocaleString('en-IN')}.`);
+  };
+  whole(f.mins, 'mins', 'Minutes', RECIPE.mins);
+  whole(f.serves, 'serves', 'Serves', RECIPE.serves);
+  const lines = (text, field, name, most, chars, one) => {
+    const list = fromLines(text);
+    if (list.length > most)
+      add(field, `${name} can have at most ${most} lines — this has ${list.length}.`);
+    list.forEach((l, i) => {
+      if (l.length > chars)
+        add(field, `${one} ${i + 1} is ${l.length} characters — it can be at most ${chars}.`);
+    });
+  };
+  lines(f.needs, 'needs', '“You’ll need”', RECIPE.needs, RECIPE.needChars, 'Line');
+  lines(f.steps, 'steps', '“How”', RECIPE.steps, RECIPE.stepChars, 'Step');
+  return out;
+}
+
 /** The API's draft → the flat strings the form edits. */
 const toForm = (d) => ({
   story: d?.story || '',
@@ -103,8 +131,18 @@ export function ProductStoryDrawer({ product, onClose }) {
   // Ask the server what the app would show for the draft as it stands — a beat after the typing
   // stops, and never for an answer that a newer keystroke has already overtaken.
   const draftJson = f ? JSON.stringify(toDraft(f)) : '';
+  const limits = f ? recipeLimits(f) : [];
+  const overLimit = limits.length > 0;
+  const limitsFor = (field) => limits.filter((p) => p.field === field);
   useEffect(() => {
     if (!draftJson) return;
+    // Over a limit the server refuses the draft before it previews it, and the box that is over
+    // already says so — so do not ask, and drop the server's earlier one-line refusal.
+    if (overLimit) {
+      setProblems((list) => list.filter((p) => p.field !== 'form'));
+      setChecking(false);
+      return;
+    }
     let alive = true;
     setChecking(true);
     const id = setTimeout(async () => {
@@ -131,7 +169,7 @@ export function ProductStoryDrawer({ product, onClose }) {
       alive = false;
       clearTimeout(id);
     };
-  }, [draftJson, product.id]);
+  }, [draftJson, product.id, overLimit]);
 
   const set = (k) => (e) => setF((s) => ({ ...s, [k]: e.target.value }));
   const dirty = !!f && JSON.stringify(f) !== started.current;
@@ -139,6 +177,7 @@ export function ProductStoryDrawer({ product, onClose }) {
     problems.filter((p) => p.field === prefix || p.field.startsWith(`${prefix}.`));
 
   async function save() {
+    if (overLimit) return toast(limits[0].message, 'err');
     setSaving(true);
     try {
       await api.put(`/admin/products/${product.id}/knowledge`, toDraft(f));
@@ -173,7 +212,7 @@ export function ProductStoryDrawer({ product, onClose }) {
   }
 
   const auto = view?.nutrition?.auto;
-  const blocked = problems.length > 0;
+  const blocked = problems.length > 0 || overLimit;
 
   return (
     <Drawer
@@ -202,11 +241,13 @@ export function ProductStoryDrawer({ product, onClose }) {
               onClick={save}
               disabled={saving || blocked || !dirty || view?.canSave === false}
               title={
-                blocked
-                  ? 'Fix the highlighted wording first'
-                  : !dirty
-                    ? 'Nothing has changed'
-                    : undefined
+                overLimit
+                  ? limits[0].message
+                  : blocked
+                    ? 'Fix the highlighted wording first'
+                    : !dirty
+                      ? 'Nothing has changed'
+                      : undefined
               }
             >
               {saving ? 'Saving…' : 'Save to the app'}
@@ -313,6 +354,8 @@ export function ProductStoryDrawer({ product, onClose }) {
                   maxLength={4}
                   placeholder="25"
                 />
+                <p className="field__hint">Whole minutes, 1 to 1,440.</p>
+                <Problems list={limitsFor('mins')} />
               </div>
               <div className="field">
                 <label className="field__label" htmlFor="ps-serves">
@@ -327,23 +370,25 @@ export function ProductStoryDrawer({ product, onClose }) {
                   maxLength={2}
                   placeholder="4"
                 />
+                <p className="field__hint">Whole number, 1 to 50.</p>
+                <Problems list={limitsFor('serves')} />
               </div>
             </div>
             <Area
               label="You’ll need"
-              hint="One ingredient per line."
+              hint={`One ingredient per line. Up to ${RECIPE.needs} lines of ${RECIPE.needChars} characters (${fromLines(f.needs).length} of ${RECIPE.needs} used).`}
               value={f.needs}
               onChange={set('needs')}
               rows={5}
-              problems={problemsFor('recipe.needs')}
+              problems={[...limitsFor('needs'), ...problemsFor('recipe.needs')]}
             />
             <Area
               label="How"
-              hint="One step per line. They are numbered in the app."
+              hint={`One step per line. They are numbered in the app. Up to ${RECIPE.steps} steps of ${RECIPE.stepChars} characters (${fromLines(f.steps).length} of ${RECIPE.steps} used).`}
               value={f.steps}
               onChange={set('steps')}
               rows={5}
-              problems={problemsFor('recipe.steps')}
+              problems={[...limitsFor('steps'), ...problemsFor('recipe.steps')]}
             />
 
             <h4 className="story__section">Good to know — the nutrition lines</h4>

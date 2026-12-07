@@ -52,7 +52,7 @@ import {
   sentence,
   useDateRange,
 } from '../components/business.jsx';
-import { dateTime, dayLabel, inr, noLead, num, shortDate } from '../lib/format.js';
+import { dateTime, dayLabel, inr, inrSigned, noLead, num, shortDate } from '../lib/format.js';
 
 const TABS = [
   { key: 'first', label: 'First orders' },
@@ -518,6 +518,13 @@ function ReminderDrawer({ reminder, communities, onClose, onSaved }) {
     note: reminder.note || '',
   });
   const [busy, setBusy] = useState(false);
+  // The form as it opened: Save stays off until something differs from it.
+  const [start] = useState(f);
+  const dirty =
+    f.at !== start.at ||
+    f.channel !== start.channel ||
+    f.communityId !== start.communityId ||
+    f.note.trim() !== start.note.trim();
 
   async function save() {
     const t = new Date(f.at);
@@ -525,7 +532,9 @@ function ReminderDrawer({ reminder, communities, onClose, onSaved }) {
     setBusy(true);
     try {
       await api.patch(`/admin/insights/reminders/${encodeURIComponent(reminder.id)}`, {
-        at: t.toISOString(),
+        // Only when the time box was touched: it shows minutes, so sending it back untouched
+        // rounded the stored time down to the minute.
+        ...(f.at !== start.at ? { at: t.toISOString() } : {}),
         channel: f.channel,
         communityId: f.communityId || null,
         note: f.note.trim() || null,
@@ -549,7 +558,12 @@ function ReminderDrawer({ reminder, communities, onClose, onSaved }) {
           <button className="btn btn--ghost" onClick={onClose} disabled={busy}>
             Cancel
           </button>
-          <button className="btn btn--primary" onClick={save} disabled={busy}>
+          <button
+            className="btn btn--primary"
+            onClick={save}
+            disabled={busy || !dirty}
+            title={dirty ? undefined : 'Nothing was changed'}
+          >
             {busy ? 'Saving…' : 'Save'}
           </button>
         </>
@@ -831,7 +845,10 @@ function Routine({ r, onChanged }) {
                     <td className="data__name">{dateTime(x.at)}</td>
                     <td className="data__name">{channelLabel(x.channel)}</td>
                     <td className="data__name">{nameOf(x.communityId)}</td>
-                    <td className="muted" style={{ fontSize: 12.5, maxWidth: 260 }}>
+                    <td
+                      className="muted"
+                      style={{ fontSize: 12.5, maxWidth: 260, overflowWrap: 'anywhere' }}
+                    >
                       {x.note || '—'}
                       {x.by && <div style={{ fontSize: 11 }}>by {x.by}</div>}
                     </td>
@@ -1164,7 +1181,7 @@ function DelayEditor({ o, reasons, onChanged }) {
     <div className="hstack" style={{ gap: 6, flexWrap: 'wrap' }}>
       <select
         className="field__select"
-        style={{ width: 200, padding: '7px 10px', fontSize: 13 }}
+        style={{ minWidth: 200, width: 'auto', padding: '7px 10px', fontSize: 13 }}
         value={reason}
         onChange={(e) => setReason(e.target.value)}
         aria-label={`Why ${o.orderNumber} was late`}
@@ -1179,6 +1196,7 @@ function DelayEditor({ o, reasons, onChanged }) {
       <input
         className="field__input"
         style={{ width: 180, padding: '7px 10px', fontSize: 13 }}
+        title={note || undefined}
         value={note}
         maxLength={200}
         placeholder="Note (optional)"
@@ -1286,7 +1304,7 @@ function Offers({ o }) {
                       <td className="num">
                         {used ? (
                           <>
-                            {inr(c.marginAfterDiscountPaise)}{' '}
+                            {inrSigned(c.marginAfterDiscountPaise)}{' '}
                             <span className="muted">({pctText(c.marginAfterDiscountPct)})</span>
                           </>
                         ) : (
@@ -1395,7 +1413,7 @@ function Products({ qs }) {
                     </span>
                   </span>
                   <span className="rupee" style={{ color: 'var(--leaf-deep)' }}>
-                    {inr(p.profitPaise)}
+                    {inrSigned(p.profitPaise)}
                   </span>
                 </li>
               ))}
@@ -1425,7 +1443,7 @@ function Products({ qs }) {
                     <span className="muted" style={{ fontSize: 12 }}>
                       {p.orders === 0
                         ? 'no orders'
-                        : `${plural(p.orders, 'order')} · ${inr(p.profitPaise)} profit`}
+                        : `${plural(p.orders, 'order')} · ${inrSigned(p.profitPaise)} profit`}
                     </span>
                   </span>
                   {p.availability !== 'HIDDEN' && (
@@ -1488,7 +1506,7 @@ function Products({ qs }) {
                         color: Number(p.profitPaise) < 0 ? 'var(--tomato)' : undefined,
                       }}
                     >
-                      {inr(p.profitPaise)}
+                      {inrSigned(p.profitPaise)}
                     </td>
                     <td className="num">{pctText(p.marginPct)}</td>
                     <td className="num">{pctText(p.revenueSharePct)}</td>

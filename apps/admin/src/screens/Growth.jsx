@@ -16,9 +16,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import QRCode from 'qrcode';
 import { goUrl } from '../lib/storeLinks.js';
-import { confirmAsk, toast, useResource } from '../lib/useApi.js';
+import { confirmAsk, promptAsk, toast, useResource } from '../lib/useApi.js';
 import { api } from '../lib/api.js';
-import { Drawer, ErrorNote, Stat, TableSkeleton } from '../components/ui.jsx';
+import { Drawer, ErrorNote, Needed, Stat, TableSkeleton } from '../components/ui.jsx';
 import {
   IconEdit,
   IconPlus,
@@ -342,6 +342,10 @@ function PromoterDrawer({ promoter, communities, onClose, onSaved }) {
   });
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  // The form as it opened: Save stays off until something differs from it.
+  const [start] = useState(f);
+  const dirty =
+    isNew || Object.keys(f).some((k) => String(f[k]).trim() !== String(start[k]).trim());
 
   async function save() {
     setErr('');
@@ -359,7 +363,9 @@ function PromoterDrawer({ promoter, communities, onClose, onSaved }) {
       name: f.name.trim(),
       stall: f.stall.trim() || null,
       communityId: f.communityId || null,
-      mobile: f.mobile || null,
+      // An emptied box is sent as '' when editing: the server keeps the old number for a missing
+      // or null mobile, so null said "saved" and left the number in place.
+      mobile: isNew ? f.mobile || null : f.mobile,
       active: f.active,
     };
     setBusy(true);
@@ -383,14 +389,21 @@ function PromoterDrawer({ promoter, communities, onClose, onSaved }) {
       footer={
         <div className="hstack" style={{ justifyContent: 'space-between', width: '100%' }}>
           <span style={{ fontSize: 12.5, color: 'var(--tomato)' }}>{err}</span>
-          <button className="btn btn--primary" onClick={save} disabled={busy}>
+          <button
+            className="btn btn--primary"
+            onClick={save}
+            disabled={busy || !dirty}
+            title={dirty ? undefined : 'Nothing was changed'}
+          >
             {busy ? 'Saving…' : isNew ? 'Add promoter' : 'Save'}
           </button>
         </div>
       }
     >
       <div className="field">
-        <label className="field__label">Code</label>
+        <label className="field__label">
+          Code <Needed />
+        </label>
         <input
           className="field__input mono"
           value={f.code}
@@ -414,7 +427,9 @@ function PromoterDrawer({ promoter, communities, onClose, onSaved }) {
         </p>
       </div>
       <div className="field">
-        <label className="field__label">Name</label>
+        <label className="field__label">
+          Name <Needed />
+        </label>
         <input
           className="field__input"
           value={f.name}
@@ -572,8 +587,9 @@ function Referrals() {
   // Only a pending referral can be changed; a settled one (rewarded or void) is history and the
   // server answers 409.
   async function voidRef(r) {
-    const why = window.prompt(
+    const why = await promptAsk(
       'Why is this referral void? (3–140 characters, kept in the audit log)',
+      { maxLength: 140, okLabel: 'Mark void' },
     );
     if (why === null) return;
     const reason = why.trim();
@@ -659,7 +675,10 @@ function Referrals() {
                       </span>
                       {r.reason && (
                         <div className="muted" style={{ fontSize: 11.5, marginTop: 3 }}>
-                          {REF_REASON[r.reason] || sentence(r.reason)}
+                          {/* A system code is put into words; a reason somebody typed (a void) is
+                              shown exactly as typed — sentence() lower-cased names in it. */}
+                          {REF_REASON[r.reason] ||
+                            (/^[A-Z0-9_]+$/.test(r.reason) ? sentence(r.reason) : r.reason)}
                         </div>
                       )}
                     </td>
@@ -721,13 +740,20 @@ function Waitlist() {
   const list = data?.waitlist || [];
   const requested = list.filter((w) => w.status === 'REQUESTED').length;
 
+  // The row being approved or declined: its two buttons are off until the answer is back, so a
+  // double click cannot send (and audit-log) the same decision twice.
+  const [deciding, setDeciding] = useState(/** @type {string|null} */ (null));
   async function setStatus(w, status, msg) {
+    if (deciding) return;
+    setDeciding(w.id);
     try {
       await api.patch(`/admin/growth/waitlist/${w.id}`, { status });
       toast(msg);
       reload();
     } catch (e) {
       toast(e.message || 'Could not update', 'err');
+    } finally {
+      setDeciding(null);
     }
   }
   async function remove(w) {
@@ -805,7 +831,12 @@ function Waitlist() {
                       {w.note && (
                         <div
                           className="muted"
-                          style={{ fontSize: 12, marginTop: 2, maxWidth: 320 }}
+                          style={{
+                            fontSize: 12,
+                            marginTop: 2,
+                            maxWidth: 320,
+                            overflowWrap: 'anywhere',
+                          }}
                         >
                           {w.note}
                         </div>
@@ -839,8 +870,8 @@ function Waitlist() {
                     </td>
                     <td className="muted" style={{ fontSize: 12.5 }}>
                       {[
-                        w.towers != null && `${w.towers} towers`,
-                        w.flats != null && `${w.flats} flats`,
+                        w.towers != null && `${w.towers} tower${w.towers === 1 ? '' : 's'}`,
+                        w.flats != null && `${w.flats} flat${w.flats === 1 ? '' : 's'}`,
                       ]
                         .filter(Boolean)
                         .join(' · ') || '—'}
@@ -851,6 +882,7 @@ function Waitlist() {
                           <>
                             <button
                               className="btn btn--primary btn--sm"
+                              disabled={deciding === w.id}
                               onClick={() =>
                                 setStatus(
                                   w,
@@ -863,6 +895,7 @@ function Waitlist() {
                             </button>
                             <button
                               className="btn btn--ghost btn--sm"
+                              disabled={deciding === w.id}
                               onClick={async () =>
                                 (await confirmAsk(
                                   `Decline ${w.name}? It will not show in the app.`,
@@ -923,6 +956,10 @@ function WaitlistDrawer({ item, communities, onClose, onSaved }) {
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const intOrNull = (s) => (s === '' ? null : Number(s));
+  // The form as it opened: Save stays off until something differs from it.
+  const [start] = useState(f);
+  const dirty =
+    isNew || Object.keys(f).some((k) => String(f[k]).trim() !== String(start[k]).trim());
 
   async function save() {
     setErr('');
@@ -958,14 +995,21 @@ function WaitlistDrawer({ item, communities, onClose, onSaved }) {
       footer={
         <div className="hstack" style={{ justifyContent: 'space-between', width: '100%' }}>
           <span style={{ fontSize: 12.5, color: 'var(--tomato)' }}>{err}</span>
-          <button className="btn btn--primary" onClick={save} disabled={busy}>
+          <button
+            className="btn btn--primary"
+            onClick={save}
+            disabled={busy || !dirty}
+            title={dirty ? undefined : 'Nothing was changed'}
+          >
             {busy ? 'Saving…' : isNew ? 'Add' : 'Save'}
           </button>
         </div>
       }
     >
       <div className="field">
-        <label className="field__label">Community name</label>
+        <label className="field__label">
+          Community name <Needed />
+        </label>
         <input
           className="field__input"
           value={f.name}
@@ -987,7 +1031,7 @@ function WaitlistDrawer({ item, communities, onClose, onSaved }) {
           />
         </div>
         <div className="field">
-          <label className="field__label">Distance from hub (km)</label>
+          <label className="field__label">Distance from hub (km) (optional)</label>
           <input
             className="field__input"
             inputMode="decimal"
@@ -999,7 +1043,7 @@ function WaitlistDrawer({ item, communities, onClose, onSaved }) {
       </div>
       <div className="field__row">
         <div className="field">
-          <label className="field__label">Towers</label>
+          <label className="field__label">Towers (optional)</label>
           <input
             className="field__input"
             inputMode="numeric"
@@ -1010,7 +1054,7 @@ function WaitlistDrawer({ item, communities, onClose, onSaved }) {
           />
         </div>
         <div className="field">
-          <label className="field__label">Flats</label>
+          <label className="field__label">Flats (optional)</label>
           <input
             className="field__input"
             inputMode="numeric"
@@ -1130,6 +1174,13 @@ function InviteRewards() {
     );
   const give = Number(f.referee) || 0;
   const get = Number(f.referrer) || 0;
+  // Save stays off while the card shows exactly what is on file.
+  const same =
+    !!s &&
+    f.referralEnabled === !!s.referralEnabled &&
+    paiseFrom(f.referrer) === Number(s.referrerRewardPaise) &&
+    paiseFrom(f.referee) === Number(s.refereeRewardPaise) &&
+    Number(f.cap) === Number(s.referralMonthlyCap ?? 20);
   return (
     <div className="glass card reveal" style={{ marginBottom: 16 }}>
       <div className="card__head">
@@ -1188,7 +1239,12 @@ function InviteRewards() {
         invites used from now on; invites already waiting keep the amount they were promised.
       </p>
       <div className="hstack" style={{ justifyContent: 'flex-end', marginTop: 12 }}>
-        <button className="btn btn--primary" onClick={save} disabled={busy}>
+        <button
+          className="btn btn--primary"
+          onClick={save}
+          disabled={busy || same}
+          title={same ? 'Nothing was changed' : undefined}
+        >
           {busy ? 'Saving…' : 'Save invite rewards'}
         </button>
       </div>
@@ -1238,6 +1294,11 @@ function GrowthSettings() {
         <TableSkeleton rows={3} />
       </div>
     );
+  // Save stays off while the card shows exactly what is on file.
+  const same =
+    !!s &&
+    Number(f.waitlistOpenAt) === Number(s.waitlistOpenAt) &&
+    f.askHeardFrom === !!s.askHeardFrom;
   return (
     <div className="glass card reveal" style={{ maxWidth: 640 }}>
       <div className="card__head">
@@ -1274,7 +1335,12 @@ function GrowthSettings() {
         </p>
       )}
       <div className="hstack" style={{ justifyContent: 'flex-end', marginTop: 16 }}>
-        <button className="btn btn--primary" onClick={save} disabled={busy}>
+        <button
+          className="btn btn--primary"
+          onClick={save}
+          disabled={busy || same}
+          title={same ? 'Nothing was changed' : undefined}
+        >
           {busy ? 'Saving…' : 'Save settings'}
         </button>
       </div>

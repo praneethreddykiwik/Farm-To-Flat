@@ -23,6 +23,8 @@ const TABS = [
   { key: 'CLOSED', label: 'Closed' },
   { key: '', label: 'All' },
 ];
+/** Where the ticket was raised, in words — the stored value is 'ios' | 'android' | 'web'. */
+const PLATFORM_LABEL = { ios: 'iPhone', android: 'Android', web: 'Website' };
 const STATUS_LABEL = {
   OPEN: 'New',
   IN_PROGRESS: 'In progress',
@@ -163,7 +165,7 @@ function TicketCard({ tk, onChanged }) {
             <div className="muted" style={{ fontSize: 12 }}>
               {[
                 `Raised ${dateTime(tk.createdAt)}`,
-                ctx.platform ? `${ctx.platform === 'ios' ? 'iPhone' : ctx.platform}` : null,
+                ctx.platform ? PLATFORM_LABEL[ctx.platform] || ctx.platform : null,
                 ctx.appVersion ? `app ${ctx.appVersion}` : null,
                 ctx.screen ? `on ${ctx.screen}` : null,
               ]
@@ -195,7 +197,7 @@ function TicketCard({ tk, onChanged }) {
               {m.from === 'TEAM' ? `Team${m.actor ? ` (${m.actor})` : ''}` : 'Customer'} ·{' '}
               {dateTime(m.at)}
             </div>
-            <div style={{ whiteSpace: 'pre-wrap' }}>{m.text}</div>
+            <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{m.text}</div>
           </div>
         ))}
       </div>

@@ -118,7 +118,11 @@ function present(log) {
 /** Photo → checked analysis (+ the stored photo's key). Throws the right HTTP failure for each way it can go wrong. */
 async function analysePhoto(req, { imageBase64, contentType }) {
   const key = process.env.GROQ_API_KEY;
-  if (!key) throw fail(501, 'NOT_IMPLEMENTED', 'Meal photos need GROQ_API_KEY on the server.');
+  if (!key) {
+    // The setting's name is for whoever runs the server, not for the customer holding the phone.
+    console.error('[meals] photo estimate refused: GROQ_API_KEY is not set on the server');
+    throw fail(501, 'NOT_IMPLEMENTED', 'Meal photos are not available just now.');
+  }
 
   // Verify the bytes really are the declared image type before trusting or storing them.
   const buffer = Buffer.from(imageBase64, 'base64');

@@ -26,7 +26,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { confirmAsk, toast, useResource } from '../lib/useApi.js';
 import { api } from '../lib/api.js';
-import { Drawer, ErrorNote } from '../components/ui.jsx';
+import { Drawer, ErrorNote, Needed } from '../components/ui.jsx';
 import { IconMap, IconPin, IconPlus } from '../components/icons.jsx';
 import { latLngText, mapUrl, noLead, num, parseLatLng, shortDate } from '../lib/format.js';
 
@@ -44,17 +44,25 @@ export function Communities() {
     if (!selId && communities.length) setSelId(communities[0].id);
   }, [communities, selId]);
 
+  // A community's day pills stay locked from a click until the fresh list is on screen, so a second
+  // quick click is never built from the old set of days (it used to undo the first one).
+  const [dayBusy, setDayBusy] = useState({});
+  useEffect(() => setDayBusy({}), [data, error]);
+
   async function toggleDay(c, dayIndex) {
+    if (dayBusy[c.id]) return;
     const has = c.deliveryDays.includes(dayIndex);
     const deliveryDays = has
       ? c.deliveryDays.filter((d) => d !== dayIndex)
       : [...c.deliveryDays, dayIndex].sort((a, b) => a - b);
     if (deliveryDays.length === 0) return toast('Keep at least one delivery day.', 'err');
+    setDayBusy((m) => ({ ...m, [c.id]: true }));
     try {
       await api.patch(`/admin/communities/${c.id}`, { deliveryDays });
       toast(`${c.name} · ${DAYNAME[dayIndex]} ${has ? 'removed' : 'added'}`);
       reload();
     } catch (e) {
+      setDayBusy((m) => ({ ...m, [c.id]: false }));
       toast(e.message || 'Could not update', 'err');
     }
   }
@@ -115,7 +123,7 @@ export function Communities() {
                     <div>
                       <div style={{ fontWeight: 600, fontSize: 16 }}>{c.name}</div>
                       <div className="muted" style={{ fontSize: 12.5 }}>
-                        {c.area} · {c.blocks.length} blocks
+                        {c.area} · {c.blocks.length} {c.blocks.length === 1 ? 'block' : 'blocks'}
                       </div>
                     </div>
                   </div>
@@ -151,6 +159,7 @@ export function Communities() {
                         key={i}
                         title={`${DAYNAME[i]} — click to ${c.deliveryDays.includes(i) ? 'remove' : 'add'}`}
                         className="daypill"
+                        disabled={!!dayBusy[c.id]}
                         onClick={() => toggleDay(c, i)}
                         style={{
                           background: c.deliveryDays.includes(i)
@@ -451,6 +460,12 @@ function LocationEditor({ community, onSaved }) {
 
   const pin = parseLatLng(coords);
   const invalid = !pin || !!radiusProblem(radius);
+  // Same pin (to the metre shown on the card) and same reach as what is saved: nothing to send.
+  const same =
+    set &&
+    !invalid &&
+    latLngText(pin.lat, pin.lng) === latLngText(community.lat, community.lng) &&
+    (radius.trim() ? Number(radius) : RADIUS.standard) === (community.radiusM ?? RADIUS.standard);
 
   async function send(body, done) {
     setSaving(true);
@@ -545,8 +560,8 @@ function LocationEditor({ community, onSaved }) {
         <button
           className="btn btn--primary btn--sm"
           onClick={save}
-          disabled={saving || invalid}
-          title={invalid ? 'Paste the coordinates first' : 'Save'}
+          disabled={saving || invalid || same}
+          title={invalid ? 'Paste the coordinates first' : same ? 'Nothing was changed' : 'Save'}
         >
           {saving ? 'Saving…' : 'Save location'}
         </button>
@@ -582,6 +597,17 @@ function LocationEditor({ community, onSaved }) {
  * PATCH the day pills use. Residents pick their block when adding an address, so this is what keeps
  * that list correct as towers are added or renamed.
  */
+/** The server's own limits on a community's block list (routes/admin/communities.js). */
+const BLOCKS = { most: 100, chars: 40 };
+function blocksProblem(blocks) {
+  if (blocks.length > BLOCKS.most)
+    return `A community can have at most ${BLOCKS.most} blocks — this list has ${blocks.length}.`;
+  const long = blocks.find((b) => b.length > BLOCKS.chars);
+  if (long)
+    return `Block “${long}” is ${long.length} characters — a block name can be at most ${BLOCKS.chars}.`;
+  return '';
+}
+
 function BlocksEditor({ community, onSaved }) {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(community.blocks.join(', '));
@@ -592,16 +618,19 @@ function BlocksEditor({ community, onSaved }) {
     if (!editing) setText(community.blocks.join(', '));
   }, [community.blocks, editing]);
 
+  const blocks = [
+    ...new Set(
+      text
+        .split(',')
+        .map((b) => b.trim())
+        .filter(Boolean),
+    ),
+  ];
+  const same = blocks.join('\n') === community.blocks.join('\n');
+
   async function save() {
-    const blocks = [
-      ...new Set(
-        text
-          .split(',')
-          .map((b) => b.trim())
-          .filter(Boolean),
-      ),
-    ];
     if (blocks.length === 0) return toast('Add at least one block/tower.', 'err');
+    if (blocksProblem(blocks)) return toast(blocksProblem(blocks), 'err');
     setSaving(true);
     try {
       await api.patch(`/admin/communities/${community.id}`, { blocks });
@@ -654,10 +683,16 @@ function BlocksEditor({ community, onSaved }) {
         autoFocus
       />
       <p className="field__hint" style={{ margin: '6px 0 0' }}>
-        Residents pick their block when adding an address in the app.
+        Residents pick their block when adding an address in the app. Up to {BLOCKS.most} blocks,{' '}
+        {BLOCKS.chars} characters a name ({blocks.length} here).
       </p>
       <div className="hstack" style={{ gap: 8, marginTop: 10 }}>
-        <button className="btn btn--primary btn--sm" onClick={save} disabled={saving}>
+        <button
+          className="btn btn--primary btn--sm"
+          onClick={save}
+          disabled={saving || same}
+          title={same ? 'Nothing was changed' : undefined}
+        >
           {saving ? 'Saving…' : 'Save blocks'}
         </button>
         <button
@@ -746,7 +781,7 @@ function WindowEditor({ community, onSaved }) {
             </div>
           )}
           <div className="hstack" style={{ gap: 10, alignItems: 'flex-end' }}>
-            <WinField label="Delivers" grow>
+            <WinField label="Delivers" grow={2}>
               <div className="hstack" style={{ gap: 4 }}>
                 <input
                   className="field__input cutoff-time-input"
@@ -838,7 +873,7 @@ const INPUT = {
 
 function WinField({ label, grow, children }) {
   return (
-    <div style={{ flex: grow ? 1 : '0 0 auto', minWidth: 0 }}>
+    <div style={{ flex: grow ? Number(grow) : '0 0 auto', minWidth: 0 }}>
       <div className="muted" style={{ fontSize: 10, marginBottom: 3 }}>
         {label}
       </div>
@@ -882,6 +917,7 @@ function CommunityForm({ onClose, onSaved }) {
       .filter(Boolean);
     if (!f.name.trim() || !f.area.trim()) return toast('Name and area are required.', 'err');
     if (blocks.length === 0) return toast('Add at least one block/tower.', 'err');
+    if (blocksProblem(blocks)) return toast(blocksProblem(blocks), 'err');
     if (f.deliveryDays.length === 0) return toast('Pick at least one delivery day.', 'err');
     if (f.windows.length === 0) return toast('Add at least one delivery window.', 'err');
     if (f.windows.some((w) => !w.label.trim()))
@@ -936,7 +972,9 @@ function CommunityForm({ onClose, onSaved }) {
       }
     >
       <div className="field">
-        <label className="field__label">Name</label>
+        <label className="field__label">
+          Name <Needed />
+        </label>
         <input
           className="field__input"
           value={f.name}
@@ -946,7 +984,9 @@ function CommunityForm({ onClose, onSaved }) {
         />
       </div>
       <div className="field">
-        <label className="field__label">Area</label>
+        <label className="field__label">
+          Area <Needed />
+        </label>
         <input
           className="field__input"
           value={f.area}
@@ -956,7 +996,9 @@ function CommunityForm({ onClose, onSaved }) {
         />
       </div>
       <div className="field">
-        <label className="field__label">Blocks / towers (comma-separated)</label>
+        <label className="field__label">
+          Blocks / towers (comma-separated) <Needed />
+        </label>
         <input
           className="field__input"
           value={f.blocks}
@@ -964,7 +1006,10 @@ function CommunityForm({ onClose, onSaved }) {
           placeholder="Tower A, Tower B, Tower C"
           maxLength={200}
         />
-        <p className="field__hint">Residents pick their block when adding an address in the app.</p>
+        <p className="field__hint">
+          Residents pick their block when adding an address in the app. A block name can be up to{' '}
+          {BLOCKS.chars} characters.
+        </p>
       </div>
       <div className="field">
         <label className="field__label">Location (optional — can be set later)</label>
@@ -976,7 +1021,9 @@ function CommunityForm({ onClose, onSaved }) {
         />
       </div>
       <div className="field">
-        <label className="field__label">Delivery days</label>
+        <label className="field__label">
+          Delivery days <Needed />
+        </label>
         <div className="hstack" style={{ gap: 5 }}>
           {DAYS.map((d, i) => (
             <button
@@ -996,7 +1043,9 @@ function CommunityForm({ onClose, onSaved }) {
         </div>
       </div>
       <div className="field">
-        <label className="field__label">Delivery windows</label>
+        <label className="field__label">
+          Delivery windows <Needed />
+        </label>
         <div className="vstack" style={{ gap: 8 }}>
           {f.windows.map((w, i) => (
             <div key={i} className="vstack" style={WINDOW_ROW}>
@@ -1028,7 +1077,7 @@ function CommunityForm({ onClose, onSaved }) {
                 </button>
               </div>
               <div className="hstack" style={{ gap: 10, alignItems: 'flex-end' }}>
-                <WinField label="Delivers" grow>
+                <WinField label="Delivers" grow={2}>
                   <div className="hstack" style={{ gap: 4 }}>
                     <input
                       className="field__input"

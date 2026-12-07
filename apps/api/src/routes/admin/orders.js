@@ -32,13 +32,18 @@ import {
   resolveOrderIssue,
 } from '../../store.js';
 import { listCommunities } from '../../store.js';
-import { getCustomer, capturedPaymentForOrder } from '../../customer-store.js';
+import {
+  getCustomer,
+  capturedPaymentForOrder,
+  refundablePaymentsForOrder,
+} from '../../customer-store.js';
 import {
   notifyComplaintResolved,
   notifyOrderOnTheWay,
   waOrderPacked,
   waOrderDelivered,
   waOrderCancelled,
+  waRefundInitiated,
   waFeedbackInvite,
 } from '../../lib/notify-whatsapp.js';
 import { emitNotification, COPY } from '../../lib/notify.js';
@@ -64,6 +69,7 @@ const viewFor = (req) => {
 import { todayISO, addDaysISO, weekdayOf } from '../../lib/dates.js';
 import { formatINR } from '../../lib/money.js';
 import { csvEscape } from '../../lib/csv.js';
+import { unitLabel } from '../../lib/i18n.js';
 import { buildWorkbook, rupees, sendWorkbook } from '../../lib/xlsx.js';
 
 export const adminOrdersRouter = Router();
@@ -253,9 +259,61 @@ adminOrdersRouter.post(
       status: 'CONFIRMED',
       lines,
     });
-    res.status(201).json({ order: linkOrderIssuePhotos(orderAdmin(order), baseUrlOf(req)) });
+    res
+      .status(201)
+      .json({ order: linkOrderIssuePhotos(orderAdmin(viewFor(req)(order)), baseUrlOf(req)) });
   }),
 );
+
+/** "OUT_FOR_DELIVERY" → "Out for delivery": a stored code as words, for a sheet people read. */
+const inWords = (code) =>
+  String(code || '')
+    .replace(/[_-]+/g, ' ')
+    .toLowerCase()
+    .replace(/^./, (c) => c.toUpperCase());
+
+/** "Tue 8 Dec 2026" for a stored YYYY-MM-DD delivery date. */
+const dayWords = (iso) =>
+  /^\d{4}-\d{2}-\d{2}$/.test(String(iso || ''))
+    ? new Date(`${iso}T00:00:00Z`)
+        .toLocaleDateString('en-IN', {
+          weekday: 'short',
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+          timeZone: 'UTC',
+        })
+        .replace(/,/g, '')
+    : '';
+
+/** Each order's window by the name its own community gives it ("Morning", not "MORNING"). */
+function windowNamer() {
+  const names = new Map();
+  for (const c of listCommunities())
+    for (const w of communityWindows(c)) names.set(`${c.id}|${w.key}`, w.label);
+  return (o) => names.get(`${o.address?.communityId}|${o.window}`) || inWords(o.window);
+}
+
+/**
+ * The orders a packing sheet or manifest covers, earliest delivery day first.
+ *
+ * Neither screen sends a date, so the file holds every open order — tomorrow's and next week's
+ * with today's. Each row therefore says which day it is for, and the days are kept together
+ * (sweep 8 Dec 2026): the sheet had no date on it anywhere but the file name, which was today's.
+ */
+function ordersToExport(req) {
+  // A packing sheet or a manifest is for what still has to be packed or driven. With no status
+  // asked for, it used to carry every order ever delivered and every unpaid one as well.
+  const OPEN = ['CONFIRMED', 'PACKING', 'OUT_FOR_DELIVERY'];
+  return applyFilters(listOrders(), req.query)
+    .filter((o) =>
+      req.query.status
+        ? !['CANCELLED', 'PAYMENT_FAILED'].includes(o.status)
+        : OPEN.includes(o.status),
+    )
+    .sort((a, b) => String(a.deliveryDate).localeCompare(String(b.deliveryDate)))
+    .map(viewFor(req));
+}
 
 /**
  * Packing sheet and driver manifest as a real spreadsheet. The packing sheet is one row per LINE
@@ -266,23 +324,17 @@ adminOrdersRouter.get(
   '/orders/export.xlsx',
   asyncHandler(async (req, res) => {
     const type = req.query.type === 'manifest' ? 'manifest' : 'packing';
-    // A packing sheet or a manifest is for what still has to be packed or driven. With no status
-    // asked for, it used to carry every order ever delivered and every unpaid one as well.
-    const OPEN = ['CONFIRMED', 'PACKING', 'OUT_FOR_DELIVERY'];
-    const orders = applyFilters(listOrders(), req.query)
-      .filter((o) =>
-        req.query.status
-          ? !['CANCELLED', 'PAYMENT_FAILED'].includes(o.status)
-          : OPEN.includes(o.status),
-      )
-      .map(viewFor(req));
-    auditExport(req, type, orders.length);
+    const orders = ordersToExport(req);
+    // Recorded BEFORE the file leaves, and waited for: no record, no list of names and flats.
+    await auditExport(req, type, orders.length);
+    const windowOf = windowNamer();
 
     const sheet =
       type === 'manifest'
         ? {
             name: 'Manifest',
             columns: [
+              { header: 'Delivery date', key: 'date', width: 17 },
               { header: 'Order', key: 'order', width: 14 },
               { header: 'Customer', key: 'customer', width: 20 },
               { header: 'Mobile', key: 'mobile', width: 15 },
@@ -300,26 +352,28 @@ adminOrdersRouter.get(
               { header: 'Instructions', key: 'note', width: 34 },
             ],
             rows: orders.map((o) => ({
+              date: dayWords(o.deliveryDate),
               order: o.orderNumber,
               customer: o.customerName,
               mobile: o.mobile,
               community: o.address?.communityName,
               block: o.address?.block,
               flat: o.address?.flat,
-              window: o.window,
+              window: windowOf(o),
               items: o.items.length,
               total: rupees(o.totalPaise),
               method: o.paymentMethod === 'COD' ? 'CASH' : 'Paid',
               // The figure the person at the door actually asks for: blank on a prepaid order so
               // nobody collects twice, and blank again once a cash order has been settled.
               collect: rupees(codDuePaise(o)),
-              status: o.status,
+              status: inWords(o.status),
               note: o.deliveryNote || '',
             })),
           }
         : {
             name: 'Packing',
             columns: [
+              { header: 'Delivery date', key: 'date', width: 17 },
               { header: 'Order', key: 'order', width: 14 },
               { header: 'Customer', key: 'customer', width: 20 },
               { header: 'Community', key: 'community', width: 22 },
@@ -333,15 +387,16 @@ adminOrdersRouter.get(
             ],
             rows: orders.flatMap((o) =>
               o.items.map((it) => ({
+                date: dayWords(o.deliveryDate),
                 order: o.orderNumber,
                 customer: o.customerName,
                 community: o.address?.communityName,
                 block: o.address?.block,
                 flat: o.address?.flat,
-                window: o.window,
+                window: windowOf(o),
                 product: it.name,
                 qty: Number(it.quantity),
-                unit: it.unit,
+                unit: unitLabel(it.unit, 'en'),
                 note: it.note || '',
               })),
             ),
@@ -356,17 +411,8 @@ adminOrdersRouter.get(
   '/orders/export.csv',
   asyncHandler(async (req, res) => {
     const type = req.query.type === 'manifest' ? 'manifest' : 'packing';
-    // A packing sheet or a manifest is for what still has to be packed or driven. With no status
-    // asked for, it used to carry every order ever delivered and every unpaid one as well.
-    const OPEN = ['CONFIRMED', 'PACKING', 'OUT_FOR_DELIVERY'];
-    const orders = applyFilters(listOrders(), req.query)
-      .filter((o) =>
-        req.query.status
-          ? !['CANCELLED', 'PAYMENT_FAILED'].includes(o.status)
-          : OPEN.includes(o.status),
-      )
-      .map(viewFor(req));
-    auditExport(req, type, orders.length);
+    const orders = ordersToExport(req);
+    await auditExport(req, type, orders.length);
     const csv = type === 'manifest' ? manifestCsv(orders) : packingCsv(orders);
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="f2f-${type}-${Date.now()}.csv"`);
@@ -467,7 +513,7 @@ adminOrdersRouter.post(
     }
     if (r.error) throw fail(r.error.status, r.error.code, r.error.message, r.error.details);
     notifyCustomer(r.order);
-    res.json({ order: linkOrderIssuePhotos(orderAdmin(r.order), baseUrlOf(req)) });
+    res.json({ order: linkOrderIssuePhotos(orderAdmin(viewFor(req)(r.order)), baseUrlOf(req)) });
   }),
 );
 
@@ -478,7 +524,15 @@ adminOrdersRouter.post(
 adminOrdersRouter.post(
   '/orders/:id/deliver-unlock',
   asyncHandler(async (req, res) => {
-    if (!getOrder(req.params.id)) throw fail(404, 'NOT_FOUND', 'Order not found');
+    const o = getOrder(req.params.id);
+    if (!o) throw fail(404, 'NOT_FOUND', 'Order not found');
+    // Nothing is locked and no wrong code has been counted: there is nothing to lift, so nothing
+    // is written to the trail as if a lock had been (sweep 8 Dec 2026).
+    if (!o.deliveryOtpLockedAt && !Number(o.deliveryOtpAttempts || 0))
+      return res.json({
+        order: linkOrderIssuePhotos(orderAdmin(viewFor(req)(o)), baseUrlOf(req)),
+        unchanged: true,
+      });
     await recordAction({
       staff: req.staff,
       action: 'DELIVERY_CODE_UNLOCKED',
@@ -486,7 +540,7 @@ adminOrdersRouter.post(
     });
     const r = unlockDeliveryCode(req.params.id);
     if (!r) throw fail(404, 'NOT_FOUND', 'Order not found');
-    res.json({ order: linkOrderIssuePhotos(orderAdmin(r.order), baseUrlOf(req)) });
+    res.json({ order: linkOrderIssuePhotos(orderAdmin(viewFor(req)(r.order)), baseUrlOf(req)) });
   }),
 );
 
@@ -526,6 +580,21 @@ adminOrdersRouter.post(
     }),
   ),
   asyncHandler(async (req, res) => {
+    // The same answer sent again (a double tap, a retry after a slow reply) is not a second
+    // answer: it used to stamp a new time on the report and message the customer again on
+    // WhatsApp, in the app and by push, and count a second refund in the weekly report.
+    const current = getOrder(req.params.id);
+    const stored = (current?.issues || []).find((i) => i.id === req.params.issueId);
+    if (
+      stored &&
+      stored.status === req.body.status &&
+      (stored.resolution || null) === (req.body.resolution || null)
+    )
+      return res.json({
+        issue: stored,
+        order: linkOrderIssuePhotos(orderAdmin(viewFor(req)(current)), baseUrlOf(req)),
+        unchanged: true,
+      });
     const issue = resolveOrderIssue(req.params.id, req.params.issueId, req.body);
     if (!issue) throw fail(404, 'NOT_FOUND', 'No such report on that order.');
     // The customer gets the operator's own words. Both outcomes are worth sending: a decline that
@@ -555,7 +624,10 @@ adminOrdersRouter.post(
     }
     res.json({
       issue,
-      order: linkOrderIssuePhotos(orderAdmin(getOrder(req.params.id)), baseUrlOf(req)),
+      order: linkOrderIssuePhotos(
+        orderAdmin(viewFor(req)(getOrder(req.params.id))),
+        baseUrlOf(req),
+      ),
     });
   }),
 );
@@ -567,23 +639,58 @@ function whenOf(order) {
   return w ? `${w.label}, ${w.hours}` : undefined;
 }
 
+/** Working days a bank refund is quoted as taking — the figure routes/customer-orders.js uses. */
+const REFUND_DAYS = Number(process.env.REFUND_ETA_DAYS || 5);
+/** Stages at which the bag already exists, so "cancelled before packing" would not be true. */
+const AFTER_PACKING = new Set(['PACKING', 'OUT_FOR_DELIVERY']);
+
+/**
+ * What a cancellation gives back, by where it goes — the same sum the customer's own cancel
+ * reports: wallet money returns to the wallet, every captured gateway payment to the bank. An
+ * order whose payment had already failed got its wallet money back at that moment, so cancelling
+ * it afterwards returns nothing more.
+ */
+function refundOf(order, was) {
+  const walletPaise = was === 'PAYMENT_FAILED' ? 0 : Number(order.walletAppliedPaise || 0);
+  const bankPaise = refundablePaymentsForOrder(order.id).reduce(
+    (s, p) => s + Number(p.amountPaise || 0),
+    0,
+  );
+  return { walletPaise, bankPaise, refundPaise: walletPaise + bankPaise };
+}
+
 /**
  * Tell the customer their order moved — every channel, from one place.
  *
  * Status changes land in four different routes (single, bulk, delivery hand-over, cancellation) and
  * each one used to call push directly. Adding a second channel to four call sites is how a channel
  * ends up firing on three of them, so they all come through here instead.
+ * @param {any} order the order as it now stands
+ * @param {{ was?: string }} [from] the status it had before this change
  */
-function notifyCustomer(order) {
+function notifyCustomer(order, { was } = {}) {
   if (!order?.customerId) return;
   const customer = getCustomer(order.customerId);
   const when = order.status === 'OUT_FOR_DELIVERY' ? whenOf(order) : undefined;
+  // A cancellation by staff tells the customer what the customer's own cancel tells them
+  // (routes/customer-orders.js): how much comes back and where it goes. It used to say only that
+  // the order was cancelled "before packing" — with no figure, and untrue of a request approved
+  // after the bag was packed (sweep 8 Dec 2026).
+  const refund = order.status === 'CANCELLED' ? refundOf(order, was) : null;
   // In-app feed + push for each lifecycle status (order placed is handled at creation / payment).
   const builders = {
     PACKING: ['ORDER_PACKED', () => COPY.ORDER_PACKED(order)],
     OUT_FOR_DELIVERY: ['ORDER_OUT', () => COPY.ORDER_OUT(order, when)],
     DELIVERED: ['ORDER_DELIVERED', () => COPY.ORDER_DELIVERED(order)],
-    CANCELLED: ['ORDER_CANCELLED', () => COPY.ORDER_CANCELLED(order)],
+    CANCELLED: [
+      'ORDER_CANCELLED',
+      () =>
+        COPY.ORDER_CANCELLED({
+          ...order,
+          refundPaise: refund.refundPaise,
+          beforePacking: !AFTER_PACKING.has(was),
+        }),
+    ],
   };
   const entry = builders[order.status];
   if (entry) {
@@ -593,14 +700,46 @@ function notifyCustomer(order) {
       type,
       title,
       body,
-      data: { orderId: order.id, orderNumber: order.orderNumber, status: order.status },
+      data: {
+        orderId: order.id,
+        orderNumber: order.orderNumber,
+        status: order.status,
+        ...(refund ? { refundPaise: refund.refundPaise } : {}),
+      },
     });
   }
   // WhatsApp per status — each dormant until its template env var is set.
   if (order.status === 'PACKING') waOrderPacked(order, customer);
   if (order.status === 'OUT_FOR_DELIVERY') notifyOrderOnTheWay(order, customer, when);
-  if (order.status === 'CANCELLED')
-    waOrderCancelled(order, customer, 'If you paid, a refund has been initiated.');
+  if (refund) {
+    waOrderCancelled(
+      order,
+      customer,
+      refund.refundPaise > 0
+        ? `A refund of ₹${Math.round(refund.refundPaise / 100)} has been initiated.`
+        : 'No payment was taken.',
+    );
+    if (refund.refundPaise > 0) {
+      const { bankPaise, walletPaise, refundPaise } = refund;
+      const rf = COPY.REFUND_INITIATED(order, { bankPaise, walletPaise, days: REFUND_DAYS });
+      emitNotification(order.customerId, {
+        type: 'REFUND_INITIATED',
+        title: rf.title,
+        body: rf.body,
+        data: {
+          orderId: order.id,
+          orderNumber: order.orderNumber,
+          refundPaise,
+          bankPaise,
+          walletPaise,
+        },
+      });
+      // As in the customer's own cancel: the WhatsApp refund message speaks of working days, so
+      // it is only for the part going back to the bank.
+      if (bankPaise > 0)
+        waRefundInitiated(order, customer, `₹${Math.round(bankPaise / 100)}`, REFUND_DAYS);
+    }
+  }
   if (order.status === 'CANCELLED') {
     const paid =
       Number(order.walletAppliedPaise || 0) +
@@ -645,7 +784,7 @@ adminOrdersRouter.patch(
     // Already there: answer with the order as it is — no new door code, no second notification.
     if (isRepeat(o, req.body.status))
       return res.json({
-        order: linkOrderIssuePhotos(orderAdmin(o), baseUrlOf(req)),
+        order: linkOrderIssuePhotos(orderAdmin(viewFor(req)(o)), baseUrlOf(req)),
         unchanged: true,
       });
     // A cash order, or one with a code waiting to be read out, must go through /deliver so the
@@ -678,8 +817,8 @@ adminOrdersRouter.patch(
         'No payment has been captured for this order. Cancel it, or wait for the payment to land.',
       );
     const updated = transition(req.params.id, req.body.status);
-    notifyCustomer(updated);
-    res.json({ order: linkOrderIssuePhotos(orderAdmin(updated), baseUrlOf(req)) });
+    notifyCustomer(updated, { was: o.status });
+    res.json({ order: linkOrderIssuePhotos(orderAdmin(viewFor(req)(updated)), baseUrlOf(req)) });
   }),
 );
 
@@ -702,10 +841,13 @@ adminOrdersRouter.post(
     if (status === 'CANCELLED') assertMayCancelOrders(req);
     const updated = [];
     const skipped = [];
+    const view = viewFor(req);
     for (const id of orderIds) {
       const o = getOrder(id);
       if (!o) {
-        skipped.push({ id, reason: 'NOT_FOUND' });
+        // No order, so no number to name it by: null rather than a missing field, so every entry
+        // has the same shape whatever the reason.
+        skipped.push({ id, reason: 'NOT_FOUND', orderNumber: null });
         continue;
       }
       // Already in that state (moved by hand, or the group swept twice): leave it alone — see
@@ -715,7 +857,7 @@ adminOrdersRouter.post(
         continue;
       }
       if (o.status !== status && !(NEXT[o.status] || []).includes(status)) {
-        skipped.push({ id, reason: 'INVALID_TRANSITION' });
+        skipped.push({ id, reason: 'INVALID_TRANSITION', orderNumber: o.orderNumber });
         continue;
       }
       // Same rule in bulk. Sweeping a community to CONFIRMED must not quietly include the one
@@ -736,8 +878,8 @@ adminOrdersRouter.post(
         continue;
       }
       const row = transition(id, status);
-      notifyCustomer(row);
-      updated.push(orderAdmin(row));
+      notifyCustomer(row, { was: o.status });
+      updated.push(orderAdmin(view(row)));
     }
     res.json({ updated, count: updated.length, skipped, notified: updated.length });
   }),
@@ -768,8 +910,10 @@ adminOrdersRouter.post(
 
     if (req.body.decision === 'APPROVE') {
       const { order: updated } = cancelOrder(req.params.id);
-      notifyCustomer(updated);
-      return res.json({ order: linkOrderIssuePhotos(orderAdmin(updated), baseUrlOf(req)) });
+      notifyCustomer(updated, { was: o.status });
+      return res.json({
+        order: linkOrderIssuePhotos(orderAdmin(viewFor(req)(updated)), baseUrlOf(req)),
+      });
     }
 
     const updated = patchOrder(req.params.id, (ord) => {
@@ -777,7 +921,7 @@ adminOrdersRouter.post(
       ord.cancelReason = null;
       ord.timeline.push({ status: 'CANCEL_DECLINED', at: new Date().toISOString() });
     });
-    res.json({ order: linkOrderIssuePhotos(orderAdmin(updated), baseUrlOf(req)) });
+    res.json({ order: linkOrderIssuePhotos(orderAdmin(viewFor(req)(updated)), baseUrlOf(req)) });
   }),
 );
 
@@ -790,6 +934,7 @@ function toCsv(rows, header) {
 /** One row per line item — the packing bench view, grouped by order. */
 function packingCsv(orders) {
   const header = [
+    'Delivery date',
     'Order',
     'Customer',
     'Community',
@@ -801,19 +946,21 @@ function packingCsv(orders) {
     'Unit',
     'Note',
   ];
+  const windowOf = windowNamer();
   const rows = [];
   for (const o of orders) {
     for (const it of o.items) {
       rows.push([
+        dayWords(o.deliveryDate),
         o.orderNumber,
         o.customerName,
         o.address?.communityName,
         o.address?.block,
         o.address?.flat,
-        o.window,
+        windowOf(o),
         it.name,
         it.quantity,
-        it.unit,
+        unitLabel(it.unit, 'en'),
         it.note || '',
       ]);
     }
@@ -824,6 +971,7 @@ function packingCsv(orders) {
 /** One row per order — the driver manifest. */
 function manifestCsv(orders) {
   const header = [
+    'Delivery date',
     'Order',
     'Customer',
     'Mobile',
@@ -835,17 +983,19 @@ function manifestCsv(orders) {
     'Total',
     'Status',
   ];
+  const windowOf = windowNamer();
   const rows = orders.map((o) => [
+    dayWords(o.deliveryDate),
     o.orderNumber,
     o.customerName,
     o.mobile,
     o.address?.communityName,
     o.address?.block,
     o.address?.flat,
-    o.window,
+    windowOf(o),
     o.items.length,
     formatINR(o.totalPaise),
-    o.status,
+    inWords(o.status),
   ]);
   return toCsv(rows, header);
 }
@@ -950,7 +1100,10 @@ adminOrdersRouter.get(
  * #33): it is a list of customers' names and flats leaving the system, and it used to leave no trace.
  */
 function auditExport(req, type, rows) {
-  recordAction({
+  // Returned so the route can wait for it. This used to be fired off and its failure only logged,
+  // so the file still went out when the record of it could not be written — unlike every other
+  // place that reveals customer details, which refuses (sweep 8 Dec 2026).
+  return recordAction({
     staff: req.staff,
     action: 'ORDERS_EXPORTED',
     target: null,
@@ -959,5 +1112,5 @@ function auditExport(req, type, rows) {
       rows,
       filters: { date: req.query.date || null, status: req.query.status || null },
     },
-  }).catch((e) => console.error('[audit] export not recorded:', e?.message || e));
+  });
 }

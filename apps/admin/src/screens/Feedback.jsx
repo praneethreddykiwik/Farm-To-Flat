@@ -220,7 +220,11 @@ function StoreReviews() {
                 </span>
               </div>
               {r.title && <p style={{ fontWeight: 600, marginTop: 8 }}>{r.title}</p>}
-              {r.body && <p style={{ marginTop: 6, whiteSpace: 'pre-wrap' }}>{r.body}</p>}
+              {r.body && (
+                <p style={{ marginTop: 6, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+                  {r.body}
+                </p>
+              )}
               {r.reply && (
                 <p className="muted" style={{ marginTop: 8, fontSize: 13 }}>
                   Our reply: {r.reply}
@@ -560,9 +564,12 @@ function ReviewCard({ r, onChanged }) {
       setBusy(false);
     }
   }
+  // The reply already on the order, word for word: saving it again would only re-stamp it.
+  const sameReply = !!r.reply && text.trim() === r.reply;
   function sendReply() {
     const t = text.trim();
     if (!t) return toast('Write a reply first.', 'err');
+    if (sameReply) return toast('Nothing was changed');
     put({ reply: t }, r.reply ? 'Reply updated' : 'Reply sent to the customer');
   }
   async function removeReply() {
@@ -617,7 +624,7 @@ function ReviewCard({ r, onChanged }) {
         </div>
       </div>
       {r.comment ? (
-        <div style={{ fontSize: 14.5, marginTop: 10 }}>{r.comment}</div>
+        <div style={{ fontSize: 14.5, marginTop: 10, overflowWrap: 'anywhere' }}>{r.comment}</div>
       ) : (
         <div className="muted" style={{ fontSize: 13, marginTop: 10 }}>
           No comment, just the rating.
@@ -630,7 +637,7 @@ function ReviewCard({ r, onChanged }) {
             {' '}
             · {r.repliedBy} · {dateTime(r.repliedAt)}
           </span>
-          <div style={{ marginTop: 4 }}>{r.reply}</div>
+          <div style={{ marginTop: 4, overflowWrap: 'anywhere' }}>{r.reply}</div>
         </div>
       )}
       {replying && (
@@ -644,7 +651,12 @@ function ReviewCard({ r, onChanged }) {
             onChange={(e) => setText(e.target.value)}
           />
           <div className="hstack" style={{ gap: 8, marginTop: 8 }}>
-            <button className="btn btn--primary btn--sm" onClick={sendReply} disabled={busy}>
+            <button
+              className="btn btn--primary btn--sm"
+              onClick={sendReply}
+              disabled={busy || sameReply}
+              title={sameReply ? 'Nothing was changed' : undefined}
+            >
               {busy ? 'Saving…' : r.reply ? 'Save reply' : 'Send reply'}
             </button>
             <button

@@ -90,6 +90,10 @@ export function CloseStaleDialog({ orders, onClose, onDone }) {
           Each order is cancelled, its wallet amount returned and its coupon released. Anything paid
           through Razorpay goes back to the original payment method. None of it can be undone here.
         </p>
+        <p className="page-sub" style={{ margin: '6px 0 0' }}>
+          Only money that was actually paid is returned: a cash-on-delivery order that was never
+          collected has nothing to refund. The exact amount refunded is shown when this finishes.
+        </p>
       </div>
 
       <div className="hstack" style={{ gap: 20, marginBottom: 16 }}>
@@ -100,7 +104,7 @@ export function CloseStaleDialog({ orders, onClose, onDone }) {
           </div>
         </div>
         <div>
-          <div className="field__label">Value</div>
+          <div className="field__label">Order value</div>
           <div className="num" style={{ fontSize: 22, fontWeight: 700, color: 'var(--tomato)' }}>
             {inr(total)}
           </div>
@@ -108,7 +112,7 @@ export function CloseStaleDialog({ orders, onClose, onDone }) {
       </div>
 
       <div className="table-wrap" style={{ maxHeight: 240, overflowY: 'auto', marginBottom: 16 }}>
-        <table>
+        <table className="data data--tight">
           <thead>
             <tr>
               <th>Order</th>
@@ -121,9 +125,11 @@ export function CloseStaleDialog({ orders, onClose, onDone }) {
           <tbody>
             {orders.map((o) => (
               <tr key={o.id}>
-                <td className="mono">{o.orderNumber}</td>
+                <td className="mono" style={{ whiteSpace: 'nowrap' }}>
+                  {o.orderNumber}
+                </td>
                 <td>{o.customerName}</td>
-                <td>{shortDate(o.deliveryDate)}</td>
+                <td style={{ whiteSpace: 'nowrap' }}>{shortDate(o.deliveryDate)}</td>
                 <td>
                   <StatusBadge status={o.status} />
                 </td>

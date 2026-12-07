@@ -75,12 +75,26 @@ adminChargesRouter.put(
   ),
   asyncHandler(async (req, res) => {
     const before = chargesConfig();
-    const r = await updateCharges(req.body);
+    const minBefore = constants().minOrderValuePaise;
+    const { unchanged, ...r } = await updateCharges(req.body);
     if (r.error) throw fail(422, 'VALIDATION', r.error);
-    if (req.body.minOrderValuePaise !== undefined) {
+    const sameMinimum =
+      req.body.minOrderValuePaise === undefined ||
+      Number(minBefore) === req.body.minOrderValuePaise;
+    if (!sameMinimum) {
       const m = await updateMinOrderValue(req.body.minOrderValuePaise);
       if (m.error) throw fail(422, 'VALIDATION', m.error);
     }
+    // The page saved as it stood: the fees, the tax and the minimum are what they were, so there
+    // is no decision to put a name to. It used to write "charges updated" with before == after.
+    if (unchanged && sameMinimum)
+      return res.json({
+        ...r,
+        deliveryChargePaise: before.deliveryChargePaise,
+        minOrderValuePaise: constants().minOrderValuePaise,
+        preview: preview(),
+        unchanged: true,
+      });
     // Awaited. Changing what customers are charged — or the minimum they must spend — is exactly the
     // kind of decision that must have a name attached to it afterwards.
     await recordAction({

@@ -30,21 +30,27 @@ import {
 import { showToast } from '../../src/features/ui/uiSlice';
 import { colors, fonts, radius } from '../../src/theme';
 import { formatPaise } from '../../src/lib/money';
-import { openRazorpay, paymentPathFor } from '../../src/lib/razorpay';
+import { classifyGatewayError, openRazorpay, paymentPathFor } from '../../src/lib/razorpay';
+import { statementHeading } from '../../src/lib/ledger';
 import { haptic } from '../../src/lib/haptics';
 import { notifyLocal } from '../../src/lib/notifications';
 
 export default function Wallet() {
   const insets = useSafeAreaInsets();
   const dispatch = useDispatch();
-  const { data, isLoading, isFetching, refetch } = useGetWalletQuery();
+  const { data, isLoading, isFetching, isError, refetch } = useGetWalletQuery();
+  // The wallet could not be fetched and there is nothing older to show. This used to fall through
+  // to a ₹0 balance over "No movements yet" — the worst thing to tell someone about their money.
+  const failed = isError && !data;
   const [createTopup, { isLoading: creating }] = useCreateTopupMutation();
   const [verifyPayment] = useVerifyPaymentMutation();
   const [amount, setAmount] = useState(null);
   const [intent, setIntent] = useState(null);
   const topupSheet = useRef(null);
   const simSheet = useRef(null);
-  const denominations = data?.denominationsPaise || ['50000', '100000', '200000', '500000'];
+  // Only the amounts the server offers: it refuses any other, so a made-up list shown before the
+  // wallet had loaded offered amounts that could then be turned down.
+  const denominations = data?.denominationsPaise || [];
 
   const settle = async (paymentId, result) => {
     try {
@@ -114,7 +120,25 @@ export default function Wallet() {
             razorpayOrderId: r.razorpay_order_id,
             signature: r.razorpay_signature,
           });
-        } catch {
+        } catch (gatewayError) {
+          // Same rule as checkout (review #3): only a payment the customer backed out of, or the
+          // bank declined, is reported as not made. A connection that dropped mid-payment may have
+          // taken the money — telling the server "failed" and the customer "nothing was charged"
+          // was wrong on both counts. The server settles it from the gateway's own record.
+          const kind = classifyGatewayError(gatewayError);
+          if (kind === 'unknown') {
+            haptic.warning();
+            setIntent(null);
+            dispatch(
+              showToast({
+                title: 'Checking your payment',
+                message: 'If money left your account, it is added to your wallet in a few minutes.',
+                tone: 'neutral',
+              }),
+            );
+            refetch();
+            return;
+          }
           await settle(pi.paymentId, { success: false });
         }
       } else if (path === 'simulated') {
@@ -178,6 +202,10 @@ export default function Wallet() {
                   height={40}
                   style={{ marginTop: 10, backgroundColor: 'rgba(255,255,255,0.15)' }}
                 />
+              ) : failed ? (
+                <Text variant="h3" color={colors.inkOnDark} style={{ marginTop: 10 }}>
+                  Couldn’t load your balance
+                </Text>
               ) : (
                 <Money
                   paise={data?.balancePaise || 0}
@@ -194,6 +222,8 @@ export default function Wallet() {
                 <Button
                   title="Add money"
                   variant="accent"
+                  // Not until the wallet has loaded: the amounts on offer come with it.
+                  disabled={!data}
                   onPress={() => topupSheet.current?.present()}
                   icon={<Plus size={18} color={colors.ink} strokeWidth={2.5} />}
                   full={false}
@@ -204,12 +234,22 @@ export default function Wallet() {
           </View>
         </Animated.View>
 
-        <Label style={{ marginTop: 28, marginBottom: 6 }}>Statement</Label>
+        {/* The count says this is the whole history, not just the latest movement — a single
+            top-up row under the balance was read as "it only shows the last amount". */}
+        <Label style={{ marginTop: 28, marginBottom: 6 }}>
+          {statementHeading(data?.ledger?.length)}
+        </Label>
         {isLoading ? (
           <View style={{ gap: 10 }}>
             <Skeleton height={64} />
             <Skeleton height={64} />
           </View>
+        ) : failed ? (
+          <EmptyState
+            title="Couldn’t load your wallet"
+            message="Your money is safe. Check your connection and try again."
+            action={{ title: 'Try again', onPress: refetch }}
+          />
         ) : (data?.ledger || []).length === 0 ? (
           <EmptyState
             title="No movements yet"
@@ -255,11 +295,13 @@ export default function Wallet() {
                     {formatPaise(d)}
                   </Text>
                   <Small color={active ? 'rgba(243,245,239,0.7)' : colors.ink3}>
-                    {Number(d) >= 200000
-                      ? 'about a month'
-                      : Number(d) >= 100000
-                        ? 'two weeks'
-                        : 'one basket'}
+                    {Number(d) >= 500000
+                      ? 'two months or more'
+                      : Number(d) >= 200000
+                        ? 'about a month'
+                        : Number(d) >= 100000
+                          ? 'two weeks'
+                          : 'one basket'}
                   </Small>
                 </Glass>
               </Pressy>

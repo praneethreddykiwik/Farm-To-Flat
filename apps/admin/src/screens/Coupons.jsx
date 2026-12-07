@@ -45,6 +45,7 @@ export function Coupons() {
     setFormErr('');
     const code = f.code.trim().toUpperCase();
     if (!/^[A-Z0-9-]+$/.test(code)) return setFormErr('Code must be letters, numbers or dashes.');
+    if (code.length < 3) return setFormErr('Code must be at least 3 characters.');
 
     const body = {
       code,
@@ -137,6 +138,7 @@ export function Coupons() {
               placeholder="FRESH10"
               maxLength={24}
             />
+            <p className="field__hint">3 to 24 letters, numbers or dashes.</p>
           </div>
           <div className="field">
             <label className="field__label">Label (optional)</label>

@@ -331,6 +331,15 @@ function AreaDrawer({ areaKey, onClose, onChanged }) {
   const area = saved || data?.area;
   const subscribers = data?.subscribers || [];
   const pending = subscribers.filter((s) => !s.notifiedAt);
+  // When they were told: the area's own stamp, else the latest person's. The area is stamped last,
+  // so it can be missing while every person has one — which printed "told on ." with no date.
+  const toldOn =
+    area?.notifiedAt ||
+    subscribers
+      .map((s) => s.notifiedAt)
+      .filter(Boolean)
+      .sort()
+      .pop();
 
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -509,7 +518,7 @@ function AreaDrawer({ areaKey, onClose, onChanged }) {
                 </button>
                 <span className="muted" style={{ fontSize: 12.5 }}>
                   {pending.length === 0
-                    ? `Everyone waiting was told on ${dateTime(area.notifiedAt)}.`
+                    ? `Everyone waiting was told${toldOn ? ` on ${dateTime(toldOn)}` : ''}.`
                     : subscribers.length > pending.length
                       ? `${subscribers.length - pending.length} already told; they will not be told again.`
                       : 'A notification in the app, and on their phone if they allow them. You will see the message before it goes.'}

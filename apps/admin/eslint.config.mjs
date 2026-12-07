@@ -25,7 +25,28 @@ export default [
       'react-hooks/rules-of-hooks': 'error',
       'no-unused-vars': ['warn', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
       'no-empty': ['error', { allowEmptyCatch: true }],
+      // The browser's own boxes open at the top of the window and cannot be styled or sized
+      // (issue tracker, 4 Dec 2026, row 17). confirmAsk() / promptAsk() in lib/useApi.js are the
+      // centred ones; toast() is for messages.
+      'no-restricted-globals': [
+        'error',
+        { name: 'confirm', message: 'Use confirmAsk() from lib/useApi.js.' },
+        { name: 'prompt', message: 'Use promptAsk() from lib/useApi.js.' },
+        { name: 'alert', message: 'Use toast() from lib/useApi.js.' },
+      ],
+      'no-restricted-properties': [
+        'error',
+        { object: 'window', property: 'confirm', message: 'Use confirmAsk() from lib/useApi.js.' },
+        { object: 'window', property: 'prompt', message: 'Use promptAsk() from lib/useApi.js.' },
+        { object: 'window', property: 'alert', message: 'Use toast() from lib/useApi.js.' },
+      ],
     },
+  },
+  {
+    // The one place the browser's box is still allowed: the fallback inside confirmAsk/promptAsk
+    // for a page with no ConfirmHost mounted, so nothing ever goes ahead unasked.
+    files: ['src/lib/useApi.js'],
+    rules: { 'no-restricted-properties': 'off' },
   },
   {
     files: ['vite.config.js'],

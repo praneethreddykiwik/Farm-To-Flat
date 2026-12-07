@@ -21,6 +21,7 @@ import {
   listCommunities,
   getCommunity,
   listCoupons,
+  rawOrders,
 } from '../store.js';
 import { listOps, getOps, getSettings } from '../ops-store.js';
 import { getWallet, paymentForOrder } from '../customer-store.js';
@@ -118,11 +119,13 @@ export function acquisition({ from, to }) {
   }));
 
   // Every order (not only first ones) credited to a promoter in the range.
+  // One read of the order book, looked up by id. This used to copy the whole book once for every
+  // attributed order (and once more below) just to find a single row in it. Read-only from here on.
+  const orderById = new Map(rawOrders().map((o) => [o.id, o]));
   const credited = listOps('orderAttr').filter((a) => {
-    const o = listOrders().find((x) => x.id === a.orderId);
+    const o = orderById.get(a.orderId);
     return o && wasPlaced(o) && between(istDate(o.createdAt), from, to);
   });
-  const orderById = new Map(listOrders().map((o) => [o.id, o]));
   const byPromoter = [...promoters.values()].map((p) => {
     const mine = credited.filter((a) => a.promoterCode === p.id);
     const orders = mine.map((a) => orderById.get(a.orderId)).filter(Boolean);

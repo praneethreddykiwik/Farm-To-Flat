@@ -17,7 +17,7 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { confirmAsk, toast, useResource } from '../lib/useApi.js';
 import { api } from '../lib/api.js';
-import { Drawer as UiDrawer, ErrorNote, Stat, TableSkeleton } from '../components/ui.jsx';
+import { Drawer as UiDrawer, ErrorNote, Needed, Stat, TableSkeleton } from '../components/ui.jsx';
 import {
   IconDownload,
   IconEdit,
@@ -30,7 +30,7 @@ import {
 } from '../components/icons.jsx';
 import { Bar, SetupBanner, Tabs, addDays, istToday, pctText } from '../components/business.jsx';
 import { EventSwitches, LinksTab, MoreSettings, deleteEvent } from './ReportControls.jsx';
-import { dateTime, inr, shortDate } from '../lib/format.js';
+import { dateTime, inrSigned, shortDate, titleCase } from '../lib/format.js';
 
 /**
  * Drawers are portalled to <body>: the cards they open from are their own stacking layers, so a
@@ -52,7 +52,8 @@ function mondayOf(iso) {
   return addDays(iso, -wd);
 }
 
-const rupees = (paise) => (paise == null ? '—' : inr(paise));
+// Signed: a week that lost money reads "−₹1,850", not "₹-1,850".
+const rupees = (paise) => (paise == null ? '—' : inrSigned(paise));
 
 export function Report() {
   const [tab, setTab] = useState('report');
@@ -108,7 +109,7 @@ function Card({ title, children, hint = null }) {
   );
 }
 
-function KeyTable({ rows, label = 'Group', value = 'Count', fmt = (x) => x }) {
+function KeyTable({ rows, label = 'Group', value = 'Count', fmt = (x) => x, keyFmt = (k) => k }) {
   if (!rows || rows.length === 0)
     return (
       <div className="empty" style={{ padding: '20px 12px' }}>
@@ -127,7 +128,7 @@ function KeyTable({ rows, label = 'Group', value = 'Count', fmt = (x) => x }) {
         <tbody>
           {rows.map((r) => (
             <tr key={r.key}>
-              <td>{r.key}</td>
+              <td>{keyFmt(r.key)}</td>
               <td style={{ textAlign: 'right' }} className="mono">
                 {fmt(r.n)}
               </td>
@@ -284,7 +285,7 @@ function WeeklyReport({ week }) {
         </Card>
         <Card
           title="5 · Orders and kilos per morning"
-          hint={`Measured against ${r.capacity.capacityKg} kg a morning (change it on Offer & reminder). Kilos count items sold by weight.`}
+          hint={`Measured against ${r.capacity.capacityKg} kg a morning (change it on the Settings tab). Kilos count items sold by weight.`}
         >
           {r.capacity.days.length === 0 ? (
             <div className="empty" style={{ padding: '20px 12px' }}>
@@ -296,7 +297,7 @@ function WeeklyReport({ week }) {
                 <div key={d.date}>
                   <div className="hstack" style={{ justifyContent: 'space-between', fontSize: 13 }}>
                     <span>
-                      {shortDate(d.date)} · {d.orders} orders
+                      {shortDate(d.date)} · {d.orders} order{d.orders === 1 ? '' : 's'}
                     </span>
                     <span className="mono">
                       {d.kg} kg · {pctText(d.capacityPct)}
@@ -365,7 +366,7 @@ function WeeklyReport({ week }) {
           title="9 · Refunds and replacements"
           hint={`${r.refunds.refundedOrReplaced} of ${r.refunds.delivered} delivered orders (${pctText(r.refunds.ratePct)}).`}
         >
-          <KeyTable rows={r.refunds.byReason} label="Reason" value="Orders" />
+          <KeyTable rows={r.refunds.byReason} label="Reason" value="Orders" keyFmt={refundReason} />
         </Card>
       </div>
 
@@ -398,12 +399,27 @@ function WeeklyReport({ week }) {
   );
 }
 
+/**
+ * Why an order was refunded, in the words the customer tapped in the app — never the stored code
+ * ("WRONG_ITEM"). Same wording as the API's ISSUE_REASON_LABEL (routes/customer-orders.js).
+ */
+const REFUND_REASON = {
+  DAMAGED: 'Damaged',
+  MISSING: 'Missing item',
+  WRONG_ITEM: 'Wrong item',
+  QUALITY: 'Not fresh',
+  OTHER: 'Something else',
+  COMPLAINT: 'Complaint, no reason picked',
+  CANCELLED: 'Order cancelled',
+};
+const refundReason = (k) => REFUND_REASON[k] || titleCase(k);
+
 const typeLabel = (t) =>
   ({
     COUPON: 'coupons',
     LAUNCH_FIRST: 'launch offer, 1st order',
     LAUNCH_SECOND: 'launch offer, 2nd order',
-    REFERRAL_CREDIT: 'neighbour ₹30 credits',
+    REFERRAL_CREDIT: 'neighbour invite credits',
   })[t] || String(t).toLowerCase();
 
 const Row = ({ k, v }) => (
@@ -475,7 +491,7 @@ function CounterSessions({ week }) {
                   </td>
                   <td>{s.communityName}</td>
                   <td className="mono">{s.promoterCodes.join(', ') || '—'}</td>
-                  <td>{s.note || '—'}</td>
+                  <td style={{ overflowWrap: 'anywhere' }}>{s.note || '—'}</td>
                   <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                     <button
                       className="btn btn--ghost btn--sm"
@@ -526,6 +542,20 @@ function SessionDrawer({ session, communities, onClose, onSaved }) {
   useEffect(() => {
     if (!f.communityId && communities[0]) setF((x) => ({ ...x, communityId: communities[0].id }));
   }, [communities, f.communityId]);
+  // An existing session: Save stays off until something differs from what is on file.
+  const codesOf = (text) =>
+    text
+      .split(/[\s,]+/)
+      .filter(Boolean)
+      .join(',');
+  const dirty =
+    !session.id ||
+    f.communityId !== (session.communityId || '') ||
+    f.date !== session.date ||
+    f.start !== session.start ||
+    f.end !== session.end ||
+    codesOf(f.promoterCodes) !== (session.promoterCodes || []).join(',') ||
+    f.note.trim() !== (session.note || '').trim();
   async function save() {
     // The same limits the server enforces (10 codes, 12 characters each), said in plain words
     // before the request goes out, instead of the server's bare "Invalid request." afterwards.
@@ -566,7 +596,12 @@ function SessionDrawer({ session, communities, onClose, onSaved }) {
       onClose={onClose}
       footer={
         <div className="hstack" style={{ justifyContent: 'flex-end', width: '100%' }}>
-          <button className="btn btn--primary" onClick={save} disabled={busy || !f.communityId}>
+          <button
+            className="btn btn--primary"
+            onClick={save}
+            disabled={busy || !f.communityId || !dirty}
+            title={dirty ? undefined : 'Nothing was changed'}
+          >
             {busy ? 'Saving…' : 'Save session'}
           </button>
         </div>
@@ -574,7 +609,9 @@ function SessionDrawer({ session, communities, onClose, onSaved }) {
     >
       <div className="vstack" style={{ gap: 12 }}>
         <label className="field">
-          <span className="field__label">Community</span>
+          <span className="field__label">
+            Community <Needed />
+          </span>
           <select className="field__input" value={f.communityId} onChange={set('communityId')}>
             {communities.map((c) => (
               <option key={c.id} value={c.id}>
@@ -584,21 +621,27 @@ function SessionDrawer({ session, communities, onClose, onSaved }) {
           </select>
         </label>
         <label className="field">
-          <span className="field__label">Date</span>
+          <span className="field__label">
+            Date <Needed />
+          </span>
           <input type="date" className="field__input" value={f.date} onChange={set('date')} />
         </label>
         <div className="hstack" style={{ gap: 10 }}>
           <label className="field" style={{ flex: 1 }}>
-            <span className="field__label">From</span>
+            <span className="field__label">
+              From <Needed />
+            </span>
             <input type="time" className="field__input" value={f.start} onChange={set('start')} />
           </label>
           <label className="field" style={{ flex: 1 }}>
-            <span className="field__label">To</span>
+            <span className="field__label">
+              To <Needed />
+            </span>
             <input type="time" className="field__input" value={f.end} onChange={set('end')} />
           </label>
         </div>
         <label className="field">
-          <span className="field__label">Promoter codes</span>
+          <span className="field__label">Promoter codes (optional)</span>
           <input
             className="field__input mono"
             placeholder="RAVI01, PR02"
@@ -611,7 +654,7 @@ function SessionDrawer({ session, communities, onClose, onSaved }) {
           </span>
         </label>
         <label className="field">
-          <span className="field__label">Note</span>
+          <span className="field__label">Note (optional)</span>
           <input
             className="field__input"
             placeholder="Gate 2, with tasting"
@@ -712,6 +755,7 @@ function OfferSettings() {
   const offer = useResource('/admin/business/settings/launchOffer');
   const rep = useResource('/admin/business/settings/report');
   if (offer.error) return <ErrorNote error={offer.error} onRetry={offer.reload} />;
+  if (rep.error) return <ErrorNote error={rep.error} onRetry={rep.reload} />;
   if (!offer.data || !rep.data) return <TableSkeleton rows={6} />;
   return (
     <div className="vstack" style={{ gap: 16 }}>
@@ -734,6 +778,16 @@ async function saveSettings(name, body, done) {
   }
 }
 
+/** The launch offer's number boxes: key, label, lowest, highest, whole numbers only, unit sign. */
+const OFFER_BOXES = /** @type {[string, string, number, number, boolean, string][]} */ ([
+  ['firstOrderPct', 'First order, % off', 0, 50, false, ''],
+  ['secondOrderWithinDays', '2nd order within (days)', 1, 60, true, ''],
+  ['secondOrderThreshold', '2nd order, at or above ₹', 0, 100000, false, '₹'],
+  ['secondOrderPct', '2nd order, % off', 0, 50, false, ''],
+  ['secondOrderCap', '2nd order, capped at ₹', 0, 10000, false, '₹'],
+  ['secondOrderLowPct', '2nd order below the threshold, % off', 0, 50, false, ''],
+]);
+
 function LaunchOffer({ s, onSaved }) {
   const [f, setF] = useState({
     ...s,
@@ -742,23 +796,43 @@ function LaunchOffer({ s, onSaved }) {
   });
   const num = (k) => (e) =>
     setF((x) => ({ ...x, [k]: e.target.value === '' ? '' : Number(e.target.value) }));
-  const save = (patch = {}) =>
-    saveSettings(
-      'launchOffer',
-      {
-        enabled: f.enabled,
-        startDate: f.startDate,
-        endDate: f.endDate,
-        firstOrderPct: Number(f.firstOrderPct),
-        secondOrderWithinDays: Number(f.secondOrderWithinDays),
-        secondOrderThresholdPaise: Math.round(Number(f.secondOrderThreshold) * 100),
-        secondOrderPct: Number(f.secondOrderPct),
-        secondOrderCapPaise: Math.round(Number(f.secondOrderCap) * 100),
-        secondOrderLowPct: Number(f.secondOrderLowPct),
-        ...patch,
-      },
-      onSaved,
-    );
+  const [busy, setBusy] = useState(false);
+  const send = async (body) => {
+    setBusy(true);
+    await saveSettings('launchOffer', body, onSaved);
+    setBusy(false);
+  };
+  // The rules as they would be sent. The on/off switch is NOT part of them: it has its own button,
+  // which sends only itself — it used to carry every unsaved edit in this form along with it.
+  const rules = {
+    startDate: f.startDate,
+    endDate: f.endDate,
+    firstOrderPct: Number(f.firstOrderPct),
+    secondOrderWithinDays: Number(f.secondOrderWithinDays),
+    secondOrderThresholdPaise: Math.round(Number(f.secondOrderThreshold) * 100),
+    secondOrderPct: Number(f.secondOrderPct),
+    secondOrderCapPaise: Math.round(Number(f.secondOrderCap) * 100),
+    secondOrderLowPct: Number(f.secondOrderLowPct),
+  };
+  const blank = OFFER_BOXES.find(([k]) => f[k] === '' || f[k] == null);
+  const same = !blank && Object.keys(rules).every((k) => rules[k] === s[k]);
+  // The server's own limits, checked here first and said with the name of the box.
+  const problem = () => {
+    if (!f.startDate || !f.endDate) return 'Pick both dates for the offer.';
+    if (f.endDate < f.startDate) return 'The offer ends before it starts.';
+    if (blank) return `“${blank[1]}” is empty — enter a number.`;
+    for (const [k, label, min, max, whole, unit] of OFFER_BOXES) {
+      const n = Number(f[k]);
+      if (!(n >= min && n <= max) || (whole && !Number.isInteger(n)))
+        return `“${label}” must be ${whole ? 'a whole number ' : ''}from ${unit}${min} to ${unit}${max.toLocaleString('en-IN')}.`;
+    }
+    return null;
+  };
+  const save = () => {
+    const why = problem();
+    if (why) return toast(why, 'err');
+    return send(rules);
+  };
   return (
     <Card
       title="Launch offer"
@@ -773,6 +847,7 @@ function LaunchOffer({ s, onSaved }) {
         </span>
         <button
           className={`btn ${s.enabled ? '' : 'btn--primary'}`}
+          disabled={busy}
           onClick={async () => {
             if (
               !s.enabled &&
@@ -781,7 +856,7 @@ function LaunchOffer({ s, onSaved }) {
               ))
             )
               return;
-            save({ enabled: !s.enabled });
+            send({ enabled: !s.enabled });
           }}
         >
           {s.enabled ? 'Switch off' : 'Switch on'}
@@ -823,6 +898,7 @@ function LaunchOffer({ s, onSaved }) {
             value={f.firstOrderPct}
             onChange={num('firstOrderPct')}
           />
+          <span className="field__hint">0 to 50%</span>
         </label>
         <label className="field">
           <span className="field__label">2nd order within (days of 1st delivery)</span>
@@ -834,6 +910,7 @@ function LaunchOffer({ s, onSaved }) {
             value={f.secondOrderWithinDays}
             onChange={num('secondOrderWithinDays')}
           />
+          <span className="field__hint">1 to 60 days, a whole number</span>
         </label>
         <label className="field">
           <span className="field__label">2nd order, % off at or above ₹</span>
@@ -844,6 +921,7 @@ function LaunchOffer({ s, onSaved }) {
             value={f.secondOrderThreshold}
             onChange={num('secondOrderThreshold')}
           />
+          <span className="field__hint">₹0 to ₹1,00,000</span>
         </label>
         <label className="field">
           <span className="field__label">… % off</span>
@@ -855,6 +933,7 @@ function LaunchOffer({ s, onSaved }) {
             value={f.secondOrderPct}
             onChange={num('secondOrderPct')}
           />
+          <span className="field__hint">0 to 50%</span>
         </label>
         <label className="field">
           <span className="field__label">… capped at ₹</span>
@@ -865,6 +944,7 @@ function LaunchOffer({ s, onSaved }) {
             value={f.secondOrderCap}
             onChange={num('secondOrderCap')}
           />
+          <span className="field__hint">₹0 to ₹10,000</span>
         </label>
         <label className="field">
           <span className="field__label">2nd order below the threshold, % off</span>
@@ -876,11 +956,17 @@ function LaunchOffer({ s, onSaved }) {
             value={f.secondOrderLowPct}
             onChange={num('secondOrderLowPct')}
           />
+          <span className="field__hint">0 to 50%</span>
         </label>
       </div>
       <div className="hstack" style={{ justifyContent: 'flex-end', marginTop: 12 }}>
-        <button className="btn btn--primary" onClick={() => save()}>
-          Save rules
+        <button
+          className="btn btn--primary"
+          onClick={save}
+          disabled={busy || same}
+          title={same ? 'Nothing was changed' : undefined}
+        >
+          {busy ? 'Saving…' : 'Save rules'}
         </button>
       </div>
     </Card>
@@ -889,6 +975,17 @@ function LaunchOffer({ s, onSaved }) {
 
 function Capacity({ s, onSaved }) {
   const [kg, setKg] = useState(s.capacityKgPerMorning);
+  const [busy, setBusy] = useState(false);
+  const same = String(kg) !== '' && Number(kg) === Number(s.capacityKgPerMorning);
+  async function save() {
+    const n = Number(kg);
+    // The server's own range for this number.
+    if (String(kg) === '' || !(n >= 1 && n <= 100000))
+      return toast('“Kilos per morning” must be from 1 to 1,00,000.', 'err');
+    setBusy(true);
+    await saveSettings('report', { capacityKgPerMorning: n }, onSaved);
+    setBusy(false);
+  }
   return (
     <Card
       title="Morning capacity"
@@ -904,13 +1001,16 @@ function Capacity({ s, onSaved }) {
             value={kg}
             onChange={(e) => setKg(e.target.value)}
           />
+          <span className="field__hint">1 to 1,00,000 kg</span>
         </label>
         <div className="hstack" style={{ justifyContent: 'flex-end' }}>
           <button
             className="btn btn--primary"
-            onClick={() => saveSettings('report', { capacityKgPerMorning: Number(kg) }, onSaved)}
+            onClick={save}
+            disabled={busy || same}
+            title={same ? 'Nothing was changed' : undefined}
           >
-            Save
+            {busy ? 'Saving…' : 'Save'}
           </button>
         </div>
       </div>

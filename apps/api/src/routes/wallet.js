@@ -87,12 +87,33 @@ export const paymentsRouter = Router();
  * the app's own /verify lands. The app reads `walletBalancePaise` for its "Wallet credited"
  * message, and without it said "Your balance is now ₹0" over a wallet that had just been filled
  * (tracker 4 Dec 2026, #6). The caller has already been checked as the payment's owner.
+ *
+ * The same holds for an order's payment (sweep 8 Dec 2026): the first answer carries `order`, and
+ * for money that arrived too late `orphaned`, `reason` and the wallet balance. This one carried
+ * none of them, so the app fell back to the order it held from before paying and said "confirmed"
+ * over one the webhook had just turned away. Both answers now say the same thing.
  */
-const alreadyCaptured = (pay, cid) => ({
-  status: 'CAPTURED',
-  duplicate: true,
-  ...(pay.purpose === 'TOPUP' ? { walletBalancePaise: money(getWallet(cid).balancePaise) } : {}),
-});
+const alreadyCaptured = (pay, cid) => {
+  if (pay.purpose === 'TOPUP')
+    return {
+      status: 'CAPTURED',
+      duplicate: true,
+      walletBalancePaise: money(getWallet(cid).balancePaise),
+    };
+  const order = pay.orderId ? getOrder(pay.orderId) : null;
+  return {
+    status: 'CAPTURED',
+    duplicate: true,
+    ...(pay.orphan
+      ? {
+          orphaned: true,
+          ...(pay.orphanReason ? { reason: pay.orphanReason } : {}),
+          walletBalancePaise: money(getWallet(cid).balancePaise),
+        }
+      : {}),
+    order: order ? orderCustomer(order) : null,
+  };
+};
 
 paymentsRouter.post(
   '/verify',

@@ -11,7 +11,7 @@ import { toast, useResource } from '../lib/useApi.js';
 import { api } from '../lib/api.js';
 import { ErrorNote, TableSkeleton } from '../components/ui.jsx';
 import { IconRupee } from '../components/icons.jsx';
-import { dateTime } from '../lib/format.js';
+import { dateTime, inr } from '../lib/format.js';
 
 const rupees = (paise) => Math.round(Number(paise || 0) / 100);
 
@@ -83,10 +83,11 @@ function PaymentExceptions() {
                       <td className="mono" style={{ fontSize: 12 }}>
                         {x.paymentId || '—'}
                       </td>
+                      {/* To the paisa: a mismatch of 50 paise showed the same two round figures. */}
                       <td className="num">
-                        {x.expectedPaise != null ? `₹${rupees(x.expectedPaise)}` : '—'}
+                        {x.expectedPaise != null ? inr(x.expectedPaise) : '—'}
                       </td>
-                      <td className="num">{x.gotPaise != null ? `₹${rupees(x.gotPaise)}` : '—'}</td>
+                      <td className="num">{x.gotPaise != null ? inr(x.gotPaise) : '—'}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -123,6 +124,11 @@ export default function Payments() {
   }
 
   const capBad = cap !== '' && (!/^\d+$/.test(cap) || Number(cap) < 0);
+  // The server's own ceiling for this setting (₹1,00,000) — said here, in rupees, before it is sent.
+  const CAP_MAX_RUPEES = 100000;
+  const capOver = !capBad && cap !== '' && Number(cap) > CAP_MAX_RUPEES;
+  // Save stays off until the figure differs from the one on file.
+  const capSame = !!s && cap !== '' && Number(cap) * 100 === Number(s.cod.maxOrderPaise);
 
   return (
     <>
@@ -184,17 +190,23 @@ export default function Payments() {
               />
               <p className="field__hint">
                 Above this the cash option disappears and the customer pays online instead. It is
-                what stops a rider carrying a large amount of money.
+                what stops a rider carrying a large amount of money. ₹0 to ₹1,00,000.
               </p>
               {capBad && (
                 <p className="field__hint" style={{ color: 'var(--tomato)' }}>
                   Enter a whole number of rupees.
                 </p>
               )}
+              {capOver && (
+                <p className="field__hint" style={{ color: 'var(--tomato)' }}>
+                  Largest cash order must be ₹1,00,000 or less.
+                </p>
+              )}
               <button
                 className="btn btn--primary"
                 style={{ marginTop: 8 }}
-                disabled={!s.cod.enabled || saving || capBad || cap === ''}
+                disabled={!s.cod.enabled || saving || capBad || capOver || cap === '' || capSame}
+                title={capSame ? 'Nothing was changed' : undefined}
                 onClick={() => patch({ codMaxOrderPaise: Number(cap) * 100 }, 'Cash limit updated')}
               >
                 Save limit

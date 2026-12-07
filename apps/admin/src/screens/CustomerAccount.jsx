@@ -54,9 +54,9 @@ const OwnerOnly = () => (
 );
 
 /**
- * @param {{ customerKey: string, onChanged?: () => void }} props
+ * @param {{ customerKey: string, onChanged?: () => void, onNamed?: (name: string) => void }} props
  */
-export function AccountPanel({ customerKey, onChanged }) {
+export function AccountPanel({ customerKey, onChanged, onNamed }) {
   const path = `/admin/customers/${encodeURIComponent(customerKey)}/account`;
   const { data, loading, error, reload } = useResource(path);
   const owner = isOwner();
@@ -91,7 +91,14 @@ export function AccountPanel({ customerKey, onChanged }) {
 
   return (
     <div className="vstack" style={{ gap: 14 }}>
-      <NameRow account={a} path={path} onSaved={changed} />
+      <NameRow
+        account={a}
+        path={path}
+        onSaved={(name) => {
+          changed();
+          onNamed?.(name);
+        }}
+      />
       <div className="muted" style={{ fontSize: 12.5 }}>
         <span className="mono">{a.mobileMasked || 'No number'}</span>
         {a.createdAt && ` · account since ${longDate(a.createdAt)}`}
@@ -176,16 +183,21 @@ function NameRow({ account, path, onSaved }) {
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(account.name || '');
   const [busy, setBusy] = useState(false);
+  const same = name.trim() === (account.name || '');
 
   async function save() {
     const v = name.trim();
     if (!v) return toast('Enter a name.', 'err');
+    if (same) {
+      setEditing(false);
+      return toast('Nothing was changed');
+    }
     setBusy(true);
     try {
       await api.patch(path, { name: v });
       toast('Name saved');
       setEditing(false);
-      onSaved();
+      onSaved(v);
     } catch (e) {
       toast(e.message || 'Could not save the name.', 'err');
     } finally {
@@ -224,7 +236,12 @@ function NameRow({ account, path, onSaved }) {
           onChange={(e) => setName(noLead(e.target.value))}
           onKeyDown={(e) => e.key === 'Enter' && save()}
         />
-        <button className="btn btn--primary btn--sm" onClick={save} disabled={busy}>
+        <button
+          className="btn btn--primary btn--sm"
+          onClick={save}
+          disabled={busy || same}
+          title={same ? 'Nothing was changed' : undefined}
+        >
           {busy ? 'Saving…' : 'Save'}
         </button>
         <button className="btn btn--ghost btn--sm" onClick={() => setEditing(false)}>
@@ -499,14 +516,16 @@ function howAsked(d, short = false) {
 
 /** The Account panel on its own — for an account found by number, or opened from deletions. */
 export function AccountDrawer({ account, onClose, onChanged }) {
+  // The heading follows a name saved in this drawer; `account` is only what it was opened with.
+  const [name, setName] = useState(account.name);
   return (
     <Drawer
-      title={account.name || 'Customer account'}
+      title={name || 'Customer account'}
       subtitle={account.mobileMasked || undefined}
       onClose={onClose}
       footer={null}
     >
-      <AccountPanel customerKey={account.key} onChanged={onChanged} />
+      <AccountPanel customerKey={account.key} onChanged={onChanged} onNamed={setName} />
       <p className="field__hint" style={{ marginTop: 18 }}>
         Their orders, if any, are on the Customers list.
       </p>

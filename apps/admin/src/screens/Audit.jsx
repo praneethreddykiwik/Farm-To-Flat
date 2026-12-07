@@ -27,7 +27,12 @@ function Details({ details }) {
   if (!details || typeof details !== 'object' || Object.keys(details).length === 0)
     return <span className="muted">—</span>;
   const full = JSON.stringify(details, null, 2);
-  const entries = Object.entries(details).slice(0, 4);
+  // A field that was left empty is not worth a line: it used to print as "reason: null".
+  const filled = Object.entries(details).filter(
+    ([, v]) => v !== null && v !== undefined && v !== '',
+  );
+  if (filled.length === 0) return <span className="muted">—</span>;
+  const entries = filled.slice(0, 4);
   return (
     <div className="mono" style={{ fontSize: 11.5, lineHeight: 1.5 }} title={full}>
       {entries.map(([k, v]) => {
@@ -46,8 +51,8 @@ function Details({ details }) {
           </div>
         );
       })}
-      {Object.keys(details).length > entries.length && (
-        <div className="muted">+{Object.keys(details).length - entries.length} more</div>
+      {filled.length > entries.length && (
+        <div className="muted">+{filled.length - entries.length} more</div>
       )}
     </div>
   );

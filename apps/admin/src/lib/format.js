@@ -49,6 +49,14 @@ export const UNIT_LABEL = {
   PACK: '/pack',
 };
 
+/** Unit as a word for a quantity: "2 kg", "3 bunch", "1 pc" — never the stored code ("KG"). */
+const UNIT_WORD = { KG: 'kg', BUNCH: 'bunch', PIECE: 'pc', DOZEN: 'dozen', PACK: 'pack' };
+export const unitWord = (unit) => UNIT_WORD[unit] || String(unit || '').toLowerCase();
+
+/** Money that can be a loss: "−₹350", not "₹-350". */
+export const inrSigned = (paise) =>
+  Number(paise) < 0 ? `−${inr(Math.abs(Number(paise)))}` : inr(paise);
+
 /**
  * Input sanitizers — keep bad data out of the admin fields. Money/quantity stay non-negative
  * numeric strings (callers still convert rupees → integer paise on save — never store a float).
