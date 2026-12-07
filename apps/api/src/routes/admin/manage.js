@@ -95,15 +95,25 @@ adminManageRouter.patch(
     if (heard && !heardFromLabels()[heard])
       throw fail(422, 'VALIDATION', 'That is not one of the answers.');
     const now = new Date().toISOString();
-    const attr = getOps('orderAttr', o.id) || { orderId: o.id, customerId: o.customerId, at: now };
+    const stored = getOps('orderAttr', o.id);
+    const attr = stored || { orderId: o.id, customerId: o.customerId, at: now };
+    // The household's first order also carries its acquisition record.
+    const acq = o.customerId ? getOps('attribution', o.customerId) : null;
+    const isFirst = !!acq && acq.firstOrderId === o.id;
+    // Save pressed with nothing altered is not a correction. It used to stamp `correctedAt` and
+    // write ORDER_SOURCE_CORRECTED to the audit trail anyway, so the trail recorded changes that
+    // never happened (tracker 4 Dec 2026, #5). Say so and write nothing.
+    const samePromoter =
+      req.body.promoterCode === undefined || (stored?.promoterCode || null) === code;
+    const sameHeard =
+      req.body.heardFrom === undefined || !isFirst || (acq.heardFrom || null) === heard;
+    if (samePromoter && sameHeard) return res.json({ ok: true, unchanged: true });
     if (req.body.promoterCode !== undefined) {
       attr.promoterCode = code;
       attr.stall = code ? getOps('promoter', code)?.stall || null : null;
     }
     await putOps('orderAttr', o.id, { ...attr, correctedAt: now });
-    // The household's first order also carries its acquisition record.
-    const acq = o.customerId ? getOps('attribution', o.customerId) : null;
-    if (acq && acq.firstOrderId === o.id) {
+    if (isFirst) {
       const next = { ...acq, correctedAt: now };
       if (req.body.promoterCode !== undefined) next.promoterCode = code;
       if (req.body.heardFrom !== undefined) next.heardFrom = heard;

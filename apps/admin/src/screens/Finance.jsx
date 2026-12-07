@@ -11,7 +11,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Papa from 'papaparse';
-import { toast, useResource } from '../lib/useApi.js';
+import { confirmAsk, toast, useResource } from '../lib/useApi.js';
 import { api } from '../lib/api.js';
 import { Drawer, ErrorNote, Stat, TableSkeleton } from '../components/ui.jsx';
 import {
@@ -362,11 +362,27 @@ function Expenses({ qs, range }) {
     0,
   );
 
+  const [exporting, setExporting] = useState(false);
+  /** The rows on screen, as a spreadsheet — same range and "show every expense" tick as the list. */
+  async function exportRows() {
+    setExporting(true);
+    try {
+      await api.download(
+        `/admin/finance/expenses/export.xlsx?${qs}${all ? '&all=1' : ''}`,
+        all ? 'fooducia-expenses-all.xlsx' : `fooducia-expenses-${range.from}-to-${range.to}.xlsx`,
+      );
+    } catch (err) {
+      toast(err.message || 'Could not download the expenses', 'err');
+    } finally {
+      setExporting(false);
+    }
+  }
+
   async function remove(e) {
     if (
-      !confirm(
+      !(await confirmAsk(
         `Delete this expense?\n\n${e.categoryLabel} · ${inr(e.amountPaise)} on ${shortDate(e.date)}`,
-      )
+      ))
     )
       return;
     try {
@@ -389,6 +405,14 @@ function Expenses({ qs, range }) {
           Show every expense, not only {rangeLabel(range)}
         </label>
         <div className="hstack" style={{ gap: 8, flexWrap: 'wrap' }}>
+          <button
+            className="btn"
+            onClick={exportRows}
+            disabled={!data || exporting || !expenses.length}
+            title="Downloads the expenses listed below as a spreadsheet"
+          >
+            <IconDownload size={17} /> {exporting ? 'Preparing…' : 'Download expenses (.xlsx)'}
+          </button>
           <button className="btn" onClick={() => setImporting(true)} disabled={!data}>
             <IconUpload size={17} /> Import from spreadsheet
           </button>
@@ -456,8 +480,20 @@ function Expenses({ qs, range }) {
                         <span className="muted">Once</span>
                       )}
                     </td>
-                    <td className="data__name">{e.vendor || <span className="muted">—</span>}</td>
-                    <td className="muted" style={{ fontSize: 12.5, maxWidth: 240 }}>
+                    {/* A vendor or note at its full length (80 / 200 characters) wraps inside its
+                        own column instead of pushing the note into a one-word-wide strip. */}
+                    <td style={{ maxWidth: 220, overflowWrap: 'anywhere' }}>
+                      {e.vendor || <span className="muted">—</span>}
+                    </td>
+                    <td
+                      className="muted"
+                      style={{
+                        fontSize: 12.5,
+                        minWidth: 200,
+                        maxWidth: 300,
+                        overflowWrap: 'anywhere',
+                      }}
+                    >
                       {e.note || '—'}
                     </td>
                     <td className="row-actions-cell">
@@ -654,6 +690,7 @@ function ExpenseDrawer({ expense, categories, onClose, onSaved }) {
           onChange={(e) => setF((s) => ({ ...s, vendor: noLead(e.target.value) }))}
           placeholder="Sri Sai Transport"
         />
+        <span className="field__hint">{f.vendor.length} of 80 characters</span>
       </div>
       <div className="field">
         <label className="field__label">Note (optional)</label>
@@ -663,6 +700,7 @@ function ExpenseDrawer({ expense, categories, onClose, onSaved }) {
           maxLength={200}
           onChange={(e) => setF((s) => ({ ...s, note: noLead(e.target.value) }))}
         />
+        <span className="field__hint">{f.note.length} of 200 characters</span>
       </div>
     </Drawer>
   );
@@ -835,7 +873,7 @@ function ImportDrawer({ categories, onClose, onDone }) {
           <IconUpload size={17} /> Choose a .csv file
         </button>
         <button className="btn btn--ghost" onClick={downloadTemplate}>
-          <IconDownload size={17} /> Download template CSV
+          <IconDownload size={17} /> Download blank template (example rows)
         </button>
         <input
           ref={input}

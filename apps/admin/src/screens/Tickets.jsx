@@ -10,7 +10,7 @@
  *      DELETE /admin/tickets/:id. Admins and the owner only.
  */
 import { useMemo, useState } from 'react';
-import { toast, useResource } from '../lib/useApi.js';
+import { confirmAsk, toast, useResource } from '../lib/useApi.js';
 import { api } from '../lib/api.js';
 import { ErrorNote } from '../components/ui.jsx';
 import { IconLifeBuoy, IconTrash } from '../components/icons.jsx';
@@ -130,7 +130,8 @@ function TicketCard({ tk, onChanged }) {
   }
 
   async function remove() {
-    if (!window.confirm(`Delete ${tk.number}? The customer will no longer see it either.`)) return;
+    if (!(await confirmAsk(`Delete ${tk.number}? The customer will no longer see it either.`)))
+      return;
     setBusy(true);
     try {
       await api.del(`/admin/tickets/${tk.id}`);

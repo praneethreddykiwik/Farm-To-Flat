@@ -16,7 +16,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api.js';
-import { toast } from '../lib/useApi.js';
+import { confirmAsk, toast } from '../lib/useApi.js';
 import { Drawer, ErrorNote } from '../components/ui.jsx';
 import { IconAlert, IconClock } from '../components/icons.jsx';
 
@@ -155,9 +155,9 @@ export function ProductStoryDrawer({ product, onClose }) {
 
   async function reset() {
     if (
-      !window.confirm(
+      !(await confirmAsk(
         `Go back to the built-in text for ${product.name}? What you wrote here will be removed from the app.`,
-      )
+      ))
     )
       return;
     setSaving(true);

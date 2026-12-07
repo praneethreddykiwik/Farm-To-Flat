@@ -322,7 +322,13 @@ function SetupNote({ sql }) {
 function AreaDrawer({ areaKey, onClose, onChanged }) {
   const { data, loading, error, reload } = useResource(areaPath(areaKey));
   const { data: comData } = useResource('/admin/communities');
-  const area = data?.area;
+  // A status or note change answers with the area as saved. Showing that, instead of fetching the
+  // whole drawer again, takes two round trips off every press — on the live site each one is a
+  // trip to the database, and the buttons stayed grey for all three (tracker 4 Dec 2026, #24).
+  const [saved, setSaved] = useState(/** @type {any} */ (null));
+  const [picked, setPicked] = useState(/** @type {string|null} */ (null));
+  useEffect(() => setSaved(null), [data]);
+  const area = saved || data?.area;
   const subscribers = data?.subscribers || [];
   const pending = subscribers.filter((s) => !s.notifiedAt);
 
@@ -341,15 +347,19 @@ function AreaDrawer({ areaKey, onClose, onChanged }) {
     setBusy(true);
     setRefused('');
     try {
-      await api.patch(areaPath(areaKey), body);
+      const res = await api.patch(areaPath(areaKey), body);
       toast(done);
-      changed();
+      if (res?.area) {
+        setSaved(res.area);
+        onChanged(); // the list behind the drawer; nobody waits for it
+      } else changed();
     } catch (e) {
       // NOT_READY carries the statement that creates the missing tables. Keep it on screen.
       if (e.code === 'NOT_READY') setRefused(e.message);
       else toast(e.message || 'Could not save', 'err');
     } finally {
       setBusy(false);
+      setPicked(null);
     }
   }
 
@@ -415,21 +425,23 @@ function AreaDrawer({ areaKey, onClose, onChanged }) {
                 <button
                   key={code}
                   type="button"
-                  className={`seg__btn${area.status === code ? ` is-active dm-${code}` : ''}`}
+                  className={`seg__btn${(picked || area.status) === code ? ` is-active dm-${code}` : ''}`}
                   disabled={busy}
                   title={s.hint}
-                  aria-pressed={area.status === code}
-                  onClick={() =>
-                    area.status !== code &&
-                    patch({ status: code }, `Marked ${s.label.toLowerCase()}`)
-                  }
+                  aria-pressed={(picked || area.status) === code}
+                  onClick={() => {
+                    if (area.status === code) return;
+                    setPicked(code); // shows at once; put back if the save is refused
+                    patch({ status: code }, `Marked ${s.label.toLowerCase()}`);
+                  }}
                 >
                   {s.label}
                 </button>
               ))}
             </div>
             <p className="field__hint">
-              {STATUS[area.status]?.hint} Changing this tells nobody — it is your own record.
+              {busy && picked ? 'Saving… ' : `${STATUS[area.status]?.hint} `}Changing this tells
+              nobody — it is your own record.
             </p>
             <div className="field" style={{ marginTop: 12, marginBottom: 0 }}>
               <label className="field__label" htmlFor="demand-note">

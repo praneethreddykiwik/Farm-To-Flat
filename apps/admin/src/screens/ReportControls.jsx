@@ -15,7 +15,7 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import QRCode from 'qrcode';
-import { toast, useResource } from '../lib/useApi.js';
+import { confirmAsk, toast, useResource } from '../lib/useApi.js';
 import { api } from '../lib/api.js';
 import { Drawer as UiDrawer, ErrorNote, TableSkeleton } from '../components/ui.jsx';
 import { IconCopy, IconEdit, IconPlus, IconTrash } from '../components/icons.jsx';
@@ -108,7 +108,7 @@ function TagLinks() {
         <Empty>No saved links yet. Make one per counter, WhatsApp post or flyer.</Empty>
       ) : (
         <div className="table-wrap">
-          <table className="table">
+          <table className="data">
             <thead>
               <tr>
                 <th>Name</th>
@@ -160,10 +160,10 @@ function TagLinks() {
                     <button
                       className="btn btn--ghost btn--sm"
                       aria-label="Delete link"
-                      onClick={() =>
-                        window.confirm(
+                      onClick={async () =>
+                        (await confirmAsk(
                           `Delete “${l.name}”? Scans already counted stay in the report.`,
-                        ) &&
+                        )) &&
                         call(() => api.del(`/admin/growth/links/${l.id}`), 'Link deleted', reload)
                       }
                     >
@@ -361,7 +361,7 @@ function LinkScans({ week }) {
         <Empty>No scans this week.</Empty>
       ) : (
         <div className="table-wrap">
-          <table className="table">
+          <table className="data">
             <thead>
               <tr>
                 <th>Day</th>
@@ -384,8 +384,8 @@ function LinkScans({ week }) {
                     <button
                       className="btn btn--ghost btn--sm"
                       aria-label="Delete scan count"
-                      onClick={() =>
-                        window.confirm('Delete this scan count?') &&
+                      onClick={async () =>
+                        (await confirmAsk('Delete this scan count?')) &&
                         call(
                           () => api.del(`/admin/growth/link-scans/${encodeURIComponent(k.id)}`),
                           'Deleted',
@@ -421,7 +421,7 @@ function InstallSources() {
         <Empty>No installs through a link yet.</Empty>
       ) : (
         <div className="table-wrap">
-          <table className="table">
+          <table className="data">
             <thead>
               <tr>
                 <th>When</th>
@@ -454,10 +454,10 @@ function InstallSources() {
                     <button
                       className="btn btn--ghost btn--sm"
                       aria-label="Delete install source"
-                      onClick={() =>
-                        window.confirm(
+                      onClick={async () =>
+                        (await confirmAsk(
                           'Remove this install source? The household stops being credited to it.',
-                        ) &&
+                        )) &&
                         call(
                           () => api.del(`/admin/growth/install-sources/${i.id}`),
                           'Removed',
@@ -553,8 +553,8 @@ export function EventSwitches({ names, onChanged }) {
       action={
         <button
           className={`btn ${s.enabled === false ? 'btn--primary' : ''}`}
-          onClick={() =>
-            (s.enabled === false || window.confirm('Stop recording all tracking events?')) &&
+          onClick={async () =>
+            (s.enabled === false || (await confirmAsk('Stop recording all tracking events?'))) &&
             save({ enabled: s.enabled === false })
           }
         >
@@ -593,8 +593,8 @@ export function EventSwitches({ names, onChanged }) {
   );
 }
 
-export const deleteEvent = (e, done) =>
-  window.confirm(`Delete this ${e.name} event? Use this for test traffic only.`) &&
+export const deleteEvent = async (e, done) =>
+  (await confirmAsk(`Delete this ${e.name} event? Use this for test traffic only.`)) &&
   call(() => api.del(`/admin/events/${e.id}`), 'Event deleted', done);
 
 // ── settings: source question, reminder, nudges, referrals ───────────────────
@@ -749,9 +749,9 @@ function ReminderFull({ s, onSaved }) {
   const sendNow = async () => {
     const p = prev.data;
     if (
-      !window.confirm(
+      !(await confirmAsk(
         `Send “${f.title}” now to ${p?.reach ?? 'every eligible'} household(s)? This counts as today’s reminder.`,
-      )
+      ))
     )
       return;
     setBusy(true);

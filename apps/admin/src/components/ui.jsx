@@ -5,7 +5,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { IconX } from './icons.jsx';
-import { onToast } from '../lib/useApi.js';
+import { onConfirmAsk, onToast } from '../lib/useApi.js';
 import { inr, titleCase } from '../lib/format.js';
 
 /** Aurora + grain background — fixed, behind everything. */
@@ -196,6 +196,65 @@ export function Toaster() {
           {t.message}
         </div>
       ))}
+    </div>
+  );
+}
+
+/**
+ * The one confirmation box for the whole panel — see `confirmAsk` in lib/useApi.js. Centred, above
+ * drawers and toasts. Yes has the focus (Enter confirms, as the browser's box did); Escape, Cancel
+ * or a click outside all answer No. A second question while one is open answers the first No.
+ */
+export function ConfirmHost() {
+  const [q, setQ] = useState(/** @type {any} */ (null));
+  const yes = useRef(/** @type {HTMLButtonElement|null} */ (null));
+  useEffect(
+    () =>
+      onConfirmAsk((next) =>
+        setQ((cur) => {
+          cur?.done(false);
+          return next;
+        }),
+      ),
+    [],
+  );
+  const answer = (ok) => {
+    q?.done(ok);
+    setQ(null);
+  };
+  useEffect(() => {
+    if (!q) return undefined;
+    yes.current?.focus();
+    // Capture phase, and stopped here, so Escape closes the question and not the drawer under it.
+    const onKey = (e) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      q.done(false);
+      setQ(null);
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [q]);
+  if (!q) return null;
+  return (
+    <div className="ask-scrim" onClick={() => answer(false)}>
+      <div
+        className="ask"
+        role="alertdialog"
+        aria-modal="true"
+        aria-label="Please confirm"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <p className="ask__text">{q.message}</p>
+        <div className="hstack" style={{ gap: 8, justifyContent: 'flex-end' }}>
+          <button className="btn btn--ghost" onClick={() => answer(false)}>
+            Cancel
+          </button>
+          <button ref={yes} className="btn btn--primary" onClick={() => answer(true)}>
+            Yes
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

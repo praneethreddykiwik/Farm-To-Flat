@@ -16,7 +16,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import QRCode from 'qrcode';
 import { goUrl } from '../lib/storeLinks.js';
-import { toast, useResource } from '../lib/useApi.js';
+import { confirmAsk, toast, useResource } from '../lib/useApi.js';
 import { api } from '../lib/api.js';
 import { Drawer, ErrorNote, Stat, TableSkeleton } from '../components/ui.jsx';
 import {
@@ -121,9 +121,9 @@ function Promoters() {
   }
   async function remove(p) {
     if (
-      !confirm(
+      !(await confirmAsk(
         `Delete promoter ${p.code} (${p.name})?\n\nThe code stops working at checkout. Orders already credited to it stay counted.`,
-      )
+      ))
     )
       return;
     try {
@@ -591,9 +591,9 @@ function Referrals() {
   }
   async function removeRef(r) {
     if (
-      !window.confirm(
+      !(await confirmAsk(
         'Delete this pending referral?\n\nIt disappears from the list and no reward will be paid. This cannot be undone.',
-      )
+      ))
     )
       return;
     try {
@@ -732,9 +732,9 @@ function Waitlist() {
   }
   async function remove(w) {
     if (
-      !confirm(
+      !(await confirmAsk(
         `Delete ${w.name} from the waitlist?\n\n${w.waiting} waiting ${w.waiting === 1 ? 'household' : 'households'} will be removed with it. This cannot be undone.`,
-      )
+      ))
     )
       return;
     try {
@@ -863,9 +863,10 @@ function Waitlist() {
                             </button>
                             <button
                               className="btn btn--ghost btn--sm"
-                              onClick={() =>
-                                confirm(`Decline ${w.name}? It will not show in the app.`) &&
-                                setStatus(w, 'DECLINED', `${w.name} declined`)
+                              onClick={async () =>
+                                (await confirmAsk(
+                                  `Decline ${w.name}? It will not show in the app.`,
+                                )) && setStatus(w, 'DECLINED', `${w.name} declined`)
                               }
                             >
                               Decline

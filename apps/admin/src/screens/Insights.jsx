@@ -27,7 +27,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { toast, useResource } from '../lib/useApi.js';
+import { confirmAsk, toast, useResource } from '../lib/useApi.js';
 import { api } from '../lib/api.js';
 import { Drawer as UiDrawer, ErrorNote, Stat, TableSkeleton } from '../components/ui.jsx';
 import {
@@ -718,7 +718,10 @@ function Routine({ r, onChanged }) {
     }
   }
   async function removeReminder(x) {
-    if (!confirm(`Delete the ${channelLabel(x.channel)} reminder from ${dateTime(x.at)}?`)) return;
+    if (
+      !(await confirmAsk(`Delete the ${channelLabel(x.channel)} reminder from ${dateTime(x.at)}?`))
+    )
+      return;
     try {
       await api.del(`/admin/insights/reminders/${x.id}`);
       toast('Reminder deleted');
@@ -1145,7 +1148,7 @@ function DelayEditor({ o, reasons, onChanged }) {
     }
   }
   async function clear() {
-    if (!confirm(`Clear the late reason on ${o.orderNumber}?`)) return;
+    if (!(await confirmAsk(`Clear the late reason on ${o.orderNumber}?`))) return;
     setBusy(true);
     try {
       await api.del(`/admin/insights/delays/${encodeURIComponent(o.id)}`);
@@ -1328,9 +1331,9 @@ function Products({ qs }) {
 
   async function park(p) {
     if (
-      !confirm(
+      !(await confirmAsk(
         `Park ${p.name}?\n\nIt will be hidden from the app catalog (availability: Hidden). You can bring it back any time from Products.`,
-      )
+      ))
     )
       return;
     try {
@@ -1370,7 +1373,7 @@ function Products({ qs }) {
   return (
     <div className="vstack" style={{ gap: 16, opacity: loading ? 0.6 : 1 }}>
       <div className="grid-2 grid-2--even">
-        <Card title="Winners · most profit">
+        <Card title="Most profitable products">
           {data.winners.length === 0 ? (
             <Empty>Nothing sold in this range.</Empty>
           ) : (
@@ -1400,7 +1403,7 @@ function Products({ qs }) {
           )}
         </Card>
         <Card
-          title="Losers · least ordered"
+          title="Least ordered products"
           hint={`${data.neverOrdered} live ${data.neverOrdered === 1 ? 'product was' : 'products were'} not ordered at all in this range. Parking hides a product from the app; it stays in Products.`}
         >
           {data.losers.length === 0 ? (

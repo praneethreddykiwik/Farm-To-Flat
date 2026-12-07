@@ -34,7 +34,7 @@ import { notifyBufferExceeded } from '../../lib/staff-notify.js';
 import { money, formatINR } from '../../lib/money.js';
 import { csvEscape } from '../../lib/csv.js';
 import { todayISO } from '../../lib/dates.js';
-import { communityWindows } from '../../lib/windows.js';
+import { LEGACY_WINDOWS, communityWindows } from '../../lib/windows.js';
 import {
   CSV_HEADERS,
   LANGS,
@@ -55,6 +55,15 @@ const DEFAULT_STATUSES = ['CONFIRMED', 'PACKING'];
 // so it survives a deploy.
 // The 'already bought' checklist is keyed per run, and 'all' is its own bucket.
 const dateKeyOf = (query) => query.date || 'all';
+
+/** "EVENING" → "Evening", "LATE_NIGHT" → "Late night": a window key as words, for a slot no
+ *  community lists any more (its own label went with it). */
+const retiredWindowName = (key) =>
+  LEGACY_WINDOWS.find((w) => w.key === key)?.label ||
+  String(key)
+    .replace(/[_-]+/g, ' ')
+    .toLowerCase()
+    .replace(/^./, (c) => c.toUpperCase());
 
 function collect(query) {
   const statuses = query.status ? String(query.status).split(',') : DEFAULT_STATUSES;
@@ -218,8 +227,12 @@ adminProcurementRouter.get(
     for (const c of all) for (const w of communityWindows(c)) labelFor.set(w.key, w.label);
     // A window an order still references but no community configures any more (renamed or removed)
     // must stay selectable, or that order's items become unbuyable through the filter.
+    // It is named in words, and as what it is. It used to be listed by its raw key — "EVENING"
+    // beside "Morning" — which read as a slot the Communities page had lost (tracker 4 Dec 2026,
+    // #23), when it is a slot that was removed while orders placed against it are still open.
     for (const o of allOrders)
-      if (o.window && !labelFor.has(o.window)) labelFor.set(o.window, o.window);
+      if (o.window && !labelFor.has(o.window))
+        labelFor.set(o.window, `${retiredWindowName(o.window)} (no longer offered)`);
     const windows = [...labelFor.entries()]
       .map(([key, label]) => ({ key, label }))
       .sort((a, b) => String(a.label).localeCompare(String(b.label)));

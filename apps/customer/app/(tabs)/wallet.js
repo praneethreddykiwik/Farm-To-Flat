@@ -60,16 +60,21 @@ export default function Wallet() {
       }).unwrap();
       if (result.success) {
         haptic.success();
+        // Say the balance only when the server sent one. When the payment gateway's own message
+        // reaches the server first, an older server answers without it, and "no balance" was
+        // printed as "₹0" straight after a ₹500 top-up (tracker 4 Dec 2026, #6).
+        const known = res?.walletBalancePaise != null;
+        const balance = known ? formatPaise(res.walletBalancePaise) : '';
         dispatch(
           showToast({
             title: 'Wallet topped up',
-            message: `Balance ${formatPaise(res.walletBalancePaise)}`,
+            message: known ? `Balance ${balance}` : 'Your money has been added.',
             tone: 'success',
           }),
         );
         notifyLocal(
           'Wallet credited',
-          `Your balance is now ${formatPaise(res.walletBalancePaise)}.`,
+          known ? `Your balance is now ${balance}.` : 'Your top-up has been added to your wallet.',
         );
       } else {
         dispatch(

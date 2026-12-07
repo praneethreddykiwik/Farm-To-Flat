@@ -541,6 +541,62 @@ adminBusinessRouter.get(
   }),
 );
 
+// The list as a spreadsheet — the same rows the page shows for the same range. Until this existed
+// the only download on the page was the import TEMPLATE, whose two example rows were taken for the
+// operator's own data (tracker 4 Dec 2026, #13).
+adminBusinessRouter.get(
+  '/finance/expenses/export.xlsx',
+  asyncHandler(async (req, res) => {
+    const range = rangeOf(req.query);
+    const all = req.query.all === '1';
+    const rows = listOps('expense')
+      .filter(
+        (e) => all || e.recurring === 'MONTHLY' || (e.date >= range.from && e.date <= range.to),
+      )
+      .sort((a, b) => String(b.date).localeCompare(String(a.date)))
+      .map(expenseView)
+      .map((e) => ({
+        date: e.date,
+        category: e.categoryLabel,
+        kind: e.kind === 'FIXED' ? 'Fixed' : 'Variable',
+        amount: Number(e.amountPaise) / 100,
+        repeats: e.recurring === 'MONTHLY' ? 'Monthly' : 'One-off',
+        endDate: e.endDate || '',
+        vendor: e.vendor || '',
+        note: e.note || '',
+      }));
+    const buf = await buildWorkbook(
+      [
+        {
+          name: 'Expenses',
+          columns: [
+            { header: 'Date', key: 'date', width: 14 },
+            { header: 'Category', key: 'category', width: 26 },
+            { header: 'Kind', key: 'kind', width: 12 },
+            { header: 'Amount (₹)', key: 'amount', width: 16, money: true },
+            { header: 'Repeats', key: 'repeats', width: 12 },
+            { header: 'Ends on', key: 'endDate', width: 14 },
+            { header: 'Vendor', key: 'vendor', width: 36 },
+            { header: 'Note', key: 'note', width: 60 },
+          ],
+          rows,
+        },
+      ],
+      { title: all ? 'Fooducia expenses (all)' : `Fooducia expenses ${range.from} to ${range.to}` },
+    );
+    await recordAction({
+      staff: req.staff,
+      action: 'EXPENSES_EXPORTED',
+      details: { rows: rows.length, ...(all ? { all: true } : range) },
+    });
+    sendWorkbook(
+      res,
+      buf,
+      `fooducia-expenses-${all ? 'all' : `${range.from}-to-${range.to}`}.xlsx`,
+    );
+  }),
+);
+
 async function saveExpense(eid, body, staff, prev = null) {
   if (body.endDate && body.endDate < body.date)
     throw fail(422, 'VALIDATION', 'The end date is before the start date.');
@@ -1025,7 +1081,32 @@ adminBusinessRouter.get(
     const rows = weeklyExportRows(week);
     const col = (keys) =>
       keys.map((k) => ({ header: k, key: k, width: Math.max(12, k.length + 2) }));
+    // The sheet said nothing about WHICH week it was: the dates were only in the file name, which
+    // is the first thing lost when the file is renamed or forwarded (tracker 4 Dec 2026, #9).
+    const longDay = (iso) =>
+      new Date(`${iso}T00:00:00Z`)
+        .toLocaleDateString('en-IN', {
+          weekday: 'short',
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+          timeZone: 'UTC',
+        })
+        .replace(/,/g, ''); // "Mon 2 Nov 2026"
     const metric = [
+      { metric: 'Week', value: `${longDay(week.from)} to ${longDay(week.to)}`, cut: '' },
+      {
+        metric: 'Report downloaded on',
+        value: new Date().toLocaleString('en-IN', {
+          timeZone: 'Asia/Kolkata',
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+          hour: 'numeric',
+          minute: '2-digit',
+        }),
+        cut: 'India time',
+      },
       {
         metric: 'Weekly ordering households',
         value: r.northStar.households,
@@ -1101,7 +1182,17 @@ adminBusinessRouter.get(
     ];
     const buf = await buildWorkbook(
       [
-        { name: 'Metrics', columns: col(['metric', 'value', 'cut']), rows: metric },
+        {
+          name: 'Metrics',
+          // Wide enough to read: at the default width every metric name was cut off after about
+          // eleven letters ("Weekly orde…").
+          columns: [
+            { header: 'metric', key: 'metric', width: 56 },
+            { header: 'value', key: 'value', width: 34 },
+            { header: 'cut', key: 'cut', width: 44 },
+          ],
+          rows: metric,
+        },
         {
           name: 'Orders',
           columns: col(Object.keys(rows.orders[0] || { order_number: '' })),

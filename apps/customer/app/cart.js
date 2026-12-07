@@ -474,7 +474,7 @@ export default function Cart() {
                     </Text>
                     <Small muted>
                       {cart.coupon
-                        ? `${cart.coupon.label} · ${t('tapToRemove', lang)}`
+                        ? [cart.coupon.label, t('tapToRemove', lang)].filter(Boolean).join(' · ')
                         : t('couponSource', lang)}
                     </Small>
                   </View>

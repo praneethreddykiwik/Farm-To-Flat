@@ -5,7 +5,7 @@
  * free-item dropdown. Coupons have no cost/margin — this screen never shows either.
  */
 import { useState } from 'react';
-import { toast, useResource } from '../lib/useApi.js';
+import { confirmAsk, toast, useResource } from '../lib/useApi.js';
 import { api } from '../lib/api.js';
 import { ErrorNote, TableSkeleton } from '../components/ui.jsx';
 import { IconPlus, IconTicket, IconTrash } from '../components/icons.jsx';
@@ -94,7 +94,7 @@ export function Coupons() {
   }
 
   async function remove(c) {
-    if (!confirm(`Remove coupon ${c.code}?`)) return;
+    if (!(await confirmAsk(`Remove coupon ${c.code}?`))) return;
     try {
       await api.del(`/admin/coupons/${c.code}`);
       toast('Coupon removed');

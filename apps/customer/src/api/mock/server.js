@@ -887,7 +887,15 @@ async function route(method, path, body, headers = {}) {
     const { paymentId, razorpayPaymentId, success } = body || {};
     const pay = state.payments[paymentId];
     if (!pay) return err(404, 'NOT_FOUND', 'Payment not found');
-    if (pay.status === 'CAPTURED') return ok({ status: 'CAPTURED', duplicate: true });
+    // Like the server: a repeat of a top-up still says the balance, so the app never has to guess.
+    if (pay.status === 'CAPTURED')
+      return ok({
+        status: 'CAPTURED',
+        duplicate: true,
+        ...(pay.purpose === 'TOPUP'
+          ? { walletBalancePaise: money(state.wallet.balancePaise) }
+          : {}),
+      });
     if (success === false) {
       pay.status = 'FAILED';
       if (pay.purpose === 'ORDER') {

@@ -5,7 +5,7 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useResource, usePager, toast } from '../lib/useApi.js';
+import { confirmAsk, toast, usePager, useResource } from '../lib/useApi.js';
 import { api } from '../lib/api.js';
 import { Drawer as UiDrawer, ErrorNote, Pager, TableSkeleton, Thumb } from '../components/ui.jsx';
 import { IconBook, IconEdit, IconPlus, IconSearch, IconTrash } from '../components/icons.jsx';
@@ -440,9 +440,9 @@ function CategoryRow({ category, onChanged, onDeleted }) {
 
   async function remove() {
     if (
-      !window.confirm(
+      !(await confirmAsk(
         `Delete the category “${category.name}”?\n\nIt disappears from the app's catalog. Only an empty category can be deleted — if products are still in it, move them to another category first.`,
-      )
+      ))
     )
       return;
     setBusy(true);
@@ -642,7 +642,7 @@ function ProductForm({ product, categories, onClose, onSaved, onEditStory }) {
   }
 
   async function remove() {
-    if (!confirm(`Remove ${product.name} from the catalog?`)) return;
+    if (!(await confirmAsk(`Remove ${product.name} from the catalog?`))) return;
     try {
       await api.del(`/admin/products/${product.id}`);
       toast('Product removed');

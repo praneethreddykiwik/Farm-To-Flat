@@ -4,7 +4,7 @@
  * NOT wired to this yet — the API's /access/resolve seam is ready for when it is.
  */
 import { useState } from 'react';
-import { toast, useResource } from '../lib/useApi.js';
+import { confirmAsk, toast, useResource } from '../lib/useApi.js';
 import { api } from '../lib/api.js';
 import { ErrorNote, TableSkeleton } from '../components/ui.jsx';
 import { IconPlus, IconShield, IconTrash } from '../components/icons.jsx';
@@ -41,7 +41,7 @@ export function Access() {
     }
   }
   async function remove(s) {
-    if (!confirm(`Remove ${s.mobile} (${s.roleLabel})?`)) return;
+    if (!(await confirmAsk(`Remove ${s.mobile} (${s.roleLabel})?`))) return;
     try {
       await api.del(`/admin/access/${s.id}`);
       toast('Access revoked');

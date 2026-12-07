@@ -24,7 +24,7 @@
  * community's lobby. The list flags the ones still to do.
  */
 import { useEffect, useMemo, useState } from 'react';
-import { useResource, toast } from '../lib/useApi.js';
+import { confirmAsk, toast, useResource } from '../lib/useApi.js';
 import { api } from '../lib/api.js';
 import { Drawer, ErrorNote } from '../components/ui.jsx';
 import { IconMap, IconPin, IconPlus } from '../components/icons.jsx';
@@ -473,11 +473,11 @@ function LocationEditor({ community, onSaved }) {
       { lat: pin.lat, lng: pin.lng, radiusM: radius.trim() ? Number(radius) : RADIUS.standard },
       'location saved',
     );
-  const clear = () => {
+  const clear = async () => {
     if (
-      !confirm(
+      !(await confirmAsk(
         `Remove ${community.name}’s location? The app will stop recognising it from a customer’s location. Residents can still pick it from the list.`,
-      )
+      ))
     )
       return;
     send({ geo: null }, 'location removed');

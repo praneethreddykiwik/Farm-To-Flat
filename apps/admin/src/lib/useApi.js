@@ -60,6 +60,31 @@ export function usePager(items, pageSize = 25, resetKey = '') {
   return { page: current, setPage, pageCount, slice, from, to, total };
 }
 
+/**
+ * "Are you sure?" in the middle of the page, in the panel's own style, instead of the browser's box
+ * at the top of the window (tracker 4 Dec 2026, #17). Same contract as window.confirm — it answers
+ * true only when the operator presses Yes — but it is a promise, so EVERY call must be awaited:
+ * an un-awaited call is always truthy and would skip the question.
+ * @param {string} message
+ * @returns {Promise<boolean>}
+ */
+let askHost = /** @type {((q: {message: string, done: (ok: boolean) => void}) => void)|null} */ (
+  null
+);
+export function confirmAsk(message) {
+  // No host on the page (it always is, inside the panel): fall back to the browser's own box
+  // rather than ever going ahead unasked.
+  if (!askHost) return Promise.resolve(window.confirm(message));
+  return new Promise((resolve) => askHost?.({ message: String(message), done: resolve }));
+}
+/** @returns {() => void} unregister */
+export function onConfirmAsk(fn) {
+  askHost = fn;
+  return () => {
+    if (askHost === fn) askHost = null;
+  };
+}
+
 /** Toast bus — dead simple pub/sub so any screen can `toast(msg)`. */
 const listeners = new Set();
 export function toast(message, kind = 'ok') {

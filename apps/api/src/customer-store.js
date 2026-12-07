@@ -27,6 +27,7 @@ import { priceBreakdown, taxRatesOf } from './lib/charges.js';
 import { proxyImageUrl } from './lib/public-image.js';
 import { productName } from './lib/i18n.js';
 import { launchOfferFor } from './lib/launch-offer.js';
+import { couponDiscountText } from './serialize.js';
 
 const DEV_OTP = '123456';
 
@@ -1202,7 +1203,10 @@ export function priceCart(cid, lines) {
       coupon = {
         code: c.code,
         type: c.type,
-        label: c.label,
+        // A coupon made without the optional label still needs words: the basket prints this line
+        // under the code, and with nothing here it printed "undefined" (tracker 4 Dec 2026, #8).
+        // Same fallback the coupon list uses (couponPublic).
+        label: c.label || couponDiscountText(c),
         discountPaise: String(discount),
         ...(couponError ? { error: couponError } : {}),
       };

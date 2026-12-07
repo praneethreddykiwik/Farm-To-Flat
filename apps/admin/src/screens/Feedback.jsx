@@ -8,7 +8,7 @@
  */
 import { useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { toast, useResource } from '../lib/useApi.js';
+import { confirmAsk, toast, useResource } from '../lib/useApi.js';
 import { api } from '../lib/api.js';
 import { ErrorNote, Stat, TableSkeleton } from '../components/ui.jsx';
 import { IconStar, IconUsers } from '../components/icons.jsx';
@@ -115,7 +115,7 @@ function StoreReviews() {
     }
   }
   async function remove(r) {
-    if (!confirm('Remove this review from the list?')) return;
+    if (!(await confirmAsk('Remove this review from the list?'))) return;
     try {
       await api.del(`/admin/feedback/store-reviews/${encodeURIComponent(r.id)}`);
       reload();
@@ -298,7 +298,12 @@ function AddReview({ stores, onSaved }) {
         </div>
       </div>
       <div className="field">
-        <label className="field__label">What it says</label>
+        <label className="field__label">
+          What it says{' '}
+          <span style={{ color: 'var(--tomato)' }} title="Needed" aria-label="needed">
+            *
+          </span>
+        </label>
         <textarea
           className="field__input"
           rows={3}
@@ -560,8 +565,8 @@ function ReviewCard({ r, onChanged }) {
     if (!t) return toast('Write a reply first.', 'err');
     put({ reply: t }, r.reply ? 'Reply updated' : 'Reply sent to the customer');
   }
-  function removeReply() {
-    if (!confirm('Remove this reply? The customer will no longer see it.')) return;
+  async function removeReply() {
+    if (!(await confirmAsk('Remove this reply? The customer will no longer see it.'))) return;
     setText('');
     put({ reply: null }, 'Reply removed');
   }

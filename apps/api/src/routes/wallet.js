@@ -81,6 +81,19 @@ walletRouter.post(
 
 export const paymentsRouter = Router();
 
+/**
+ * The answer for a payment that was captured before this call arrived. On the live gateway that is
+ * the usual case, not the rare one: Razorpay's webhook normally captures a top-up a moment before
+ * the app's own /verify lands. The app reads `walletBalancePaise` for its "Wallet credited"
+ * message, and without it said "Your balance is now ₹0" over a wallet that had just been filled
+ * (tracker 4 Dec 2026, #6). The caller has already been checked as the payment's owner.
+ */
+const alreadyCaptured = (pay, cid) => ({
+  status: 'CAPTURED',
+  duplicate: true,
+  ...(pay.purpose === 'TOPUP' ? { walletBalancePaise: money(getWallet(cid).balancePaise) } : {}),
+});
+
 paymentsRouter.post(
   '/verify',
   validateBody(
@@ -97,7 +110,7 @@ paymentsRouter.post(
     const { paymentId, razorpayPaymentId, success } = req.body;
     const pay = getPayment(paymentId);
     if (!pay || pay.customerId !== cid) throw fail(404, 'NOT_FOUND', 'Payment not found');
-    if (pay.status === 'CAPTURED') return res.json({ status: 'CAPTURED', duplicate: true });
+    if (pay.status === 'CAPTURED') return res.json(alreadyCaptured(pay, cid));
 
     if (success === false) {
       pay.status = 'FAILED';
@@ -206,7 +219,7 @@ paymentsRouter.post(
         expectedPaise: r.expectedPaise,
         gotPaise: r.gotPaise,
       });
-    if (r.outcome === 'already') return res.json({ status: 'CAPTURED', duplicate: true });
+    if (r.outcome === 'already') return res.json(alreadyCaptured(pay, cid));
     if (pay.purpose === 'TOPUP')
       return res.json({
         status: 'CAPTURED',

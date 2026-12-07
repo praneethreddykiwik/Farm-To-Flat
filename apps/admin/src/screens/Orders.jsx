@@ -4,7 +4,7 @@
  * current filter as a packing list or driver manifest CSV.
  */
 import { useMemo, useState } from 'react';
-import { useResource, usePager, toast } from '../lib/useApi.js';
+import { confirmAsk, toast, usePager, useResource } from '../lib/useApi.js';
 import { api } from '../lib/api.js';
 import { Drawer, ErrorNote, Pager, StatusBadge, TableSkeleton } from '../components/ui.jsx';
 import { IconDownload, IconSearch } from '../components/icons.jsx';
@@ -370,9 +370,9 @@ export function OrderDrawer({ id, onClose, onChanged }) {
     // Cancelling refunds the customer at once and cannot be undone: ask first, and say how much.
     if (
       status === 'CANCELLED' &&
-      !window.confirm(
+      !(await confirmAsk(
         `Cancel ${o?.orderNumber || 'this order'} and refund ${inr(o?.totalPaise || 0)}? This cannot be undone.`,
-      )
+      ))
     )
       return;
     setBusy(true);
@@ -776,11 +776,12 @@ function OrderSource({ orderId }) {
   async function save() {
     setBusy(true);
     try {
-      await api.patch(`/admin/orders/${orderId}/source`, {
+      const res = await api.patch(`/admin/orders/${orderId}/source`, {
         promoterCode: promoter || null,
         ...(data?.isFirstOrder ? { heardFrom: heard || null } : {}),
       });
-      toast('Order source corrected');
+      // The server writes (and audit-logs) nothing when the answers are the ones already on file.
+      toast(res?.unchanged ? 'Nothing was changed' : 'Order source corrected');
       setEditing(false);
       reload();
     } catch (e) {
@@ -791,6 +792,10 @@ function OrderSource({ orderId }) {
   }
 
   if (error) return null; // older servers have no source route; the rest of the order still shows
+  // Save stays off until something differs from what is on file, so "corrected" is never a lie.
+  const dirty =
+    promoter !== (data?.promoterCode || '') ||
+    (!!data?.isFirstOrder && heard !== (data?.heardFromKey || ''));
   // Keep the current code selectable even if that promoter was since switched off or removed.
   const codes =
     promoter && !(promoterList || []).some((p) => p.code === promoter)
@@ -860,7 +865,12 @@ function OrderSource({ orderId }) {
             >
               Cancel
             </button>
-            <button className="btn btn--primary btn--sm" onClick={save} disabled={busy}>
+            <button
+              className="btn btn--primary btn--sm"
+              onClick={save}
+              disabled={busy || !dirty}
+              title={dirty ? undefined : 'Choose a different promoter or answer first'}
+            >
               Save
             </button>
           </div>

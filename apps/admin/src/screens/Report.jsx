@@ -15,7 +15,7 @@
  */
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { toast, useResource } from '../lib/useApi.js';
+import { confirmAsk, toast, useResource } from '../lib/useApi.js';
 import { api } from '../lib/api.js';
 import { Drawer as UiDrawer, ErrorNote, Stat, TableSkeleton } from '../components/ui.jsx';
 import {
@@ -117,7 +117,7 @@ function KeyTable({ rows, label = 'Group', value = 'Count', fmt = (x) => x }) {
     );
   return (
     <div className="table-wrap">
-      <table className="table">
+      <table className="data">
         <thead>
           <tr>
             <th>{label}</th>
@@ -213,7 +213,7 @@ function WeeklyReport({ week }) {
             </div>
           ) : (
             <div className="table-wrap">
-              <table className="table">
+              <table className="data">
                 <thead>
                   <tr>
                     <th>Session</th>
@@ -257,7 +257,7 @@ function WeeklyReport({ week }) {
             </div>
           ) : (
             <div className="table-wrap">
-              <table className="table">
+              <table className="data">
                 <thead>
                   <tr>
                     <th>Cohort week</th>
@@ -422,7 +422,7 @@ function CounterSessions({ week }) {
   const communities = useResource('/admin/communities');
   const [edit, setEdit] = useState(null);
   async function remove(s) {
-    if (!window.confirm(`Delete the session at ${s.communityName} on ${shortDate(s.date)}?`))
+    if (!(await confirmAsk(`Delete the session at ${s.communityName} on ${shortDate(s.date)}?`)))
       return;
     try {
       await api.del(`/admin/growth/counter-sessions/${s.id}`);
@@ -457,7 +457,7 @@ function CounterSessions({ week }) {
         </div>
       ) : (
         <div className="table-wrap">
-          <table className="table">
+          <table className="data">
             <thead>
               <tr>
                 <th>When</th>
@@ -527,13 +527,24 @@ function SessionDrawer({ session, communities, onClose, onSaved }) {
     if (!f.communityId && communities[0]) setF((x) => ({ ...x, communityId: communities[0].id }));
   }, [communities, f.communityId]);
   async function save() {
+    // The same limits the server enforces (10 codes, 12 characters each), said in plain words
+    // before the request goes out, instead of the server's bare "Invalid request." afterwards.
+    const codes = f.promoterCodes.split(/[\s,]+/).filter(Boolean);
+    const long = codes.find((c) => c.length > 12);
+    if (!f.date || !f.start || !f.end) return toast('Fill in the date and both times.', 'err');
+    if (codes.length > 10) return toast('A session can list at most 10 promoter codes.', 'err');
+    if (long)
+      return toast(
+        `“${long.slice(0, 16)}${long.length > 16 ? '…' : ''}” is not a promoter code. Codes are short (12 characters at most), separated by commas.`,
+        'err',
+      );
     setBusy(true);
     const body = {
       communityId: f.communityId,
       date: f.date,
       start: f.start,
       end: f.end,
-      promoterCodes: f.promoterCodes.split(/[\s,]+/).filter(Boolean),
+      promoterCodes: codes,
       note: f.note.trim() || null,
     };
     try {
@@ -595,7 +606,8 @@ function SessionDrawer({ session, communities, onClose, onSaved }) {
             onChange={set('promoterCodes')}
           />
           <span className="field__hint">
-            The codes of the people at the counter (Referral program → Promoters).
+            The codes of the people at the counter (Referral program → Promoters). Up to 10,
+            separated by commas. Anything else goes in the note.
           </span>
         </label>
         <label className="field">
@@ -607,6 +619,7 @@ function SessionDrawer({ session, communities, onClose, onSaved }) {
             onChange={set('note')}
             maxLength={200}
           />
+          <span className="field__hint">{f.note.length} of 200 characters</span>
         </label>
       </div>
     </Drawer>
@@ -653,7 +666,7 @@ function Events({ week }) {
           </div>
         ) : (
           <div className="table-wrap">
-            <table className="table">
+            <table className="data">
               <thead>
                 <tr>
                   <th>When</th>
@@ -760,12 +773,12 @@ function LaunchOffer({ s, onSaved }) {
         </span>
         <button
           className={`btn ${s.enabled ? '' : 'btn--primary'}`}
-          onClick={() => {
+          onClick={async () => {
             if (
               !s.enabled &&
-              !window.confirm(
+              !(await confirmAsk(
                 'Switch the launch offer on? Every eligible customer gets it from their next cart.',
-              )
+              ))
             )
               return;
             save({ enabled: !s.enabled });
