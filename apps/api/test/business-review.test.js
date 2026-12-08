@@ -122,15 +122,13 @@ describe('promoter codes', () => {
     expect(dup.status).toBe(409);
     const p = await request(app).patch(`${A}/growth/promoters/RAVI01`).send({ name: 'Ravi K' });
     expect(p.body.promoter.name).toBe('Ravi K');
-    const tmp = await request(app)
-      .post(`${A}/growth/promoters`)
-      .send({
-        code: 'TEMP9',
-        name: 'Temp',
-        stall: 'Gate 1',
-        mobile: '9876501234',
-        communityId: 'com_avatar',
-      });
+    const tmp = await request(app).post(`${A}/growth/promoters`).send({
+      code: 'TEMP9',
+      name: 'Temp',
+      stall: 'Gate 1',
+      mobile: '9876501234',
+      communityId: 'com_avatar',
+    });
     expect(tmp.status).toBe(201);
     const del = await request(app).delete(`${A}/growth/promoters/TEMP9`);
     expect(del.status).toBe(200);

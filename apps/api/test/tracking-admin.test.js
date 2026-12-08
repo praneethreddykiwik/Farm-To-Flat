@@ -24,15 +24,13 @@ async function shopper() {
 
 describe('saved /go links', () => {
   it('create, list with scans and installs, edit, delete', async () => {
-    await request(app)
-      .post(`${A}/growth/promoters`)
-      .send({
-        code: 'LNK01',
-        name: 'Links',
-        stall: 'Gate 1',
-        mobile: '9876501234',
-        communityId: 'com_avatar',
-      });
+    await request(app).post(`${A}/growth/promoters`).send({
+      code: 'LNK01',
+      name: 'Links',
+      stall: 'Gate 1',
+      mobile: '9876501234',
+      communityId: 'com_avatar',
+    });
     const bad = await request(app)
       .post(`${A}/growth/links`)
       .send({ name: 'X', src: 'counter', p: 'NOPE99' });

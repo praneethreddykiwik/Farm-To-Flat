@@ -74,16 +74,16 @@ One file, `src/lib/ai-providers.js`, decides which AI service a call goes to. Se
 service is used; set more than one and the next is tried when the first errors, is over its
 allowance, is too slow or sends something unreadable. Nothing in a request can choose the service.
 
-| Setting | What it does |
-| --- | --- |
-| `GROQ_API_KEY` | Groq. Planner, name suggestions and photos. First choice by default. |
-| `GEMINI_API_KEY` | Google Gemini. Planner and name suggestions. |
-| `TOGETHER_API_KEY` | Together AI. Planner and name suggestions. |
-| `AI_CUSTOM_BASE_URL`, `AI_CUSTOM_API_KEY`, `AI_CUSTOM_MODEL` | Any service with an OpenAI-style `/chat/completions`. The address must be https. |
-| `AI_PROVIDER_ORDER` | Order to try them in, e.g. `gemini,groq`. Default `groq,gemini,together,custom`. |
-| `GROQ_MODEL`, `GROQ_VISION_MODEL`, `GEMINI_MODEL`, `TOGETHER_MODEL` | Use a different model without a code change (for when a service retires one). |
-| `GEMINI_VISION_MODEL`, `TOGETHER_VISION_MODEL`, `AI_CUSTOM_VISION_MODEL` | Lets that service read photos too. Unset by default: photos go to Groq only. |
-| `AI_ATTEMPT_TIMEOUT_MS` | How long the planner waits for one service before trying the next (default 60000). |
+| Setting                                                                  | What it does                                                                       |
+| ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
+| `GROQ_API_KEY`                                                           | Groq. Planner, name suggestions and photos. First choice by default.               |
+| `GEMINI_API_KEY`                                                         | Google Gemini. Planner and name suggestions.                                       |
+| `TOGETHER_API_KEY`                                                       | Together AI. Planner and name suggestions.                                         |
+| `AI_CUSTOM_BASE_URL`, `AI_CUSTOM_API_KEY`, `AI_CUSTOM_MODEL`             | Any service with an OpenAI-style `/chat/completions`. The address must be https.   |
+| `AI_PROVIDER_ORDER`                                                      | Order to try them in, e.g. `gemini,groq`. Default `groq,gemini,together,custom`.   |
+| `GROQ_MODEL`, `GROQ_VISION_MODEL`, `GEMINI_MODEL`, `TOGETHER_MODEL`      | Use a different model without a code change (for when a service retires one).      |
+| `GEMINI_VISION_MODEL`, `TOGETHER_VISION_MODEL`, `AI_CUSTOM_VISION_MODEL` | Lets that service read photos too. Unset by default: photos go to Groq only.       |
+| `AI_ATTEMPT_TIMEOUT_MS`                                                  | How long the planner waits for one service before trying the next (default 60000). |
 
 Photos are the one careful part. The privacy policy, the AI notice and the meal photo consent text
 name Groq as the service that sees a customer's photo. Change those first, then name a photo model

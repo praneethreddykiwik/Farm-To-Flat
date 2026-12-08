@@ -148,15 +148,13 @@ describe('customer accounts', () => {
 
 describe('order source and referrals', () => {
   it('corrects the promoter and answer on a first order', async () => {
-    await request(app)
-      .post(`${A}/growth/promoters`)
-      .send({
-        code: 'MGR01',
-        name: 'Fix me',
-        stall: 'Gate 1',
-        mobile: '9876501234',
-        communityId: 'com_avatar',
-      });
+    await request(app).post(`${A}/growth/promoters`).send({
+      code: 'MGR01',
+      name: 'Fix me',
+      stall: 'Gate 1',
+      mobile: '9876501234',
+      communityId: 'com_avatar',
+    });
     const s = await shopper();
     const o = await order(s, { heardFrom: 'OTHER' });
     const id = o.body.order.id;
