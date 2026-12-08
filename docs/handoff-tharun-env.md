@@ -106,6 +106,9 @@ anon key.
 | `GROQ_API_KEY`   | from console.groq.com    | model `openai/gpt-oss-120b`. **No JSON mode** — it returns empty generations; the app parses/repairs plain text and recomputes all macros in code. |
 | `GEMINI_API_KEY` | from aistudio.google.com | model `gemini-3.6-flash`                                                                                                                           |
 
+Since 8 Dec 2026 more services, their order and the model names are set by environment: see
+**AI services** in `apps/api/README.md` (`AI_PROVIDER` is no longer read; use `AI_PROVIDER_ORDER`).
+
 The model only ever returns `{ productId, grams }`; the server (like the app today) recomputes every
 calorie/macro from the catalog nutrition table. Do not trust model-provided numbers.
 
