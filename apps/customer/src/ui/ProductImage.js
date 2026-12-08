@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { PixelRatio, StyleSheet, View } from 'react-native';
+import { Dimensions, PixelRatio, StyleSheet, View } from 'react-native';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Circle, Path } from 'react-native-svg';
@@ -9,6 +9,9 @@ import { resolveStorageImage } from '../lib/supabase';
 
 /** Constant so every <Image> shares one object and React does not re-fetch on identity change. */
 const ACCEPT_WEBP = { Accept: 'image/webp,image/avif,image/*,*/*' };
+
+/** Width a 'fill' (grid card) image is drawn at: about half the screen. */
+const FILL_PT = Dimensions.get('window').width / 2;
 
 /**
  * Product photograph with a designed fallback. When the admin has not uploaded a photo yet
@@ -69,8 +72,13 @@ export function ProductImage({
   const dim = size === 'fill' ? { width: '100%', height: '100%' } : { width: size, height: size };
   // Absolute URLs pass through unchanged; a Supabase Storage path becomes a public URL. Either way
   // we ask Storage for the width we draw, not the width that was uploaded.
+  // A 'fill' image is a grid card, about half the screen wide. Asking for a fixed 480 px left cards
+  // soft on 3x phones (half of a 393 pt screen is ~590 device px), so size it from the screen.
   const wanted =
-    renderWidth || (size === 'fill' ? 480 : PixelRatio.getPixelSizeForLayoutSize(size));
+    renderWidth ||
+    (size === 'fill'
+      ? PixelRatio.getPixelSizeForLayoutSize(FILL_PT)
+      : PixelRatio.getPixelSizeForLayoutSize(size));
   const src = resolveStorageImage(uri, undefined, wanted);
   // Cache-bust each retry so expo-image refetches rather than replaying the cached failure.
   const srcKey = src && retry > 0 ? `${src}${src.includes('?') ? '&' : '?'}retry=${retry}` : src;
