@@ -2617,13 +2617,9 @@ textarea.field__input {
   /* as wide as the card allows: a bigger code is an easier scan */
   width: 292px;
   max-width: 100%;
+  height: auto;
   display: block;
   margin: 14px auto 10px;
-}
-.qrcard__qr svg {
-  display: block;
-  width: 100%;
-  height: auto;
   /* the dark card must print dark, and the lime must print lime */
   -webkit-print-color-adjust: exact;
   print-color-adjust: exact;
