@@ -1,3 +1,4 @@
+// @ts-nocheck — reads App.jsx and Sidebar.jsx with node:fs; the panel's type check has no Node types.
 /**
  * Every operator page must be reachable. App.jsx keeps two lists: the <Route> table and ADMIN_PATHS,
  * the addresses that open the console at all (anything else is a 404 on purpose). A page added to

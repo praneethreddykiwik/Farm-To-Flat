@@ -455,18 +455,25 @@ function CustomerDrawer({ customerKey, reasons, onClose, onAccountChanged }) {
             </section>
           )}
 
-          {/* Build List rows 4 + 5: bags still with them, and every refund with its reason. */}
-          {(Number(data.bagsHeld) !== 0 || (data.refundReasons || []).length > 0) && (
-            <section className="demand__section">
-              <h4>Bags and refunds</h4>
-              {Number(data.bagsHeld) !== 0 && (
-                <p style={{ margin: '0 0 8px', fontSize: 13.5 }}>
-                  Bags with them now: <b>{data.bagsHeld}</b>
-                </p>
-              )}
-              <RefundReasonList rows={data.refundReasons} showOrder />
-            </section>
-          )}
+          {/* Build List rows 4 + 5: bags still with them, and every refund with its reason. The
+              Account panel above already lists the refunds, so they repeat here only when that
+              panel is not shown (a View-only login, or an erased account). */}
+          {(() => {
+            const accountShown = hasAccount(customerKey) && !c.erased && !viewOnlyNow();
+            const refunds = accountShown ? [] : data.refundReasons || [];
+            if (Number(data.bagsHeld) === 0 && refunds.length === 0) return null;
+            return (
+              <section className="demand__section">
+                <h4>{refunds.length ? 'Bags and refunds' : 'Bags'}</h4>
+                {Number(data.bagsHeld) !== 0 && (
+                  <p style={{ margin: '0 0 8px', fontSize: 13.5 }}>
+                    Bags with them now: <b>{data.bagsHeld}</b>
+                  </p>
+                )}
+                {refunds.length > 0 && <RefundReasonList rows={refunds} showOrder />}
+              </section>
+            );
+          })()}
 
           <section className="demand__section">
             <h4>Orders — newest first</h4>
