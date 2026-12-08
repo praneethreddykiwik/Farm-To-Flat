@@ -10,7 +10,7 @@
  * customer placed an order within 24 hours of the day's first basket change; otherwise it is
  * ABANDONED, and its value is the basket value after the day's last change.
  */
-import { listEvents } from './events.js';
+import { listOps } from '../ops-store.js';
 import { wasPlaced } from './customer-history.js';
 import { addDaysISO, istInstantMs, todayISO } from './dates.js';
 import { getProduct, listOrders } from '../store.js';
@@ -27,16 +27,27 @@ const median = (xs) => {
 const pct = (n, d) => (d > 0 ? Math.round((n / d) * 1000) / 10 : 0);
 
 /**
+ * One event name in the range, oldest first. Two events in the same millisecond keep the order they
+ * arrived in (listOps keeps it; Array.prototype.sort is stable), so a basket's last value is its last.
+ */
+function inArrivalOrder(name, fromMs, toMs) {
+  return listOps('event')
+    .filter((e) => e.name === name && e.customerId)
+    .map((e) => ({ e, ms: Date.parse(e.at) }))
+    .filter(({ ms }) => ms >= fromMs && ms <= toMs)
+    .sort((a, b) => a.ms - b.ms)
+    .map(({ e }) => e);
+}
+
+/**
  * @param {{ from: string, to: string }} range  IST dates, inclusive
  */
 export function basketBreakers({ from, to }) {
   const fromMs = istInstantMs(from, '00:00');
   const toMs = istInstantMs(addDaysISO(to, 1), '00:00');
   // Orders may land up to a day after the basket was started.
-  const carts = listEvents({ fromMs, toMs, name: 'cart_updated' }).filter((e) => e.customerId);
-  const checkouts = listEvents({ fromMs, toMs: toMs + DAY, name: 'checkout_started' }).filter(
-    (e) => e.customerId,
-  );
+  const carts = inArrivalOrder('cart_updated', fromMs, toMs);
+  const checkouts = inArrivalOrder('checkout_started', fromMs, toMs + DAY);
   const orders = listOrders()
     .filter(wasPlaced)
     .filter((o) => o.customerId)
@@ -45,7 +56,7 @@ export function basketBreakers({ from, to }) {
 
   /** @type {Map<string, { customerId: string, day: string, first: number, last: number, value: number, items: Map<string, number>, changes: number }>} */
   const baskets = new Map();
-  for (const e of [...carts].sort((a, b) => (a.at < b.at ? -1 : 1))) {
+  for (const e of carts) {
     const at = Date.parse(e.at);
     const day = istDay(e.at);
     const key = `${e.customerId}|${day}`;
