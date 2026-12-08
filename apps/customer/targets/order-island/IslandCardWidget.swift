@@ -72,19 +72,17 @@ struct IslandCardWidget: Widget {
       .widgetURL(link(ctx, ctx.state.tapRoute))
     } dynamicIsland: { ctx in
       DynamicIsland {
-        // The badge alone beside the camera: with the name too the side region cut it to "Foodu…",
-        // and a header line of its own pushed the buttons off the bottom. The Lock Screen keeps the name.
         DynamicIslandExpandedRegion(.leading) {
-          Badge(size: 28).padding(.leading, 8).padding(.top, 2)
+          BrandRow().padding(.leading, 6)
         }
         DynamicIslandExpandedRegion(.trailing) {
-          CardClock(ctx: ctx).padding(.trailing, 8).padding(.top, 8)
+          CardClock(ctx: ctx).padding(.trailing, 6)
         }
         DynamicIslandExpandedRegion(.bottom) {
-          CardBody(ctx: ctx, compact: true).padding(.horizontal, 8).padding(.top, 6)
+          CardBody(ctx: ctx, compact: true).padding(.horizontal, 6).padding(.top, 3)
         }
       } compactLeading: {
-        Badge(size: 22).padding(.leading, 2)
+        Mark(height: 20).padding(.leading, 2)
       } compactTrailing: {
         HStack(spacing: 4) {
           Image(systemName: ctx.state.answered == nil ? symbol(ctx.state.symbol) : "checkmark")
@@ -105,22 +103,18 @@ struct IslandCardWidget: Widget {
   }
 }
 
-/// The leaf on a light round badge: the logo's dark greens disappear straight on the black island.
-private struct Badge: View {
-  var size: CGFloat
+private struct Mark: View {
+  var height: CGFloat
   var body: some View {
-    Image("Mark").resizable().scaledToFit()
-      .frame(height: size * 0.62)
-      .frame(width: size, height: size)
-      .background(Brand.paper, in: Circle())
+    Image("Mark").resizable().scaledToFit().frame(height: height)
       .accessibilityLabel("Fooducia")
   }
 }
 
 private struct BrandRow: View {
   var body: some View {
-    HStack(spacing: 8) {
-      Badge(size: 24)
+    HStack(spacing: 7) {
+      Mark(height: 20)
       Text("Fooducia").font(.system(size: 15, weight: .semibold)).foregroundStyle(Brand.paper)
     }
   }
@@ -148,11 +142,6 @@ private struct CardBody: View {
   var compact = false
   private var s: IslandCardAttributes.ContentState { ctx.state }
 
-  private var subtitle: String {
-    guard s.answered == nil, let d = s.detail, !d.isEmpty else { return s.title }
-    return "\(s.title) · \(d)"
-  }
-
   /// The button that was pressed, once an answer has been given.
   private var pressed: CardButton? {
     guard let v = s.answered else { return nil }
@@ -160,19 +149,26 @@ private struct CardBody: View {
   }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: compact ? 9 : 14) {
-      // The small line carries the detail ("about 674 kcal") so the headline has the whole width.
-      VStack(alignment: .leading, spacing: 2) {
-        Text(subtitle).font(.system(size: compact ? 12 : 13, weight: .medium))
-          .foregroundStyle(Brand.quiet)
-          .lineLimit(1)
-        Text(s.answered == nil ? s.body : (pressed?.done ?? "Noted"))
-          .font(.system(size: compact ? 18 : 22, weight: .semibold))
-          .foregroundStyle(Brand.paper)
-          .lineLimit(1)
-          .minimumScaleFactor(0.75)
+    VStack(alignment: .leading, spacing: compact ? 8 : 10) {
+      HStack(alignment: .lastTextBaseline) {
+        VStack(alignment: .leading, spacing: 1) {
+          Text(s.title).font(.system(size: compact ? 12 : 13, weight: .medium))
+            .foregroundStyle(Brand.quiet)
+            .lineLimit(1)
+          Text(s.answered == nil ? s.body : (pressed?.done ?? "Noted"))
+            .font(.system(size: compact ? 20 : 23, weight: .semibold))
+            .foregroundStyle(Brand.paper)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+        }
+        Spacer(minLength: 8)
+        if s.answered == nil, let detail = s.detail, !detail.isEmpty {
+          Text(detail)
+            .font(.system(size: compact ? 12 : 13, weight: .medium))
+            .foregroundStyle(Brand.quiet)
+            .lineLimit(1)
+        }
       }
-      .frame(maxWidth: .infinity, alignment: .leading)
       buttons
     }
   }
@@ -188,7 +184,7 @@ private struct CardBody: View {
       }
     } else if !s.buttons.isEmpty {
       let shown = Array(s.buttons.prefix(3))
-      HStack(spacing: 10) {
+      HStack(spacing: 8) {
         ForEach(Array(shown.enumerated()), id: \.offset) { _, b in
           if b.action == "answer" {
             Button(
@@ -209,7 +205,7 @@ private struct CardBody: View {
   /// A filled button keeps the width its words need; the quiet ones share what is left.
   private func pill(_ b: CardButton, wide: Bool) -> some View {
     let primary = b.style == "primary"
-    return HStack(spacing: 6) {
+    return HStack(spacing: 5) {
       if let icon = b.icon, !icon.isEmpty {
         Image(systemName: symbol(icon)).font(.system(size: 12, weight: .bold))
       }
@@ -217,8 +213,8 @@ private struct CardBody: View {
     }
     .font(.system(size: compact ? 14 : 15, weight: .semibold))
     .foregroundStyle(primary ? Brand.ink : Brand.paper)
-    .padding(.horizontal, wide ? 8 : 16)
-    .frame(maxWidth: wide ? .infinity : nil, minHeight: compact ? 36 : 46)
+    .padding(.horizontal, wide ? 6 : 13)
+    .frame(maxWidth: wide ? .infinity : nil, minHeight: compact ? 38 : 46)
     .fixedSize(horizontal: !wide, vertical: false)
     .background(primary ? Brand.sprout : Brand.pill, in: Capsule())
     .contentShape(Capsule())
