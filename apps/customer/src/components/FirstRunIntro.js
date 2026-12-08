@@ -335,8 +335,24 @@ function ClockStep({ lang, onDone }) {
           pointerEvents="none"
         >
           <BrandLockup markSize={size * 0.2} wordWidth={0} />
-          <T style={styles.clockCenter}>{t('introClockCenter', lang)}</T>
-          <T style={styles.clockSub}>{t('introClockCenterSub', lang)}</T>
+          {/* A set width: Android measures shrink-to-fit text with the Latin font
+              but draws Hindi/Telugu with a wider fallback, which wrapped and
+              clipped the second line. */}
+          <T
+            style={[
+              styles.clockCenter,
+              { width: size * 0.55 },
+              lang !== 'en' && { lineHeight: 30 },
+            ]}
+          >
+            {t('introClockCenter', lang)}
+          </T>
+          <T
+            numberOfLines={2}
+            style={[styles.clockSub, { width: size * 0.5 }, lang !== 'en' && { lineHeight: 18 }]}
+          >
+            {t('introClockCenterSub', lang)}
+          </T>
         </View>
       </Animated.View>
       <View style={[styles.cards, { marginTop: COMPACT ? 12 : 22 }]}>
@@ -425,8 +441,15 @@ const styles = StyleSheet.create({
     fontSize: 20,
     lineHeight: 26,
     color: colors.ink,
+    textAlign: 'center',
   },
-  clockSub: { fontFamily: fonts.body, fontSize: 12, lineHeight: 16, color: INK3 },
+  clockSub: {
+    fontFamily: fonts.body,
+    fontSize: 12,
+    lineHeight: 16,
+    color: INK3,
+    textAlign: 'center',
+  },
   cards: { flexDirection: 'row', gap: 8 },
   card: { flex: 1, backgroundColor: '#FFFFFF', borderRadius: 16, padding: 12 },
   cardBar: { width: 22, height: 6, borderRadius: 3 },
