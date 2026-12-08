@@ -14,6 +14,7 @@
  *   Insights — the five Friday questions
  *   GET    /insights?from&to                   acquisition, repeat, routine, promise, offers
  *   GET    /insights/products?from&to          winners and losers
+ *   GET    /insights/baskets?from&to           basket breakers: started, not ordered
  *   POST   /insights/reminders                 log a reminder   DELETE /insights/reminders/:id
  *   PUT    /insights/capacity/:communityId     orders a community can take per morning
  *   PUT    /insights/delays/:orderId           why a delivery was late   DELETE …
@@ -72,6 +73,7 @@ import {
   DELAY_REASONS,
   EXPENSE_CATEGORIES,
 } from '../../lib/insights.js';
+import { basketBreakers } from '../../lib/basket-breakers.js';
 import { reminderEffect } from '../../lib/reminder-effect.js';
 import { plannerUsage } from '../../lib/planner-usage.js';
 import {
@@ -438,6 +440,15 @@ adminBusinessRouter.get(
       delayReasons: DELAY_REASONS,
       generatedAt: new Date().toISOString(),
     });
+  }),
+);
+
+// Basket breakers (App Build List item 37): baskets started and not ordered. Aggregates only.
+adminBusinessRouter.get(
+  '/insights/baskets',
+  asyncHandler(async (req, res) => {
+    const range = rangeOf(req.query);
+    res.json({ range, ...basketBreakers(range) });
   }),
 );
 

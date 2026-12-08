@@ -30,6 +30,7 @@ import {
 import { confirmAsk, toast, useResource } from '../lib/useApi.js';
 import { api } from '../lib/api.js';
 import { viewOnlyNow } from '../lib/nav-access.js';
+import { BasketBreakers } from './BasketBreakers.jsx';
 import { Drawer as UiDrawer, ErrorNote, Stat, TableSkeleton } from '../components/ui.jsx';
 import {
   IconClock,
@@ -63,6 +64,7 @@ const TABS = [
   { key: 'offers', label: 'Offers' },
   { key: 'planner', label: 'Meal planner' },
   { key: 'products', label: 'Products' },
+  { key: 'baskets', label: 'Baskets' },
 ];
 
 const COLORS = ['#1e7a4c', '#2c7fc0', '#d89b1a', '#d9532b', '#6a3fb0', '#9fd12c', '#7c8781'];
@@ -92,6 +94,8 @@ export function Insights() {
       <Tabs tabs={TABS} value={tab} onChange={setTab} />
       {tab === 'products' ? (
         <Products qs={dr.qs} />
+      ) : tab === 'baskets' ? (
+        <BasketBreakers qs={dr.qs} />
       ) : error ? (
         <ErrorNote error={error} onRetry={reload} />
       ) : !data ? (
