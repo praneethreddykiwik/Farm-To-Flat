@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { Alert, Linking, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { Alert, Linking, Platform, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import * as Notifications from 'expo-notifications';
 import { kv } from '../src/lib/kv';
@@ -9,6 +9,9 @@ import Animated, { FadeInDown, FadeOut, LinearTransition } from 'react-native-re
 import {
   ArrowLeft,
   Bell,
+  MessageCircle,
+  Clock,
+  ListChecks,
   BellRing,
   ChevronRight,
   Leaf,
@@ -32,10 +35,14 @@ import { checkEmail, checkName } from '../src/lib/validators';
 import {
   useDeleteAddressMutation,
   useGetAddressesQuery,
+  useGetContactPrefsQuery,
   useGetDemandSubscriptionsQuery,
   useGetSupportQuery,
   useRegisterDeviceMutation,
+  useGetNudgesQuery,
+  useSetNudgePrefsMutation,
   useRemoveDemandSubscriptionMutation,
+  useSaveContactPrefsMutation,
   useSetDefaultAddressMutation,
   useUpdateMeMutation,
 } from '../src/api/api';
@@ -45,13 +52,14 @@ import { selectAiVisible } from '../src/features/role/roleSlice';
 import { showToast, selectLanguage } from '../src/features/ui/uiSlice';
 import { HouseholdSheet, householdText } from '../src/components/HouseholdSheet';
 import { InviteCard } from '../src/components/InviteCard';
+import { LeaderboardSettings } from '../src/components/LeaderboardOptIn';
 import { selectHousehold } from '../src/features/household/householdSlice';
 import { useSignOut } from '../src/hooks/useSession';
 import { LanguagePicker } from '../src/components/LanguagePicker';
 import { t, tMsg } from '../src/lib/i18n';
 import { ACCT_DIET_KEYS } from '../src/lib/i18n-acct';
 import { colors, fonts, radius } from '../src/theme';
-import { registerForPush } from '../src/lib/notifications';
+import { notificationPermission, registerForPush } from '../src/lib/notifications';
 import { env } from '../src/lib/env';
 import { describeRunningUpdate } from '../src/lib/appUpdates';
 import { loadUpdates } from '../src/lib/updatesModule';
@@ -222,33 +230,64 @@ export default function Profile() {
   // orders left on the old number.
   const changeMobile = () => router.push('/change-mobile');
 
+  // Build List row 2: notification permission and WhatsApp consent live on the server too, so the
+  // team knows who can be reached. Profile is where both are offered again after "Not now".
+  const { data: contactData } = useGetContactPrefsQuery();
+  const [saveContactPrefs, { isLoading: savingContact }] = useSaveContactPrefsMutation();
+  const waOn = contactData?.prefs?.whatsappOptIn === true;
+  const platform = Platform.OS === 'ios' || Platform.OS === 'android' ? Platform.OS : 'web';
+  const { data: nudgeData } = useGetNudgesQuery();
+  const nudgePrefs = nudgeData?.prefs || null;
+  const [setNudgePrefs, { isLoading: savingPrefs }] = useSetNudgePrefsMutation();
+  // Only the server's answer moves the switch: a save that failed says so and leaves it as it was.
+  const saveNudgePref = async (patch) => {
+    try {
+      await setNudgePrefs(patch).unwrap();
+      dispatch(showToast({ title: t('savedToast', lang), tone: 'success' }));
+    } catch {
+      dispatch(showToast({ title: t('prefSaveFailed', lang), tone: 'error' }));
+    }
+  };
+
   const togglePush = async (v) => {
     setPush(v);
     kv.setString(PUSH_PREF, v ? '1' : '0');
     if (!v) return;
     setBusy(true);
-    const token = await registerForPush();
+    // Asked for here, so the phone's prompt may show again — once the OS still offers it.
+    const token = await registerForPush({ ask: true, fromUser: true });
+    const perm = await notificationPermission();
     setBusy(false);
+    saveContactPrefs({
+      notifications: perm.status === 'granted' ? 'granted' : 'denied',
+      platform,
+      via: 'profile',
+    })
+      .unwrap()
+      .catch(() => {});
     if (token) {
       registerDevice({ expoPushToken: token });
       dispatch(
-        showToast({
-          title: t('acctNotifOnTitle', lang),
-          message: t('acctNotifOnBody', lang),
-          tone: 'success',
-        }),
+        showToast({ title: t('ntOnTitle', lang), message: t('ntOnBody', lang), tone: 'success' }),
       );
-    } else {
+    } else if (perm.status !== 'granted') {
+      setPush(false);
       dispatch(
-        showToast({
-          // The Expo Go lines are only ever seen by a developer, so they stay in English.
-          title: env.isExpoGo ? 'Push needs a development build' : t('acctNotifDeniedTitle', lang),
-          message: env.isExpoGo
-            ? 'Local notifications still work in Expo Go.'
-            : t('acctNotifDeniedBody', lang),
-          tone: 'neutral',
-        }),
+        showToast({ title: t('ntOffTitle', lang), message: t('ntOffBody', lang), tone: 'neutral' }),
       );
+      // The phone will not ask again: its settings are the only way back.
+      if (!perm.canAskAgain) Linking.openSettings().catch(() => {});
+    } else if (env.isExpoGo) {
+      dispatch(showToast({ title: t('ntNeedsBuild', lang), tone: 'neutral' }));
+    }
+  };
+
+  const toggleWhatsapp = async (v) => {
+    try {
+      await saveContactPrefs({ whatsappOptIn: v, via: 'profile' }).unwrap();
+      dispatch(showToast({ title: t(v ? 'waOn' : 'waOff', lang), tone: 'success' }));
+    } catch (e) {
+      dispatch(showToast({ title: e?.message || t('couldNotSave', lang), tone: 'error' }));
     }
   };
 
@@ -538,6 +577,9 @@ export default function Profile() {
         {/* Neighbour invites (17 Nov 2026 review): share a code, earn wallet credit. */}
         <InviteCard />
 
+        {/* Community leaderboard (WP-17): join or hide, change the name, bring the Home card back. */}
+        <LeaderboardSettings />
+
         <Label style={{ marginTop: 26, marginBottom: 8 }}>{t('preferencesLabel', lang)}</Label>
         <Glass radius={radius.lg} blur={false} innerStyle={styles.group}>
           <Row
@@ -550,6 +592,54 @@ export default function Profile() {
                 value={push}
                 onValueChange={togglePush}
                 disabled={busy}
+                trackColor={{ true: colors.leaf, false: 'rgba(14,27,20,0.15)' }}
+                thumbColor={colors.white}
+              />
+            }
+          />
+          <Row
+            icon={<MessageCircle size={18} color={colors.ink} />}
+            label={t('waRowLabel', lang)}
+            value={t('waRowHint', lang)}
+            lines={2}
+            right={
+              <Switch
+                value={waOn}
+                onValueChange={toggleWhatsapp}
+                disabled={savingContact || !contactData}
+                accessibilityLabel={t('waTick', lang)}
+                trackColor={{ true: colors.leaf, false: 'rgba(14,27,20,0.15)' }}
+                thumbColor={colors.white}
+              />
+            }
+          />
+          {/* Rapture7 rows 9 and 22: mute the cut-off reminders; turn "tomorrow's basket" back on.
+              Saved on the server, which is what decides who gets a reminder. */}
+          <Row
+            icon={<Clock size={18} color={colors.ink} />}
+            label={t('prefReminders', lang)}
+            value={t('prefRemindersHint', lang)}
+            lines={2}
+            right={
+              <Switch
+                value={!nudgePrefs?.remindersMuted}
+                onValueChange={(v) => saveNudgePref({ remindersMuted: !v })}
+                disabled={!nudgePrefs || savingPrefs}
+                trackColor={{ true: colors.leaf, false: 'rgba(14,27,20,0.15)' }}
+                thumbColor={colors.white}
+              />
+            }
+          />
+          <Row
+            icon={<ListChecks size={18} color={colors.ink} />}
+            label={t('prefTomorrow', lang)}
+            value={t('prefTomorrowHint', lang)}
+            lines={2}
+            right={
+              <Switch
+                value={!nudgePrefs?.tomorrowBasketOff}
+                onValueChange={(v) => saveNudgePref({ tomorrowBasketOff: !v })}
+                disabled={!nudgePrefs || savingPrefs}
                 trackColor={{ true: colors.leaf, false: 'rgba(14,27,20,0.15)' }}
                 thumbColor={colors.white}
               />

@@ -69,6 +69,14 @@ export function plannerUsage({ from, to }) {
     daily: [...daily]
       .map(([date, set]) => ({ date, people: set.size }))
       .sort((a, b) => (a.date < b.date ? -1 : 1)),
+    // Rapture7 row 8: plans made for one person or for a family (the event's `mode`; older app
+    // builds sent none and count as personal).
+    modes: {
+      personal: now.events.filter((e) => e.name === 'plan_generated' && e.props?.mode !== 'family')
+        .length,
+      family: now.events.filter((e) => e.name === 'plan_generated' && e.props?.mode === 'family')
+        .length,
+    },
     comparedWith: { from: addDaysISO(from, -span), to: addDaysISO(from, -1) },
   };
 }

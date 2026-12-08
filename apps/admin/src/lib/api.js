@@ -13,7 +13,7 @@ const BASE = `${import.meta.env.VITE_API_URL || ''}/api/v1`;
 // the public bundle and anyone with the URL had full admin access. `authHeader()` is read per
 // request (not once at module load), so signing in or out takes effect immediately, and so that
 // a Google session and the shared token each send the header the API expects.
-import { authHeader, clearToken } from './auth.js';
+import { authHeader, clearToken, getOperator } from './auth.js';
 
 export class ApiError extends Error {
   constructor(status, code, message, details) {
@@ -67,7 +67,17 @@ function signOutIfRejected(status) {
   if (status === 401) clearToken();
 }
 
+/**
+ * View only (the launch agency) cannot change anything. The server refuses every write from that
+ * role anyway (routes/admin/auth.js, viewerMayAccess); refusing here too means a button that was
+ * missed on some screen answers with this plain sentence instead of sending a request that comes
+ * back 403 "Your role cannot do that".
+ */
+export const VIEW_ONLY_MESSAGE = 'You have view-only access, so nothing can be changed here.';
+
 async function request(method, path, body) {
+  if (method !== 'GET' && getOperator()?.role === 'VIEWER')
+    throw new ApiError(403, 'VIEW_ONLY', VIEW_ONLY_MESSAGE);
   const headers = { ...authHeader() };
   if (body) headers['Content-Type'] = 'application/json';
   const res = await fetch(BASE + path, {

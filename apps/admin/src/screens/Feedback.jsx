@@ -186,10 +186,10 @@ function StoreReviews() {
             </option>
           ))}
         </select>
-        <button className="btn btn--ghost btn--sm" onClick={sync} disabled={busy}>
+        <button data-write className="btn btn--ghost btn--sm" onClick={sync} disabled={busy}>
           {busy ? 'Checking…' : 'Check now'}
         </button>
-        <button className="btn btn--ghost btn--sm" onClick={() => setAdding((v) => !v)}>
+        <button data-write className="btn btn--ghost btn--sm" onClick={() => setAdding((v) => !v)}>
           {adding ? 'Close' : 'Add one by hand'}
         </button>
       </div>
@@ -237,7 +237,7 @@ function StoreReviews() {
                   </a>
                 )}
                 {!auto.some((s) => s.key === r.store) && (
-                  <button className="btn btn--ghost btn--sm" onClick={() => remove(r)}>
+                  <button data-write className="btn btn--ghost btn--sm" onClick={() => remove(r)}>
                     Remove
                   </button>
                 )}
@@ -605,6 +605,7 @@ function ReviewCard({ r, onChanged }) {
         <div className="hstack" style={{ gap: 6 }}>
           {!replying && (
             <button
+              data-write
               className="btn btn--ghost btn--sm"
               onClick={() => setReplying(true)}
               disabled={busy}
@@ -613,6 +614,7 @@ function ReviewCard({ r, onChanged }) {
             </button>
           )}
           <button
+            data-write
             className="btn btn--ghost btn--sm"
             disabled={busy}
             onClick={() =>
@@ -670,6 +672,7 @@ function ReviewCard({ r, onChanged }) {
             </button>
             {r.reply && (
               <button
+                data-write
                 className="btn btn--ghost btn--sm"
                 style={{ color: 'var(--tomato)' }}
                 onClick={removeReply}

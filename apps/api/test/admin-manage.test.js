@@ -132,7 +132,7 @@ describe('customer accounts', () => {
     expect(blocked.status).toBe(409);
     await request(app)
       .patch(`${A}/orders/${o.body.order.id}/status`)
-      .send({ status: 'CANCELLED', reason: 'test' });
+      .send({ status: 'CANCELLED', reason: 'test', refundReason: { reason: 'WE_CANCELLED' } });
     const ok = await request(app)
       .post(`${A}/customers/${s.id}/deletion`)
       .send({ reason: 'Asked by phone' });

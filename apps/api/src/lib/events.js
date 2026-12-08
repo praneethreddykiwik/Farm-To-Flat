@@ -15,10 +15,8 @@
  * Writes are SOFT: recording must never be the reason a customer cannot sign in or order.
  */
 import { randomBytes } from 'node:crypto';
-import { getSettings, listOps, putOpsSoft } from '../ops-store.js';
-import { getCommunity } from '../store.js';
-import { communityWindows } from './windows.js';
-import { istInstantMs } from './dates.js';
+import { getOps, getSettings, listOps, putOpsSoft } from '../ops-store.js';
+import { onTimeOf, recordDeliveryTiming } from './delivery-timing.js';
 
 /** Every event the brief names, with its phase. Anything else is refused. */
 export const EVENT_NAMES = {
@@ -51,6 +49,24 @@ export const EVENT_NAMES = {
   plan_generated: 'client',
   plan_scheduled: 'client',
   meal_logged: 'server',
+  // Rapture7 Build List rows 2 and 25 (9 Dec 2026). Tracking Event List names; the WhatsApp one
+  // has no event of its own in the list (only the `whatsapp_consent` property), so it follows
+  // notification_permission_set.
+  notification_permission_set: 'server',
+  whatsapp_consent_set: 'server',
+  current_source_answered: 'server',
+  // Community leaderboard (Leaderboard Strategy v4 §06; Build List 29g)
+  leaderboard_unlocked: 'server',
+  leaderboard_opt_in: 'server',
+  leaderboard_viewed: 'client',
+  leaderboard_prize_awarded: 'server',
+  // Rapture7 Build List rows 9 and 10 (Tracking Event List rows 33–35, 9 Dec 2026). 'client' so the
+  // app may send them; the server also records the push versions itself.
+  tomorrow_basket_prompt_sent: 'client',
+  tomorrow_basket_action: 'client',
+  offer_reminder_shown: 'client',
+  // Reusable bags (Build List row 4, 9 Dec 2026): the packer's or driver's count saved on an order.
+  bag_count_recorded: 'server',
 };
 
 export const CLIENT_EVENTS = Object.keys(EVENT_NAMES).filter((n) => EVENT_NAMES[n] === 'client');
@@ -112,30 +128,28 @@ export function platformOf(req) {
 }
 
 /**
- * order_delivered, with on_time: delivered inside the order's own delivery window on its delivery
- * day (06:00–10:00 for the standard morning run). Unknown window → on_time null, never a guess.
+ * order_delivered, with on_time (by the END of the order's window — early counts as on time; the
+ * stored answer from lib/delivery-timing.js, the single source) and bags_returned (what the driver
+ * counted back at the door, when they did). Unknown window → on_time null, never a guess.
  */
 export function trackDelivered(order) {
   if (!order?.id || order.status !== 'DELIVERED') return;
   let onTime = null;
   try {
-    const c = getCommunity(order.address?.communityId);
-    const def = c ? communityWindows(c).find((w) => w.key === order.window) : null;
-    if (def && order.deliveryDate && order.deliveredAt) {
-      const at = Date.parse(order.deliveredAt);
-      onTime =
-        at >= istInstantMs(order.deliveryDate, def.start) &&
-        at <= istInstantMs(order.deliveryDate, def.end);
-    }
+    recordDeliveryTiming(order);
+    onTime = onTimeOf(order);
   } catch {
     onTime = null;
   }
+  const bags = getOps('bagCount', order.id);
   track(
     'order_delivered',
     {
       order_id: order.id,
       delivered_at: order.deliveredAt || new Date().toISOString(),
       on_time: onTime,
+      ...(bags && typeof bags.returned === 'number' ? { bags_returned: bags.returned } : {}),
+      ...(bags && typeof bags.out === 'number' ? { bags_out: bags.out } : {}),
     },
     { customerId: order.customerId },
   );

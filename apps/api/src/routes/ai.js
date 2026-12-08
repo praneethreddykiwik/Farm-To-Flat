@@ -32,6 +32,8 @@ import { getCustomer } from '../customer-store.js';
 import { findStaffByMobile } from '../access-store.js';
 import { hasAi } from '../lib/roles.js';
 import { productPublic } from '../serialize.js';
+import { getOps, getSettings } from '../ops-store.js';
+import { familyClause, householdForReply } from '../lib/planner-household.js';
 
 export const aiRouter = Router();
 
@@ -95,6 +97,16 @@ const PlanBody = z.object({
   horizon: z.enum(['meal', 'day', 'week', 'month']).default('day'),
   // The reading language the plan's prose should come back in. Unknown/absent → English.
   lang: z.enum(['en', 'hi', 'te']).optional(),
+  // Rapture7 row 8: "Just me" or "My family". Two whole numbers, nothing about the people.
+  // Absent → the choice saved on this account (GET/PUT /meals/household), else "Just me".
+  household: z
+    .object({
+      mode: z.enum(['personal', 'family']),
+      adults: z.number().int().min(1).max(12).optional(),
+      children: z.number().int().min(0).max(12).optional(),
+    })
+    .strict()
+    .optional(),
 });
 
 // Only the human-readable values are translated; keys, slot names and productIds stay English so the
@@ -112,7 +124,7 @@ function languageClause(lang) {
 // exactly why "This week" / "A month" used to fail while "Today" worked.
 const TEMPLATE_DAYS = { meal: 1, day: 1, week: 7, month: 7 };
 
-function systemPrompt(horizon, lang) {
+function systemPrompt(horizon, lang, household, childPortion) {
   const cats = listCategories();
   const catalog = listProducts()
     .filter((p) => p.isActive !== false)
@@ -131,6 +143,7 @@ function systemPrompt(horizon, lang) {
     'Keep it compact: max 4 short steps per meal (≤ 12 words each), dish names ≤ 5 words.',
     'Return STRICT JSON: { title, summary, days:[{ day, meals:[{ slot, name, items:[{productId, grams}], steps, prepMinutes }] }], cautions }.',
     'Every productId MUST be from the catalog. No prose outside JSON.',
+    familyClause(household, childPortion),
     languageClause(lang),
   ]
     .filter(Boolean)
@@ -242,11 +255,21 @@ aiRouter.post(
     if (!takeDaily('ai'))
       throw fail(503, 'DAILY_LIMIT', 'The planner is resting for today. Please try tomorrow.');
 
-    const prompt = systemPrompt(req.body.horizon, req.body.lang);
+    // Family or just me: the request's choice, else the one saved on this account. The child
+    // share is the admin's setting (planner.childPortion).
+    const saved = getOps('plannerHousehold', req.customerId);
+    const household = householdForReply(
+      req.body.household || saved,
+      getSettings('planner').childPortion,
+    );
+    const prompt = systemPrompt(req.body.horizon, req.body.lang, household, household.childPortion);
     const user = JSON.stringify({
       profile: req.body.profile || {},
       request: req.body.request || '',
       horizon: req.body.horizon,
+      ...(household.mode === 'family'
+        ? { household: { adults: household.adults, children: household.children } }
+        : {}),
     });
     // Try the first service; if it errors, is over its allowance (Groq's free tier is only 8k
     // tokens/min, so a second plan within a minute 429s) or sends a plan that cannot be read, the
@@ -260,7 +283,7 @@ aiRouter.post(
     } catch (e) {
       throw planFailure(e);
     }
-    res.json({ plan: sanitisePlan(plan) });
+    res.json({ plan: sanitisePlan(plan), household });
   }),
 );
 

@@ -6,13 +6,15 @@ import { Button, Pressy, Sheet, Small, Text } from '../ui';
 import { colors, radius } from '../theme';
 import { haptic } from '../lib/haptics';
 import { MAX_ADULTS, MAX_CHILDREN } from '../lib/household';
-import { selectLanguage } from '../features/ui/uiSlice';
-import { t } from '../lib/i18n';
 import {
   declineHousehold,
   selectHousehold,
   setHousehold,
 } from '../features/household/householdSlice';
+import { selectLanguage } from '../features/ui/uiSlice';
+import { selectAiVisible } from '../features/role/roleSlice';
+import { useMealHouseholdQuery } from '../api/api';
+import { t } from '../lib/i18n';
 
 /**
  * "2 adults, 1 child" in the shopper's language. In English it reads exactly as `householdLabel`
@@ -66,6 +68,9 @@ export const HouseholdSheet = /** @type {any} */ (
 function Picker({ onSave, onSkip }) {
   const saved = useSelector(selectHousehold);
   const lang = useSelector(selectLanguage);
+  const aiVisible = useSelector(selectAiVisible);
+  const planner = useMealHouseholdQuery(undefined, { skip: !aiVisible });
+  const synced = aiVisible && planner.data?.household?.mode === 'family';
   const [adults, setAdults] = useState(saved?.adults ?? 2);
   const [children, setChildren] = useState(saved?.children ?? 0);
   return (
@@ -99,7 +104,13 @@ function Picker({ onSave, onSkip }) {
       <View style={styles.why}>
         <Text variant="smallMedium">{t('acctWhyTitle', lang)}</Text>
         <Small muted>{t('acctWhyBody1', lang)}</Small>
-        <Small muted>{t('acctWhyBody2', lang)}</Small>
+        {synced ? (
+          // Rapture7 row 8: the meal planner (super admin only, for now) keeps the two counts on
+          // the account when "My family" is chosen there, so "never sent" would not be true.
+          <Small muted>{t('fpHouseholdSynced', lang)}</Small>
+        ) : (
+          <Small muted>{t('acctWhyBody2', lang)}</Small>
+        )}
       </View>
       <Button
         title={t('acctHouseholdSave', lang, { label: householdText({ adults, children }, lang) })}
@@ -114,12 +125,16 @@ function Picker({ onSave, onSkip }) {
   );
 }
 
-function Counter({
+/**
+ * One count with a − / + stepper. Shared with the meal planner's family sheet (PlannerModeSheet).
+ * The three wording props are optional: left out, they read as they always did in English.
+ */
+export function Counter({
   label,
   hint,
-  fewerLabel,
-  moreLabel,
-  noneLabel,
+  fewerLabel = `Fewer ${String(label).toLowerCase()}`,
+  moreLabel = `More ${String(label).toLowerCase()}`,
+  noneLabel = 'None',
   value,
   min,
   max,

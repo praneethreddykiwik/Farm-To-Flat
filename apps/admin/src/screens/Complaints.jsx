@@ -10,6 +10,7 @@
  * Answered ones stay reachable rather than disappearing — "what did we decide about that bag?" is a
  * question that gets asked days later.
  */
+import { askRefundReason } from '../components/RefundReason.jsx';
 import { useMemo, useState, useCallback, useEffect, useRef } from 'react';
 import { promptAsk, toast, useResource } from '../lib/useApi.js';
 import { api } from '../lib/api.js';
@@ -61,6 +62,16 @@ export function ComplaintsPanel() {
 
   /** Answer a report. The customer's own words and photos are never rewritten — only added to. */
   async function answer(iss, status) {
+    // Put right: how (refund / replacement / neither) and why, from the list (Build List row 5).
+    let how = null;
+    if (status === 'RESOLVED') {
+      how = await askRefundReason({
+        message: 'How was this put right, and why?',
+        okLabel: 'Next',
+        complaint: true,
+      });
+      if (!how) return;
+    }
     // Cancel must cancel. `prompt` returns null on Cancel and '' on OK-with-nothing, and the old
     // `|| undefined` flattened both to undefined — so a cancelled Decline fell straight through to
     // the POST and the complaint was declined anyway, with no reason attached.
@@ -74,7 +85,11 @@ export function ComplaintsPanel() {
     const resolution = answered.trim() || undefined;
     setBusy(iss.id);
     try {
-      await api.post(`/admin/orders/${iss.order.id}/issues/${iss.id}`, { status, resolution });
+      await api.post(`/admin/orders/${iss.order.id}/issues/${iss.id}`, {
+        status,
+        resolution,
+        ...(how || {}),
+      });
       toast(status === 'RESOLVED' ? 'Marked as put right' : 'Report declined');
       reload();
     } catch (e) {

@@ -39,7 +39,11 @@ export function tomorrowsPlan({ scheduled, productsById, today }) {
   const plan = (scheduled || []).find((p) => p.days.some((d) => d.date === date));
   if (!plan) return null;
   if ((plan.ordered || []).includes(date) || (plan.skipped || []).includes(date)) return null;
-  const { lines } = orderForMeals(plan.days.find((d) => d.date === date)?.meals, productsById);
+  const { lines } = orderForMeals(
+    plan.days.find((d) => d.date === date)?.meals,
+    productsById,
+    plan.household,
+  );
   const items = quoteLines(lines);
   return items.length ? { date, planId: plan.id, items } : null;
 }

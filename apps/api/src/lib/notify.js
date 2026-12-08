@@ -22,8 +22,14 @@ const ORDER_STEPS = 4;
 export const progressDots = (step, total = ORDER_STEPS) =>
   '●'.repeat(Math.max(0, Math.min(total, step))) + '○'.repeat(Math.max(0, total - step));
 
-/** How an event's push should behave on the phone (replace in place, action buttons). */
+/**
+ * How an event's push should behave on the phone (replace in place, action buttons).
+ * @returns {{ replaceKey?: string, dots?: string, categoryId?: string }}
+ */
 export function pushShape(type, data = {}) {
+  // "Tomorrow's basket is ready" (row 9) carries Confirm · Edit · Skip. Every button only brings the
+  // app forward (customer src/lib/notificationRoutes.js): nothing is ordered from the shade.
+  if (type === 'TOMORROW_BASKET') return { categoryId: 'tomorrowbasket' };
   const step = ORDER_STEP[type];
   if (!step || !data.orderId) return {};
   return {

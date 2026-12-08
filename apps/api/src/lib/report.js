@@ -13,10 +13,13 @@ import { listOrders, getCommunity, listProducts } from '../store.js';
 import { getOps, listOps, getSettings } from '../ops-store.js';
 import { wasPlaced, customerKeyOf } from './customer-history.js';
 import { addDaysISO, istInstantMs, todayISO } from './dates.js';
-import { communityWindows } from './windows.js';
 import { listEvents } from './events.js';
+import { onTimeOf } from './delivery-timing.js';
+import { reasonLabel, refundsByReason } from './refund-reasons.js';
 import { expenseShare } from './insights.js';
 import { IS_PROD } from './env.js';
+import { currentSourceLabelOf, currentSourceOf } from './current-source.js';
+import { contactCounts, contactPrefsOf } from './contact-prefs.js';
 
 const DAY = 864e5;
 const LIVE = new Set(['CONFIRMED', 'PACKING', 'OUT_FOR_DELIVERY', 'DELIVERED']);
@@ -63,16 +66,6 @@ const groupCount = (rows, keyFn) => {
   }
   return [...m].map(([key, n]) => ({ key, n })).sort((a, b) => b.n - a.n);
 };
-
-function onTimeOf(o) {
-  const c = getCommunity(o.address?.communityId);
-  const def = c ? communityWindows(c).find((w) => w.key === o.window) : null;
-  if (!def || !o.deliveredAt || !o.deliveryDate) return null;
-  const at = Date.parse(o.deliveredAt);
-  return (
-    at >= istInstantMs(o.deliveryDate, def.start) && at <= istInstantMs(o.deliveryDate, def.end)
-  );
-}
 
 /** The whole report for one week. */
 export function weeklyReport(range) {
@@ -160,6 +153,8 @@ export function weeklyReport(range) {
   const second = { eligible7: 0, hit7: 0, eligible30: 0, hit30: 0 };
   const bySource = new Map();
   const byCommunity2 = new Map();
+  // Build List D6: the same, by the answer to "Where do you buy vegetables today?".
+  const byCurrent = new Map();
   for (const [k, list] of byHouse) {
     const firstDelivered = list.find((o) => o.status === 'DELIVERED' && o.deliveredAt);
     if (!firstDelivered) continue;
@@ -179,11 +174,21 @@ export function weeklyReport(range) {
     c.households += 1;
     const src = sourceOf(k, list[0]);
     const com = firstDelivered.address?.communityName || '—';
+    const cur = list[0].customerId ? currentSourceLabelOf(list[0].customerId) : 'Guest order';
     for (const [m, keyName] of [
       [bySource, src],
       [byCommunity2, com],
+      [byCurrent, cur],
     ]) {
-      const e = m.get(keyName) || { key: keyName, eligible7: 0, hit7: 0, eligible30: 0, hit30: 0 };
+      const e = m.get(keyName) || {
+        key: keyName,
+        households: 0,
+        eligible7: 0,
+        hit7: 0,
+        eligible30: 0,
+        hit30: 0,
+      };
+      e.households += 1;
       if (now - d1 >= 7 * DAY) {
         e.eligible7 += 1;
         if (gap != null && gap <= 7) e.hit7 += 1;
@@ -224,6 +229,9 @@ export function weeklyReport(range) {
     cohorts: [...cohorts.values()].sort((a, b) => (a.cohortWeek < b.cohortWeek ? -1 : 1)).map(rate),
     bySource: [...bySource.values()].map(rate),
     byCommunity: [...byCommunity2.values()].map(rate),
+    byCurrentSource: [...byCurrent.values()]
+      .map((e) => ({ ...rate(e), households: e.households }))
+      .sort((a, b) => b.households - a.households),
   };
 
   // 4. Ordering three weeks running — at least one order in each of the 3 weeks ending this week.
@@ -332,7 +340,8 @@ export function weeklyReport(range) {
     marginLeftPct: pct(marginLeft, revenue),
   };
 
-  // 8. On-time delivery — delivered inside the window (06:00–10:00) ÷ delivered; by community, day.
+  // 8. On-time delivery — delivered by the END of the window (early counts as on time) ÷ delivered;
+  //    by community, day. The answer stored at the door (lib/delivery-timing.js) is the source.
   const ot = deliveredWeek.map((o) => ({ o, on: onTimeOf(o) }));
   const judged = ot.filter((x) => x.on !== null);
   const onTimeGroup = (keyFn) => {
@@ -363,6 +372,9 @@ export function weeklyReport(range) {
     delivered: deliveredWeek.length,
     ratePct: pct(new Set(refundEvents.map((e) => e.props.order_id)).size, deliveredWeek.length),
     byReason: groupCount(refundEvents, (e) => e.props.reason),
+    // Build List row 5: the structured reasons the operators picked (lib/refund-reasons.js) — what
+    // went back, how many times, how much, and how many were replacements rather than money.
+    reasons: refundsByReason({ fromMs, toMs }),
   };
 
   // 10. Referral share — first orders with a referrer ÷ all first orders; by community.
@@ -396,6 +408,8 @@ export function weeklyReport(range) {
     refunds,
     referral,
     waitlist,
+    // Build List row 2: who can be reached — every live account, as of now (not this week).
+    reach: contactCounts(),
   };
 }
 
@@ -405,6 +419,15 @@ export function weeklyExportRows(range) {
   const { placed, byHouse } = book();
   const nthOf = new Map();
   for (const list of byHouse.values()) list.forEach((o, i) => nthOf.set(o.id, i + 1));
+  const bagOf = (id) => getOps('bagCount', id);
+  // Each order's refund reasons, in words, oldest first ("Item missing; Late delivery").
+  const refundOf = new Map();
+  for (const r of listOps('refundReason').sort((a, b) => (a.at < b.at ? -1 : 1))) {
+    if (!r.orderId) continue;
+    const w = reasonLabel(r.reason);
+    const had = refundOf.get(r.orderId);
+    refundOf.set(r.orderId, had ? `${had}; ${w}` : w);
+  }
   const orders = placed
     .filter((o) => between(istDate(o.createdAt), from, to) || between(o.deliveryDate, from, to))
     .map((o) => {
@@ -429,6 +452,9 @@ export function weeklyExportRows(range) {
         referred: a.referrerKey ? 'yes' : 'no',
         delivered_at: o.deliveredAt || null,
         on_time: o.status === 'DELIVERED' ? onTimeOf(o) : null,
+        bags_out: bagOf(o.id)?.out ?? null,
+        bags_returned: bagOf(o.id)?.returned ?? null,
+        refund_reason: refundOf.get(o.id) || null,
       };
     });
   const customers = [...byHouse].map(([k, list]) => {
@@ -440,6 +466,12 @@ export function weeklyExportRows(range) {
       community: list[list.length - 1].address?.communityName || null,
       tower: list[list.length - 1].address?.block || null,
       acquisition_source: att?.acquisitionSource || att?.heardFrom || null,
+      // Tracking Event List properties `current_source` and `whatsapp_consent` (rows 25 and 2).
+      current_source: first.customerId ? currentSourceOf(first.customerId)?.answer || null : null,
+      whatsapp_consent: (() => {
+        const w = first.customerId ? contactPrefsOf(first.customerId).whatsappOptIn : null;
+        return w === true ? 'yes' : w === false ? 'no' : null;
+      })(),
       promoter_id: att?.promoterCode || null,
       referrer_id: att?.referrerId ? householdKey(att.referrerId) : null,
       first_order_date: istDate(first.createdAt),

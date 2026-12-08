@@ -114,7 +114,12 @@ describe('the complaints queue', () => {
     const open = (await queue('?status=OPEN')).body.issues.find((i) => i.order?.id === id);
     const decided = await request(app)
       .post(`/api/v1/admin/orders/${id}/issues/${open.id}`)
-      .send({ status: 'RESOLVED', resolution: 'refunded the coriander' });
+      .send({
+        status: 'RESOLVED',
+        resolution: 'refunded the coriander',
+        outcome: 'REFUND',
+        refundReason: { reason: 'DAMAGED' },
+      });
     expect(decided.status).toBe(200);
 
     expect((await queue()).body.openCount).toBe(before);

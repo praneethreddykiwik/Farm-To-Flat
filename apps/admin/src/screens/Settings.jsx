@@ -13,14 +13,26 @@ import { getOperator, getCredential } from '../lib/auth.js';
 
 const empty = { email: '', phone: '', showEmail: false, showPhone: false };
 
+/** The words for each role on this card. Codes such as VIEWER are never shown to the owner. */
+const ROLE_WORDS = {
+  SUPER_ADMIN: 'Owner',
+  ADMIN: 'Admin',
+  VIEWER: 'View only',
+  PROCUREMENT: 'Procurement',
+  FULFILMENT: 'Fulfilment',
+};
+
 /**
  * Who may open this panel with Google. SUPER_ADMIN only (the API enforces it too). "Owners" come
- * from the server's ADMIN_GOOGLE_EMAILS failsafe and are read-only here; everything added below
- * gets the Admin role, and removing someone cuts their access on their next request.
+ * from the server's ADMIN_GOOGLE_EMAILS failsafe and are read-only here; an address added below
+ * gets the Admin role, or View only (reads orders, households and reports with names, numbers and
+ * flats hidden, changes nothing — for the launch agency). Removing someone cuts their access on
+ * their next request.
  */
 function AdminEmails() {
   const { data, loading, error, reload } = useResource('/admin/admin-emails');
   const [email, setEmail] = useState('');
+  const [role, setRole] = useState('ADMIN');
   const [busy, setBusy] = useState(false);
   const bad = !!email.trim() && !isEmail(email.trim());
 
@@ -29,9 +41,10 @@ function AdminEmails() {
     if (!e || bad) return;
     setBusy(true);
     try {
-      await api.post('/admin/admin-emails', { email: e });
-      toast(`${e} can now sign in`);
+      await api.post('/admin/admin-emails', { email: e, role });
+      toast(`${e} can now sign in${role === 'VIEWER' ? ', view only' : ''}`);
       setEmail('');
+      setRole('ADMIN');
       reload();
     } catch (err) {
       toast(err.message || 'Could not add', 'err');
@@ -66,8 +79,9 @@ function AdminEmails() {
         <h2 className="card__title">Who can access admin</h2>
       </div>
       <p className="muted" style={{ fontSize: 13, marginTop: -4, marginBottom: 8 }}>
-        Only these Google accounts can sign in to the operator panel. Everyone added here gets the
-        Admin role.
+        Only these Google accounts can sign in to the operator panel. Add someone as Admin, or as
+        View only: they can read orders, households and reports, cannot change anything, and never
+        see customers&rsquo; names, phone numbers or flats.
       </p>
 
       {error ? (
@@ -97,7 +111,7 @@ function AdminEmails() {
                   title="Set in server configuration — change it there"
                   style={{ flexShrink: 0 }}
                 >
-                  {o.role === 'SUPER_ADMIN' ? 'Owner' : o.role} · locked
+                  {ROLE_WORDS[o.role] || o.role} · locked
                 </span>
               </div>
             ))}
@@ -113,7 +127,12 @@ function AdminEmails() {
                   borderRadius: 10,
                 }}
               >
-                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{m.email}</span>
+                <span className="hstack" style={{ gap: 8, minWidth: 0 }}>
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{m.email}</span>
+                  <span className="chip" style={{ flexShrink: 0 }}>
+                    {ROLE_WORDS[m.role] || 'Admin'}
+                  </span>
+                </span>
                 <button
                   className="btn btn--ghost"
                   onClick={() => remove(m.email)}
@@ -133,6 +152,25 @@ function AdminEmails() {
 
           <div className="field" style={{ marginTop: 14 }}>
             <label className="field__label">Add an email</label>
+            <div
+              className="hstack"
+              role="radiogroup"
+              aria-label="Access"
+              style={{ gap: 8, marginBottom: 8 }}
+            >
+              {['ADMIN', 'VIEWER'].map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  role="radio"
+                  aria-checked={role === r}
+                  className={`chip${role === r ? ' is-active' : ''}`}
+                  onClick={() => setRole(r)}
+                >
+                  {ROLE_WORDS[r]}
+                </button>
+              ))}
+            </div>
             <div className="hstack" style={{ gap: 10, alignItems: 'flex-start' }}>
               <input
                 className="field__input"

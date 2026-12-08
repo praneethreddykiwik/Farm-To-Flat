@@ -17,6 +17,7 @@ import { createPortal } from 'react-dom';
 import { goUrl } from '../lib/storeLinks.js';
 import { confirmAsk, promptAsk, toast, useResource } from '../lib/useApi.js';
 import { api } from '../lib/api.js';
+import { viewOnlyNow } from '../lib/nav-access.js';
 import { Drawer, ErrorNote, Needed, Stat, TableSkeleton } from '../components/ui.jsx';
 import {
   IconEdit,
@@ -254,13 +255,22 @@ function Promoters() {
                           <button className="btn btn--ghost btn--sm" onClick={() => setCard(p)}>
                             <IconQr size={15} /> QR card
                           </button>
-                          <button className="btn btn--ghost btn--sm" onClick={() => setEditing(p)}>
+                          <button
+                            data-write
+                            className="btn btn--ghost btn--sm"
+                            onClick={() => setEditing(p)}
+                          >
                             <IconEdit size={15} /> Edit
                           </button>
-                          <button className="btn btn--ghost btn--sm" onClick={() => toggle(p)}>
+                          <button
+                            data-write
+                            className="btn btn--ghost btn--sm"
+                            onClick={() => toggle(p)}
+                          >
                             {p.active ? 'Switch off' : 'Switch on'}
                           </button>
                           <button
+                            data-write
                             className="btn btn--ghost btn--icon"
                             style={{ color: 'var(--tomato)' }}
                             onClick={() => remove(p)}
@@ -573,7 +583,12 @@ function QrCardDrawer({ promoter, onClose }) {
           <button className="btn btn--ghost" onClick={() => window.print()} disabled={!svg}>
             <IconPrint size={17} /> Print
           </button>
-          <button className="btn btn--primary" onClick={download} disabled={!svg || saving}>
+          <button
+            data-read
+            className="btn btn--primary"
+            onClick={download}
+            disabled={!svg || saving}
+          >
             <IconDownload size={17} />{' '}
             {saving ? 'Preparing…' : `Download ${QR_THEME_LABEL[theme]} QR`}
           </button>
@@ -650,6 +665,8 @@ const REF_LABEL = {
 const REF_REASON = {
   INVITER_GONE: 'The inviter deleted their account',
   MONTHLY_CAP: 'The inviter reached this month’s limit',
+  BELOW_MINIMUM: 'The first order was below the referral minimum',
+  FIRST_ORDER_CANCELLED: 'The invited first order was cancelled',
 };
 const person = (p) =>
   p?.name || p?.mobileMasked ? (
@@ -784,10 +801,15 @@ function Referrals() {
                     <td>
                       {r.status === 'PENDING' && (
                         <div className="hstack" style={{ gap: 6, justifyContent: 'flex-end' }}>
-                          <button className="btn btn--ghost btn--sm" onClick={() => voidRef(r)}>
+                          <button
+                            data-write
+                            className="btn btn--ghost btn--sm"
+                            onClick={() => voidRef(r)}
+                          >
                             Void
                           </button>
                           <button
+                            data-write
                             className="btn btn--ghost btn--sm"
                             style={{ color: 'var(--tomato)' }}
                             onClick={() => removeRef(r)}
@@ -986,6 +1008,7 @@ function Waitlist() {
                               Approve
                             </button>
                             <button
+                              data-write
                               className="btn btn--ghost btn--sm"
                               disabled={deciding === w.id}
                               onClick={async () =>
@@ -998,10 +1021,15 @@ function Waitlist() {
                             </button>
                           </>
                         )}
-                        <button className="btn btn--ghost btn--sm" onClick={() => setEditing(w)}>
+                        <button
+                          data-write
+                          className="btn btn--ghost btn--sm"
+                          onClick={() => setEditing(w)}
+                        >
                           <IconEdit size={15} /> Edit
                         </button>
                         <button
+                          data-write
                           className="btn btn--ghost btn--icon"
                           style={{ color: 'var(--tomato)' }}
                           onClick={() => remove(w)}
@@ -1284,6 +1312,7 @@ function InviteRewards() {
       </div>
       <label className="check" style={{ marginBottom: 14 }}>
         <input
+          disabled={viewOnlyNow()}
           type="checkbox"
           checked={f.referralEnabled}
           onChange={(e) => setF((x) => ({ ...x, referralEnabled: e.target.checked }))}
@@ -1294,6 +1323,7 @@ function InviteRewards() {
         <div className="field">
           <label className="field__label">Reward to the inviter (₹)</label>
           <input
+            disabled={viewOnlyNow()}
             className="field__input"
             inputMode="decimal"
             value={f.referrer}
@@ -1304,6 +1334,7 @@ function InviteRewards() {
         <div className="field">
           <label className="field__label">Welcome credit for the new customer (₹)</label>
           <input
+            disabled={viewOnlyNow()}
             className="field__input"
             inputMode="decimal"
             value={f.referee}
@@ -1314,6 +1345,7 @@ function InviteRewards() {
         <div className="field">
           <label className="field__label">Most rewards per inviter, per month</label>
           <input
+            disabled={viewOnlyNow()}
             className="field__input"
             inputMode="numeric"
             value={f.cap}
@@ -1399,6 +1431,7 @@ function GrowthSettings() {
       <div className="field" style={{ maxWidth: 300 }}>
         <label className="field__label">Households needed before a community is ready</label>
         <input
+          disabled={viewOnlyNow()}
           className="field__input"
           inputMode="numeric"
           value={f.waitlistOpenAt}
@@ -1415,6 +1448,7 @@ function GrowthSettings() {
       </div>
       <label className="check">
         <input
+          disabled={viewOnlyNow()}
           type="checkbox"
           checked={f.askHeardFrom}
           onChange={(e) => setF((x) => ({ ...x, askHeardFrom: e.target.checked }))}

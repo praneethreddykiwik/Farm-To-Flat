@@ -2763,3 +2763,29 @@ textarea.field__input {
   color: var(--ink-3);
   margin-top: 12px;
 }
+
+/* ── View only (the launch agency) ───────────────────────────────────────────────────────────────
+   The server refuses every change from this role and the API client refuses before sending, so
+   these rules are about not offering a button that cannot work. Edit controls are hidden by
+   [data-write]; a primary button is a change by default (Save, Add, Approve…), so it is hidden
+   unless it is marked [data-read] (Download, Apply). */
+.viewonly-note {
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--hairline);
+  background: color-mix(in srgb, var(--sprout) 10%, transparent);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.view-only [data-write],
+.view-only .main .btn--primary:not([data-read]),
+.view-only .main .btn--accent:not([data-read]),
+.view-only .drawer__foot :is(button, input, select, textarea):not([data-read]) {
+  display: none !important;
+}
+.view-only fieldset[disabled] {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}

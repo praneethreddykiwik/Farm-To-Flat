@@ -19,10 +19,12 @@ const PAGE_API = {
   '/customers': '/customers',
   '/procurement': '/procurement',
   '/fulfilment': '/orders',
+  '/bags': '/bags',
   '/feedback': '/feedback/reviews',
   '/tickets': '/tickets',
   '/stats': '/analytics',
   '/growth': '/growth/settings',
+  '/leaderboard': '/leaderboard',
   '/insights': '/insights',
   '/report': '/business',
   '/finance': '/finance',
@@ -50,6 +52,43 @@ describe('admin menu matches the server’s role rules', () => {
       '/admin',
       '/orders',
       '/fulfilment',
+    ]);
+  });
+
+  // View only (Rapture7 agency, Build List item 7): the menu shows exactly the pages whose data the
+  // server will read back to it. Two pages differ from the table above on purpose: the weekly
+  // report reads /report/weekly (the viewer is refused the rest of /business), and the packing
+  // board is left out even though it reads /orders, because everything on it is a write.
+  it('the view-only role sees the read pages and nothing else', () => {
+    const viewerApi = { ...PAGE_API, '/report': '/report/weekly' };
+    const pages = Object.keys(PAGE_API).filter((p) => mayOpenPage(p, 'VIEWER'));
+    for (const page of Object.keys(PAGE_API)) {
+      if (page === '/fulfilment') continue;
+      expect([page, mayOpenPage(page, 'VIEWER')]).toEqual([
+        page,
+        roleMayAccess('VIEWER', viewerApi[page], 'GET'),
+      ]);
+    }
+    expect(mayOpenPage('/fulfilment', 'VIEWER')).toBe(false);
+    expect(pages).toEqual([
+      '/admin',
+      '/catalog',
+      '/pricing',
+      '/coupons',
+      '/communities',
+      '/demand',
+      '/orders',
+      '/customers',
+      '/procurement',
+      '/bags',
+      '/feedback',
+      '/stats',
+      '/growth',
+      '/leaderboard',
+      '/insights',
+      '/report',
+      '/finance',
+      '/charges',
     ]);
   });
 

@@ -26,6 +26,10 @@ export const api = createApi({
     'Waitlist',
     'Review',
     'Tickets',
+    'Onboarding',
+    'Leaderboard',
+    'Nudges',
+    'Bags',
   ],
   endpoints: (b) => ({
     // ---- auth ----
@@ -276,6 +280,8 @@ export const api = createApi({
       invalidatesTags: ['Cart', 'Orders', 'Wallet', 'Windows', 'Me'],
     }),
     getOrders: b.query({ query: () => '/orders', providesTags: ['Orders'] }),
+    /** Reusable bags still with this household (Build List row 4). Refreshed with the orders. */
+    getMyBags: b.query({ query: () => '/me/bags', providesTags: ['Bags', 'Orders'] }),
     getOrder: b.query({
       query: (id) => `/orders/${id}`,
       providesTags: (r, e, id) => [{ type: 'Orders', id }, 'Orders'],
@@ -374,6 +380,21 @@ export const api = createApi({
       query: (body) => ({ url: '/meals/plan', method: 'PUT', body }),
       invalidatesTags: ['Meals'],
     }),
+    // Rapture7 row 8: the planner's "Just me" / "My family" choice, per account (numbers only).
+    // The save's reply is written straight into the cached copy: one source for every screen.
+    mealHousehold: b.query({ query: () => '/meals/household' }),
+    mealHouseholdSave: b.mutation({
+      query: (body) => ({ url: '/meals/household', method: 'PUT', body }),
+      async onQueryStarted(_body, { dispatch, queryFulfilled }) {
+        try {
+          const { data } = await queryFulfilled;
+          if (data && 'household' in data)
+            dispatch(api.util.updateQueryData('mealHousehold', undefined, () => data));
+        } catch {
+          /* the screen shows the failure; the cached copy stays what the server last said */
+        }
+      },
+    }),
     mealStreak: b.query({
       query: (today) => `/meals/streak?today=${encodeURIComponent(today)}`,
       providesTags: ['Meals'],
@@ -403,6 +424,20 @@ export const api = createApi({
       providesTags: ['Meals'],
     }),
 
+    // ---- community leaderboard (WP-17) ----
+    getLeaderboard: b.query({ query: () => '/leaderboard', providesTags: ['Leaderboard'] }),
+    getLeaderboardCompare: b.query({
+      query: () => '/leaderboard/compare',
+      providesTags: ['Leaderboard'],
+    }),
+    getLeaderboardProfile: b.query({
+      query: () => '/leaderboard/me',
+      providesTags: ['Leaderboard'],
+    }),
+    saveLeaderboardProfile: b.mutation({
+      query: (body) => ({ url: '/leaderboard/me', method: 'PUT', body }),
+      invalidatesTags: ['Leaderboard'],
+    }),
     // ---- growth (17 Nov 2026 review): invites, promoter codes, waitlist, ratings ----
     getInvite: b.query({ query: () => '/growth/invite', providesTags: ['Growth'] }),
     checkCode: b.mutation({
@@ -415,6 +450,19 @@ export const api = createApi({
     }),
     trackEvent: b.mutation({
       query: ({ name, props }) => ({ url: '/events', method: 'POST', body: { name, props } }),
+    }),
+    // ---- Build List rows 2 and 25 (9 Dec 2026): sign-up answers ----
+    // Notification permission + WhatsApp consent, stored on the server; changeable in Profile.
+    getContactPrefs: b.query({ query: () => '/me/contact-prefs', providesTags: ['Onboarding'] }),
+    saveContactPrefs: b.mutation({
+      query: (body) => ({ url: '/me/contact-prefs', method: 'PUT', body }),
+      invalidatesTags: ['Onboarding'],
+    }),
+    // "Where do you buy vegetables today?" — asked once after joining a community.
+    getCurrentSource: b.query({ query: () => '/me/current-source', providesTags: ['Onboarding'] }),
+    answerCurrentSource: b.mutation({
+      query: (answer) => ({ url: '/me/current-source', method: 'POST', body: { answer } }),
+      invalidatesTags: ['Onboarding'],
     }),
     getFirstOrder: b.query({
       query: () => '/growth/first-order',
@@ -436,6 +484,22 @@ export const api = createApi({
       query: (body) => ({ url: '/growth/community-requests', method: 'POST', body }),
       invalidatesTags: ['Waitlist'],
     }),
+    // ---- Rapture7 rows 9, 10, 22 (9 Dec 2026): second-order offer, reminder mute, tomorrow's
+    // basket. The server alone decides the offer; the app only shows what comes back.
+    getNudges: b.query({ query: () => '/nudges', providesTags: ['Nudges', 'Orders'] }),
+    offerPopupSeen: b.mutation({
+      query: () => ({ url: '/nudges/offer-popup-seen', method: 'POST', body: {} }),
+      invalidatesTags: ['Nudges'],
+    }),
+    setNudgePrefs: b.mutation({
+      query: (body) => ({ url: '/nudges/prefs', method: 'PUT', body }),
+      invalidatesTags: ['Nudges'],
+    }),
+    getTomorrowBasket: b.query({
+      query: (/** @type {string|undefined} */ date) =>
+        `/nudges/tomorrow-basket${date ? `?date=${encodeURIComponent(date)}` : ''}`,
+      providesTags: ['Nudges', 'Orders'],
+    }),
     getReview: b.query({
       query: (orderId) => `/orders/${orderId}/review`,
       providesTags: (_r, _e, id) => [{ type: 'Review', id }],
@@ -448,6 +512,15 @@ export const api = createApi({
 });
 
 export const {
+  useGetLeaderboardQuery,
+  useGetLeaderboardCompareQuery,
+  useGetLeaderboardProfileQuery,
+  useSaveLeaderboardProfileMutation,
+  useGetNudgesQuery,
+  useOfferPopupSeenMutation,
+  useSetNudgePrefsMutation,
+  useGetTomorrowBasketQuery,
+  useLazyGetTomorrowBasketQuery,
   useGetDeletionStatusQuery,
   useRequestDeletionCodeMutation,
   useConfirmDeletionMutation,
@@ -460,6 +533,10 @@ export const {
   usePostInstallSourceMutation,
   useTrackEventMutation,
   useGetFirstOrderQuery,
+  useGetContactPrefsQuery,
+  useSaveContactPrefsMutation,
+  useGetCurrentSourceQuery,
+  useAnswerCurrentSourceMutation,
   useGetWaitlistQuery,
   useJoinWaitlistMutation,
   useLeaveWaitlistMutation,
@@ -502,6 +579,7 @@ export const {
   useGetWindowsQuery,
   usePlaceOrderMutation,
   useGetOrdersQuery,
+  useGetMyBagsQuery,
   useGetOrderQuery,
   useCancelOrderMutation,
   useAddItemsToOrderMutation,
@@ -521,6 +599,8 @@ export const {
   useMealPlanQuery,
   useLazyMealPlanQuery,
   useMealPlanSaveMutation,
+  useMealHouseholdQuery,
+  useMealHouseholdSaveMutation,
   useMealLogMutation,
   useMealCorrectMutation,
   useMealDeleteMutation,

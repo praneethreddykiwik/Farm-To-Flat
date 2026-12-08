@@ -22,6 +22,8 @@ import { addDaysISO, todayISO, weekdayOf } from '../../lib/dates';
 import { shortId } from '../../lib/ids';
 import { handleMeals, resetMockMeals } from './meals';
 import { handlePlaces, mockGeo, resetMockPlaces } from './places';
+import { handleLeaderboard, resetMockLeaderboard } from './leaderboard';
+import { handleNudges, resetMockNudges } from './nudges';
 
 const DEV_OTP = '123456';
 const LATENCY_MS = [180, 420];
@@ -51,6 +53,36 @@ const state = {
   windows: new Map(), // key `${communityId}|${date}|${window}` -> booked count
   notifications: [], // oldest first, as the server stores them
   otp: null,
+  // Build List rows 2 and 25: sign-up answers (notification permission, WhatsApp, current source)
+  onboarding: freshOnboarding(),
+};
+
+function freshOnboarding() {
+  return {
+    whatsappOptIn: null,
+    whatsappAt: null,
+    notifications: null,
+    notificationsAt: null,
+    currentSource: undefined, // undefined = not asked; null = closed with the X; else the key
+  };
+}
+
+/** The mock's "Where do you buy vegetables today?" answers — the server's defaults. */
+export const MOCK_CURRENT_SOURCE = [
+  { key: 'COMMUNITY_VENDOR', label: 'The vendor in my community' },
+  { key: 'VEG_APP', label: 'A vegetable app' },
+  { key: 'SUPERMARKET', label: 'A supermarket or market' },
+  { key: 'OTHER', label: 'Somewhere else' },
+];
+const contactView = () => {
+  const o = state.onboarding;
+  return {
+    whatsappOptIn: o.whatsappOptIn,
+    whatsappAt: o.whatsappAt,
+    notifications: o.notifications,
+    notificationsAt: o.notificationsAt,
+    asked: o.whatsappOptIn !== null || o.notifications !== null,
+  };
 };
 
 function persist() {
@@ -66,6 +98,7 @@ function persist() {
       redemptions: [...state.redemptions],
       windows: [...state.windows.entries()],
       notifications: state.notifications,
+      onboarding: state.onboarding,
     });
   } catch {}
 }
@@ -83,12 +116,15 @@ function persist() {
   state.redemptions = new Set(saved.redemptions || []);
   state.windows = new Map(saved.windows || []);
   state.notifications = saved.notifications || [];
+  state.onboarding = { ...freshOnboarding(), ...(saved.onboarding || {}) };
 })();
 
 /** Test/dev helper: wipe persisted mock state. */
 export function resetMockState() {
   resetMockMeals();
+  resetMockNudges();
   resetMockPlaces();
+  resetMockLeaderboard();
   state.customer = null;
   state.addresses = [];
   state.cart = { items: [], couponCode: null };
@@ -99,6 +135,7 @@ export function resetMockState() {
   state.windows = new Map();
   state.notifications = [];
   state.otp = null;
+  state.onboarding = freshOnboarding();
   if (kv) kv.remove(PERSIST_KEY);
 }
 
@@ -783,6 +820,49 @@ async function route(method, path, body, headers = {}) {
     state.consentPending = false;
     return ok({ ok: true, required: false });
   }
+  // Build List row 2: notification permission + WhatsApp consent (apps/api routes/me.js).
+  if (method === 'GET' && p === '/me/contact-prefs') return ok({ prefs: contactView() });
+  if (method === 'PUT' && p === '/me/contact-prefs') {
+    const NOTIF = ['granted', 'denied', 'not_now'];
+    const b = body || {};
+    const bad =
+      !['signup', 'profile', 'sync'].includes(b.via) ||
+      (b.whatsappOptIn !== undefined && typeof b.whatsappOptIn !== 'boolean') ||
+      (b.notifications !== undefined && !NOTIF.includes(b.notifications)) ||
+      (b.whatsappOptIn === undefined && b.notifications === undefined);
+    if (bad) return err(422, 'VALIDATION', 'Nothing to save.');
+    const now = new Date().toISOString();
+    const o = state.onboarding;
+    if (typeof b.whatsappOptIn === 'boolean' && b.whatsappOptIn !== o.whatsappOptIn)
+      Object.assign(o, { whatsappOptIn: b.whatsappOptIn, whatsappAt: now });
+    if (b.notifications && b.notifications !== o.notifications)
+      Object.assign(o, { notifications: b.notifications, notificationsAt: now });
+    return ok({ prefs: contactView() });
+  }
+  // Build List row 25: "Where do you buy vegetables today?", asked once after joining a community.
+  if (method === 'GET' && p === '/me/current-source') {
+    const cs = state.onboarding.currentSource;
+    return ok({
+      ask: state.addresses.length > 0 && cs === undefined,
+      options: MOCK_CURRENT_SOURCE,
+      answer: cs || null,
+    });
+  }
+  if (method === 'POST' && p === '/me/current-source') {
+    const a = body?.answer ?? null;
+    if (a !== null && !MOCK_CURRENT_SOURCE.some((o) => o.key === a))
+      return err(422, 'VALIDATION', 'Please pick one of the answers shown.');
+    if (!(state.onboarding.currentSource && a === null)) state.onboarding.currentSource = a;
+    return ok({ ok: true, ask: false, answer: state.onboarding.currentSource || null });
+  }
+  // Reusable bags with this household (Build List row 4; mirrors routes/me.js GET /me/bags). The
+  // mock has no driver, so the count is whatever a test put on its delivered orders (none = 0).
+  if (method === 'GET' && p === '/me/bags') {
+    const withYou = state.orders
+      .filter((o) => o.status === 'DELIVERED')
+      .reduce((n, o) => n + Number(o.bagsOut || 0) - Number(o.bagsReturned || 0), 0);
+    return ok({ enabled: true, withYou: Math.max(0, withYou) });
+  }
   if (method === 'GET' && p === '/me') {
     return ok({
       customer: { ...state.customer, hasAddress: state.addresses.length > 0 },
@@ -1257,6 +1337,13 @@ async function route(method, path, body, headers = {}) {
   // growth (17 Nov 2026 review) — invites, codes, waitlist, ratings. In-memory only.
   const growth = handleGrowth(method, p, query, body);
   if (growth) return growth;
+
+  // community leaderboard — its own file too
+  const board = handleLeaderboard(method, p, body, state);
+  if (board) return board;
+  // Rapture7 rows 9, 10, 22: second-order offer, reminder mute, tomorrow's basket
+  const nudges = handleNudges(method, p, query, body, state);
+  if (nudges) return nudges;
 
   // meal tracking — its own file, it is a small world of its own
   const meals = handleMeals(method, p, query, body);

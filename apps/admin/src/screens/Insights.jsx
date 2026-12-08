@@ -29,6 +29,8 @@ import {
 } from 'recharts';
 import { confirmAsk, toast, useResource } from '../lib/useApi.js';
 import { api } from '../lib/api.js';
+import { viewOnlyNow } from '../lib/nav-access.js';
+import { BasketBreakers } from './BasketBreakers.jsx';
 import { Drawer as UiDrawer, ErrorNote, Stat, TableSkeleton } from '../components/ui.jsx';
 import {
   IconClock,
@@ -62,6 +64,7 @@ const TABS = [
   { key: 'offers', label: 'Offers' },
   { key: 'planner', label: 'Meal planner' },
   { key: 'products', label: 'Products' },
+  { key: 'baskets', label: 'Baskets' },
 ];
 
 const COLORS = ['#1e7a4c', '#2c7fc0', '#d89b1a', '#d9532b', '#6a3fb0', '#9fd12c', '#7c8781'];
@@ -91,6 +94,8 @@ export function Insights() {
       <Tabs tabs={TABS} value={tab} onChange={setTab} />
       {tab === 'products' ? (
         <Products qs={dr.qs} />
+      ) : tab === 'baskets' ? (
+        <BasketBreakers qs={dr.qs} />
       ) : error ? (
         <ErrorNote error={error} onRetry={reload} />
       ) : !data ? (
@@ -101,7 +106,7 @@ export function Insights() {
         <div style={{ opacity: loading ? 0.6 : 1, transition: 'opacity 160ms' }}>
           {tab === 'first' && <FirstOrders a={data.acquisition} />}
           {tab === 'repeat' && <Repeat r={data.repeat} />}
-          {tab === 'routine' && <Routine r={data.routine} onChanged={reload} />}
+          {tab === 'routine' && <Routine r={data.routine} habit={data.habit} onChanged={reload} />}
           {tab === 'promise' && (
             <PromiseTab p={data.promise} reasons={data.delayReasons} onChanged={reload} />
           )}
@@ -470,6 +475,21 @@ function Planner({ p }) {
           </table>
         </div>
       </Card>
+      {p.modes ? (
+        <Card title="Just me or family">
+          <p style={{ fontSize: 14, lineHeight: 1.6 }}>
+            {p.modes.personal + p.modes.family === 0 ? (
+              'No plans were made in this range.'
+            ) : (
+              <>
+                <b>{p.modes.family}</b> {p.modes.family === 1 ? 'plan' : 'plans'} made for a family
+                and <b>{p.modes.personal}</b> for one person.
+              </>
+            )}
+          </p>
+        </Card>
+      ) : null}
+      <PlannerPortions />
       <Card title="Does “Have you tried it?” work?">
         <p style={{ fontSize: 14, lineHeight: 1.6 }}>
           {p.nudge.shown === 0 ? (
@@ -484,6 +504,73 @@ function Planner({ p }) {
         </p>
       </Card>
     </div>
+  );
+}
+
+/**
+ * Rapture7 row 8: how a family meal plan's shopping list counts a child. The app asks the model for
+ * one adult portion per meal and multiplies by adults + children × this share.
+ */
+function PlannerPortions() {
+  const { data, error, reload } = useResource('/admin/business/settings/planner');
+  const [value, setValue] = useState('');
+  const [busy, setBusy] = useState(false);
+  const saved = data?.settings?.childPortion;
+  useEffect(() => {
+    if (saved != null) setValue(String(saved));
+  }, [saved]);
+  if (error) return <ErrorNote error={error} onRetry={reload} />;
+  if (!data) return null;
+  const n = Number(value);
+  const same = value !== '' && n === Number(saved);
+  const save = async () => {
+    if (value === '' || !Number.isFinite(n) || n < 0.3 || n > 1)
+      return toast('A child’s portion must be a number from 0.3 to 1.', 'err');
+    setBusy(true);
+    try {
+      await api.put('/admin/business/settings/planner', { childPortion: n });
+      toast('Saved');
+      reload();
+    } catch (e) {
+      toast(e.message || 'Could not save.', 'err');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const example = Math.round((2 + 2 * (Number.isFinite(n) ? n : 0)) * 100) / 100;
+  return (
+    <Card
+      title="Family plans: a child’s portion"
+      hint="In “My family” mode each meal is planned for one adult portion, so calories stay per person. The shopping list multiplies it by adults + children × this share. A kitchen rule of thumb, not a nutrition target."
+    >
+      <label className="field">
+        <span className="field__label">A child eats this share of an adult portion</span>
+        <div className="hstack" style={{ gap: 8 }}>
+          <input
+            disabled={viewOnlyNow()}
+            type="number"
+            min="0.3"
+            max="1"
+            step="0.05"
+            className="field__input"
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+          />
+          <button
+            data-write
+            className="btn"
+            onClick={save}
+            disabled={busy || same}
+            title={same ? 'Nothing was changed' : undefined}
+          >
+            Save
+          </button>
+        </div>
+        <span className="field__hint">
+          From 0.3 to 1. With this value, 2 adults and 2 children shop for {example} adult portions.
+        </span>
+      </label>
+    </Card>
   );
 }
 
@@ -701,7 +788,118 @@ function ReminderEffect({ e }) {
   );
 }
 
-function Routine({ r, onChanged }) {
+const SLOT_LABEL = {
+  lunch: 'Lunch (1 PM)',
+  tea: 'Evening snack (5 PM)',
+  evening: 'Before dinner (8 PM)',
+  evening_before: 'Tomorrow’s basket',
+  whatsapp_last_call: 'WhatsApp last call',
+  single: 'Single daily reminder (before Dec 2026)',
+};
+const share = (n, p) => (p == null ? '—' : `${num(n)} (${p}%)`);
+
+/** Row 23: orders within 2 hours of each reminder, by time, channel and community. */
+function ReminderLift({ lift }) {
+  if (!lift) return null;
+  const head = (first) => (
+    <thead>
+      <tr>
+        <th>{first}</th>
+        <th className="num">Households reminded</th>
+        <th className="num">Ordered within {lift.windowHours} h</th>
+        <th className="num">Orders in {lift.windowHours} h</th>
+        <th className="num">Orders per household reminded</th>
+      </tr>
+    </thead>
+  );
+  const cells = (g) => (
+    <>
+      <td className="num">{num(g.reminded)}</td>
+      <td className="num">{share(g.orderedHouseholds, g.orderedPct)}</td>
+      <td className="num">{num(g.orders)}</td>
+      <td className="num">{g.ordersPerReminded == null ? '—' : g.ordersPerReminded}</td>
+    </>
+  );
+  return (
+    <Card
+      title="Reminder lift by time, channel and community"
+      pad={false}
+      hint={`Each household reminded counts once per reminder. “Orders in ${lift.windowHours} h” are the orders those households placed in the ${lift.windowHours} hours after their reminder. An order after a reminder is not proof the reminder caused it.`}
+    >
+      {lift.bySlot.length === 0 ? (
+        <div className="muted" style={{ padding: '12px 20px' }}>
+          No reminder has gone out in this range.
+        </div>
+      ) : (
+        <>
+          <div className="table-wrap">
+            <table className="data">
+              {head('Reminder')}
+              <tbody>
+                {lift.bySlot.map((g) => (
+                  <tr key={g.key}>
+                    <td className="data__name">
+                      {SLOT_LABEL[g.slot] || g.slot} ·{' '}
+                      {g.channel === 'whatsapp' ? 'WhatsApp' : 'App notification'}
+                    </td>
+                    {cells(g)}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="table-wrap">
+            <table className="data">
+              {head('Community')}
+              <tbody>
+                {lift.byCommunity.map((g) => (
+                  <tr key={g.key || 'none'}>
+                    <td className="data__name">{g.communityName}</td>
+                    {cells(g)}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </Card>
+  );
+}
+
+/** D3 and D4 (Build List rows 9 and 10). */
+function HabitMeasures({ h }) {
+  if (!h) return null;
+  const tb = h.tomorrowBasket;
+  const so = h.secondOffer;
+  return (
+    <Card
+      title="Tomorrow’s basket and the second-order offer"
+      hint="Tomorrow’s basket: prompts (the in-app sheet or the evening notification, once per household per evening) followed by an order for that morning. Second-order offer: households shown the offer (Home, pop-up, a reminder or the Delivered notification) that then used it."
+    >
+      <div className="vstack" style={{ gap: 6, fontSize: 14 }}>
+        <div>
+          Tomorrow’s basket prompts that became orders:{' '}
+          <b>
+            {tb.prompts
+              ? `${num(tb.converted)} of ${num(tb.prompts)} (${tb.pct}%)`
+              : 'none shown yet'}
+          </b>
+        </div>
+        <div>
+          Households that used the second-order offer:{' '}
+          <b>
+            {so.shown
+              ? `${num(so.used)} of ${num(so.shown)} shown it (${so.pct}%)`
+              : 'nobody shown it yet'}
+          </b>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+function Routine({ r, habit, onChanged }) {
   const communities = r.communities;
   const nameOf = (id) => communities.find((c) => c.id === id)?.name || 'All communities';
   const [f, setF] = useState({ channel: 'WHATSAPP', communityId: '', note: '', at: '' });
@@ -759,11 +957,14 @@ function Routine({ r, onChanged }) {
         />
       )}
       <ReminderEffect e={r.effect} />
+      <ReminderLift lift={r.effect?.lift} />
+      <HabitMeasures h={habit} />
       <Card title="Log a reminder">
         <div className="field__row" style={{ gridTemplateColumns: '1fr 1fr 1fr' }}>
           <div className="field">
             <label className="field__label">Sent by</label>
             <select
+              disabled={viewOnlyNow()}
               className="field__select"
               value={f.channel}
               onChange={(e) => setF((s) => ({ ...s, channel: e.target.value }))}
@@ -778,6 +979,7 @@ function Routine({ r, onChanged }) {
           <div className="field">
             <label className="field__label">To</label>
             <select
+              disabled={viewOnlyNow()}
               className="field__select"
               value={f.communityId}
               onChange={(e) => setF((s) => ({ ...s, communityId: e.target.value }))}
@@ -793,6 +995,7 @@ function Routine({ r, onChanged }) {
           <div className="field">
             <label className="field__label">When (blank = now)</label>
             <input
+              disabled={viewOnlyNow()}
               type="datetime-local"
               className="field__input"
               value={f.at}
@@ -804,6 +1007,7 @@ function Routine({ r, onChanged }) {
           <div className="field" style={{ flex: 1, marginBottom: 0 }}>
             <label className="field__label">Note (optional)</label>
             <input
+              disabled={viewOnlyNow()}
               className="field__input"
               value={f.note}
               maxLength={200}
@@ -870,6 +1074,7 @@ function Routine({ r, onChanged }) {
                     </td>
                     <td className="row-actions-cell">
                       <button
+                        data-write
                         className="btn btn--ghost btn--icon"
                         onClick={() => setEditing(x)}
                         aria-label="Edit reminder"
@@ -877,6 +1082,7 @@ function Routine({ r, onChanged }) {
                         <IconEdit size={15} />
                       </button>
                       <button
+                        data-write
                         className="btn btn--ghost btn--icon"
                         style={{ color: 'var(--tomato)' }}
                         onClick={() => removeReminder(x)}
@@ -983,6 +1189,7 @@ function CapacityRow({ c, onChanged }) {
       <td>
         <div className="hstack" style={{ gap: 6 }}>
           <input
+            disabled={viewOnlyNow()}
             className="field__input cell-input"
             inputMode="numeric"
             value={v}
@@ -1180,6 +1387,7 @@ function DelayEditor({ o, reasons, onChanged }) {
   return (
     <div className="hstack" style={{ gap: 6, flexWrap: 'wrap' }}>
       <select
+        disabled={viewOnlyNow()}
         className="field__select"
         style={{ minWidth: 200, width: 'auto', padding: '7px 10px', fontSize: 13 }}
         value={reason}
@@ -1194,6 +1402,7 @@ function DelayEditor({ o, reasons, onChanged }) {
         ))}
       </select>
       <input
+        disabled={viewOnlyNow()}
         className="field__input"
         style={{ width: 180, padding: '7px 10px', fontSize: 13 }}
         title={note || undefined}
@@ -1208,7 +1417,7 @@ function DelayEditor({ o, reasons, onChanged }) {
         </button>
       )}
       {o.reason && !dirty && (
-        <button className="btn btn--ghost btn--sm" onClick={clear} disabled={busy}>
+        <button data-write className="btn btn--ghost btn--sm" onClick={clear} disabled={busy}>
           Clear
         </button>
       )}
@@ -1447,7 +1656,7 @@ function Products({ qs }) {
                     </span>
                   </span>
                   {p.availability !== 'HIDDEN' && (
-                    <button className="btn btn--ghost btn--sm" onClick={() => park(p)}>
+                    <button data-write className="btn btn--ghost btn--sm" onClick={() => park(p)}>
                       Park product
                     </button>
                   )}
@@ -1514,7 +1723,11 @@ function Products({ qs }) {
                       {p.isActive &&
                         p.availability !== 'HIDDEN' &&
                         data.losers.some((l) => l.id === p.id) && (
-                          <button className="btn btn--ghost btn--sm" onClick={() => park(p)}>
+                          <button
+                            data-write
+                            className="btn btn--ghost btn--sm"
+                            onClick={() => park(p)}
+                          >
                             Park product
                           </button>
                         )}

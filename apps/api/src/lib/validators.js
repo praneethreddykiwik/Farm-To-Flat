@@ -55,3 +55,70 @@ export const floor = z
   .regex(/^(0|[1-9]\d*)?$/, 'Floor must be a number — 0 for the ground floor');
 
 export const shortText = (max = 80) => z.string().trim().max(max);
+
+// ── Leaderboard display name (WP-17, 29a) ────────────────────────────────────
+// The one name other households see on the community board. The app has the same rules
+// (apps/customer/src/lib/validators.js checkDisplayName), so a crafted request cannot store what
+// the screen would refuse. Kept deliberately plain: it must never carry a way to reach someone.
+export const DISPLAY_NAME_MIN = 2;
+export const DISPLAY_NAME_MAX = 24;
+// Strong words only, matched as whole words or inside a word where they cannot be innocent. A short
+// list on purpose: a long one refuses real names (the Scunthorpe problem). Operators can still hide
+// a name from the admin.
+const BLOCKED_WORDS = [
+  'fuck',
+  'shit',
+  'bitch',
+  'bastard',
+  'asshole',
+  'cunt',
+  'whore',
+  'slut',
+  'chutiya',
+  'chutia',
+  'madarchod',
+  'bhenchod',
+  'behenchod',
+  'bhosdi',
+  'gandu',
+  'randi',
+  'harami',
+  'lavda',
+  'lauda',
+  'dengey',
+  'lanja',
+];
+const RESERVED = ['fooducia', 'admin', 'staff', 'support', 'official'];
+
+/** Spaces collapsed and trimmed — what is stored and shown. */
+export const cleanDisplayName = (s) =>
+  String(s ?? '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+/**
+ * Why this display name cannot be used, or null when it can. Plain sentences: the app shows them.
+ * @param {string} raw
+ */
+export function displayNameProblem(raw) {
+  const s = cleanDisplayName(raw);
+  if (s.length < DISPLAY_NAME_MIN) return 'Use at least 2 letters.';
+  if (s.length > DISPLAY_NAME_MAX) return `Keep it to ${DISPLAY_NAME_MAX} characters.`;
+  if (/@/.test(s) || /(https?:|www\.|\.(com|in|net|org|co|io|me|app|xyz|link|ly)\b)/i.test(s))
+    return 'Leave out email addresses and links.';
+  if ((s.match(/\d/g) || []).length > 3) return 'Leave out phone numbers.';
+  if (!/^[\p{L}\p{M}\p{N} .,'&-]+$/u.test(s))
+    return "Use letters, numbers, spaces and . , ' & - only.";
+  const flat = s.toLowerCase().replace(/[^\p{L}\p{M}]/gu, '');
+  if (BLOCKED_WORDS.some((w) => flat.includes(w))) return 'Please choose a friendlier name.';
+  if (RESERVED.some((w) => flat.includes(w))) return 'That name is reserved. Choose another.';
+  return null;
+}
+
+export const displayName = z
+  .string()
+  .transform(cleanDisplayName)
+  .superRefine((v, ctx) => {
+    const why = displayNameProblem(v);
+    if (why) ctx.addIssue({ code: 'custom', message: why });
+  });

@@ -18,7 +18,7 @@
  * When an email column is added, this is the one function that has to start reading it.
  */
 import { ROLE_META } from './roles.js';
-import { listAdminEmails } from '../store.js';
+import { listAdminEmails, listManagedAccess } from '../store.js';
 
 const normalise = (s) =>
   String(s || '')
@@ -48,11 +48,13 @@ export const googleDirectoryEnabled = () =>
  *
  * Two sources, env first: ADMIN_GOOGLE_EMAILS is the failsafe and the only place SUPER_ADMIN is
  * granted, so an owner can never be locked out by edits made in the console. The console-managed
- * list (listAdminEmails) is the editable layer and always resolves to ADMIN.
+ * list (listManagedAccess) is the editable layer and resolves to ADMIN, or to VIEWER for an address
+ * added there as View only. It can never grant SUPER_ADMIN.
  */
 export const roleForEmail = (email) => {
   const e = normalise(email);
   const env = adminDirectory().get(e);
   if (env) return env;
-  return listAdminEmails().includes(e) ? 'ADMIN' : null;
+  const managed = listManagedAccess().find((x) => x.email === e);
+  return managed ? managed.role : null;
 };

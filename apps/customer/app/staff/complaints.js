@@ -31,6 +31,7 @@ import { useStaffRefresh } from '../../src/hooks/useStaffRefresh';
 import { selectLanguage, showToast } from '../../src/features/ui/uiSlice';
 import { selectEffectiveRole } from '../../src/features/role/roleSlice';
 import { t } from '../../src/lib/i18n';
+import { RefundReasonSheet, useStaffOptions } from '../../src/components/StaffDeliveryBits';
 
 const inr = (paise) => `₹${(Number(paise) / 100).toLocaleString('en-IN')}`;
 const title = (s) =>
@@ -80,18 +81,27 @@ export default function StaffComplaints() {
   }, [tab, lang]);
   const { refreshing, onRefresh } = useStaffRefresh(load);
 
-  async function decide(iss, status) {
+  // Put right asks how and why first (Build List row 5): the server refuses it without.
+  const opts = useStaffOptions();
+  const [asking, setAsking] = useState(null); // the issue being put right
+
+  async function decide(iss, status, how = null) {
+    if (status === 'RESOLVED' && !how) {
+      setAsking(iss);
+      return;
+    }
     setBusy(iss.id);
     try {
-      await adminApi.answerIssue(iss.order.id, iss.id, { status });
+      await adminApi.answerIssue(iss.order.id, iss.id, { status, ...(how || {}) });
+      setAsking(null);
       dispatch(
         showToast({
           title: t(status === 'RESOLVED' ? 'staffCmpPutRightDone' : 'staffCmpDeclinedDone', lang),
         }),
       );
       await load();
-    } catch {
-      dispatch(showToast({ title: t('staffUpdateFailed', lang), tone: 'error' }));
+    } catch (e) {
+      dispatch(showToast({ title: e?.message || t('staffUpdateFailed', lang), tone: 'error' }));
     } finally {
       setBusy(null);
     }
@@ -233,6 +243,15 @@ export default function StaffComplaints() {
           })
         )}
       </ScrollView>
+
+      <RefundReasonSheet
+        key={asking?.id || 'none'}
+        visible={!!asking}
+        reasons={opts?.refundReasons || []}
+        busy={!!asking && busy === asking.id}
+        onClose={() => setAsking(null)}
+        onSubmit={(how) => asking && decide(asking, 'RESOLVED', how)}
+      />
 
       {/* Full-screen photo. Tap anywhere to dismiss — nothing else to do here. */}
       <Modal visible={!!zoom} transparent animationType="fade" onRequestClose={() => setZoom(null)}>

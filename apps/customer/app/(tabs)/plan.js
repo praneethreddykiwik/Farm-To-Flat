@@ -40,7 +40,16 @@ import { ScoreBar } from '../../src/components/ScoreBar';
 import { MealCard } from '../../src/components/MealCard';
 import { PlanShoppingList } from '../../src/components/PlanShoppingList';
 import { ProfileSheet } from '../../src/components/ProfileSheet';
-import { useAiPlanMutation, useGetCatalogQuery } from '../../src/api/api';
+import { PlannerModeSheet } from '../../src/components/PlannerModeSheet';
+import {
+  useAiPlanMutation,
+  useGetCatalogQuery,
+  useMealHouseholdQuery,
+  useMealHouseholdSaveMutation,
+} from '../../src/api/api';
+import { selectHousehold, setHousehold } from '../../src/features/household/householdSlice';
+import { familyLabel } from '../../src/lib/familyPlan';
+import { t } from '../../src/lib/i18n';
 import {
   draftSet,
   planScheduled,
@@ -54,7 +63,6 @@ import { showToast, selectLanguage } from '../../src/features/ui/uiSlice';
 import { selectAiVisible } from '../../src/features/role/roleSlice';
 import { generatePlan } from '../../src/lib/ai';
 import { track } from '../../src/lib/tracking';
-import { t } from '../../src/lib/i18n';
 import { NUTRITION_SOURCE } from '../../src/lib/nutrition';
 import { scheduleOrderReminders } from '../../src/lib/reminders';
 import {
@@ -107,6 +115,62 @@ export default function Plan() {
   const scheduleSheet = useRef(null);
   const scrollRef = useRef(null);
   const profileReady = !!profile.age;
+
+  // Rapture7 row 8: "Just me" or "My family", kept on the account (GET/PUT /meals/household).
+  // null = not chosen yet: asked once, at first use; changeable any time below.
+  const phoneHousehold = useSelector(selectHousehold);
+  const hhQuery = useMealHouseholdQuery(undefined, { skip: !aiVisible });
+  const [saveHousehold, saveHouseholdState] = useMealHouseholdSaveMutation();
+  const planFor = hhQuery.data?.household || null;
+  const chosen = !!planFor;
+  const isFamily = planFor?.mode === 'family';
+  const familySheet = useRef(null);
+  const [askChoice, setAskChoice] = useState(false);
+  const familyInitial = useMemo(
+    () => ({
+      adults: planFor?.adults || phoneHousehold?.adults || 2,
+      children: planFor?.children ?? phoneHousehold?.children ?? 0,
+    }),
+    [planFor?.adults, planFor?.children, phoneHousehold?.adults, phoneHousehold?.children],
+  );
+  const savedFamilyLabel = planFor?.adults
+    ? familyLabel({ mode: 'family', adults: planFor.adults, children: planFor.children }, lang)
+    : '';
+
+  const chooseJustMe = async () => {
+    if (saveHouseholdState.isLoading) return;
+    try {
+      await saveHousehold({ mode: 'personal' }).unwrap();
+      setAskChoice(false);
+      haptic.success();
+      dispatch(showToast({ title: t('fpSavedMe', lang), tone: 'success' }));
+    } catch {
+      haptic.error();
+      dispatch(showToast({ title: t('fpSaveFailed', lang), tone: 'error' }));
+    }
+  };
+  /** Saved on the server first; the phone's own copy follows only once the server said so. */
+  const saveFamily = async ({ adults, children }) => {
+    try {
+      await saveHousehold({ mode: 'family', adults, children }).unwrap();
+      dispatch(setHousehold({ adults, children }));
+      setAskChoice(false);
+      haptic.success();
+      dispatch(
+        showToast({
+          title: t('fpSaved', lang, {
+            label: familyLabel({ mode: 'family', adults, children }, lang),
+          }),
+          tone: 'success',
+        }),
+      );
+      return true;
+    } catch {
+      haptic.error();
+      dispatch(showToast({ title: t('fpSaveFailed', lang), tone: 'error' }));
+      return false;
+    }
+  };
   // Usage for the admin's Meal planner tab. Only for people who can actually use it.
   useFocusEffect(
     useCallback(() => {
@@ -119,6 +183,15 @@ export default function Plan() {
       profileSheet.current?.present();
       return;
     }
+    // Asked once, at first use. If the choice could not be loaded, plan for one person rather than
+    // block the planner on it (the row above says so and offers to try again).
+    if (!chosen && !hhQuery.isError) {
+      setAskChoice(true);
+      haptic.warning();
+      dispatch(showToast({ title: t('fpWhoFor', lang), tone: 'neutral' }));
+      return;
+    }
+    const mode = isFamily ? 'family' : 'personal';
     setBusy(true);
     setError(null);
     haptic.soft();
@@ -132,9 +205,10 @@ export default function Plan() {
         provider: provider || undefined,
         onProgress: setStage,
         serverPlan: (body) => aiPlan(body).unwrap(),
+        household: isFamily ? planFor : { mode: 'personal' },
       });
       dispatch(draftSet(plan));
-      track('plan_generated', { horizon });
+      track('plan_generated', { horizon, mode: plan.household?.mode || mode });
       haptic.success();
       setTimeout(() => scrollRef.current?.scrollTo({ y: 420, animated: true }), 250);
     } catch (e) {
@@ -161,10 +235,17 @@ export default function Plan() {
       days,
       shopping: draft.shopping,
       targets: draft.targets,
+      // Who the plan feeds (mode + two counts + portion factor): the calendar, "Confirm tomorrow"
+      // and the island card order family-sized quantities from it.
+      household: draft.household || { mode: 'personal' },
       reminderIds: [],
     };
     dispatch(planScheduled(entry));
-    track('plan_scheduled', { horizon: entry.horizon, days: entry.days.length });
+    track('plan_scheduled', {
+      horizon: entry.horizon,
+      days: entry.days.length,
+      mode: entry.household.mode === 'family' ? 'family' : 'personal',
+    });
     scheduleSheet.current?.dismiss();
     if (withReminder) {
       const ids = await scheduleOrderReminders(entry);
@@ -304,7 +385,57 @@ export default function Plan() {
 
           <JourneyStrip style={{ marginTop: 16 }} />
 
-          <Label style={{ marginTop: 22, marginBottom: 8 }}>{t('mealPlanFor', lang)}</Label>
+          <Label style={{ marginTop: 22, marginBottom: 8 }}>{t('fpWhoFor', lang)}</Label>
+          {hhQuery.isError && !chosen ? (
+            <Glass radius={radius.md} innerStyle={styles.errorBox}>
+              <AlertTriangle size={18} color={colors.amber} />
+              <Small color={colors.ink2} style={{ flex: 1 }}>
+                {t('fpLoadFailed', lang)}
+              </Small>
+              <Pressy onPress={() => hhQuery.refetch()} haptics="select">
+                <Small color={colors.leafDeep}>{t('fpRetry', lang)}</Small>
+              </Pressy>
+            </Glass>
+          ) : (
+            <>
+              <View style={[styles.chips, askChoice && !chosen ? styles.ask : null]}>
+                <Chip
+                  label={t('fpJustMe', lang)}
+                  selected={chosen && !isFamily}
+                  onPress={chooseJustMe}
+                />
+                <Chip
+                  label={
+                    isFamily && savedFamilyLabel
+                      ? `${t('fpMyFamily', lang)} (${savedFamilyLabel})`
+                      : t('fpMyFamily', lang)
+                  }
+                  selected={isFamily}
+                  onPress={() => familySheet.current?.present()}
+                />
+                {isFamily ? (
+                  <Pressy
+                    onPress={() => familySheet.current?.present()}
+                    haptics="select"
+                    style={{ justifyContent: 'center', paddingHorizontal: 6 }}
+                  >
+                    <Small color={colors.leafDeep}>{t('fpChange', lang)}</Small>
+                  </Pressy>
+                ) : null}
+              </View>
+              {!chosen && !hhQuery.isLoading ? (
+                <Small muted style={{ marginTop: 6 }}>
+                  {t('fpChooseOnce', lang)}
+                </Small>
+              ) : isFamily ? (
+                <Small muted style={{ marginTop: 6 }}>
+                  {t('fpFamilyNote', lang, { share: planFor.childPortion ?? 0.6 })}
+                </Small>
+              ) : null}
+            </>
+          )}
+
+          <Label style={{ marginTop: 18, marginBottom: 8 }}>{t('mealPlanFor', lang)}</Label>
           <View style={styles.chips}>
             {HORIZONS.map(([k, l]) => (
               <Chip
@@ -383,6 +514,7 @@ export default function Plan() {
                         : t('mealProfileMealsADay', lang, { n: mealsPerDay }),
                   },
                 )}
+                {isFamily && savedFamilyLabel ? ` · ${savedFamilyLabel}` : ''}
               </Small>
             ) : null}
           </View>
@@ -499,6 +631,7 @@ export default function Plan() {
               <PlanShoppingList
                 shopping={draft.shopping}
                 productsById={productsById}
+                household={draft.household}
                 onSchedule={() => scheduleSheet.current?.present()}
               />
 
@@ -521,6 +654,7 @@ export default function Plan() {
       </KeyboardAvoidingView>
 
       <ProfileSheet ref={profileSheet} />
+      <PlannerModeSheet ref={familySheet} initial={familyInitial} onSave={saveFamily} />
 
       {/* Explicit snapPoints: dynamic sizing + the horizontal date strip inside computes a 0-height
           sheet on Android, so "Add to calendar" appeared to do nothing. A fixed height presents reliably. */}
@@ -613,6 +747,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  ask: {
+    padding: 6,
+    margin: -6,
+    borderRadius: radius.md,
+    borderWidth: 1.5,
+    borderColor: colors.amber,
+  },
   inputWrap: { padding: 14 },
   input: {
     fontFamily: fonts.body,

@@ -28,7 +28,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { asyncHandler, fail } from '../../http.js';
 import { validateBody } from '../../validate.js';
-import { listOrders } from '../../store.js';
+import { getOrder, listOrders } from '../../store.js';
 import {
   flushWallet,
   getCustomer,
@@ -48,6 +48,8 @@ import {
   scheduledDeletion,
 } from '../../lib/account-deletion.js';
 import { recordAction } from '../../lib/audit.js';
+import { contactPrefsView } from '../../lib/contact-prefs.js';
+import { currentSourceLabelOf } from '../../lib/current-source.js';
 import {
   customerBook,
   historyLine,
@@ -56,6 +58,15 @@ import {
   ordersByCustomer,
   summarise,
 } from '../../lib/customer-history.js';
+
+import {
+  RefundReasonInput,
+  checkRefundReason,
+  recordRefundReason,
+  refundReasonsForCustomer,
+} from '../../lib/refund-reasons.js';
+import { bagBalances } from '../../lib/bags.js';
+import { track } from '../../lib/events.js';
 
 export const adminCustomersRouter = Router();
 
@@ -121,6 +132,16 @@ adminCustomersRouter.get(
   }),
 );
 
+/**
+ * What the customer chose at sign-up (Build List rows 2 and 25): notifications, WhatsApp, and where
+ * they bought vegetables before. Only for a real account — guest keys have none. No personal data.
+ */
+const signupAnswers = (customerId) => {
+  const c = customerId ? getCustomer(customerId) : null;
+  if (!c || isErased(c)) return null;
+  return { ...contactPrefsView(c.id), currentSource: currentSourceLabelOf(c.id) };
+};
+
 /** The customer behind a key, or a 404 — never a hint about whether a key was merely malformed. */
 function find(key) {
   const list = ordersByCustomer(listOrders()).get(key);
@@ -144,6 +165,10 @@ adminCustomersRouter.get(
       customer: summarise(req.params.key, list, getCustomer),
       // Newest first to read; each keeps the number it had in the order they were placed.
       orders: list.map((o, i) => historyLine(o, i + 1)).reverse(),
+      signupAnswers: signupAnswers(list[0].customerId),
+      // Build List rows 4 + 5: every refund or replacement with its reason, and the bags they hold.
+      refundReasons: refundReasonsForCustomer(list[0]?.customerId || null),
+      bagsHeld: bagBalances().get(req.params.key)?.held ?? 0,
     });
   }),
 );
@@ -214,6 +239,9 @@ const accountView = (c) => {
       reason,
       consent,
     })),
+    signupAnswers: signupAnswers(c.id),
+    // Build List row 5: refunds and replacements with the reason picked, newest first.
+    refundReasons: refundReasonsForCustomer(c.id),
   };
 };
 
@@ -307,6 +335,11 @@ const WalletBody = z.object({
   direction: z.enum(['CREDIT', 'DEBIT']),
   amountPaise: z.number().int().min(100).max(500000),
   reason: z.string().trim().min(3).max(140),
+  // Build List row 5: a credit that IS a refund says so, with a reason from the list and (when it
+  // is about one) the order. Without this it is goodwill or a correction, as before.
+  refund: RefundReasonInput.extend({ orderId: z.string().trim().min(1).max(80).optional() })
+    .optional()
+    .nullable(),
 });
 
 adminCustomersRouter.post(
@@ -317,6 +350,17 @@ adminCustomersRouter.post(
     const { direction, amountPaise, reason } = req.body;
     if (direction === 'DEBIT' && amountPaise > getWallet(c.id).balancePaise)
       throw fail(422, 'INSUFFICIENT', 'That is more than the wallet holds.');
+    // Checked before any money moves: the reason must be on the list, the order must be theirs.
+    let refund = null;
+    if (req.body.refund) {
+      if (direction !== 'CREDIT')
+        throw fail(422, 'VALIDATION', 'Only a credit can be marked as a refund.');
+      const picked = checkRefundReason(req.body.refund);
+      const order = req.body.refund.orderId ? getOrder(req.body.refund.orderId) : null;
+      if (req.body.refund.orderId && (!order || order.customerId !== c.id))
+        throw fail(422, 'ORDER_NOT_THEIRS', 'That order is not one of this customer’s.');
+      refund = { ...picked, order };
+    }
     const entry = ledgerPush(
       c.id,
       direction,
@@ -333,8 +377,39 @@ adminCustomersRouter.post(
       staff: req.staff,
       action: direction === 'CREDIT' ? 'WALLET_CREDITED' : 'WALLET_DEBITED',
       target: c.id,
-      details: { amountPaise, reason, entry: entry.id },
+      details: {
+        amountPaise,
+        reason,
+        entry: entry.id,
+        ...(refund
+          ? { refundReason: refund.reason, orderNumber: refund.order?.orderNumber || null }
+          : {}),
+      },
     });
+    if (refund) {
+      await recordRefundReason({
+        order: refund.order,
+        customerId: c.id,
+        kind: 'WALLET_CREDIT',
+        reason: refund.reason,
+        note: refund.note,
+        amountPaise,
+        staff: req.staff,
+        soft: true,
+      });
+      if (refund.order)
+        track(
+          'order_refunded',
+          {
+            order_id: refund.order.id,
+            reason: refund.reason,
+            amount: amountPaise,
+            kind: 'wallet_credit',
+            to: 'wallet',
+          },
+          { customerId: c.id },
+        );
+    }
     res.status(201).json({ account: accountView(getCustomer(c.id)) });
   }),
 );

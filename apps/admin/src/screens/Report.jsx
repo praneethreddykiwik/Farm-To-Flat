@@ -17,6 +17,7 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { confirmAsk, toast, useResource } from '../lib/useApi.js';
 import { api } from '../lib/api.js';
+import { viewOnlyNow } from '../lib/nav-access.js';
 import { Drawer as UiDrawer, ErrorNote, Needed, Stat, TableSkeleton } from '../components/ui.jsx';
 import {
   IconDownload,
@@ -30,7 +31,7 @@ import {
 } from '../components/icons.jsx';
 import { Bar, SetupBanner, Tabs, addDays, istToday, pctText } from '../components/business.jsx';
 import { EventSwitches, LinksTab, MoreSettings, deleteEvent } from './ReportControls.jsx';
-import { dateTime, inrSigned, shortDate, titleCase } from '../lib/format.js';
+import { dateTime, inr, inrSigned, shortDate, titleCase } from '../lib/format.js';
 
 /**
  * Drawers are portalled to <body>: the cards they open from are their own stacking layers, so a
@@ -168,7 +169,7 @@ function WeeklyReport({ week }) {
           Generated {dateTime(r.generatedAt)}. Households in the export are one-way keys — no names,
           phone numbers or flats.
         </p>
-        <button className="btn btn--primary" onClick={exportXlsx} disabled={busy}>
+        <button className="btn btn--primary" data-read onClick={exportXlsx} disabled={busy}>
           <IconDownload size={17} /> {busy ? 'Preparing…' : 'Download weekly export (.xlsx)'}
         </button>
       </div>
@@ -314,6 +315,25 @@ function WeeklyReport({ week }) {
         </Card>
       </div>
 
+      <div className="grid-2 grid-2--even">
+        <Card
+          title="3 · Second order within 30 days, by where they bought vegetables before"
+          hint="Their answer to “Where do you buy vegetables today?”, asked once after they join their community. Judged once 30 days have passed since the first delivery."
+        >
+          <CurrentSourceTable rows={r.secondOrder.byCurrentSource || []} />
+        </Card>
+        <Card
+          title="Who we can reach"
+          hint={
+            r.reach?.stored === false
+              ? 'The answers cannot be saved until the OpsRecord table is set up, so these counts mean nothing yet.'
+              : 'Every account today, not only this week. Reminders reach only households that allowed notifications; offers and reminders on WhatsApp go only to those who ticked the box.'
+          }
+        >
+          <ReachTable reach={r.reach} />
+        </Card>
+      </div>
+
       <div className="stat-grid stagger">
         <Stat
           icon={<IconRupee size={20} />}
@@ -366,7 +386,18 @@ function WeeklyReport({ week }) {
           title="9 · Refunds and replacements"
           hint={`${r.refunds.refundedOrReplaced} of ${r.refunds.delivered} delivered orders (${pctText(r.refunds.ratePct)}).`}
         >
-          <KeyTable rows={r.refunds.byReason} label="Reason" value="Orders" keyFmt={refundReason} />
+          <RefundsByReason r={r.refunds.reasons} />
+          <details style={{ marginTop: 10 }}>
+            <summary className="muted" style={{ fontSize: 12.5, cursor: 'pointer' }}>
+              From the event log (includes refunds before reasons were asked)
+            </summary>
+            <KeyTable
+              rows={r.refunds.byReason}
+              label="Reason"
+              value="Orders"
+              keyFmt={refundReason}
+            />
+          </details>
         </Card>
       </div>
 
@@ -411,7 +442,69 @@ const REFUND_REASON = {
   OTHER: 'Something else',
   COMPLAINT: 'Complaint, no reason picked',
   CANCELLED: 'Order cancelled',
+  // The reasons an operator picks (Build List row 5; editable in Settings below).
+  ITEM_MISSING: 'Item missing',
+  SHORT_WEIGHT: 'Short weight',
+  LATE_DELIVERY: 'Late delivery',
+  CUSTOMER_CANCELLED: 'Cancelled by customer',
+  WE_CANCELLED: 'Cancelled by us',
+  PAYMENT_PROBLEM: 'Payment problem',
 };
+
+/**
+ * "Refunds by reason" (Build List row 5): what the operators picked whenever money or a
+ * replacement went back this week — times, how many were replacements, and the money.
+ */
+function RefundsByReason({ r }) {
+  if (!r || !r.byReason?.length)
+    return (
+      <div className="empty" style={{ padding: '20px 12px' }}>
+        No refunds or replacements with a reason this week.
+      </div>
+    );
+  return (
+    <div className="table-wrap">
+      <table className="data">
+        <thead>
+          <tr>
+            <th>Refunds by reason</th>
+            <th style={{ textAlign: 'right' }}>Times</th>
+            <th style={{ textAlign: 'right' }}>Replacements</th>
+            <th style={{ textAlign: 'right' }}>Money back</th>
+          </tr>
+        </thead>
+        <tbody>
+          {r.byReason.map((x) => (
+            <tr key={x.reason}>
+              <td>{x.label}</td>
+              <td style={{ textAlign: 'right' }} className="mono">
+                {x.count}
+              </td>
+              <td style={{ textAlign: 'right' }} className="mono">
+                {x.replacements}
+              </td>
+              <td style={{ textAlign: 'right' }} className="mono">
+                {inr(x.amountPaise)}
+              </td>
+            </tr>
+          ))}
+          <tr>
+            <td>
+              <b>All</b>
+            </td>
+            <td style={{ textAlign: 'right' }} className="mono">
+              <b>{r.total}</b>
+            </td>
+            <td />
+            <td style={{ textAlign: 'right' }} className="mono">
+              <b>{inr(r.amountPaise)}</b>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  );
+}
 const refundReason = (k) => REFUND_REASON[k] || titleCase(k);
 
 const typeLabel = (t) =>
@@ -421,6 +514,80 @@ const typeLabel = (t) =>
     LAUNCH_SECOND: 'launch offer, 2nd order',
     REFERRAL_CREDIT: 'neighbour invite credits',
   })[t] || String(t).toLowerCase();
+
+/** Report D6: second order within 30 days, by the "where do you buy vegetables" answer. */
+function CurrentSourceTable({ rows }) {
+  if (!rows.length)
+    return (
+      <div className="empty" style={{ padding: '20px 12px' }}>
+        No first deliveries yet.
+      </div>
+    );
+  return (
+    <div className="table-wrap">
+      <table className="data">
+        <thead>
+          <tr>
+            <th>Bought vegetables at</th>
+            <th style={{ textAlign: 'right' }}>Households</th>
+            <th style={{ textAlign: 'right' }}>Within 30 days</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((x) => (
+            <tr key={x.key}>
+              <td>{x.key}</td>
+              <td style={{ textAlign: 'right' }} className="mono">
+                {x.households}
+              </td>
+              <td style={{ textAlign: 'right' }} className="mono">
+                {x.eligible30
+                  ? `${x.hit30}/${x.eligible30} · ${pctText(x.within30Pct)}`
+                  : 'Too early'}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Build List row 2: how many households allowed notifications, and WhatsApp. */
+function ReachTable({ reach }) {
+  if (!reach || !reach.households)
+    return (
+      <div className="empty" style={{ padding: '20px 12px' }}>
+        No accounts yet.
+      </div>
+    );
+  const of = (n) => `${n} of ${reach.households}`;
+  return (
+    <div className="vstack" style={{ gap: 6, fontSize: 14 }}>
+      <Row
+        k={<b>Allowed notifications</b>}
+        v={
+          <b>
+            {of(reach.notificationsAllowed)} · {pctText(reach.notificationsAllowedPct)}
+          </b>
+        }
+      />
+      <Row k="Refused on the phone" v={reach.notificationsRefused} />
+      <Row k="Said “Not now”" v={reach.notificationsNotNow} />
+      <Row k="Not asked yet" v={reach.notificationsUnanswered} />
+      <Row
+        k={<b>Said yes to WhatsApp updates</b>}
+        v={
+          <b>
+            {of(reach.whatsappYes)} · {pctText(reach.whatsappYesPct)}
+          </b>
+        }
+      />
+      <Row k="Said no" v={reach.whatsappNo} />
+      <Row k="Not answered" v={reach.whatsappUnanswered} />
+    </div>
+  );
+}
 
 const Row = ({ k, v }) => (
   <div className="hstack" style={{ justifyContent: 'space-between' }}>
@@ -494,6 +661,7 @@ function CounterSessions({ week }) {
                   <td style={{ overflowWrap: 'anywhere' }}>{s.note || '—'}</td>
                   <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                     <button
+                      data-write
                       className="btn btn--ghost btn--sm"
                       aria-label="Edit session"
                       onClick={() => setEdit(s)}
@@ -501,6 +669,7 @@ function CounterSessions({ week }) {
                       <IconEdit size={15} />
                     </button>
                     <button
+                      data-write
                       className="btn btn--ghost btn--sm"
                       aria-label="Delete session"
                       onClick={() => remove(s)}
@@ -731,6 +900,7 @@ function Events({ week }) {
                     </td>
                     <td style={{ textAlign: 'right' }}>
                       <button
+                        data-write
                         className="btn btn--ghost btn--sm"
                         aria-label="Delete event"
                         onClick={() => deleteEvent(e, reload)}
@@ -763,6 +933,11 @@ function OfferSettings() {
         <LaunchOffer s={offer.data.settings} onSaved={offer.reload} />
         <Capacity s={rep.data.settings} onSaved={rep.reload} />
       </div>
+      <OfferExtras
+        key={JSON.stringify(offer.data.settings)}
+        s={offer.data.settings}
+        onSaved={offer.reload}
+      />
       <MoreSettings />
     </div>
   );
@@ -846,6 +1021,7 @@ function LaunchOffer({ s, onSaved }) {
           {s.enabled ? 'On — customers see it' : 'Off'}
         </span>
         <button
+          data-write
           className={`btn ${s.enabled ? '' : 'btn--primary'}`}
           disabled={busy}
           onClick={async () => {
@@ -873,6 +1049,7 @@ function LaunchOffer({ s, onSaved }) {
         <label className="field">
           <span className="field__label">Orders placed from</span>
           <input
+            disabled={viewOnlyNow()}
             type="date"
             className="field__input"
             value={f.startDate}
@@ -882,6 +1059,7 @@ function LaunchOffer({ s, onSaved }) {
         <label className="field">
           <span className="field__label">Until (inclusive)</span>
           <input
+            disabled={viewOnlyNow()}
             type="date"
             className="field__input"
             value={f.endDate}
@@ -891,6 +1069,7 @@ function LaunchOffer({ s, onSaved }) {
         <label className="field">
           <span className="field__label">First order, % off</span>
           <input
+            disabled={viewOnlyNow()}
             type="number"
             min="0"
             max="50"
@@ -903,6 +1082,7 @@ function LaunchOffer({ s, onSaved }) {
         <label className="field">
           <span className="field__label">2nd order within (days of 1st delivery)</span>
           <input
+            disabled={viewOnlyNow()}
             type="number"
             min="1"
             max="60"
@@ -915,6 +1095,7 @@ function LaunchOffer({ s, onSaved }) {
         <label className="field">
           <span className="field__label">2nd order, % off at or above ₹</span>
           <input
+            disabled={viewOnlyNow()}
             type="number"
             min="0"
             className="field__input"
@@ -926,6 +1107,7 @@ function LaunchOffer({ s, onSaved }) {
         <label className="field">
           <span className="field__label">… % off</span>
           <input
+            disabled={viewOnlyNow()}
             type="number"
             min="0"
             max="50"
@@ -938,6 +1120,7 @@ function LaunchOffer({ s, onSaved }) {
         <label className="field">
           <span className="field__label">… capped at ₹</span>
           <input
+            disabled={viewOnlyNow()}
             type="number"
             min="0"
             className="field__input"
@@ -949,6 +1132,7 @@ function LaunchOffer({ s, onSaved }) {
         <label className="field">
           <span className="field__label">2nd order below the threshold, % off</span>
           <input
+            disabled={viewOnlyNow()}
             type="number"
             min="0"
             max="50"
@@ -970,6 +1154,184 @@ function LaunchOffer({ s, onSaved }) {
         </button>
       </div>
     </Card>
+  );
+}
+
+/**
+ * The rest of the approved offer (Build List rows 10 and 17): its dates per community (six weeks
+ * from each community's launch), the first order's free item, and how the second-order offer is
+ * shown in the app. Every number the app shows comes from these settings, via the server.
+ */
+function OfferExtras({ s, onSaved }) {
+  const communities = useResource('/admin/communities');
+  const products = useResource('/admin/products');
+  const [dates, setDates] = useState(() => ({ ...(s.communityStartDates || {}) }));
+  const [weeks, setWeeks] = useState(String(s.windowWeeks ?? 6));
+  const [gift, setGift] = useState({
+    productId: s.freeItemProductId || '',
+    quantity: String(s.freeItemQuantity ?? 1),
+  });
+  const [busy, setBusy] = useState(false);
+  const send = async (body) => {
+    setBusy(true);
+    await saveSettings('launchOffer', body, onSaved);
+    setBusy(false);
+  };
+  const list = communities.data?.communities || [];
+  const sellable = (products.data?.products || []).filter((p) => p.isActive !== false);
+  const cleanDates = Object.fromEntries(Object.entries(dates).filter(([, v]) => !!v));
+  const datesSame =
+    JSON.stringify(cleanDates) === JSON.stringify(s.communityStartDates || {}) &&
+    Number(weeks) === Number(s.windowWeeks ?? 6);
+  const saveDates = () => {
+    const n = Number(weeks);
+    if (!Number.isInteger(n) || n < 1 || n > 52)
+      return toast('“Weeks from launch” must be a whole number from 1 to 52.', 'err');
+    return send({ communityStartDates: cleanDates, windowWeeks: n });
+  };
+  const giftSame =
+    gift.productId === (s.freeItemProductId || '') &&
+    Number(gift.quantity) === Number(s.freeItemQuantity ?? 1);
+  const saveGift = () => {
+    const q = Number(gift.quantity);
+    if (!gift.productId) return toast('Choose the product to give free.', 'err');
+    if (!(q > 0 && q <= 100))
+      return toast('The free quantity must be more than 0, up to 100.', 'err');
+    return send({ freeItemProductId: gift.productId, freeItemQuantity: q });
+  };
+  const toggle = (key, label) => (
+    <label className="hstack" style={{ gap: 8 }}>
+      <input
+        type="checkbox"
+        checked={s[key] !== false}
+        disabled={viewOnlyNow() || busy}
+        onChange={(e) => send({ [key]: e.target.checked })}
+      />
+      <span>{label}</span>
+    </label>
+  );
+  return (
+    <div className="grid-2 grid-2--even">
+      <Card
+        title="Offer dates per community"
+        hint="A community with a launch date gets the offer for the set number of weeks from that date. A community left empty uses the dates on the Launch offer card."
+      >
+        <div className="vstack" style={{ gap: 10 }}>
+          <label className="field">
+            <span className="field__label">Weeks from launch</span>
+            <input
+              disabled={viewOnlyNow()}
+              type="number"
+              min="1"
+              max="52"
+              className="field__input"
+              value={weeks}
+              onChange={(e) => setWeeks(e.target.value)}
+            />
+            <span className="field__hint">1 to 52 weeks, a whole number (approved: 6)</span>
+          </label>
+          {communities.error ? (
+            <ErrorNote error={communities.error} onRetry={communities.reload} />
+          ) : !communities.data ? (
+            <TableSkeleton rows={3} />
+          ) : list.length === 0 ? (
+            <span className="muted">No communities yet.</span>
+          ) : (
+            list.map((c) => (
+              <label key={c.id} className="hstack" style={{ gap: 8, flexWrap: 'wrap' }}>
+                <span style={{ flex: 1, minWidth: 160 }}>{c.name}</span>
+                <input
+                  disabled={viewOnlyNow()}
+                  type="date"
+                  className="field__input"
+                  style={{ width: 170 }}
+                  value={dates[c.id] || ''}
+                  aria-label={`Launch date for ${c.name}`}
+                  onChange={(e) => setDates((d) => ({ ...d, [c.id]: e.target.value }))}
+                />
+              </label>
+            ))
+          )}
+          <div className="hstack" style={{ justifyContent: 'flex-end' }}>
+            <button
+              className="btn btn--primary"
+              onClick={saveDates}
+              disabled={busy || datesSame}
+              title={datesSame ? 'Nothing was changed' : undefined}
+            >
+              {busy ? 'Saving…' : 'Save dates'}
+            </button>
+          </div>
+        </div>
+      </Card>
+      <Card
+        title="First-order gift and how the offer is shown"
+        hint="The gift is added to a household’s first order at ₹0 while the offer is on — packed and delivered like any item. If the farm’s day limit for it is reached the order goes without it."
+      >
+        <div className="vstack" style={{ gap: 12 }}>
+          <label className="hstack" style={{ gap: 8 }}>
+            <input
+              type="checkbox"
+              checked={!!s.freeItemEnabled}
+              disabled={viewOnlyNow() || busy || (!s.freeItemProductId && !s.freeItemEnabled)}
+              title={!s.freeItemProductId ? 'Save a product first' : undefined}
+              onChange={(e) => send({ freeItemEnabled: e.target.checked })}
+            />
+            <span>Free item with the first order</span>
+          </label>
+          <div className="hstack" style={{ gap: 8, flexWrap: 'wrap' }}>
+            <label className="field" style={{ flex: 2, minWidth: 180 }}>
+              <span className="field__label">Product</span>
+              <select
+                disabled={viewOnlyNow()}
+                className="field__input"
+                value={gift.productId}
+                onChange={(e) => setGift((g) => ({ ...g, productId: e.target.value }))}
+              >
+                <option value="">Choose…</option>
+                {sellable.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field" style={{ flex: 1, minWidth: 100 }}>
+              <span className="field__label">Quantity</span>
+              <input
+                disabled={viewOnlyNow()}
+                type="number"
+                min="0"
+                step="any"
+                className="field__input"
+                value={gift.quantity}
+                onChange={(e) => setGift((g) => ({ ...g, quantity: e.target.value }))}
+              />
+            </label>
+          </div>
+          <div className="hstack" style={{ justifyContent: 'flex-end' }}>
+            <button
+              className="btn"
+              data-write
+              onClick={saveGift}
+              disabled={busy || giftSame}
+              title={giftSame ? 'Nothing was changed' : undefined}
+            >
+              Save gift
+            </button>
+          </div>
+          {toggle(
+            'popupEnabled',
+            'One-time pop-up after the first order (“10% off your next order…”)',
+          )}
+          {toggle('bannerEnabled', 'Home-screen banner with the days left')}
+          {toggle(
+            'deliveredPushEnabled',
+            'Mention the offer on the first “Delivered” notification',
+          )}
+        </div>
+      </Card>
+    </div>
   );
 }
 
@@ -995,6 +1357,7 @@ function Capacity({ s, onSaved }) {
         <label className="field">
           <span className="field__label">Kilos per morning</span>
           <input
+            disabled={viewOnlyNow()}
             type="number"
             min="1"
             className="field__input"

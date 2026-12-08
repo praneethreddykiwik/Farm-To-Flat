@@ -9,11 +9,13 @@
 import { NavLink, useLocation } from 'react-router-dom';
 import {
   IconBasket,
+  IconBox,
   IconBook,
   IconBulb,
   IconLedger,
   IconStar,
   IconTrend,
+  IconTrophy,
   IconCatalog,
   IconChart,
   IconDash,
@@ -48,6 +50,7 @@ const NAV = [
   { to: '/customers', label: 'Customers', icon: IconUsers },
   { to: '/procurement', label: 'Procurement', icon: IconBasket },
   { to: '/fulfilment', label: 'Fulfilment', icon: IconTruck },
+  { to: '/bags', label: 'Bags', icon: IconBox },
   // Feedback holds ratings and the complaints queue; /complaints opens it on that tab.
   { to: '/feedback', label: 'Feedback', icon: IconStar, also: ['/complaints'] },
   // Problems with using the app (not one delivery): raised by customers, answered here.
@@ -55,6 +58,7 @@ const NAV = [
   { to: '/stats', label: 'Statistics', icon: IconChart },
   { section: 'Referrals & reports' },
   { to: '/growth', label: 'Referral program', icon: IconTrend },
+  { to: '/leaderboard', label: 'Leaderboard', icon: IconTrophy },
   { to: '/insights', label: 'Weekly insights', icon: IconBulb },
   { to: '/report', label: 'Friday report', icon: IconChart },
   { to: '/finance', label: 'Finance', icon: IconLedger },

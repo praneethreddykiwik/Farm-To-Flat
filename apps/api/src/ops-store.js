@@ -22,6 +22,8 @@
  *   deletion       an account scheduled for deletion, and when the 60-day grace period ends
  *   settings       small documents of switches: referral reward, waitlist threshold, tax rate
  *   adminRevoked   an operator session that was signed out, kept until the token's own expiry
+ *   currentSource  "Where do you buy vegetables today?" — one household's answer (lib/current-source.js)
+ *   nudgeState     a customer's reminder / tomorrow's-basket choices and one-time offer pop-ups
  *
  * ONE generic table rather than a dozen, because this project creates tables by hand on the
  * production database (no migrations run on deploy) and every new table is a step the owner has to
@@ -81,6 +83,31 @@ export const OPS_KINDS = [
   // in memory, so every deploy started the count again and re-sent "Refund needs a human".
   'staffAlert',
   'refundState',
+  // Rapture7 row 8 (9 Dec 2026): the meal planner's "Just me" / "My family" choice, per account —
+  // the mode and two counts only (lib/planner-household.js)
+  'plannerHousehold',
+  // Rapture7 Build List row 25 (9 Dec 2026): "Where do you buy vegetables today?", one per household
+  'currentSource',
+  // Community leaderboard (WP-17, Leaderboard Strategy v4): a household's opt-in and display name,
+  // a community's unlock state and admin override, a month's winners awaiting approval, and the
+  // households an operator excluded by hand (the agency, a staff member's family).
+  'leaderboardProfile',
+  'leaderboardCommunity',
+  'leaderboardMonth',
+  'leaderboardExclusion',
+  // Rapture7 rows 9, 10, 17, 22 (9 Dec 2026): one row per customer holding their nudge choices
+  // (reminders muted, "tomorrow's basket" off) and what they have already been shown once (the
+  // second-order pop-up, the delivered-offer line). No name, number or flat in it.
+  'nudgeState',
+  // Rapture7 Build List rows 4 + 5 (9 Dec 2026): reusable bags, refund reasons, on-time at the door.
+  //   bagCount       one order's bags: packed, handed over, collected back (id = order id)
+  //   bagAdjust      an admin's correction of a household's bag count, with the note why
+  //   refundReason   why money (or a replacement) went back on an order, from the reasons list
+  //   deliveryTiming when the door code was entered and whether that was by the window's end
+  'bagCount',
+  'bagAdjust',
+  'refundReason',
+  'deliveryTiming',
 ];
 
 /**
@@ -331,6 +358,10 @@ export const SETTINGS_DEFAULTS = {
     askHeardFrom: true,
     // Accept a neighbour's 10-digit mobile number as the referral code (iPhone has no install link).
     mobileReferral: true,
+    // The invited household's first order must be at least this much (before discount) for the
+    // rewards to be paid. The approved offer says ₹300 (Build List row 17); 0 = no minimum. Set in
+    // the admin — kept at 0 in code so live behaviour changes only when the owner changes it.
+    referralMinOrderPaise: 0,
   },
   // The "How did you hear about Fooducia?" question — answers editable in the admin. Keys are what
   // reports group by, so an answer is switched off rather than deleted once it has been used.
@@ -341,6 +372,17 @@ export const SETTINGS_DEFAULTS = {
       { key: 'WHATSAPP', label: 'The Fooducia WhatsApp channel', enabled: true },
       { key: 'NEIGHBOUR', label: 'A neighbour or friend', enabled: true },
       { key: 'RESIDENT_GROUP', label: 'My residents’ group', enabled: true },
+      { key: 'OTHER', label: 'Somewhere else', enabled: true },
+    ],
+  },
+  // Rapture7 Build List row 25: "Where do you buy vegetables today?", asked once after a customer
+  // registers into their community (lib/current-source.js). Keys are what the report groups by.
+  currentSource: {
+    enabled: true,
+    options: [
+      { key: 'COMMUNITY_VENDOR', label: 'The vendor in my community', enabled: true },
+      { key: 'VEG_APP', label: 'A vegetable app', enabled: true },
+      { key: 'SUPERMARKET', label: 'A supermarket or market', enabled: true },
       { key: 'OTHER', label: 'Somewhere else', enabled: true },
     ],
   },
@@ -355,33 +397,157 @@ export const SETTINGS_DEFAULTS = {
     countdownHours: 12,
     repeatBasket: true,
   },
-  // Rapture7 brief, launch offer rules — pending Fooducia's approval, so OFF until switched on.
+  // Rapture7 brief, launch offer rules — approved (Build List row 17), but OFF until the owner
+  // switches it on in the admin: the owner asked that values are changed there, not forced in code.
   launchOffer: {
     enabled: false,
+    // The global window — used for any community without its own launch date below.
     startDate: '2026-12-05',
     endDate: '2027-01-17',
+    // Per community: { [communityId]: 'YYYY-MM-DD' } — the offer runs for `windowWeeks` weeks from
+    // that community's launch date. A community not listed falls back to the global dates.
+    communityStartDates: {},
+    windowWeeks: 6,
     firstOrderPct: 5,
     secondOrderWithinDays: 7,
     secondOrderThresholdPaise: 40000,
     secondOrderPct: 10,
     secondOrderCapPaise: 5000,
     secondOrderLowPct: 5,
+    // Free greens with the first order: a product and quantity added at ₹0. Off until chosen.
+    freeItemEnabled: false,
+    freeItemProductId: null,
+    freeItemQuantity: 1,
+    // How the second-order offer is shown (row 10): a one-time pop-up after the first order, a
+    // home-screen banner with the days left, and a line on the "Delivered" push.
+    popupEnabled: true,
+    bannerEnabled: true,
+    deliveredPushEnabled: true,
   },
-  // The 5 PM "order before the cut-off" reminder (brief: NEXT). Push now; WhatsApp once a template
-  // is approved and WA_TEMPLATE_CUTOFF_REMINDER is set.
+  // LEGACY: the single 5 PM reminder this replaced (kept so a saved document still reads; nothing
+  // sends from it any more). See `cutoffReminders`.
   reminders: {
     enabled: false,
     time: '17:00',
-    title: 'Order by 5:30 for tomorrow morning',
-    body: 'Tell the farm what to pick tonight — your vegetables arrive by breakfast.',
+    title: 'Order by 9 PM for tomorrow morning',
+    body: 'Harvested overnight, packed at dawn, at your door in the morning.',
+  },
+  // Cut-off reminders (Build List row 22, 9 Dec 2026): in-app at lunch, evening snack and before
+  // dinner, the same for everyone, ON — the owner asked to switch them on at these times. Each slot
+  // has its own switch, time and wording in the admin. Keys are fixed (reports group by them).
+  cutoffReminders: {
+    enabled: true,
+    slots: [
+      {
+        key: 'lunch',
+        time: '13:00',
+        enabled: true,
+        title: 'Tomorrow’s vegetables: order by 9 PM',
+        body: 'Harvested overnight, packed at dawn, at your door in the morning.',
+      },
+      {
+        key: 'tea',
+        time: '17:00',
+        enabled: true,
+        title: 'Order by 9 PM for tomorrow morning',
+        body: 'Fill your basket now — at your door 7 to 11 AM.',
+      },
+      {
+        key: 'evening',
+        time: '20:00',
+        enabled: true,
+        title: 'One hour left: order by 9 PM',
+        body: 'Your vegetables for tomorrow morning, at your door 7 to 11 AM.',
+      },
+    ],
+    // At most this many Fooducia reminder pushes a day per household (server-sent ones).
+    maxPerDay: 3,
+    // Nothing between these times (IST). A slot set inside them is not sent.
+    quietFrom: '21:30',
+    quietTo: '07:00',
+    // After this many days in a row of reminders with no tap and no order, only `lastOnlySlot`.
+    // 0 switches the rule off.
+    ignoredDays: 3,
+    lastOnlySlot: 'evening',
+    // Carry the second-order offer (when the household has one) in each reminder (row 10).
+    includeOffer: true,
+    // WhatsApp last call — only if no order and no reminder opened that day, only to households
+    // that agreed to WhatsApp messages, only once the template env var is set.
+    whatsappEnabled: true,
+    whatsappTime: '20:30',
+    whatsappMaxPerWeek: 2,
+    // Minutes after a slot's time it may still go out (a restart at 1:20 PM still sends lunch; at
+    // 6 PM it does not).
+    graceMinutes: 45,
+  },
+  // "Your days" — tomorrow's basket (Build List row 9). The in-app sheet is on; the evening push is
+  // off until the owner switches it on.
+  tomorrowBasket: {
+    enabled: true,
+    homeCard: true,
+    pushEnabled: false,
+    pushTime: '18:30',
   },
   // Counter / capacity numbers the Friday report reads.
   report: {
     capacityKgPerMorning: 100,
   },
+  // Community leaderboard (WP-17, 29a–29i). Every number here is the business's to change.
+  leaderboard: {
+    // Master switch: off hides the board (and its icon) in every community.
+    enabled: true,
+    // A community's board opens by itself once it reaches this many households (29d).
+    unlockAt: 30,
+    // What is counted: REGISTERED = households with a saved address in the community (the owner's
+    // words, 9 Dec); ORDERING = households with a delivered order in the last 30 days (the
+    // strategy document). Shown side by side in the admin either way.
+    unlockBasis: 'REGISTERED',
+    // Rows shown on each board (the strategy: top 10).
+    topN: 10,
+    // A household that has not joined: ANONYMOUS shows "A neighbour in Tower C"; OMIT leaves the
+    // row out (its place is still counted).
+    hiddenRows: 'ANONYMOUS',
+    // The tower picture inside a community (29f) and the community-against-community view.
+    towerBoard: true,
+    compareBoard: true,
+    // 29i: free greens for every household that ordered in all four weeks. Proposal, so off.
+    rewardEveryone: false,
+    // What each place wins (gifts only — no cash, wallet credit or discount). Fooducia decides.
+    giftFirst: '',
+    giftSecond: '',
+    giftThird: '',
+  },
+  // Rapture7 Build List row 4 (9 Dec 2026): reusable bags. The driver's "bags handed over / bags
+  // collected back" at the door, and the packer's count. Optional everywhere; never blocks delivery.
+  bags: {
+    enabled: true,
+    // What the stepper starts at when the packer has not said how many bags went in.
+    defaultPerOrder: 1,
+  },
+  // Rapture7 Build List row 5 (9 Dec 2026): the reasons an operator picks from whenever money (or a
+  // replacement) goes back. Keys are what reports group by, so one that has been used is switched
+  // off rather than deleted (the admin refuses the deletion). `noteRequired`: a short note is needed.
+  refundReasons: {
+    options: [
+      { key: 'DAMAGED', label: 'Damaged / poor quality', enabled: true },
+      { key: 'ITEM_MISSING', label: 'Item missing', enabled: true },
+      { key: 'WRONG_ITEM', label: 'Wrong item', enabled: true },
+      { key: 'SHORT_WEIGHT', label: 'Short weight', enabled: true },
+      { key: 'LATE_DELIVERY', label: 'Late delivery', enabled: true },
+      { key: 'CUSTOMER_CANCELLED', label: 'Cancelled by customer', enabled: true },
+      { key: 'WE_CANCELLED', label: 'Cancelled by us', enabled: true },
+      { key: 'PAYMENT_PROBLEM', label: 'Payment problem', enabled: true },
+      { key: 'OTHER', label: 'Other', enabled: true, noteRequired: true },
+    ],
+  },
   finance: {
     // Estimated income tax on profit, for the "after tax" line. An estimate, not tax advice.
     incomeTaxPct: 25,
+  },
+  // Rapture7 row 8 (9 Dec 2026): a family meal plan's shopping list counts each child as this
+  // share of an adult portion (lib/planner-household.js). 0.3 to 1.
+  planner: {
+    childPortion: 0.6,
   },
 };
 

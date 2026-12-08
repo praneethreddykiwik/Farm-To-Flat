@@ -56,6 +56,7 @@ import { couponState } from '../src/lib/coupon';
 import { CookingGuide } from '../src/components/CookingGuide';
 import { FamilyHint } from '../src/components/FamilyHint';
 import { HouseholdSheet } from '../src/components/HouseholdSheet';
+import { TomorrowBasketPrompt } from '../src/components/TomorrowBasket';
 import { selectHousehold } from '../src/features/household/householdSlice';
 
 /**
@@ -622,6 +623,8 @@ export default function Cart() {
           </View>
         )}
         <HouseholdSheet ref={householdSheet} />
+        {/* Row 9: "same as last Monday / your last order / choose my own" on an empty basket. */}
+        <TomorrowBasketPrompt />
       </BottomSheetModalProvider>
     </GestureHandlerRootView>
   );

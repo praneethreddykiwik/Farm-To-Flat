@@ -21,6 +21,7 @@ import { useStaffRefresh } from '../../src/hooks/useStaffRefresh';
 import { selectEffectiveRole } from '../../src/features/role/roleSlice';
 import { selectLanguage } from '../../src/features/ui/uiSlice';
 import { t, tMsg } from '../../src/lib/i18n';
+import { BagStepper, useStaffOptions } from '../../src/components/StaffDeliveryBits';
 
 const inr = (paise) => `₹${(Number(paise) / 100).toLocaleString('en-IN')}`;
 const title = (s) =>
@@ -102,6 +103,13 @@ export default function StaffFulfilment() {
   // The number pad covers the bottom of the screen, which is exactly where the amount to collect
   // and the confirm button sit — the delivery person could see neither.
   const kb = useKeyboardHeight();
+  // Reusable bags (Build List row 4): the packer's count on a packing card, and "handed over /
+  // collected back" at the door. Optional — never in the way of a delivery.
+  const opts = useStaffOptions();
+  const bagsOn = !!opts?.bags?.enabled;
+  const bagMax = opts?.bags?.max || 20;
+  const bagStart = (o) => o?.bags?.packed ?? opts?.bags?.defaultPerOrder ?? 1;
+  const [packedById, setPackedById] = useState({});
 
   /**
    * Move an order on one step.
@@ -112,11 +120,20 @@ export default function StaffFulfilment() {
    */
   async function advance(o, next) {
     if (next === 'DELIVERED') {
-      setDoor({ id: o.id, order: o, otp: '' });
+      setDoor({ id: o.id, order: o, otp: '', bagsOut: bagStart(o), bagsBack: 0 });
       return;
     }
     setBusy(o.id);
     try {
+      // Leaving the packing bench: the bags it went in. Saved first, but a failure here only says
+      // so — the order still goes out.
+      if (bagsOn && o.status === 'PACKING' && packedById[o.id] != null) {
+        try {
+          await adminApi.bags(o.id, { packed: packedById[o.id] });
+        } catch (e) {
+          setNotice(`${o.orderNumber}: bags not saved (${e?.message || 'try again'})`);
+        }
+      }
       await adminApi.setStatus(o.id, next);
       await load();
     } catch (e) {
@@ -140,6 +157,7 @@ export default function StaffFulfilment() {
       await adminApi.deliver(o.id, {
         ...(o.deliveryOtpPending ? { otp } : {}),
         ...(due > 0 ? { collectedPaise: due } : {}),
+        ...(bagsOn ? { bagsOut: door.bagsOut, bagsReturned: door.bagsBack } : {}),
       });
       setDoor(null);
       setNotice(
@@ -404,6 +422,15 @@ export default function StaffFulfilment() {
                           </View>
                         ) : null}
 
+                        {bagsOn && o.status === 'PACKING' ? (
+                          <BagStepper
+                            label="Bags packed"
+                            value={packedById[o.id] ?? bagStart(o)}
+                            max={bagMax}
+                            onChange={(n) => setPackedById((m) => ({ ...m, [o.id]: n }))}
+                          />
+                        ) : null}
+
                         <View style={styles.actions}>
                           <Pressable style={styles.ghostBtn} onPress={() => call(o)}>
                             <Text style={styles.ghostText}>{t('staffFulCall', lang)}</Text>
@@ -462,6 +489,29 @@ export default function StaffFulfilment() {
               </View>
             ) : null}
 
+            {bagsOn ? (
+              <View style={{ alignSelf: 'stretch', marginTop: 8 }}>
+                <BagStepper
+                  label="Bags handed over"
+                  value={door.bagsOut}
+                  max={bagMax}
+                  onChange={(n) => setDoor((d) => ({ ...d, bagsOut: n }))}
+                />
+                <BagStepper
+                  label="Bags collected back"
+                  value={door.bagsBack}
+                  max={bagMax}
+                  onChange={(n) => setDoor((d) => ({ ...d, bagsBack: n }))}
+                />
+                {Number(door.order.householdBagsHeld) > 0 ? (
+                  <Text style={styles.doorBagHint}>
+                    They already have {door.order.householdBagsHeld} of our bags — ask for them
+                    back.
+                  </Text>
+                ) : null}
+              </View>
+            ) : null}
+
             {door.order.deliveryOtpPending ? (
               <>
                 <Text style={styles.doorAsk}>{t('staffFulAskCode', lang)}</Text>
@@ -511,6 +561,9 @@ export default function StaffFulfilment() {
                     : t('staffFulMarkDelivered', lang)}
               </Text>
             </Pressable>
+            {/* The server's own words when the hand-over was refused (wrong code, short cash).
+                The message was kept in the panel's state but never drawn. */}
+            {door.error ? <Text style={styles.doorError}>{door.error}</Text> : null}
             <Pressable onPress={() => setDoor(null)} style={{ paddingVertical: 10 }}>
               <Text style={styles.doorCancel}>{t('plannerNudgeLater', lang)}</Text>
             </Pressable>
@@ -769,6 +822,7 @@ const styles = StyleSheet.create({
   },
   doorConfirmText: { fontFamily: fonts.bodySemi, fontSize: 15, color: colors.white },
   doorCancel: { fontFamily: fonts.body, fontSize: 13, color: colors.ink3 },
+  doorBagHint: { fontFamily: fonts.body, fontSize: 12.5, color: colors.ink3, marginTop: 8 },
   doorError: {
     fontFamily: fonts.body,
     fontSize: 13,
