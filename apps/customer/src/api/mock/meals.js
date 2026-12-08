@@ -37,11 +37,32 @@ let LOGS = [];
 let seq = 1;
 /** The plan document the app syncs (GET/PUT /meals/plan), as the real API keeps it. */
 let PLAN = null;
+/** The planner's "Just me" / "My family" choice (GET/PUT /meals/household). Numbers only. */
+let HOUSEHOLD = null;
+/** A child's share of an adult portion — the server's default setting (planner.childPortion). */
+const CHILD_PORTION = 0.6;
 
 export function resetMockMeals() {
   LOGS = [];
   seq = 1;
   PLAN = null;
+  HOUSEHOLD = null;
+}
+
+/** The real API's /meals/household reply for a stored choice. */
+function householdOut(h) {
+  if (!h) return { household: null };
+  const family = h.mode === 'family';
+  return {
+    household: {
+      mode: h.mode,
+      adults: h.adults ?? null,
+      children: h.children ?? null,
+      childPortion: CHILD_PORTION,
+      portionFactor: family ? Math.round((h.adults + h.children * CHILD_PORTION) * 100) / 100 : 1,
+      updatedAt: h.updatedAt,
+    },
+  };
 }
 
 /** Per day: the plan, everything logged, and the photo-only estimate — the real /meals/range shape. */
@@ -224,6 +245,22 @@ export function handleMeals(method, p, query, body) {
   if (method === 'PUT' && p === '/meals/plan') {
     PLAN = { ...(body || {}), updatedAt: body?.updatedAt || new Date().toISOString() };
     return json({ ok: true, updatedAt: PLAN.updatedAt });
+  }
+  if (method === 'GET' && p === '/meals/household') return json(householdOut(HOUSEHOLD));
+  if (method === 'PUT' && p === '/meals/household') {
+    const { mode, adults, children } = body || {};
+    const whole = (n, lo, hi) => Number.isInteger(n) && n >= lo && n <= hi;
+    if (mode !== 'personal' && mode !== 'family')
+      return bad(422, 'VALIDATION', 'Choose just me or family.');
+    if (mode === 'family' && (!whole(adults, 1, 12) || !whole(children ?? 0, 0, 12)))
+      return bad(422, 'VALIDATION', 'Say how many adults and children eat at home.');
+    HOUSEHOLD = {
+      mode,
+      adults: mode === 'family' ? adults : (HOUSEHOLD?.adults ?? null),
+      children: mode === 'family' ? (children ?? 0) : (HOUSEHOLD?.children ?? null),
+      updatedAt: new Date().toISOString(),
+    };
+    return json(householdOut(HOUSEHOLD));
   }
   if (method === 'GET' && p === '/meals/foods') {
     const needle = String(query.q || '')

@@ -15,6 +15,7 @@
  */
 import { env } from './env';
 import { NUTRITION, dailyTargets, totalsFor } from './nutrition';
+import { planHousehold } from './familyPlan';
 
 const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions';
 const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/models';
@@ -62,7 +63,16 @@ function languageClause(lang) {
   return `\nLANGUAGE: Write every human-readable value — "title", "summary", each meal "name", every "steps" line and every "cautions" line — in ${name}. Keep the JSON keys, the "slot" values (breakfast/lunch/snack/dinner) and every "productId" EXACTLY as specified in English. Do not translate product ids.`;
 }
 
-function systemPrompt({ profile, targets, horizon, products, lang }) {
+// Rapture7 row 8 — the dev-path twin of the server's familyClause (apps/api/src/lib/planner-household.js).
+function familyClause(h) {
+  if (!h || h.mode !== 'family') return '';
+  const kids = h.children
+    ? ` and ${h.children} ${h.children === 1 ? 'child' : 'children'} (a child eats about ${h.childPortion} of an adult portion)`
+    : '';
+  return `\nHOUSEHOLD: this plan feeds ${h.adults} ${h.adults === 1 ? 'adult' : 'adults'}${kids}, eating together. Choose dishes the whole household can share${h.children ? ', mild enough for children' : ''}. Still give every "grams" figure for ONE adult portion — the app multiplies the shopping list for the household and keeps calories per person.`;
+}
+
+function systemPrompt({ profile, targets, horizon, products, lang, household }) {
   const days = TEMPLATE_DAYS[horizon] || 1;
   const avoidList = [...(profile.excludes || []), profile.avoid]
     .map((s) => String(s || '').trim())
@@ -126,7 +136,7 @@ RESPONSE: JSON only, matching exactly:
     ] }
   ],
   "cautions": [ "only real limitations, e.g. protein target needs pantry pulses; max 3" ]
-}${languageClause(lang)}`;
+}${familyClause(household)}${languageClause(lang)}`;
 }
 
 async function callGroq({ model, key, system, user }) {
@@ -373,7 +383,10 @@ export function normalisePlan(raw, products, /** @type {any} */ targets, horizon
 }
 
 /**
- * @param {{ profile: object, request: string, horizon: 'meal'|'day'|'week'|'month', products: any[], lang?: string, provider?: 'groq'|'gemini', onProgress?: (stage: string) => void, serverPlan?: (body: object) => Promise<any> }} args
+ * `household` (Rapture7 row 8): "Just me" or "My family". The plan's grams stay per ONE adult
+ * portion; plan.household carries the portion factor the shopping list multiplies by — the
+ * server's (its admin setting for a child's share) when the server made the plan.
+ * @param {{ profile: object, request: string, horizon: 'meal'|'day'|'week'|'month', products: any[], lang?: string, provider?: 'groq'|'gemini', onProgress?: (stage: string) => void, serverPlan?: (body: object) => Promise<any>, household?: {mode:'personal'|'family', adults?:number, children?:number, childPortion?:number} }} args
  */
 export async function generatePlan({
   profile,
@@ -384,8 +397,15 @@ export async function generatePlan({
   provider,
   onProgress,
   serverPlan,
+  household,
 }) {
   const targets = dailyTargets(profile);
+  let hh = planHousehold(household);
+  // What the server is sent: the mode and two counts, nothing else.
+  const hhBody =
+    hh.mode === 'family'
+      ? { mode: 'family', adults: hh.adults, children: hh.children }
+      : { mode: 'personal' };
   const say = (m) => onProgress?.(m);
   say(
     horizon === 'month'
@@ -396,7 +416,7 @@ export async function generatePlan({
   );
   const cfg = aiConfig(provider);
   let usedCfg = cfg;
-  const system = systemPrompt({ profile, targets, horizon, products, lang });
+  const system = systemPrompt({ profile, targets, horizon, products, lang, household: hh });
   const user = `Customer request: ${request || 'Plan my meals.'}\nHorizon: ${horizon}. Return JSON only.`;
   let text;
   if (!env.useMocks && !cfg.key) {
@@ -405,10 +425,11 @@ export async function generatePlan({
     // gets the same single-flight 401 refresh as every other call — a raw fetch here 401s with
     // "Please sign in again." because the /ai route is behind requireAuth.
     if (serverPlan) {
-      const data = await serverPlan({ profile, request, horizon, lang });
+      const data = await serverPlan({ profile, request, horizon, lang, household: hhBody });
       text = typeof data?.plan === 'string' ? data.plan : JSON.stringify(data?.plan ?? data);
+      if (data?.household?.mode) hh = planHousehold(data.household, data.household.childPortion);
     } else {
-      text = await callServer({ body: { profile, request, horizon, lang } });
+      text = await callServer({ body: { profile, request, horizon, lang, household: hhBody } });
     }
   } else if (!cfg.key) {
     throw new Error(
@@ -435,5 +456,6 @@ export async function generatePlan({
   const plan = normalisePlan(raw, products, targets, horizon, profile);
   plan.provider = usedCfg.provider;
   plan.model = usedCfg.model;
+  plan.household = hh;
   return plan;
 }

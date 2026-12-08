@@ -471,6 +471,21 @@ function Planner({ p }) {
           </table>
         </div>
       </Card>
+      {p.modes ? (
+        <Card title="Just me or family">
+          <p style={{ fontSize: 14, lineHeight: 1.6 }}>
+            {p.modes.personal + p.modes.family === 0 ? (
+              'No plans were made in this range.'
+            ) : (
+              <>
+                <b>{p.modes.family}</b> {p.modes.family === 1 ? 'plan' : 'plans'} made for a family
+                and <b>{p.modes.personal}</b> for one person.
+              </>
+            )}
+          </p>
+        </Card>
+      ) : null}
+      <PlannerPortions />
       <Card title="Does “Have you tried it?” work?">
         <p style={{ fontSize: 14, lineHeight: 1.6 }}>
           {p.nudge.shown === 0 ? (
@@ -485,6 +500,73 @@ function Planner({ p }) {
         </p>
       </Card>
     </div>
+  );
+}
+
+/**
+ * Rapture7 row 8: how a family meal plan's shopping list counts a child. The app asks the model for
+ * one adult portion per meal and multiplies by adults + children × this share.
+ */
+function PlannerPortions() {
+  const { data, error, reload } = useResource('/admin/business/settings/planner');
+  const [value, setValue] = useState('');
+  const [busy, setBusy] = useState(false);
+  const saved = data?.settings?.childPortion;
+  useEffect(() => {
+    if (saved != null) setValue(String(saved));
+  }, [saved]);
+  if (error) return <ErrorNote error={error} onRetry={reload} />;
+  if (!data) return null;
+  const n = Number(value);
+  const same = value !== '' && n === Number(saved);
+  const save = async () => {
+    if (value === '' || !Number.isFinite(n) || n < 0.3 || n > 1)
+      return toast('A child’s portion must be a number from 0.3 to 1.', 'err');
+    setBusy(true);
+    try {
+      await api.put('/admin/business/settings/planner', { childPortion: n });
+      toast('Saved');
+      reload();
+    } catch (e) {
+      toast(e.message || 'Could not save.', 'err');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const example = Math.round((2 + 2 * (Number.isFinite(n) ? n : 0)) * 100) / 100;
+  return (
+    <Card
+      title="Family plans: a child’s portion"
+      hint="In “My family” mode each meal is planned for one adult portion, so calories stay per person. The shopping list multiplies it by adults + children × this share. A kitchen rule of thumb, not a nutrition target."
+    >
+      <label className="field">
+        <span className="field__label">A child eats this share of an adult portion</span>
+        <div className="hstack" style={{ gap: 8 }}>
+          <input
+            disabled={viewOnlyNow()}
+            type="number"
+            min="0.3"
+            max="1"
+            step="0.05"
+            className="field__input"
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+          />
+          <button
+            data-write
+            className="btn"
+            onClick={save}
+            disabled={busy || same}
+            title={same ? 'Nothing was changed' : undefined}
+          >
+            Save
+          </button>
+        </div>
+        <span className="field__hint">
+          From 0.3 to 1. With this value, 2 adults and 2 children shop for {example} adult portions.
+        </span>
+      </label>
+    </Card>
   );
 }
 

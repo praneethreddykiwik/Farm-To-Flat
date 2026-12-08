@@ -79,8 +79,8 @@ export default function ConfirmDay() {
   const skipped = !!plan?.skipped?.includes(dateISO);
 
   const { shopping, lines } = useMemo(
-    () => orderForMeals(meals, productsById),
-    [meals, productsById],
+    () => orderForMeals(meals, productsById, plan?.household),
+    [meals, productsById, plan?.household],
   );
   const subtotal = lines.reduce((s, l) => s + l.paise, 0);
 
@@ -517,7 +517,12 @@ export default function ConfirmDay() {
             </View>
 
             <Label style={{ marginTop: 24, marginBottom: 8 }}>What we’ll harvest</Label>
-            <PlanShoppingList shopping={shopping} productsById={productsById} compact />
+            <PlanShoppingList
+              shopping={shopping}
+              productsById={productsById}
+              household={plan?.household}
+              compact
+            />
 
             {/* Cash, when the shop takes it for an order this size. The same answer the card gives. */}
             {plan && !alreadyOrdered && !belowMin && slot && quote?.codAllowed ? (

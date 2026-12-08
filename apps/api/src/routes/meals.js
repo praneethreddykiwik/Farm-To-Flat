@@ -12,6 +12,8 @@
  *   GET    /meals/range?from&to        per day: plan, everything logged, and the photo-only estimate
  *   GET    /meals/plan                 the diet plan + profile saved for this account
  *   PUT    /meals/plan                 save them (the app syncs its calendar here)
+ *   GET    /meals/household            the planner's "Just me" / "My family" choice for this account
+ *   PUT    /meals/household            save it (mode + two counts; no names or ages)
  *   POST   /meals/checkin, /meals/:id/photo      the original two-step flow, kept for older app builds
  *
  * A photo goes to a vision model, which names the dishes and guesses the portions. Nothing it says
@@ -57,7 +59,13 @@ import {
   totalsOf,
 } from '../lib/meal-analysis.js';
 import { startMealRetention } from '../lib/meal-retention.js';
-import { getOps, putOps } from '../ops-store.js';
+import { getOps, getSettings, putOps } from '../ops-store.js';
+import {
+  MAX_ADULTS,
+  MAX_CHILDREN,
+  cleanPlannerHousehold,
+  householdForReply,
+} from '../lib/planner-household.js';
 import { addDaysISO, todayISO } from '../lib/dates.js';
 import {
   allowedImageTypes,
@@ -415,6 +423,58 @@ mealsRouter.put(
       updatedAt,
     });
     res.json({ ok: true, updatedAt });
+  }),
+);
+
+// Rapture7 row 8: who the planner plans for — "Just me" or "My family (N adults, M children)".
+// Chosen once in the planner, changeable any time, kept per account so every phone plans alike.
+// Numbers only. Same gate as everything else here (requireMealAccess above).
+function householdReply(doc) {
+  if (!doc) return { household: null };
+  // The counts come back in "Just me" too (kept for switching back); portionFactor is 1 then.
+  return {
+    household: {
+      ...householdForReply(doc, getSettings('planner').childPortion),
+      adults: doc.adults ?? null,
+      children: doc.children ?? null,
+      updatedAt: doc.updatedAt,
+    },
+  };
+}
+mealsRouter.get(
+  '/household',
+  asyncHandler(async (req, res) => {
+    res.json(householdReply(getOps('plannerHousehold', req.customerId)));
+  }),
+);
+mealsRouter.put(
+  '/household',
+  validateBody(
+    z
+      .object({
+        mode: z.enum(['personal', 'family']),
+        adults: z.number().int().min(1).max(MAX_ADULTS).optional(),
+        children: z.number().int().min(0).max(MAX_CHILDREN).optional(),
+      })
+      .strict()
+      .refine((b) => b.mode !== 'family' || b.adults != null, {
+        message: 'Say how many adults eat at home.',
+        path: ['adults'],
+      }),
+  ),
+  asyncHandler(async (req, res) => {
+    const clean = cleanPlannerHousehold(req.body);
+    const prev = getOps('plannerHousehold', req.customerId);
+    // Counts are kept while "Just me" is chosen, so switching back to family needs no re-typing.
+    const doc = {
+      customerId: req.customerId,
+      mode: clean.mode,
+      adults: clean.mode === 'family' ? clean.adults : (prev?.adults ?? null),
+      children: clean.mode === 'family' ? clean.children : (prev?.children ?? null),
+      updatedAt: new Date().toISOString(),
+    };
+    await putOps('plannerHousehold', req.customerId, doc);
+    res.json(householdReply(doc));
   }),
 );
 

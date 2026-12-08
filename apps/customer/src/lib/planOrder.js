@@ -3,14 +3,20 @@
  * "Confirm tomorrow" screen and the Dynamic Island card, so both ask about the same order.
  */
 import { orderQuantityFor } from './nutrition';
+import { portionFactor } from './familyPlan';
 
 /**
+ * `household` (Rapture7 row 8): the plan's "Just me" / "My family" record. The meals' grams are
+ * one adult portion; a family plan orders them × its portion factor (see lib/familyPlan.js).
+ * `shopping` stays per adult portion; `lines` are what to order.
  * @param {any[]|undefined} meals  a planned day's meals
  * @param {Record<string, any>} productsById
+ * @param {any} [household]
  * @returns {{ shopping: { productId: string, grams: number }[],
  *   lines: { p: any, qty: number, paise: number }[] }}
  */
-export function orderForMeals(meals, productsById) {
+export function orderForMeals(meals, productsById, household) {
+  const factor = portionFactor(household);
   /** @type {Record<string, number>} */
   const grams = {};
   for (const m of meals || [])
@@ -20,7 +26,7 @@ export function orderForMeals(meals, productsById) {
     .map((s) => {
       const p = productsById[s.productId];
       if (!p) return null;
-      const qty = orderQuantityFor(p, s.productId, s.grams);
+      const qty = orderQuantityFor(p, s.productId, Math.round(s.grams * factor));
       return { p, qty, paise: Math.round(Number(p.pricePaise) * qty) };
     })
     .filter(Boolean);
