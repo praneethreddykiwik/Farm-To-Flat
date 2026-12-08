@@ -5,7 +5,10 @@ import WidgetKit
 
 @main
 struct OrderIslandBundle: WidgetBundle {
-  var body: some Widget { OrderIslandWidget() }
+  var body: some Widget {
+    OrderIslandWidget()
+    IslandCardWidget()
+  }
 }
 
 private enum Brand {
