@@ -119,3 +119,55 @@ describe('language selection', () => {
       }
   });
 });
+
+describe('first-launch introduction copy', () => {
+  // The introduction is the first thing a new phone shows, in whatever language was just tapped.
+  // A missing line would quietly fall back to English mid-story, so every one must exist in all three.
+  const keys = [
+    'introHeadline',
+    'introSub',
+    'introSkip',
+    'introNext',
+    'introGetStarted',
+    'introStepOf',
+    'introStep1Label',
+    'introStep1Title',
+    'introStep1Body',
+    'introStep2Label',
+    'introStep2Title',
+    'introStep2Body',
+    'introStep3Label',
+    'introStep3Title',
+    'introStep3Body',
+    'introClockTitle',
+    'introClockCenter',
+    'introClockCenterSub',
+    'introEvening',
+    'introYouOrder',
+    'introFirstLight',
+    'introFarmersPick',
+    'introBreakfast',
+    'introAtYourDoor',
+    'introFooter',
+    'chooseLanguage',
+    'continue',
+  ];
+
+  it('has every line in English, Hindi and Telugu', () => {
+    for (const k of keys) {
+      const en = t(k, 'en');
+      expect(en, k).not.toBe(k);
+      for (const lang of ['hi', 'te']) {
+        const s = t(k, lang);
+        expect(s, `${lang}.${k}`).not.toBe(k);
+        // Only the step counter and the footer may share text with English (digits, "/ 3").
+        if (!['introStepOf'].includes(k)) expect(s, `${lang}.${k}`).not.toBe(en);
+      }
+    }
+  });
+
+  it('fills the step number', () => {
+    expect(t('introStepOf', 'en', { n: 2 })).toBe('2 of 3');
+    expect(t('introStepOf', 'te', { n: 3 })).toBe('3 / 3');
+  });
+});
