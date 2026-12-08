@@ -4,11 +4,19 @@
  * current filter as a packing list or driver manifest CSV.
  */
 import { useEffect, useMemo, useState } from 'react';
-import { confirmAsk, promptAsk, toast, usePager, useResource } from '../lib/useApi.js';
+import { promptAsk, toast, usePager, useResource } from '../lib/useApi.js';
 import { api } from '../lib/api.js';
 import { Drawer, ErrorNote, Pager, StatusBadge, TableSkeleton } from '../components/ui.jsx';
 import { IconDownload, IconSearch } from '../components/icons.jsx';
 import { CloseStaleDialog } from '../components/CloseStaleDialog.jsx';
+import {
+  BagStepper,
+  RefundReasonList,
+  askRefundReason,
+  bagLine,
+  useDeliveryOptions,
+} from '../components/RefundReason.jsx';
+import { viewOnlyNow } from '../lib/nav-access.js';
 import { billRows, inr, shortDate, titleCase, ordinal, todayIST, unitWord } from '../lib/format.js';
 import { getCredential, getOperator } from '../lib/auth.js';
 
@@ -359,9 +367,42 @@ export function OrderDrawer({ id, onClose, onChanged }) {
   const due = Number(o?.codDuePaise || 0);
   const atTheDoor = o?.status === 'OUT_FOR_DELIVERY';
   const needsCode = !!o?.deliveryOtpPending;
+  // Reusable bags (Build List row 4): optional, never in the way of the hand-over.
+  const opts = useDeliveryOptions();
+  const bagsOn = !!opts?.bags?.enabled;
+  const [bagsOut, setBagsOut] = useState(/** @type {number|null} */ (null));
+  const [bagsBack, setBagsBack] = useState(0);
+  const [packed, setPacked] = useState(/** @type {number|null} */ (null));
+  const startBags = o?.bags?.packed ?? opts?.bags?.defaultPerOrder ?? 1;
+  const outShown = bagsOut ?? startBags;
+  const packedShown = packed ?? o?.bags?.packed ?? opts?.bags?.defaultPerOrder ?? 1;
+
+  async function savePacked() {
+    setBusy(true);
+    try {
+      await api.post(`/admin/orders/${id}/bags`, { packed: packedShown });
+      toast(`${packedShown} bag${packedShown === 1 ? '' : 's'} packed`);
+      setPacked(null);
+      reload();
+    } catch (e) {
+      toast(e.message || 'Could not save the bags', 'err');
+    } finally {
+      setBusy(false);
+    }
+  }
 
   /** Answer a reported problem. The customer's own words and photos are never rewritten. */
   async function answerIssue(issueId, status) {
+    // Put right: how (refund / replacement / neither) and why, from the list (Build List row 5).
+    let how = null;
+    if (status === 'RESOLVED') {
+      how = await askRefundReason({
+        message: 'How was this put right, and why?',
+        okLabel: 'Next',
+        complaint: true,
+      });
+      if (!how) return;
+    }
     // Cancel must cancel. `prompt` returns null on Cancel and '' on OK-with-nothing, and the old
     // `|| undefined` flattened both to undefined — so a cancelled Decline fell straight through to
     // the POST and the complaint was declined anyway, with no reason attached.
@@ -375,7 +416,11 @@ export function OrderDrawer({ id, onClose, onChanged }) {
     const resolution = answered.trim() || undefined;
     setBusy(true);
     try {
-      await api.post(`/admin/orders/${id}/issues/${issueId}`, { status, resolution });
+      await api.post(`/admin/orders/${id}/issues/${issueId}`, {
+        status,
+        resolution,
+        ...(how || {}),
+      });
       toast(status === 'RESOLVED' ? 'Marked as put right' : 'Report declined');
       reload();
       onChanged?.();
@@ -392,7 +437,10 @@ export function OrderDrawer({ id, onClose, onChanged }) {
       await api.post(`/admin/orders/${id}/deliver`, {
         ...(needsCode ? { otp: otp.trim() } : {}),
         ...(due > 0 ? { collectedPaise: due } : {}),
+        ...(bagsOn ? { bagsOut: outShown, bagsReturned: bagsBack } : {}),
       });
+      setBagsOut(null);
+      setBagsBack(0);
       toast(due > 0 ? `Delivered · ${inr(due)} collected` : 'Delivered');
       setOtp('');
       reload();
@@ -405,17 +453,21 @@ export function OrderDrawer({ id, onClose, onChanged }) {
   }
 
   async function move(status) {
-    // Cancelling refunds the customer at once and cannot be undone: ask first, and say how much.
-    if (
-      status === 'CANCELLED' &&
-      !(await confirmAsk(
-        `Cancel ${o?.orderNumber || 'this order'} and refund ${inr(o?.totalPaise || 0)}? This cannot be undone.`,
-      ))
-    )
-      return;
+    // Cancelling refunds the customer at once and cannot be undone: ask first, say how much, and
+    // ask why (Build List row 5) — the server refuses a cancel without a reason from the list.
+    let why = null;
+    if (status === 'CANCELLED') {
+      why = await askRefundReason({
+        message: `Cancel ${o?.orderNumber || 'this order'} and refund what was paid (up to ${inr(o?.totalPaise || 0)})? This cannot be undone.`,
+        okLabel: 'Cancel and refund',
+        danger: true,
+        defaultReason: o?.cancelRequested ? 'CUSTOMER_CANCELLED' : '',
+      });
+      if (!why) return;
+    }
     setBusy(true);
     try {
-      await api.patch(`/admin/orders/${id}/status`, { status });
+      await api.patch(`/admin/orders/${id}/status`, { status, ...(why || {}) });
       toast(`Moved to ${titleCase(status)}`);
       reload();
       onChanged?.();
@@ -473,6 +525,29 @@ export function OrderDrawer({ id, onClose, onChanged }) {
                 <span style={{ fontSize: 20, fontWeight: 700, color: 'var(--tomato)' }}>
                   {inr(due)}
                 </span>
+              </div>
+            )}
+            {bagsOn && (
+              <div className="vstack" style={{ gap: 6 }}>
+                <BagStepper
+                  id="bags-out"
+                  label="Bags handed over"
+                  value={outShown}
+                  max={opts?.bags?.max || 20}
+                  onChange={setBagsOut}
+                />
+                <BagStepper
+                  id="bags-back"
+                  label="Bags collected back"
+                  value={bagsBack}
+                  max={opts?.bags?.max || 20}
+                  onChange={setBagsBack}
+                />
+                {Number(o?.householdBagsHeld) > 0 && (
+                  <span className="muted" style={{ fontSize: 12 }}>
+                    This household already has {o.householdBagsHeld} of our bags.
+                  </span>
+                )}
               </div>
             )}
             <div className="hstack" style={{ gap: 8 }}>
@@ -746,6 +821,68 @@ export function OrderDrawer({ id, onClose, onChanged }) {
               {inr(o.totalPaise)}
             </span>
           </div>
+
+          {/* Bags, on-time and refund reasons (Build List rows 4 + 5). */}
+          {(bagLine(o.bags) ||
+            o.status === 'DELIVERED' ||
+            (bagsOn && ['CONFIRMED', 'PACKING'].includes(o.status))) && (
+            <div className="glass--flat glass" style={{ padding: 14, marginBottom: 18 }}>
+              {o.status === 'DELIVERED' && (
+                <div style={{ fontSize: 13.5 }}>
+                  Delivered{' '}
+                  {o.deliveredAt
+                    ? new Date(o.deliveredAt).toLocaleString('en-IN', {
+                        day: 'numeric',
+                        month: 'short',
+                        hour: 'numeric',
+                        minute: '2-digit',
+                      })
+                    : ''}{' '}
+                  ·{' '}
+                  {o.onTime === true ? (
+                    <b style={{ color: 'var(--leaf)' }}>on time</b>
+                  ) : o.onTime === false ? (
+                    <b style={{ color: 'var(--tomato)' }}>after the window closed</b>
+                  ) : (
+                    <span className="muted">window not known</span>
+                  )}
+                </div>
+              )}
+              {bagLine(o.bags) && (
+                <div style={{ fontSize: 13.5, marginTop: 4 }}>Bags: {bagLine(o.bags)}</div>
+              )}
+              {Number(o.householdBagsHeld) !== 0 && (
+                <div className="muted" style={{ fontSize: 12.5, marginTop: 2 }}>
+                  Bags with this household now: {o.householdBagsHeld}
+                </div>
+              )}
+              {bagsOn && ['CONFIRMED', 'PACKING'].includes(o.status) && !viewOnlyNow() && (
+                <div className="hstack" style={{ gap: 10, marginTop: 10, flexWrap: 'wrap' }}>
+                  <BagStepper
+                    id="bags-packed"
+                    label="Bags packed"
+                    value={packedShown}
+                    max={opts?.bags?.max || 20}
+                    onChange={setPacked}
+                  />
+                  <button
+                    data-write
+                    className="btn btn--sm btn--primary"
+                    disabled={busy || (packed == null && o.bags?.packed != null)}
+                    onClick={savePacked}
+                  >
+                    Save
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+          {(o.refundReasons || []).length > 0 && (
+            <div style={{ marginBottom: 18 }}>
+              <div className="field__label">Refunds and replacements</div>
+              <RefundReasonList rows={o.refundReasons} />
+            </div>
+          )}
 
           <OrderSource orderId={o.id} />
 

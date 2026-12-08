@@ -435,6 +435,10 @@ const STRINGS = {
     orderNotPlacedTitle: 'Order not placed',
     paidInWallet: 'The amount you paid is in your wallet.',
     paidInWalletBalance: 'The amount you paid is in your wallet. Wallet balance {balance}.',
+    // Reusable bags (Rapture7 Build List row 4, 9 Dec 2026).
+    bagsWithYouTitle: 'Our bags with you: {n}',
+    bagsWithYouBody: 'Please hand them back at your next delivery.',
+    bagsWithYouClose: 'Hide this',
   },
   hi: {
     consentAgreeRich: 'मैंने {privacy} पढ़ ली है और {terms} से सहमत हूँ।',
@@ -809,6 +813,10 @@ const STRINGS = {
     orderNotPlacedTitle: 'ऑर्डर नहीं हुआ',
     paidInWallet: 'आपने जो राशि चुकाई वह आपके वॉलेट में है।',
     paidInWalletBalance: 'आपने जो राशि चुकाई वह आपके वॉलेट में है। वॉलेट बैलेंस {balance}।',
+    // Reusable bags (Rapture7 Build List row 4, 9 Dec 2026).
+    bagsWithYouTitle: 'आपके पास हमारे बैग: {n}',
+    bagsWithYouBody: 'कृपया अगली डिलीवरी पर इन्हें वापस कर दें।',
+    bagsWithYouClose: 'इसे छिपाएँ',
   },
   te: {
     consentAgreeRich: 'నేను {privacy} చదివాను, {terms}కు అంగీకరిస్తున్నాను.',
@@ -1184,6 +1192,10 @@ const STRINGS = {
     orderNotPlacedTitle: 'ఆర్డర్ కాలేదు',
     paidInWallet: 'మీరు చెల్లించిన మొత్తం మీ వాలెట్‌లో ఉంది.',
     paidInWalletBalance: 'మీరు చెల్లించిన మొత్తం మీ వాలెట్‌లో ఉంది. వాలెట్ బ్యాలెన్స్ {balance}.',
+    // Reusable bags (Rapture7 Build List row 4, 9 Dec 2026).
+    bagsWithYouTitle: 'మీ దగ్గర ఉన్న మా బ్యాగులు: {n}',
+    bagsWithYouBody: 'దయచేసి తదుపరి డెలివరీలో వాటిని తిరిగి ఇవ్వండి.',
+    bagsWithYouClose: 'దీన్ని దాచు',
   },
 };
 

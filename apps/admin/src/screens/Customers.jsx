@@ -19,6 +19,7 @@
  * There is no export, and there should not be one: these numbers were given to have vegetables
  * delivered, not to be messaged. Marketing to customers needs a consent nobody has been asked for.
  */
+import { RefundReasonList } from '../components/RefundReason.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { toast, usePager, useResource } from '../lib/useApi.js';
@@ -436,12 +437,26 @@ function CustomerDrawer({ customerKey, reasons, onClose, onAccountChanged }) {
               <h4>Account</h4>
               <AccountPanel
                 customerKey={customerKey}
+                orders={orders}
                 onChanged={() => {
                   // The heading and the figures above come from this drawer's own copy.
                   reload();
                   onAccountChanged?.();
                 }}
               />
+            </section>
+          )}
+
+          {/* Build List rows 4 + 5: bags still with them, and every refund with its reason. */}
+          {(Number(data.bagsHeld) !== 0 || (data.refundReasons || []).length > 0) && (
+            <section className="demand__section">
+              <h4>Bags and refunds</h4>
+              {Number(data.bagsHeld) !== 0 && (
+                <p style={{ margin: '0 0 8px', fontSize: 13.5 }}>
+                  Bags with them now: <b>{data.bagsHeld}</b>
+                </p>
+              )}
+              <RefundReasonList rows={data.refundReasons} showOrder />
             </section>
           )}
 

@@ -51,9 +51,18 @@ import { communityWindows } from '../../lib/windows.js';
 import { cancelOrder } from '../../lib/order-lifecycle.js';
 import { listActions, recordAction } from '../../lib/audit.js';
 import { redactForStaff } from '../../lib/contact-policy.js';
-import { orderNumbers } from '../../lib/customer-history.js';
+import { customerKeyOf, orderNumbers } from '../../lib/customer-history.js';
 import { IS_PROD } from '../../lib/env.js';
 import { assertMayCancelOrders } from './auth.js';
+import { bagBalances, bagSettings, bagsForOrder, recordBags, BAG_MAX } from '../../lib/bags.js';
+import {
+  RefundReasonInput,
+  checkRefundReason,
+  recordRefundReason,
+  refundReasonOptions,
+  refundReasonsForOrder,
+} from '../../lib/refund-reasons.js';
+import { onTimeOf } from '../../lib/delivery-timing.js';
 
 // Orders snapshot the customer name at order time; show the customer's CURRENT name in the operator
 // panel so a profile rename reflects everywhere (falls back to the snapshot for guest/seed orders).
@@ -143,6 +152,42 @@ function transition(orderId, status) {
   return updateOrderStatus(orderId, status);
 }
 
+/**
+ * Build List row 5: why money went back, stored against the order the moment it does. Written
+ * soft — the cancellation (and its refund) has already happened, and a reporting record must not
+ * turn a done refund into an error on the operator's screen. Never throws.
+ * @param {any} req
+ * @param {any} order  the order as it now stands
+ * @param {{ reason: string, note?: string|null }} picked  from checkRefundReason
+ * @param {{ kind?: any, amountPaise?: number|null }} [extra]
+ */
+function keepRefundReason(req, order, picked, { kind = 'CANCEL', amountPaise = null } = {}) {
+  if (!order || !picked) return;
+  recordRefundReason({
+    order,
+    kind,
+    reason: picked.reason,
+    note: picked.note,
+    amountPaise,
+    staff: req.staff,
+    soft: true,
+  }).catch((e) =>
+    // eslint-disable-next-line no-console
+    console.error('[refund-reason] not saved:', e?.message || e),
+  );
+}
+
+/** One order as the console sees it, with its bags, refund reasons and on-time answer (row 4/5). */
+function orderDetail(req, o) {
+  return {
+    ...orderAdmin(viewFor(req)(o)),
+    bags: bagsForOrder(o.id),
+    householdBagsHeld: bagBalances().get(customerKeyOf(o))?.held ?? 0,
+    refundReasons: refundReasonsForOrder(o.id),
+    onTime: onTimeOf(o),
+  };
+}
+
 function applyFilters(orders, q) {
   return orders.filter((o) => {
     if (q.status && o.status !== q.status) return false;
@@ -187,6 +232,9 @@ adminOrdersRouter.get(
     // only orders that were really placed gives the badge to the right one.
     const nos = orderNumbers(all);
     const view = viewFor(req);
+    // Bags (Build List row 4): each order's own count, and what the household already holds — the
+    // driver sees it at the door. One pass over the records for the whole list.
+    const held = bagBalances();
     res.json({
       orders: linkOrderIssuePhotos(
         filtered.map((o) => {
@@ -196,6 +244,8 @@ adminOrdersRouter.get(
             firstOrder: no?.n === 1,
             customerOrderNo: no?.n ?? null,
             customerOrders: no?.of ?? null,
+            bags: bagsForOrder(o.id),
+            householdBagsHeld: held.get(customerKeyOf(o))?.held ?? 0,
           };
         }),
         baseUrlOf(req),
@@ -472,12 +522,76 @@ adminOrdersRouter.get(
   }),
 );
 
+/**
+ * What the delivery and refund screens need to draw themselves (Build List rows 4 + 5): whether
+ * bags are counted and the stepper's starting number, and the refund reasons to pick from. Read
+ * by the admin panel and the staff app; nothing personal in it.
+ */
+adminOrdersRouter.get(
+  '/orders/options',
+  asyncHandler(async (_req, res) => {
+    res.json({
+      bags: { ...bagSettings(), max: BAG_MAX },
+      refundReasons: refundReasonOptions()
+        .filter((o) => o.enabled !== false)
+        .map((o) => ({ key: o.key, label: o.label, noteRequired: !!o.noteRequired })),
+    });
+  }),
+);
+
 adminOrdersRouter.get(
   '/orders/:id',
   asyncHandler(async (req, res) => {
     const o = getOrder(req.params.id);
     if (!o) throw fail(404, 'NOT_FOUND', 'Order not found');
-    res.json({ order: linkOrderIssuePhotos(orderAdmin(viewFor(req)(o)), baseUrlOf(req)) });
+    res.json({ order: linkOrderIssuePhotos(orderDetail(req, o), baseUrlOf(req)) });
+  }),
+);
+
+/**
+ * Bags on one order (Build List row 4): the packer's count (`packed`), or a correction to what the
+ * driver counted at the door (`out`, `returned`). Any of the three; each 0–20. Operators who work
+ * the board (orders / fulfilment) may use it; the View only role cannot (it is a write).
+ */
+const BagsBody = z
+  .object({
+    packed: z.number().int().min(0).max(BAG_MAX).optional(),
+    out: z.number().int().min(0).max(BAG_MAX).optional(),
+    returned: z.number().int().min(0).max(BAG_MAX).optional(),
+  })
+  .refine((b) => b.packed != null || b.out != null || b.returned != null, {
+    message: 'Give at least one bag count.',
+  });
+adminOrdersRouter.post(
+  '/orders/:id/bags',
+  validateBody(BagsBody),
+  asyncHandler(async (req, res) => {
+    if (!bagSettings().enabled)
+      throw fail(409, 'BAGS_OFF', 'Bag counting is switched off in Settings.');
+    const o = getOrder(req.params.id);
+    if (!o) throw fail(404, 'NOT_FOUND', 'Order not found');
+    if (['CANCELLED', 'PAYMENT_FAILED', 'PENDING_PAYMENT'].includes(o.status))
+      throw fail(409, 'NOT_DELIVERABLE', 'This order is not going out, so it has no bags.');
+    // Handed over / collected back describe a door that was reached.
+    if ((req.body.out != null || req.body.returned != null) && o.status !== 'DELIVERED')
+      throw fail(
+        409,
+        'NOT_DELIVERED',
+        'Bags handed over and collected back are counted at the door, when the order is delivered.',
+      );
+    await recordBags(o, req.body, { staff: req.staff });
+    track(
+      'bag_count_recorded',
+      {
+        order_id: o.id,
+        stage: req.body.packed != null ? 'packed' : 'corrected',
+        ...(req.body.packed != null ? { bags_packed: req.body.packed } : {}),
+        ...(req.body.out != null ? { bags_out: req.body.out } : {}),
+        ...(req.body.returned != null ? { bags_returned: req.body.returned } : {}),
+      },
+      { customerId: o.customerId },
+    );
+    res.json({ order: linkOrderIssuePhotos(orderDetail(req, getOrder(o.id)), baseUrlOf(req)) });
   }),
 );
 
@@ -493,10 +607,41 @@ adminOrdersRouter.post(
     z.object({
       otp: z.string().trim().min(1).max(10).optional(),
       collectedPaise: z.number().int().min(0).optional(),
+      // Build List row 4: optional, never blocks the hand-over.
+      bagsOut: z.number().int().min(0).max(BAG_MAX).optional(),
+      bagsReturned: z.number().int().min(0).max(BAG_MAX).optional(),
     }),
   ),
   asyncHandler(async (req, res) => {
     const r = completeDelivery(req.params.id, req.body);
+    // The bags counted at the door, saved before the delivered event goes out so it carries
+    // bags_returned. Soft: the order IS delivered whatever happens to this record.
+    if (
+      !r.error &&
+      bagSettings().enabled &&
+      (req.body.bagsOut != null || req.body.bagsReturned != null)
+    ) {
+      try {
+        await recordBags(
+          r.order,
+          { out: req.body.bagsOut, returned: req.body.bagsReturned },
+          { staff: req.staff, soft: true },
+        );
+        track(
+          'bag_count_recorded',
+          {
+            order_id: r.order.id,
+            stage: 'door',
+            ...(req.body.bagsOut != null ? { bags_out: req.body.bagsOut } : {}),
+            ...(req.body.bagsReturned != null ? { bags_returned: req.body.bagsReturned } : {}),
+          },
+          { customerId: r.order.customerId },
+        );
+      } catch (e) {
+        // eslint-disable-next-line no-console
+        console.error('[deliver] bag count not saved:', e?.message || e);
+      }
+    }
     if (r.locked) {
       // The attempt that tripped the lock is the one worth a durable record: who was at the door
       // typing codes, and when (review #30, 21 Nov 2026). The lock is already in force, so a failed
@@ -513,7 +658,7 @@ adminOrdersRouter.post(
     }
     if (r.error) throw fail(r.error.status, r.error.code, r.error.message, r.error.details);
     notifyCustomer(r.order);
-    res.json({ order: linkOrderIssuePhotos(orderAdmin(viewFor(req)(r.order)), baseUrlOf(req)) });
+    res.json({ order: linkOrderIssuePhotos(orderDetail(req, r.order), baseUrlOf(req)) });
   }),
 );
 
@@ -577,9 +722,36 @@ adminOrdersRouter.post(
     z.object({
       status: z.enum(['RESOLVED', 'DECLINED']),
       resolution: z.string().trim().max(400).optional(),
+      // Build List row 5: how it was put right, and why — required when it was put right.
+      outcome: z.enum(['REFUND', 'REPLACEMENT', 'NONE']).optional(),
+      refundReason: RefundReasonInput.optional(),
+      amountPaise: z.number().int().min(0).max(500000).optional(),
+      items: z
+        .array(
+          z.object({
+            name: z.string().trim().min(1).max(80),
+            quantity: z.union([z.string().trim().max(20), z.number().min(0).max(1000)]).optional(),
+          }),
+        )
+        .max(30)
+        .optional(),
     }),
   ),
   asyncHandler(async (req, res) => {
+    // Put right means money back, goods sent again, or neither (explained, nothing owed) — and for
+    // the first two, which reason from the list. Checked before anything is written.
+    let picked = null;
+    if (req.body.status === 'RESOLVED') {
+      if (!req.body.outcome)
+        throw fail(
+          422,
+          'OUTCOME_REQUIRED',
+          'Say how it was put right: a refund, a replacement, or neither.',
+        );
+      if (req.body.outcome !== 'NONE') picked = checkRefundReason(req.body.refundReason);
+      if (req.body.outcome === 'REPLACEMENT' && !(req.body.items || []).length)
+        throw fail(422, 'ITEMS_REQUIRED', 'Say which items are being replaced.');
+    }
     // The same answer sent again (a double tap, a retry after a slow reply) is not a second
     // answer: it used to stamp a new time on the report and message the customer again on
     // WhatsApp, in the app and by push, and count a second refund in the weekly report.
@@ -601,17 +773,35 @@ adminOrdersRouter.post(
     // explains itself is the difference between an answer and silence.
     const resolved = getOrder(req.params.id);
     notifyComplaintResolved(resolved, issue, getCustomer(resolved?.customerId));
-    if (issue.status === 'RESOLVED')
+    if (issue.status === 'RESOLVED' && picked) {
+      const replacement = req.body.outcome === 'REPLACEMENT';
+      await recordRefundReason({
+        order: resolved,
+        kind: replacement ? 'REPLACEMENT' : 'COMPLAINT_REFUND',
+        reason: picked.reason,
+        note: picked.note,
+        amountPaise: replacement ? null : (req.body.amountPaise ?? null),
+        items: replacement ? req.body.items : [],
+        issueId: issue.id,
+        staff: req.staff,
+        soft: true,
+      }).catch((e) =>
+        // eslint-disable-next-line no-console
+        console.error('[refund-reason] complaint reason not saved:', e?.message || e),
+      );
       track(
         'order_refunded',
         {
           order_id: req.params.id,
-          reason: issue.reason || 'COMPLAINT',
-          amount: null,
-          kind: 'complaint',
+          reason: picked.reason,
+          complaint_reason: issue.reason || null,
+          amount: replacement ? null : (req.body.amountPaise ?? null),
+          kind: replacement ? 'replacement' : 'complaint',
+          to: replacement ? null : 'wallet',
         },
         { customerId: resolved?.customerId },
       );
+    }
     // In-app + push: the customer sees the operator's reply in their notification centre too.
     if (resolved?.customerId && String(issue.resolution || '').trim()) {
       const cr = COPY.COMPLAINT_REPLY(resolved, String(issue.resolution).trim());
@@ -624,10 +814,7 @@ adminOrdersRouter.post(
     }
     res.json({
       issue,
-      order: linkOrderIssuePhotos(
-        orderAdmin(viewFor(req)(getOrder(req.params.id))),
-        baseUrlOf(req),
-      ),
+      order: linkOrderIssuePhotos(orderDetail(req, getOrder(req.params.id)), baseUrlOf(req)),
     });
   }),
 );
@@ -666,9 +853,9 @@ function refundOf(order, was) {
  * each one used to call push directly. Adding a second channel to four call sites is how a channel
  * ends up firing on three of them, so they all come through here instead.
  * @param {any} order the order as it now stands
- * @param {{ was?: string }} [from] the status it had before this change
+ * @param {{ was?: string, reason?: string }} [from] the status it had before this change, and the refund reason picked
  */
-function notifyCustomer(order, { was } = {}) {
+function notifyCustomer(order, { was, reason } = {}) {
   if (!order?.customerId) return;
   const customer = getCustomer(order.customerId);
   const when = order.status === 'OUT_FOR_DELIVERY' ? whenOf(order) : undefined;
@@ -747,7 +934,8 @@ function notifyCustomer(order, { was } = {}) {
     if (paid > 0)
       track(
         'order_refunded',
-        { order_id: order.id, reason: 'CANCELLED', amount: paid },
+        // The reason the operator picked (Build List row 5); 'CANCELLED' only where none was asked.
+        { order_id: order.id, reason: reason || 'CANCELLED', amount: paid, kind: 'cancel' },
         { customerId: order.customerId },
       );
   }
@@ -772,7 +960,11 @@ function notifyCustomer(order, { was } = {}) {
   }
 }
 
-const StatusBody = z.object({ status: z.enum(STATUSES) });
+const StatusBody = z.object({
+  status: z.enum(STATUSES),
+  // Required when the status is CANCELLED (Build List row 5): why the money goes back.
+  refundReason: RefundReasonInput.optional(),
+});
 adminOrdersRouter.patch(
   '/orders/:id/status',
   validateBody(StatusBody),
@@ -816,9 +1008,14 @@ adminOrdersRouter.patch(
         'NOT_PAID',
         'No payment has been captured for this order. Cancel it, or wait for the payment to land.',
       );
+    // Asked before anything moves, so a cancel without a reason cancels nothing (Build List row 5).
+    const picked =
+      req.body.status === 'CANCELLED' ? checkRefundReason(req.body.refundReason) : null;
+    const amountPaise = picked ? refundOf(o, o.status).refundPaise : null;
     const updated = transition(req.params.id, req.body.status);
-    notifyCustomer(updated, { was: o.status });
-    res.json({ order: linkOrderIssuePhotos(orderAdmin(viewFor(req)(updated)), baseUrlOf(req)) });
+    if (picked) keepRefundReason(req, updated, picked, { amountPaise });
+    notifyCustomer(updated, { was: o.status, reason: picked?.reason });
+    res.json({ order: linkOrderIssuePhotos(orderDetail(req, updated), baseUrlOf(req)) });
   }),
 );
 
@@ -831,6 +1028,8 @@ adminOrdersRouter.patch(
 const AdvanceBody = z.object({
   orderIds: z.array(z.string()).min(1).max(500),
   status: z.enum(STATUSES),
+  // Required for a bulk CANCELLED (Build List row 5): one reason for the whole batch.
+  refundReason: RefundReasonInput.optional(),
 });
 adminOrdersRouter.post(
   '/orders/advance',
@@ -839,6 +1038,7 @@ adminOrdersRouter.post(
     const { orderIds, status } = req.body;
     // A bulk CANCELLED is a bulk refund: admins only (security pentest 21 Nov 2026).
     if (status === 'CANCELLED') assertMayCancelOrders(req);
+    const picked = status === 'CANCELLED' ? checkRefundReason(req.body.refundReason) : null;
     const updated = [];
     const skipped = [];
     const view = viewFor(req);
@@ -877,8 +1077,10 @@ adminOrdersRouter.post(
         skipped.push({ id, reason: 'DELIVERY_PROOF_REQUIRED', orderNumber: o.orderNumber });
         continue;
       }
+      const amountPaise = picked ? refundOf(o, o.status).refundPaise : null;
       const row = transition(id, status);
-      notifyCustomer(row, { was: o.status });
+      if (picked) keepRefundReason(req, row, picked, { amountPaise });
+      notifyCustomer(row, { was: o.status, reason: picked?.reason });
       updated.push(orderAdmin(view(row)));
     }
     res.json({ updated, count: updated.length, skipped, notified: updated.length });
@@ -890,7 +1092,11 @@ adminOrdersRouter.post(
  *   APPROVE  → order CANCELLED, wallet money refunded, coupon released.
  *   DECLINE  → request cleared, the order stays in its current stage.
  */
-const CancelDecisionBody = z.object({ decision: z.enum(['APPROVE', 'DECLINE']) });
+const CancelDecisionBody = z.object({
+  decision: z.enum(['APPROVE', 'DECLINE']),
+  // The customer asked, so "Cancelled by customer" unless the operator picks another reason.
+  refundReason: RefundReasonInput.optional(),
+});
 adminOrdersRouter.post(
   '/orders/:id/cancel-decision',
   validateBody(CancelDecisionBody),
@@ -909,8 +1115,16 @@ adminOrdersRouter.post(
     if (o.status === 'CANCELLED') throw fail(409, 'CANNOT_CANCEL', 'Already cancelled.');
 
     if (req.body.decision === 'APPROVE') {
+      const picked = checkRefundReason(
+        req.body.refundReason || {
+          reason: 'CUSTOMER_CANCELLED',
+          note: o.cancelReason || undefined,
+        },
+      );
+      const amountPaise = refundOf(o, o.status).refundPaise;
       const { order: updated } = cancelOrder(req.params.id);
-      notifyCustomer(updated, { was: o.status });
+      keepRefundReason(req, updated, picked, { amountPaise });
+      notifyCustomer(updated, { was: o.status, reason: picked.reason });
       return res.json({
         order: linkOrderIssuePhotos(orderAdmin(viewFor(req)(updated)), baseUrlOf(req)),
       });
@@ -1023,6 +1237,8 @@ const CloseStaleBody = z.object({
   /** Optional: close only these. Omitted means every stale order. */
   orderIds: z.array(z.string()).max(500).optional(),
   reason: z.string().max(300).optional(),
+  // Build List row 5: the reason from the list, required — this refunds every paid order in it.
+  refundReason: RefundReasonInput.optional(),
 });
 
 adminOrdersRouter.post(
@@ -1053,6 +1269,9 @@ adminOrdersRouter.post(
         { actual: chosen.length, expected: req.body.expectedCount },
       );
 
+    // Why the money goes back, from the list (Build List row 5) — before anything moves.
+    const picked = checkRefundReason(req.body.refundReason);
+
     // Written and awaited BEFORE anything moves. No record, no bulk refund.
     await recordAction({
       staff: req.staff,
@@ -1061,6 +1280,7 @@ adminOrdersRouter.post(
       details: {
         count: chosen.length,
         reason: req.body.reason || null,
+        refundReason: picked.reason,
         orders: chosen.map((o) => ({
           orderNumber: o.orderNumber,
           status: o.status,
@@ -1073,8 +1293,16 @@ adminOrdersRouter.post(
     const closed = [];
     let refundedPaise = 0;
     for (const o of chosen) {
+      const amountPaise = refundOf(o, o.status).refundPaise;
       const r = cancelOrder(o.id, { timelineStatus: 'CANCELLED' });
       if (!r?.changed) continue;
+      keepRefundReason(req, r.order, picked, { kind: 'CLOSE_STALE', amountPaise });
+      if (amountPaise > 0)
+        track(
+          'order_refunded',
+          { order_id: o.id, reason: picked.reason, amount: amountPaise, kind: 'close_stale' },
+          { customerId: o.customerId },
+        );
       refundedPaise += Number(r.refundedPaise || 0);
       closed.push({
         orderNumber: r.order.orderNumber,

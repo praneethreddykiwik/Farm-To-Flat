@@ -114,7 +114,7 @@ describe('refunds are idempotent and never stranded', () => {
 
     const r = await request(app)
       .patch(`/api/v1/admin/orders/${order.id}/status`)
-      .send({ status: 'CANCELLED' });
+      .send({ status: 'CANCELLED', refundReason: { reason: 'WE_CANCELLED' } });
     expect(r.status).toBe(200);
     expect(r.body.order.status).toBe('CANCELLED');
     expect(await balance(ctx.token)).toBe(topped);
@@ -122,7 +122,7 @@ describe('refunds are idempotent and never stranded', () => {
     // and a second cancel attempt from anywhere changes nothing
     const again = await request(app)
       .patch(`/api/v1/admin/orders/${order.id}/status`)
-      .send({ status: 'CANCELLED' });
+      .send({ status: 'CANCELLED', refundReason: { reason: 'WE_CANCELLED' } });
     expect(again.status).toBe(200);
     expect(await balance(ctx.token)).toBe(topped);
     const cust = await request(app)

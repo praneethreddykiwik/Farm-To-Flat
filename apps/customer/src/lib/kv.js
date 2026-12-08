@@ -60,4 +60,6 @@ export const KV_KEYS = {
   language: 'ui.language',
   /** Notification taps already acted on (lib/notificationDedup.js, review #47). Ids only. */
   handledNotifications: 'notif.handled.v1',
+  /** "Our bags with you" closed at this count; shows again when the count changes (Build List row 4). */
+  bagsDismissed: 'bags.dismissed.v1',
 };

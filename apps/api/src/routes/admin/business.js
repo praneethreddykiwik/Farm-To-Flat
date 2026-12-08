@@ -90,6 +90,9 @@ import { listEvents, EVENT_NAMES } from '../../lib/events.js';
 import { buildWorkbook, sendWorkbook } from '../../lib/xlsx.js';
 import { reminderAudience, runCutoffReminder } from '../../lib/reminders.js';
 
+import { BAG_MAX } from '../../lib/bags.js';
+import { REASON_KEY, reasonLabel, usedReasonKeys } from '../../lib/refund-reasons.js';
+
 export const adminBusinessRouter = Router();
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a date like 2026-11-19.');
@@ -1125,6 +1128,26 @@ const SETTINGS_SCHEMAS = {
     countdownHours: z.number().int().min(1).max(24).optional(),
     repeatBasket: z.boolean().optional(),
   }),
+  // Build List row 4: reusable bags on/off, and how many bags the stepper starts at.
+  bags: z.object({
+    enabled: z.boolean().optional(),
+    defaultPerOrder: z.number().int().min(0).max(BAG_MAX).optional(),
+  }),
+  // Build List row 5: the reasons asked for whenever money (or a replacement) goes back.
+  refundReasons: z.object({
+    options: z
+      .array(
+        z.object({
+          key: z.string().regex(REASON_KEY, 'Reason keys are 2–24 capital letters, digits or _.'),
+          label: z.string().trim().min(2).max(60),
+          enabled: z.boolean().optional(),
+          noteRequired: z.boolean().optional(),
+        }),
+      )
+      .min(1)
+      .max(20)
+      .optional(),
+  }),
 };
 
 adminBusinessRouter.get(
@@ -1160,6 +1183,22 @@ adminBusinessRouter.put(
         throw fail(422, 'VALIDATION', 'Two answers share a key.');
       if (!r.data.options.some((o) => o.enabled !== false))
         throw fail(422, 'VALIDATION', 'Keep at least one answer switched on.');
+    }
+    if (req.params.name === 'refundReasons' && r.data.options) {
+      const keys = r.data.options.map((o) => o.key);
+      if (new Set(keys).size !== keys.length)
+        throw fail(422, 'VALIDATION', 'Two reasons share a key.');
+      if (!r.data.options.some((o) => o.enabled !== false))
+        throw fail(422, 'VALIDATION', 'Keep at least one reason switched on.');
+      // A key the reports already group by stays: switch it off instead of deleting it.
+      const gone = [...usedReasonKeys()].filter((k) => !keys.includes(k));
+      if (gone.length)
+        throw fail(
+          422,
+          'REASON_IN_USE',
+          `“${reasonLabel(gone[0])}” has been used on a refund, so it cannot be removed. Switch it off instead.`,
+          { keys: gone },
+        );
     }
     // Checked, valid, and exactly what is already saved: not a change of settings.
     if (changesNothing(current, r.data)) return res.json({ settings: current, unchanged: true });
@@ -1312,6 +1351,19 @@ adminBusinessRouter.get(
           columns: col(Object.keys(rows.orders[0] || { order_number: '' })),
           rows: rows.orders,
           filter: true,
+        },
+        // Build List row 5: what went back and why, by the reason the operator picked.
+        {
+          name: 'Refunds by reason',
+          columns: [
+            { header: 'reason', key: 'label', width: 30 },
+            { header: 'times', key: 'count', width: 10 },
+            { header: 'refunds', key: 'refunds', width: 10 },
+            { header: 'replacements', key: 'replacements', width: 14 },
+            { header: 'orders', key: 'orders', width: 10 },
+            { header: 'amount (₹)', key: 'amount', width: 14 },
+          ],
+          rows: r.refunds.reasons.byReason.map((x) => ({ ...x, amount: x.amountPaise / 100 })),
         },
         {
           name: 'Customers',

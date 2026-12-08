@@ -15,6 +15,12 @@
  * API: /admin/customers/:key/account, /admin/customers/:key/wallet, /admin/customers/:key/deletion,
  * /admin/deletions, /admin/customer-lookup. Every change is audit-logged on the server.
  */
+import {
+  RefundReasonFields,
+  RefundReasonList,
+  reasonProblem,
+  useDeliveryOptions,
+} from '../components/RefundReason.jsx';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { confirmAsk, toast, useResource } from '../lib/useApi.js';
@@ -54,9 +60,10 @@ const OwnerOnly = () => (
 );
 
 /**
- * @param {{ customerKey: string, onChanged?: () => void, onNamed?: (name: string) => void }} props
+ * @param {{ customerKey: string, onChanged?: () => void, onNamed?: (name: string) => void,
+ *   orders?: any[] }} props  orders: theirs, so a wallet refund can name the one it is for
  */
-export function AccountPanel({ customerKey, onChanged, onNamed }) {
+export function AccountPanel({ customerKey, onChanged, onNamed, orders = [] }) {
   const path = `/admin/customers/${encodeURIComponent(customerKey)}/account`;
   const { data, loading, error, reload } = useResource(path);
   const owner = isOwner();
@@ -118,9 +125,17 @@ export function AccountPanel({ customerKey, onChanged, onNamed }) {
           name={a.name}
           balancePaise={Number(a.walletBalancePaise)}
           owner={owner}
+          orders={orders}
           onDone={changed}
         />
       </div>
+
+      {(a.refundReasons || []).length > 0 && (
+        <div>
+          <div className="field__label">Refunds and replacements — latest first</div>
+          <RefundReasonList rows={a.refundReasons} showOrder />
+        </div>
+      )}
 
       <div>
         <div className="field__label">Wallet history — latest first</div>
@@ -253,17 +268,30 @@ function NameRow({ account, path, onSaved }) {
   );
 }
 
-function WalletForm({ customerKey, name, balancePaise, owner, onDone }) {
+function WalletForm({ customerKey, name, balancePaise, owner, orders = [], onDone }) {
   const [open, setOpen] = useState(false);
   const [direction, setDirection] = useState('CREDIT');
   const [rupees, setRupees] = useState('');
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
+  // Build List row 5: a credit that is a refund says why (from the list) and, when it is about
+  // one, which order.
+  const [isRefund, setIsRefund] = useState(false);
+  const [refund, setRefund] = useState(/** @type {any} */ ({ reason: '', note: '', orderId: '' }));
+  const opts = useDeliveryOptions();
 
   const paise = toPaise(rupees || 0);
   const r = reason.trim();
   const tooMuch = direction === 'DEBIT' && paise > balancePaise;
-  const valid = paise >= 100 && paise <= 500000 && r.length >= 3 && r.length <= 140 && !tooMuch;
+  const refunding = direction === 'CREDIT' && isRefund;
+  const refundProblem = refunding ? reasonProblem(refund, opts?.refundReasons) : null;
+  const valid =
+    paise >= 100 &&
+    paise <= 500000 &&
+    r.length >= 3 &&
+    r.length <= 140 &&
+    !tooMuch &&
+    !refundProblem;
 
   async function submit() {
     if (!valid) return;
@@ -280,7 +308,18 @@ function WalletForm({ customerKey, name, balancePaise, owner, onDone }) {
         direction,
         amountPaise: paise,
         reason: r,
+        ...(refunding
+          ? {
+              refund: {
+                reason: refund.reason,
+                ...(refund.note.trim() ? { note: refund.note.trim() } : {}),
+                ...(refund.orderId ? { orderId: refund.orderId } : {}),
+              },
+            }
+          : {}),
       });
+      setIsRefund(false);
+      setRefund({ reason: '', note: '', orderId: '' });
       toast(direction === 'CREDIT' ? `${inr(paise)} added` : `${inr(paise)} taken out`);
       setRupees('');
       setReason('');
@@ -345,6 +384,52 @@ function WalletForm({ customerKey, name, balancePaise, owner, onDone }) {
         />
         <p className="field__hint">{r.length}/140 · at least 3 characters.</p>
       </div>
+      {direction === 'CREDIT' && (
+        <div className="field">
+          <label className="hstack" style={{ gap: 8 }}>
+            <input
+              type="checkbox"
+              checked={isRefund}
+              onChange={(e) => setIsRefund(e.target.checked)}
+            />
+            <span>This is a refund (asks why, and counts in “Refunds by reason”)</span>
+          </label>
+          {isRefund && (
+            <div className="vstack" style={{ gap: 10, marginTop: 10 }}>
+              <RefundReasonFields
+                value={refund}
+                reasons={opts?.refundReasons}
+                idPrefix="wallet-rr"
+                onChange={(v) => setRefund({ ...refund, ...v })}
+              />
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label className="field__label" htmlFor="wallet-rr-order">
+                  Order it is for (optional)
+                </label>
+                <select
+                  id="wallet-rr-order"
+                  className="field__select"
+                  value={refund.orderId}
+                  onChange={(e) => setRefund({ ...refund, orderId: e.target.value })}
+                >
+                  <option value="">Not about one order</option>
+                  {orders.map((o) => (
+                    <option key={o.id} value={o.id}>
+                      {o.orderNumber}
+                      {o.deliveryDate ? ` · ${o.deliveryDate}` : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {refundProblem && refund.reason && (
+                <p className="field__hint" style={{ color: 'var(--tomato)', margin: 0 }}>
+                  {refundProblem}
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+      )}
       <div className="hstack" style={{ gap: 8 }}>
         <button className="btn btn--primary btn--sm" onClick={submit} disabled={!valid || busy}>
           {busy

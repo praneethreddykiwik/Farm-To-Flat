@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { Background, ConfirmHost, Toaster } from './components/ui.jsx';
 import { Sidebar } from './components/Sidebar.jsx';
+import { RefundReasonHost } from './components/RefundReason.jsx';
 import { IconLeaf, IconMenu } from './components/icons.jsx';
 import { Dashboard } from './screens/Dashboard.jsx';
 import { Catalog } from './screens/Catalog.jsx';
@@ -34,6 +35,7 @@ import { Audit } from './screens/Audit.jsx';
 import { Wallets } from './screens/Wallets.jsx';
 import { Alerts } from './screens/Alerts.jsx';
 import { Tickets } from './screens/Tickets.jsx';
+import { Bags } from './screens/Bags.jsx';
 import { Privacy } from './screens/Privacy.jsx';
 import { Terms } from './screens/Terms.jsx';
 import { PolicyPage, PAGES } from './screens/PolicyPage.jsx';
@@ -108,6 +110,7 @@ function AdminShell() {
             <Route path="/orders" element={<Orders />} />
             <Route path="/procurement" element={<Procurement />} />
             <Route path="/fulfilment" element={<Fulfilment />} />
+            <Route path="/bags" element={<Bags />} />
             {/* /complaints is the old address: it opens Feedback on the Complaints tab. */}
             <Route path="/complaints" element={<Feedback />} />
             <Route path="/feedback" element={<Feedback />} />
@@ -129,6 +132,7 @@ function AdminShell() {
       </div>
       <Toaster />
       <ConfirmHost />
+      <RefundReasonHost />
     </>
   );
 }

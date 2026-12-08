@@ -167,7 +167,13 @@ describe('reporting a problem with a delivery', () => {
 
     const done = await request(app)
       .post(`/api/v1/admin/orders/${id}/issues/${issueId}`)
-      .send({ status: 'RESOLVED', resolution: 'Refunded ₹20 to wallet' });
+      .send({
+        status: 'RESOLVED',
+        resolution: 'Refunded ₹20 to wallet',
+        outcome: 'REFUND',
+        refundReason: { reason: 'DAMAGED' },
+        amountPaise: 2000,
+      });
     expect(done.status).toBe(200);
     expect(done.body.issue.status).toBe('RESOLVED');
     expect(done.body.issue.resolvedAt).toBeTruthy();
@@ -184,7 +190,7 @@ describe('reporting a problem with a delivery', () => {
     await deliver(id);
     const r = await request(app)
       .post(`/api/v1/admin/orders/${id}/issues/iss_nope`)
-      .send({ status: 'RESOLVED' });
+      .send({ status: 'RESOLVED', outcome: 'NONE' });
     expect(r.status).toBe(404);
   });
 

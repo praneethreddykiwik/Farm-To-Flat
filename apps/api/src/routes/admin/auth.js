@@ -208,6 +208,8 @@ const VIEWER_READS = [
   (p) => p.startsWith('/procurement'),
   (p) => p.startsWith('/feedback'),
   (p) => p === '/events' || p === '/issues',
+  // Reusable bags (Build List row 4): counts per household and community; names masked.
+  (p) => p === '/bags',
 ];
 const READ_METHODS = new Set(['GET', 'HEAD']);
 

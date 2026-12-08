@@ -22,6 +22,7 @@ import { Drawer as UiDrawer, ErrorNote, Needed, TableSkeleton } from '../compone
 import { IconCopy, IconEdit, IconPlus, IconTrash } from '../components/icons.jsx';
 import { addDays } from '../components/business.jsx';
 import { dateTime, shortDate } from '../lib/format.js';
+import { RefundReasonsCard } from '../components/DeliverySettings.jsx';
 
 /**
  * Drawers are portalled to <body>: the cards they open from are their own stacking layers, so a
@@ -695,6 +696,8 @@ export function MoreSettings() {
         <Nudges s={nud.data.settings} onSaved={nud.reload} />
         <Referrals s={gro.data.settings} onSaved={gro.reload} />
       </div>
+      {/* Build List row 5: the reasons asked whenever money or a replacement goes back. */}
+      <RefundReasonsCard />
     </>
   );
 }

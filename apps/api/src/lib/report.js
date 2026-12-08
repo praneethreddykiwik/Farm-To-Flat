@@ -13,8 +13,9 @@ import { listOrders, getCommunity, listProducts } from '../store.js';
 import { getOps, listOps, getSettings } from '../ops-store.js';
 import { wasPlaced, customerKeyOf } from './customer-history.js';
 import { addDaysISO, istInstantMs, todayISO } from './dates.js';
-import { communityWindows } from './windows.js';
 import { listEvents } from './events.js';
+import { onTimeOf } from './delivery-timing.js';
+import { reasonLabel, refundsByReason } from './refund-reasons.js';
 import { expenseShare } from './insights.js';
 import { IS_PROD } from './env.js';
 
@@ -63,16 +64,6 @@ const groupCount = (rows, keyFn) => {
   }
   return [...m].map(([key, n]) => ({ key, n })).sort((a, b) => b.n - a.n);
 };
-
-function onTimeOf(o) {
-  const c = getCommunity(o.address?.communityId);
-  const def = c ? communityWindows(c).find((w) => w.key === o.window) : null;
-  if (!def || !o.deliveredAt || !o.deliveryDate) return null;
-  const at = Date.parse(o.deliveredAt);
-  return (
-    at >= istInstantMs(o.deliveryDate, def.start) && at <= istInstantMs(o.deliveryDate, def.end)
-  );
-}
 
 /** The whole report for one week. */
 export function weeklyReport(range) {
@@ -332,7 +323,8 @@ export function weeklyReport(range) {
     marginLeftPct: pct(marginLeft, revenue),
   };
 
-  // 8. On-time delivery — delivered inside the window (06:00–10:00) ÷ delivered; by community, day.
+  // 8. On-time delivery — delivered by the END of the window (early counts as on time) ÷ delivered;
+  //    by community, day. The answer stored at the door (lib/delivery-timing.js) is the source.
   const ot = deliveredWeek.map((o) => ({ o, on: onTimeOf(o) }));
   const judged = ot.filter((x) => x.on !== null);
   const onTimeGroup = (keyFn) => {
@@ -363,6 +355,9 @@ export function weeklyReport(range) {
     delivered: deliveredWeek.length,
     ratePct: pct(new Set(refundEvents.map((e) => e.props.order_id)).size, deliveredWeek.length),
     byReason: groupCount(refundEvents, (e) => e.props.reason),
+    // Build List row 5: the structured reasons the operators picked (lib/refund-reasons.js) — what
+    // went back, how many times, how much, and how many were replacements rather than money.
+    reasons: refundsByReason({ fromMs, toMs }),
   };
 
   // 10. Referral share — first orders with a referrer ÷ all first orders; by community.
@@ -405,6 +400,15 @@ export function weeklyExportRows(range) {
   const { placed, byHouse } = book();
   const nthOf = new Map();
   for (const list of byHouse.values()) list.forEach((o, i) => nthOf.set(o.id, i + 1));
+  const bagOf = (id) => getOps('bagCount', id);
+  // Each order's refund reasons, in words, oldest first ("Item missing; Late delivery").
+  const refundOf = new Map();
+  for (const r of listOps('refundReason').sort((a, b) => (a.at < b.at ? -1 : 1))) {
+    if (!r.orderId) continue;
+    const w = reasonLabel(r.reason);
+    const had = refundOf.get(r.orderId);
+    refundOf.set(r.orderId, had ? `${had}; ${w}` : w);
+  }
   const orders = placed
     .filter((o) => between(istDate(o.createdAt), from, to) || between(o.deliveryDate, from, to))
     .map((o) => {
@@ -429,6 +433,9 @@ export function weeklyExportRows(range) {
         referred: a.referrerKey ? 'yes' : 'no',
         delivered_at: o.deliveredAt || null,
         on_time: o.status === 'DELIVERED' ? onTimeOf(o) : null,
+        bags_out: bagOf(o.id)?.out ?? null,
+        bags_returned: bagOf(o.id)?.returned ?? null,
+        refund_reason: refundOf.get(o.id) || null,
       };
     });
   const customers = [...byHouse].map(([k, list]) => {
