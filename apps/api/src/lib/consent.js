@@ -56,6 +56,9 @@ export async function recordConsent(customerId, { version, adult, via }) {
   const prev = consentOf(customerId);
   const at = new Date().toISOString();
   const history = [...(prev?.history || []), { version, adult, at, via }].slice(-20);
-  await putOps('consent', customerId, { customerId, version, adult, at, via, history });
+  // Keep what else the record holds (the WhatsApp / notification choices, lib/contact-prefs.js):
+  // agreeing to a new notice must not wipe them.
+  const { id: _id, ...rest } = /** @type {any} */ (prev || {});
+  await putOps('consent', customerId, { ...rest, customerId, version, adult, at, via, history });
   return { ok: true };
 }

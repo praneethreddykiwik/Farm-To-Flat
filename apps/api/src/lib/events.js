@@ -51,6 +51,12 @@ export const EVENT_NAMES = {
   plan_generated: 'client',
   plan_scheduled: 'client',
   meal_logged: 'server',
+  // Rapture7 Build List rows 2 and 25 (9 Dec 2026). Tracking Event List names; the WhatsApp one
+  // has no event of its own in the list (only the `whatsapp_consent` property), so it follows
+  // notification_permission_set.
+  notification_permission_set: 'server',
+  whatsapp_consent_set: 'server',
+  current_source_answered: 'server',
 };
 
 export const CLIENT_EVENTS = Object.keys(EVENT_NAMES).filter((n) => EVENT_NAMES[n] === 'client');

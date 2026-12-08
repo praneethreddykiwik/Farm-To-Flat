@@ -83,7 +83,31 @@ export async function ensureAndroidChannels() {
 let lastPushToken = /** @type {string|null} */ (null);
 export const currentPushToken = () => lastPushToken;
 
-export async function registerForPush() {
+/**
+ * The phone's notification permission, without asking: 'granted', 'denied' or 'undetermined', and
+ * whether the OS would still show its dialog.
+ * @returns {Promise<{ status: string, canAskAgain: boolean }>}
+ */
+export async function notificationPermission() {
+  try {
+    const p = await Notifications.getPermissionsAsync();
+    return { status: p.status, canAskAgain: p.canAskAgain !== false };
+  } catch {
+    return { status: 'undetermined', canAskAgain: false };
+  }
+}
+
+/**
+ * Registers for push and returns the Expo push token, or null.
+ *
+ * Build List row 2 (9 Dec 2026): the OS prompt is no longer fired straight after sign-in with no
+ * reason given. By default this only registers a phone that ALREADY allows notifications. The
+ * dialog is shown only when `ask` is set — by the "Allow notifications" button on the sign-up
+ * reason screen, or by the switch in Profile — and still at most once per phone unless the
+ * customer asks from Profile (`fromUser`), and never once the OS has stopped offering it.
+ * @param {{ ask?: boolean, fromUser?: boolean }} [opts]
+ */
+export async function registerForPush({ ask = false, fromUser = false } = {}) {
   try {
     if (Platform.OS === 'android') {
       await ensureAndroidChannels();
@@ -91,10 +115,11 @@ export async function registerForPush() {
     const perms = await Notifications.getPermissionsAsync();
     let status = perms.status;
     if (status !== 'granted') {
-      // Ask at most once, and only while the OS is still willing to show the dialog. Re-prompting a
-      // shopper who already said no is nagging, not onboarding — they can still turn notifications
-      // on from system settings whenever they want the delivery updates.
-      if (perms.canAskAgain === false || kv.getString(ASKED_KEY)) return null;
+      // Ask only when the customer pressed a button that says so, and only while the OS is still
+      // willing to show the dialog. Re-prompting a shopper who already said no is nagging, not
+      // onboarding — Profile offers it again, or the phone's settings.
+      if (!ask || perms.canAskAgain === false) return null;
+      if (!fromUser && kv.getString(ASKED_KEY)) return null;
       kv.setString(ASKED_KEY, '1');
       status = (await Notifications.requestPermissionsAsync()).status;
     }

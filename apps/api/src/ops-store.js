@@ -22,6 +22,7 @@
  *   deletion       an account scheduled for deletion, and when the 60-day grace period ends
  *   settings       small documents of switches: referral reward, waitlist threshold, tax rate
  *   adminRevoked   an operator session that was signed out, kept until the token's own expiry
+ *   currentSource  "Where do you buy vegetables today?" — one household's answer (lib/current-source.js)
  *
  * ONE generic table rather than a dozen, because this project creates tables by hand on the
  * production database (no migrations run on deploy) and every new table is a step the owner has to
@@ -81,6 +82,8 @@ export const OPS_KINDS = [
   // in memory, so every deploy started the count again and re-sent "Refund needs a human".
   'staffAlert',
   'refundState',
+  // Rapture7 Build List row 25 (9 Dec 2026): "Where do you buy vegetables today?", one per household
+  'currentSource',
 ];
 
 /**
@@ -341,6 +344,17 @@ export const SETTINGS_DEFAULTS = {
       { key: 'WHATSAPP', label: 'The Fooducia WhatsApp channel', enabled: true },
       { key: 'NEIGHBOUR', label: 'A neighbour or friend', enabled: true },
       { key: 'RESIDENT_GROUP', label: 'My residents’ group', enabled: true },
+      { key: 'OTHER', label: 'Somewhere else', enabled: true },
+    ],
+  },
+  // Rapture7 Build List row 25: "Where do you buy vegetables today?", asked once after a customer
+  // registers into their community (lib/current-source.js). Keys are what the report groups by.
+  currentSource: {
+    enabled: true,
+    options: [
+      { key: 'COMMUNITY_VENDOR', label: 'The vendor in my community', enabled: true },
+      { key: 'VEG_APP', label: 'A vegetable app', enabled: true },
+      { key: 'SUPERMARKET', label: 'A supermarket or market', enabled: true },
       { key: 'OTHER', label: 'Somewhere else', enabled: true },
     ],
   },

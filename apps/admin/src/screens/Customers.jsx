@@ -40,6 +40,7 @@ import {
   AccountPanel,
   DeletionsDrawer,
   MobileLookup,
+  SignupAnswers,
   hasAccount,
 } from './CustomerAccount.jsx';
 
@@ -430,6 +431,13 @@ function CustomerDrawer({ customerKey, reasons, onClose, onAccountChanged }) {
               <Contact customerKey={customerKey} masked={c.mobileMasked} reasons={reasons} />
             )}
           </section>
+
+          {data?.signupAnswers && (
+            <section className="demand__section">
+              <h4>Sign-up answers</h4>
+              <SignupAnswers answers={data.signupAnswers} />
+            </section>
+          )}
 
           {hasAccount(customerKey) && !c.erased && !viewOnlyNow() && (
             <section className="demand__section">
