@@ -374,6 +374,21 @@ export const api = createApi({
       query: (body) => ({ url: '/meals/plan', method: 'PUT', body }),
       invalidatesTags: ['Meals'],
     }),
+    // Rapture7 row 8: the planner's "Just me" / "My family" choice, per account (numbers only).
+    // The save's reply is written straight into the cached copy: one source for every screen.
+    mealHousehold: b.query({ query: () => '/meals/household' }),
+    mealHouseholdSave: b.mutation({
+      query: (body) => ({ url: '/meals/household', method: 'PUT', body }),
+      async onQueryStarted(_body, { dispatch, queryFulfilled }) {
+        try {
+          const { data } = await queryFulfilled;
+          if (data && 'household' in data)
+            dispatch(api.util.updateQueryData('mealHousehold', undefined, () => data));
+        } catch {
+          /* the screen shows the failure; the cached copy stays what the server last said */
+        }
+      },
+    }),
     mealStreak: b.query({
       query: (today) => `/meals/streak?today=${encodeURIComponent(today)}`,
       providesTags: ['Meals'],
@@ -521,6 +536,8 @@ export const {
   useMealPlanQuery,
   useLazyMealPlanQuery,
   useMealPlanSaveMutation,
+  useMealHouseholdQuery,
+  useMealHouseholdSaveMutation,
   useMealLogMutation,
   useMealCorrectMutation,
   useMealDeleteMutation,

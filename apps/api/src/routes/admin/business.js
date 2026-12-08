@@ -76,6 +76,7 @@ import {
 import { basketBreakers } from '../../lib/basket-breakers.js';
 import { reminderEffect } from '../../lib/reminder-effect.js';
 import { plannerUsage } from '../../lib/planner-usage.js';
+import { CHILD_PORTION_MAX, CHILD_PORTION_MIN } from '../../lib/planner-household.js';
 import {
   MANUAL_STORES,
   STORE_LABELS,
@@ -1135,6 +1136,14 @@ const SETTINGS_SCHEMAS = {
     countdown: z.boolean().optional(),
     countdownHours: z.number().int().min(1).max(24).optional(),
     repeatBasket: z.boolean().optional(),
+  }),
+  // Rapture7 row 8: a child's share of an adult portion in a family meal plan.
+  planner: z.object({
+    childPortion: z
+      .number()
+      .min(CHILD_PORTION_MIN, 'A child’s portion is between 0.3 and 1 of an adult’s.')
+      .max(CHILD_PORTION_MAX, 'A child’s portion is between 0.3 and 1 of an adult’s.')
+      .optional(),
   }),
 };
 

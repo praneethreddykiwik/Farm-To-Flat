@@ -11,6 +11,10 @@ import {
   selectHousehold,
   setHousehold,
 } from '../features/household/householdSlice';
+import { selectLanguage } from '../features/ui/uiSlice';
+import { selectAiVisible } from '../features/role/roleSlice';
+import { useMealHouseholdQuery } from '../api/api';
+import { t } from '../lib/i18n';
 
 /**
  * "Who's eating at home?" — two numbers, adults and children.
@@ -50,6 +54,10 @@ export const HouseholdSheet = /** @type {any} */ (
 
 function Picker({ onSave, onSkip }) {
   const saved = useSelector(selectHousehold);
+  const lang = useSelector(selectLanguage);
+  const aiVisible = useSelector(selectAiVisible);
+  const planner = useMealHouseholdQuery(undefined, { skip: !aiVisible });
+  const synced = aiVisible && planner.data?.household?.mode === 'family';
   const [adults, setAdults] = useState(saved?.adults ?? 2);
   const [children, setChildren] = useState(saved?.children ?? 0);
   return (
@@ -80,10 +88,16 @@ function Picker({ onSave, onSkip }) {
           For 2 adults and a child, one vegetable dish needs about 300 g. If your basket has less,
           we show a small note — you decide whether to add more. Nothing is added for you.
         </Small>
-        <Small muted>
-          Kept on this phone only — it is never sent to us. We never ask for names or ages. Skip it
-          and the app works exactly the same.
-        </Small>
+        {synced ? (
+          // Rapture7 row 8: the meal planner (super admin only, for now) keeps the two counts on
+          // the account when "My family" is chosen there, so "never sent" would not be true.
+          <Small muted>{t('fpHouseholdSynced', lang)}</Small>
+        ) : (
+          <Small muted>
+            Kept on this phone only — it is never sent to us. We never ask for names or ages. Skip
+            it and the app works exactly the same.
+          </Small>
+        )}
       </View>
       <Button
         title={`Save — ${householdLabel({ adults, children })}`}
@@ -98,7 +112,8 @@ function Picker({ onSave, onSkip }) {
   );
 }
 
-function Counter({ label, hint, value, min, max, onChange, Icon, tint }) {
+/** One count with a − / + stepper. Shared with the meal planner's family sheet (PlannerModeSheet). */
+export function Counter({ label, hint, value, min, max, onChange, Icon, tint }) {
   const step = (d) => {
     const next = Math.min(max, Math.max(min, value + d));
     if (next === value) {

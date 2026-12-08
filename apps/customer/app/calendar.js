@@ -101,7 +101,8 @@ export default function Calendar() {
   const dayShopping = Object.entries(
     dayItems.reduce((a, it) => ({ ...a, [it.productId]: (a[it.productId] || 0) + it.grams }), {}),
   ).map(([productId, grams]) => ({ productId, grams }));
-  const targets = scheduled.find((p) => p.days.some((d) => d.date === selected))?.targets;
+  const dayPlan = scheduled.find((p) => p.days.some((d) => d.date === selected));
+  const targets = dayPlan?.targets;
   const dayTotals = dayMeals.reduce(
     (t, m) => ({
       kcal: t.kcal + m.totals.kcal,
@@ -318,7 +319,11 @@ export default function Calendar() {
               />
             ))}
             <Label style={{ marginTop: 12, marginBottom: 6 }}>Order for this day</Label>
-            <PlanShoppingList shopping={dayShopping} productsById={productsById} />
+            <PlanShoppingList
+              shopping={dayShopping}
+              productsById={productsById}
+              household={dayPlan?.household}
+            />
             {activePlan && selected > todayISO() ? (
               <View style={{ marginTop: 14 }}>
                 <Button

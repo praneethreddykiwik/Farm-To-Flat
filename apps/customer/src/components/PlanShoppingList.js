@@ -1,73 +1,96 @@
 import React, { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { useDispatch } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 import { useRouter } from 'expo-router';
 import Animated, { FadeInDown } from 'react-native-reanimated';
-import { CalendarPlus, ShoppingBag } from 'lucide-react-native';
+import { CalendarPlus, Check, Plus, ShoppingBag } from 'lucide-react-native';
 import { Button, Glass, Money, Pressy, ProductImage, Small, Text } from '../ui';
 import { formatQty } from '../ui/Stepper';
 import { colors, motion, radius } from '../theme';
-import { orderQuantityFor } from '../lib/nutrition';
-import { useSetCartItemMutation } from '../api/api';
-import { pulseBag, showToast } from '../features/ui/uiSlice';
+import { familyLabel, missingItems, planShoppingLines, portionFactor } from '../lib/familyPlan';
+import { productLabel, t } from '../lib/i18n';
+import { useGetCartQuery, useSetCartItemMutation } from '../api/api';
+import { pulseBag, selectLanguage, showToast } from '../features/ui/uiSlice';
 import { haptic } from '../lib/haptics';
 
 /**
  * The aggregated product list under a plan: grams → orderable quantity in the product's unit,
- * price, and two actions: add everything to the basket, or put the plan on the calendar.
- * @param {{ shopping: {productId:string, grams:number}[], productsById: Record<string, any>, onSchedule?: () => void, compact?: boolean }} props
+ * price, what is already in the basket, and what is missing (one tap each, or all at once), plus
+ * "put the plan on the calendar".
+ *
+ * `household` (Rapture7 row 8): a family plan's grams are one adult portion; the list multiplies
+ * them by the portion factor (adults + children × child share) before rounding up to sale units.
+ * Adding never lowers a quantity already in the basket: a line is only ever topped up.
+ * @param {{ shopping: {productId:string, grams:number}[], productsById: Record<string, any>, onSchedule?: () => void, compact?: boolean, household?: any }} props
  */
-export function PlanShoppingList({ shopping, productsById, onSchedule, compact }) {
+export function PlanShoppingList({ shopping, productsById, onSchedule, compact, household }) {
   const dispatch = useDispatch();
   const router = useRouter();
+  const lang = useSelector(selectLanguage);
+  const cart = useGetCartQuery();
   const [setCartItem] = useSetCartItemMutation();
   const [adding, setAdding] = useState(false);
+  const [addingId, setAddingId] = useState(/** @type {string|null} */ (null));
 
+  const factor = portionFactor(household);
+  const family = factor !== 1 || household?.mode === 'family';
+  const cartItems = cart.data?.cart?.items;
   const lines = useMemo(
-    () =>
-      shopping
-        .map((s) => {
-          const p = productsById[s.productId];
-          if (!p) return null;
-          const qty = orderQuantityFor(p, s.productId, s.grams);
-          return { p, grams: s.grams, qty, paise: Math.round(Number(p.pricePaise) * qty) };
-        })
-        .filter(Boolean)
-        .sort((a, b) => b.paise - a.paise),
-    [shopping, productsById],
+    () => planShoppingLines(shopping, productsById, { portionFactor: factor, cartItems }),
+    [shopping, productsById, factor, cartItems],
   );
+  const missing = missingItems(lines);
   const total = lines.reduce((s, l) => s + l.paise, 0);
+  const label = familyLabel(household, lang);
+
+  const addOne = async (l) => {
+    if (addingId || adding) return;
+    setAddingId(l.p.id);
+    try {
+      await setCartItem({ productId: l.p.id, quantity: String(l.addTo) }).unwrap();
+      haptic.success();
+      dispatch(pulseBag());
+      dispatch(
+        showToast({
+          title: t('fpAddedOne', lang, { name: productLabel(l.p, lang) }),
+          tone: 'success',
+        }),
+      );
+    } catch {
+      haptic.error();
+      dispatch(showToast({ title: t('fpAddFailed', lang), tone: 'error' }));
+    } finally {
+      setAddingId(null);
+    }
+  };
 
   const addAll = async () => {
-    if (adding || !lines.length) return;
+    if (adding || !missing.length) return;
     setAdding(true);
     try {
-      // Fire the adds in parallel (a month plan has ~36 lines — doing them one-by-one over the network
-      // took many seconds and looked frozen) and don't let one bad line abort the rest.
+      // In parallel (a month plan has ~36 lines — one by one took many seconds and looked frozen),
+      // and one bad line does not stop the rest.
       const results = await Promise.allSettled(
-        lines.map((l) => setCartItem({ productId: l.p.id, quantity: String(l.qty) }).unwrap()),
+        missing.map((l) => setCartItem({ productId: l.p.id, quantity: String(l.addTo) }).unwrap()),
       );
       const added = results.filter((r) => r.status === 'fulfilled').length;
       dispatch(pulseBag());
       if (added === 0) {
-        dispatch(
-          showToast({ title: 'Could not add these items. Please try again.', tone: 'error' }),
-        );
+        haptic.error();
+        dispatch(showToast({ title: t('fpAddFailed', lang), tone: 'error' }));
         return;
       }
       haptic.success();
       dispatch(
         showToast({
           title:
-            added === lines.length
-              ? `${added} items added to your basket`
-              : `${added} of ${lines.length} items added`,
+            added === missing.length
+              ? t('fpAddedN', lang, { n: added })
+              : t('fpAddedSome', lang, { added, total: missing.length }),
           tone: 'success',
         }),
       );
       router.push('/cart');
-    } catch (e) {
-      dispatch(showToast({ title: e?.message || 'Could not add everything', tone: 'error' }));
     } finally {
       setAdding(false);
     }
@@ -85,12 +108,13 @@ export function PlanShoppingList({ shopping, productsById, onSchedule, compact }
             key={l.p.id}
             entering={FadeInDown.delay(i * (motion.stagger / 2)).duration(260)}
           >
-            <Pressy
-              onPress={() => router.push({ pathname: '/product/[id]', params: { id: l.p.id } })}
-              haptics="select"
-              scale={0.995}
-            >
-              <View style={[styles.line, i < lines.length - 1 && styles.divider]}>
+            <View style={[styles.line, i < lines.length - 1 && styles.divider]}>
+              <Pressy
+                onPress={() => router.push({ pathname: '/product/[id]', params: { id: l.p.id } })}
+                haptics="select"
+                scale={0.995}
+                style={styles.lineMain}
+              >
                 <ProductImage
                   uri={l.p.image}
                   tint={l.p.tint}
@@ -100,39 +124,94 @@ export function PlanShoppingList({ shopping, productsById, onSchedule, compact }
                 />
                 <View style={{ flex: 1 }}>
                   <Text variant="bodyMedium" numberOfLines={1}>
-                    {l.p.name}
+                    {productLabel(l.p, lang)}
                   </Text>
-                  <Small muted>
-                    {l.grams} g in plan → {formatQty(l.qty, l.p.unit)}
+                  <Small muted numberOfLines={2}>
+                    {family
+                      ? t('fpLineFamily', lang, {
+                          grams: l.familyGrams,
+                          portions: factor,
+                          qty: formatQty(l.qty, l.p.unit),
+                        })
+                      : t('fpLineMe', lang, { grams: l.grams, qty: formatQty(l.qty, l.p.unit) })}
                   </Small>
+                  {l.capped ? (
+                    <Small color={colors.amber} numberOfLines={1}>
+                      {t('fpCapped', lang)}
+                    </Small>
+                  ) : null}
+                  {l.have > 0 ? (
+                    <Small
+                      color={l.missingQty > 0 ? colors.ink2 : colors.leafDeep}
+                      numberOfLines={1}
+                    >
+                      {l.missingQty > 0
+                        ? `${t('fpInBasket', lang, { qty: formatQty(l.have, l.p.unit) })} · ${t('fpMissing', lang, { qty: formatQty(l.missingQty, l.p.unit) })}`
+                        : t('fpAllIn', lang)}
+                    </Small>
+                  ) : null}
                 </View>
+              </Pressy>
+              <View style={styles.lineEnd}>
                 <Money paise={l.paise} variant="bodyMedium" />
+                {!compact && l.missingQty > 0 ? (
+                  <Pressy
+                    onPress={() => addOne(l)}
+                    haptics="select"
+                    disabled={!!addingId || adding}
+                    style={styles.addPill}
+                    accessibilityLabel={`${t('fpAdd', lang)} ${productLabel(l.p, lang)}`}
+                  >
+                    <Plus size={14} color={colors.inkOnDark} strokeWidth={2.6} />
+                    <Small color={colors.inkOnDark}>
+                      {addingId === l.p.id ? '…' : formatQty(l.missingQty, l.p.unit)}
+                    </Small>
+                  </Pressy>
+                ) : !compact && l.have > 0 ? (
+                  <Check size={16} color={colors.leafDeep} />
+                ) : null}
               </View>
-            </Pressy>
+            </View>
           </Animated.View>
         ))}
         <View style={styles.totalRow}>
-          <Small muted style={{ flex: 1, marginRight: 12 }} numberOfLines={2}>
-            {lines.length} products · rounded up to sale units
-          </Small>
+          <View style={{ flex: 1, marginRight: 12 }}>
+            <Small muted numberOfLines={2}>
+              {t('fpTotal', lang, { n: lines.length })}
+            </Small>
+            {family && label ? (
+              <Small muted numberOfLines={1}>
+                {t('fpSizedFor', lang, { label })}
+              </Small>
+            ) : null}
+          </View>
           <Money paise={total} variant="h3" style={{ flexShrink: 0 }} />
         </View>
       </Glass>
       {!compact ? (
         <View style={styles.actions}>
-          <Button
-            title="Add all to basket"
-            onPress={addAll}
-            loading={adding}
-            icon={<ShoppingBag size={18} color={colors.inkOnDark} />}
-          />
+          {lines.length ? (
+            <Small muted center style={{ marginBottom: 8 }}>
+              {missing.length
+                ? t('fpMissingCount', lang, { n: missing.length })
+                : t('fpEverythingIn', lang)}
+            </Small>
+          ) : null}
+          {missing.length ? (
+            <Button
+              title={t('fpAddAllMissing', lang, { n: missing.length })}
+              onPress={addAll}
+              loading={adding}
+              icon={<ShoppingBag size={18} color={colors.inkOnDark} />}
+            />
+          ) : null}
           {onSchedule ? (
             <Button
-              title="Add to calendar"
+              title={t('fpAddToCalendar', lang)}
               variant="glass"
               onPress={onSchedule}
               icon={<CalendarPlus size={18} color={colors.ink} />}
-              style={{ marginTop: 10 }}
+              style={{ marginTop: missing.length ? 10 : 0 }}
             />
           ) : null}
         </View>
@@ -142,7 +221,18 @@ export function PlanShoppingList({ shopping, productsById, onSchedule, compact }
 }
 
 const styles = StyleSheet.create({
-  line: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
+  line: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10 },
+  lineMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  lineEnd: { alignItems: 'flex-end', gap: 6 },
+  addPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    height: 30,
+    borderRadius: radius.pill,
+    backgroundColor: colors.night,
+  },
   divider: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.hairline },
   totalRow: {
     flexDirection: 'row',

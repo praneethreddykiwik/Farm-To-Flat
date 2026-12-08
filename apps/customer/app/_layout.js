@@ -54,6 +54,7 @@ import { useOrderIsland } from '../src/hooks/useOrderIsland';
 import { useIslandAnswers } from '../src/hooks/useIslandAnswers';
 import { useMealReminders } from '../src/hooks/useMealReminders';
 import { usePlanSync } from '../src/hooks/usePlanSync';
+import { usePlannerHouseholdSync } from '../src/hooks/usePlannerHouseholdSync';
 import { useAppUpdates } from '../src/hooks/useAppUpdates';
 import { routeForNotification } from '../src/lib/notificationRoutes';
 import { createHandledResponses } from '../src/lib/notificationDedup';
@@ -338,6 +339,7 @@ function Root() {
   useMealReminders(); // meal-time "snap your plate" reminders, re-armed as the plan and logs change
   useIslandAnswers(); // iPhone: answers pressed on a Dynamic Island card (meal reminders, super admin)
   usePlanSync(); // the diet plan, calendar and target profile, saved on the server
+  usePlannerHouseholdSync(); // planner "My family" counts ⇄ the phone's household (row 8)
   useAppUpdates(); // switch on published updates without waiting for a full restart
   const [fontsLoaded, fontError] = /** @type {any} */ (
     useFonts({

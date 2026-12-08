@@ -81,6 +81,9 @@ export const OPS_KINDS = [
   // in memory, so every deploy started the count again and re-sent "Refund needs a human".
   'staffAlert',
   'refundState',
+  // Rapture7 row 8 (9 Dec 2026): the meal planner's "Just me" / "My family" choice, per account —
+  // the mode and two counts only (lib/planner-household.js)
+  'plannerHousehold',
 ];
 
 /**
@@ -382,6 +385,11 @@ export const SETTINGS_DEFAULTS = {
   finance: {
     // Estimated income tax on profit, for the "after tax" line. An estimate, not tax advice.
     incomeTaxPct: 25,
+  },
+  // Rapture7 row 8 (9 Dec 2026): a family meal plan's shopping list counts each child as this
+  // share of an adult portion (lib/planner-household.js). 0.3 to 1.
+  planner: {
+    childPortion: 0.6,
   },
 };
 
