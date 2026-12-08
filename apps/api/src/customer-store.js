@@ -27,7 +27,7 @@ import { maskMobileForLog } from './lib/log-mask.js';
 import { priceBreakdown, taxRatesOf } from './lib/charges.js';
 import { proxyImageUrl } from './lib/public-image.js';
 import { productName } from './lib/i18n.js';
-import { launchOfferFor } from './lib/launch-offer.js';
+import { firstOrderFreeItem, launchOfferFor } from './lib/launch-offer.js';
 import { couponDiscountText } from './serialize.js';
 
 const DEV_OTP = '123456';
@@ -1233,10 +1233,26 @@ export function priceCart(cid, lines) {
   // Launch offer (lib/launch-offer.js) — only when no coupon is applied: one discount per order.
   let offer = null;
   if (!coupon) {
-    const o = launchOfferFor(cid, subtotal);
+    // Judged by the community the order would go to (its own six-week window, row 17).
+    const communityId = defaultAddress(cid)?.communityId || null;
+    const o = launchOfferFor(cid, subtotal, Date.now(), { communityId });
     if (o && o.discountPaise > 0) {
       discount = Math.min(o.discountPaise, subtotal);
       offer = { type: o.type, label: o.label, discountPaise: String(discount) };
+    }
+    // The first order's free greens (row 17): shown here exactly as checkout will add it, at ₹0.
+    const gift = items.length ? firstOrderFreeItem(cid, Date.now(), { communityId }) : null;
+    if (gift) {
+      const p = getProduct(gift.productId);
+      freeItem = {
+        productId: p.id,
+        name: p.name,
+        unit: p.unit,
+        quantity: gift.quantity.toFixed(3),
+        image: proxyImageUrl(p.image),
+        valuePaise: String(Math.round(p.pricePaise * gift.quantity)),
+        source: 'LAUNCH_FIRST',
+      };
     }
   }
   const k = constants();

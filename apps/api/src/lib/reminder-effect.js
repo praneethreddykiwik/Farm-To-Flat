@@ -12,8 +12,13 @@
  *
  * An order after a reminder is not proof the reminder caused it. `usual` is there so nobody has to
  * guess; with no comparable day it is null, never zero.
+ *
+ * Reminder lift (Build List row 23, 9 Dec 2026): for each reminder SLOT (lunch, tea, evening,
+ * WhatsApp last call) and channel, and for each community — households reminded, how many ordered
+ * within 2 hours of their reminder, and the orders they placed in those 2 hours ÷ households
+ * reminded. Reminders from before slots existed count as slot "single".
  */
-import { listOrders } from '../store.js';
+import { getCommunity, listOrders } from '../store.js';
 import { listOps } from '../ops-store.js';
 import { listEvents } from './events.js';
 import { wasPlaced } from './customer-history.js';
@@ -127,6 +132,66 @@ function direction(now, before) {
   return { points: d, way: d > 0 ? 'up' : d < 0 ? 'down' : 'same' };
 }
 
+const SLOT_ORDER = ['lunch', 'tea', 'evening', 'evening_before', 'whatsapp_last_call', 'single'];
+
+/** Households reminded and orders within the window after each one, grouped by `keyOf`. */
+function liftBy(ctx, { from, to }, keyOf) {
+  const w = REMINDER_WINDOW_H * 3600e3;
+  // One send per household, day, slot and channel — the earliest.
+  const sends = new Map();
+  for (const e of ctx.sent) {
+    if (!e.customerId) continue;
+    const day = istDate(e.at);
+    if (!day || day < from || day > to) continue;
+    const slot = String(e.props?.slot || 'single');
+    const channel = e.props?.channel === 'whatsapp' ? 'whatsapp' : 'push';
+    const k = `${e.customerId}|${day}|${slot}|${channel}`;
+    const t = Date.parse(e.at);
+    const cur = sends.get(k);
+    if (!cur || t < cur.t)
+      sends.set(k, {
+        t,
+        cid: e.customerId,
+        slot,
+        channel,
+        community: e.props?.community_id || null,
+      });
+  }
+  const groups = new Map();
+  for (const s of sends.values()) {
+    const key = keyOf(s);
+    const g = groups.get(key) || { key, reminded: 0, orderedHouseholds: 0, orders: 0 };
+    const mine = (ctx.byCustomer.get(s.cid) || []).filter((o) => o.at >= s.t && o.at < s.t + w);
+    g.reminded += 1;
+    g.orders += mine.length;
+    if (mine.length) g.orderedHouseholds += 1;
+    groups.set(key, g);
+  }
+  return [...groups.values()].map((g) => ({
+    ...g,
+    orderedPct: pct(g.orderedHouseholds, g.reminded),
+    ordersPerReminded: g.reminded ? Math.round((g.orders / g.reminded) * 1000) / 1000 : null,
+  }));
+}
+
+/** Row 23: lift by slot and channel, and by community, for one range. */
+export function reminderLift(range, ctx = context()) {
+  const bySlot = liftBy(ctx, range, (s) => `${s.slot}|${s.channel}`)
+    .map((g) => {
+      const [slot, channel] = g.key.split('|');
+      return { slot, channel, ...g };
+    })
+    .sort((a, b) => SLOT_ORDER.indexOf(a.slot) - SLOT_ORDER.indexOf(b.slot));
+  const byCommunity = liftBy(ctx, range, (s) => s.community || '')
+    .map((g) => ({
+      communityId: g.key || null,
+      communityName: g.key ? getCommunity(g.key)?.name || 'A removed community' : 'Not known',
+      ...g,
+    }))
+    .sort((a, b) => b.reminded - a.reminded);
+  return { windowHours: REMINDER_WINDOW_H, bySlot, byCommunity };
+}
+
 export function reminderEffect({ from, to }) {
   const ctx = context();
   const span = Math.round((istInstantMs(to, '00:00') - istInstantMs(from, '00:00')) / 864e5) + 1;
@@ -144,5 +209,6 @@ export function reminderEffect({ from, to }) {
       ordered: direction(now.orderedPct, before.orderedPct),
     },
     days: rows.reverse(),
+    lift: reminderLift({ from, to }, ctx),
   };
 }

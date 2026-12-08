@@ -47,6 +47,7 @@ import {
   waFeedbackInvite,
 } from '../../lib/notify-whatsapp.js';
 import { emitNotification, COPY } from '../../lib/notify.js';
+import { deliveredCopyWithOffer } from '../../lib/nudges.js';
 import { communityWindows } from '../../lib/windows.js';
 import { cancelOrder } from '../../lib/order-lifecycle.js';
 import { listActions, recordAction } from '../../lib/audit.js';
@@ -681,7 +682,11 @@ function notifyCustomer(order, { was } = {}) {
   const builders = {
     PACKING: ['ORDER_PACKED', () => COPY.ORDER_PACKED(order)],
     OUT_FOR_DELIVERY: ['ORDER_OUT', () => COPY.ORDER_OUT(order, when)],
-    DELIVERED: ['ORDER_DELIVERED', () => COPY.ORDER_DELIVERED(order)],
+    // A first delivery also carries the second-order offer, when it applies (row 10).
+    DELIVERED: [
+      'ORDER_DELIVERED',
+      () => deliveredCopyWithOffer(order, COPY.ORDER_DELIVERED(order)),
+    ],
     CANCELLED: [
       'ORDER_CANCELLED',
       () =>

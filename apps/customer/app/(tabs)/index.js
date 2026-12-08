@@ -20,6 +20,8 @@ import { CategoryChips } from '../../src/components/CategoryChips';
 import { HarvestBanner } from '../../src/components/HarvestBanner';
 import { ConfirmBanner } from '../../src/components/ConfirmBanner';
 import { HomeNudges } from '../../src/components/HomeNudges';
+import { SecondOfferBanner, SecondOfferPopup } from '../../src/components/SecondOffer';
+import { TomorrowBasketCard } from '../../src/components/TomorrowBasket';
 import { PlannerNudge } from '../../src/components/PlannerNudge';
 import { LeaderboardHomeCard } from '../../src/components/LeaderboardHomeCard';
 import { LiveOrderCard } from '../../src/components/LiveOrderCard';
@@ -155,6 +157,9 @@ export default function Home() {
       <LiveOrderCard style={{ paddingHorizontal: CARD_INSET, marginBottom: 12 }} />
       <ConfirmBanner style={{ paddingHorizontal: CARD_INSET, marginBottom: 12 }} />
       <PlannerNudge style={{ paddingHorizontal: CARD_INSET, marginBottom: 12 }} />
+      {/* Rapture7 rows 9 and 10: the second-order offer's countdown and tomorrow's basket. */}
+      <SecondOfferBanner style={{ paddingHorizontal: CARD_INSET, marginBottom: 12 }} />
+      <TomorrowBasketCard style={{ paddingHorizontal: CARD_INSET, marginBottom: 12 }} />
       <HomeNudges nextWindow={nextWindow} />
       <LeaderboardHomeCard style={{ paddingHorizontal: CARD_INSET, marginBottom: 12 }} />
       <View style={{ marginTop: 4 }}>
@@ -248,6 +253,7 @@ export default function Home() {
       </Animated.View>
       <CartBar />
       <HouseholdPrompt />
+      <SecondOfferPopup />
       <LensResult
         result={lens}
         onClose={() => setLens(null)}

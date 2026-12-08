@@ -64,6 +64,7 @@ import { mealsRouter } from './routes/meals.js';
 import { demandRouter } from './routes/demand.js';
 import { growthRouter } from './routes/growth.js';
 import { eventsRouter, linksRouter } from './routes/events.js';
+import { nudgesRouter } from './routes/nudges.js';
 // Side-effect import: starts the 10-minute gateway reconciliation pass. The third leg, after the
 // client callback and the webhook — the one that notices when neither of those happened.
 import './lib/reconcile.js';
@@ -370,6 +371,7 @@ app.use(`${v1}/demand`, requireAuth, demandRouter);
 app.use(`${v1}/growth`, requireAuth, growthRouter);
 app.use(`${v1}/leaderboard`, requireAuth, leaderboardRouter);
 app.use(`${v1}/events`, requireAuth, eventsRouter);
+app.use(`${v1}/nudges`, requireAuth, nudgesRouter); // the caller's own offer, reminders, tomorrow's basket
 // public: anonymous scan counts for /go links — a phone opens a link a few times at most, so a tight
 // per-IP ceiling keeps the counts honest without touching real use.
 app.use(
@@ -521,7 +523,7 @@ async function hydrateOnce() {
   if (!IS_TEST_ENV) {
     // Accounts whose 60-day deletion grace period has ended are erased by this hourly sweep.
     startDeletionSweep();
-    // The 5 PM cut-off reminder — off until switched on in the admin.
+    // Cut-off reminders at 1, 5 and 8 PM, the WhatsApp last call, tomorrow's-basket push (admin).
     startCutoffReminders();
     // App Store and Google Play reviews, hourly. Does nothing for a store with no key.
     startStoreReviewSync();

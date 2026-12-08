@@ -23,6 +23,7 @@ import { shortId } from '../../lib/ids';
 import { handleMeals, resetMockMeals } from './meals';
 import { handlePlaces, mockGeo, resetMockPlaces } from './places';
 import { handleLeaderboard, resetMockLeaderboard } from './leaderboard';
+import { handleNudges, resetMockNudges } from './nudges';
 
 const DEV_OTP = '123456';
 const LATENCY_MS = [180, 420];
@@ -121,6 +122,7 @@ function persist() {
 /** Test/dev helper: wipe persisted mock state. */
 export function resetMockState() {
   resetMockMeals();
+  resetMockNudges();
   resetMockPlaces();
   resetMockLeaderboard();
   state.customer = null;
@@ -1331,6 +1333,9 @@ async function route(method, path, body, headers = {}) {
   // community leaderboard — its own file too
   const board = handleLeaderboard(method, p, body, state);
   if (board) return board;
+  // Rapture7 rows 9, 10, 22: second-order offer, reminder mute, tomorrow's basket
+  const nudges = handleNudges(method, p, query, body, state);
+  if (nudges) return nudges;
 
   // meal tracking — its own file, it is a small world of its own
   const meals = handleMeals(method, p, query, body);

@@ -70,7 +70,7 @@ import {
 } from '../lib/storage.js';
 import { baseUrlOf } from '../lib/media.js';
 import { checkCode, recordOrderSource, trackOrderPlaced } from '../lib/growth.js';
-import { launchOfferFor } from '../lib/launch-offer.js';
+import { firstOrderFreeItem, launchOfferFor } from '../lib/launch-offer.js';
 import { track } from '../lib/events.js';
 import { wasPlaced } from '../lib/customer-history.js';
 import { getOps, putOps } from '../ops-store.js';
@@ -242,11 +242,24 @@ customerOrdersRouter.post(
     }
     // Launch offer — the same function the cart preview used, and only without a coupon.
     let discountType = code ? 'COUPON' : null;
+    let offerGift = null;
     if (!code) {
-      const offer = launchOfferFor(cid, subtotal);
+      const now = Date.now();
+      const communityId = address.communityId;
+      const offer = launchOfferFor(cid, subtotal, now, { communityId });
       if (offer && offer.discountPaise > 0) {
         discount = Math.min(offer.discountPaise, subtotal);
         discountType = offer.type;
+      }
+      // The first order's free greens (Build List row 17) — the same rule the basket showed. It is
+      // a gift, so if the farm's day cap has no room for it the order still goes, without it.
+      const gift = firstOrderFreeItem(cid, now, { communityId });
+      if (gift) {
+        const p = getProduct(gift.productId);
+        const already =
+          (orderedQty.get(p.id) || 0) +
+          Number(priced.items.find((l) => l.productId === p.id)?.quantity || 0);
+        if (gift.quantity <= Math.max(0, Number(p.dailyCap) - already)) offerGift = gift;
       }
     }
 
@@ -334,6 +347,17 @@ customerOrdersRouter.post(
                 productId: freeLine.productId,
                 quantity: freeLine.quantity,
                 note: `Free with ${code}`,
+                free: true,
+              },
+            ]
+          : []),
+        // The launch offer's first-order gift, at ₹0 — packed and delivered like any line.
+        ...(offerGift
+          ? [
+              {
+                productId: offerGift.productId,
+                quantity: offerGift.quantity,
+                note: 'Free with your first order',
                 free: true,
               },
             ]

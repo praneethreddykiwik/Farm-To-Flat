@@ -1,5 +1,5 @@
 /**
- * The 5 PM reminder saves its "sent today" marker to the ops store, awaited, BEFORE it sends
+ * Each cut-off reminder slot saves its "sent today" marker to the ops store, awaited, BEFORE it sends
  * anything — so a restart part-way through, or before the old after-the-fact soft write landed,
  * cannot send the batch a second time (review #17, 21 Nov 2026).
  */
@@ -36,7 +36,7 @@ vi.mock('../src/lib/notify.js', async (importOriginal) => {
 });
 
 const { app } = await import('../src/index.js');
-const { runCutoffReminder } = await import('../src/lib/reminders.js');
+const { runReminderSlot } = await import('../src/lib/reminders.js');
 const { getOps, saveSettings } = await import('../src/ops-store.js');
 const { istInstantMs, todayISO } = await import('../src/lib/dates.js');
 
@@ -64,31 +64,31 @@ describe('cut-off reminder sent marker', () => {
   };
 
   it('saves the marker before the first notification, and a second run that day sends nothing', async () => {
-    await saveSettings('reminders', { enabled: true, time: '17:00' });
+    await saveSettings('cutoffReminders', { enabled: true });
     await shopperWithDevice('9346100001');
     const { iso, now } = at(3);
 
-    const sent = await runCutoffReminder(now);
+    const sent = await runReminderSlot('tea', now);
     expect(sent).toBeGreaterThan(0);
     const firstNotify = h.log.findIndex((x) => x.startsWith('notify:'));
-    expect(h.log[0]).toBe(`putOps:auto-${iso}`);
+    expect(h.log[0]).toBe(`putOps:auto-${iso}-tea`);
     expect(firstNotify).toBeGreaterThan(0);
-    expect(getOps('reminder', `auto-${iso}`)).toBeTruthy();
+    expect(getOps('reminder', `auto-${iso}-tea`)).toBeTruthy();
 
     // A restarted process reads the marker back from the store and does not send again.
     h.log.length = 0;
-    expect(await runCutoffReminder(now + 60e3)).toBe(0);
+    expect(await runReminderSlot('tea', now + 60e3)).toBe(0);
     expect(h.log.filter((x) => x.startsWith('notify:'))).toHaveLength(0);
   });
 
   it('sends nothing when the marker cannot be saved', async () => {
-    await saveSettings('reminders', { enabled: true, time: '17:00' });
+    await saveSettings('cutoffReminders', { enabled: true });
     await shopperWithDevice('9346100002');
     const { iso, now } = at(4);
     h.failMarker = true;
 
-    expect(await runCutoffReminder(now)).toBe(0);
-    expect(h.log).toEqual([`putOps:auto-${iso}`]);
-    expect(getOps('reminder', `auto-${iso}`)).toBeNull();
+    expect(await runReminderSlot('tea', now)).toBe(0);
+    expect(h.log).toEqual([`putOps:auto-${iso}-tea`]);
+    expect(getOps('reminder', `auto-${iso}-tea`)).toBeNull();
   });
 });

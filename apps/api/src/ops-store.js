@@ -23,6 +23,7 @@
  *   settings       small documents of switches: referral reward, waitlist threshold, tax rate
  *   adminRevoked   an operator session that was signed out, kept until the token's own expiry
  *   currentSource  "Where do you buy vegetables today?" — one household's answer (lib/current-source.js)
+ *   nudgeState     a customer's reminder / tomorrow's-basket choices and one-time offer pop-ups
  *
  * ONE generic table rather than a dozen, because this project creates tables by hand on the
  * production database (no migrations run on deploy) and every new table is a step the owner has to
@@ -94,6 +95,10 @@ export const OPS_KINDS = [
   'leaderboardCommunity',
   'leaderboardMonth',
   'leaderboardExclusion',
+  // Rapture7 rows 9, 10, 17, 22 (9 Dec 2026): one row per customer holding their nudge choices
+  // (reminders muted, "tomorrow's basket" off) and what they have already been shown once (the
+  // second-order pop-up, the delivered-offer line). No name, number or flat in it.
+  'nudgeState',
 ];
 
 /**
@@ -344,6 +349,10 @@ export const SETTINGS_DEFAULTS = {
     askHeardFrom: true,
     // Accept a neighbour's 10-digit mobile number as the referral code (iPhone has no install link).
     mobileReferral: true,
+    // The invited household's first order must be at least this much (before discount) for the
+    // rewards to be paid. The approved offer says ₹300 (Build List row 17); 0 = no minimum. Set in
+    // the admin — kept at 0 in code so live behaviour changes only when the owner changes it.
+    referralMinOrderPaise: 0,
   },
   // The "How did you hear about Fooducia?" question — answers editable in the admin. Keys are what
   // reports group by, so an answer is switched off rather than deleted once it has been used.
@@ -379,25 +388,96 @@ export const SETTINGS_DEFAULTS = {
     countdownHours: 12,
     repeatBasket: true,
   },
-  // Rapture7 brief, launch offer rules — pending Fooducia's approval, so OFF until switched on.
+  // Rapture7 brief, launch offer rules — approved (Build List row 17), but OFF until the owner
+  // switches it on in the admin: the owner asked that values are changed there, not forced in code.
   launchOffer: {
     enabled: false,
+    // The global window — used for any community without its own launch date below.
     startDate: '2026-12-05',
     endDate: '2027-01-17',
+    // Per community: { [communityId]: 'YYYY-MM-DD' } — the offer runs for `windowWeeks` weeks from
+    // that community's launch date. A community not listed falls back to the global dates.
+    communityStartDates: {},
+    windowWeeks: 6,
     firstOrderPct: 5,
     secondOrderWithinDays: 7,
     secondOrderThresholdPaise: 40000,
     secondOrderPct: 10,
     secondOrderCapPaise: 5000,
     secondOrderLowPct: 5,
+    // Free greens with the first order: a product and quantity added at ₹0. Off until chosen.
+    freeItemEnabled: false,
+    freeItemProductId: null,
+    freeItemQuantity: 1,
+    // How the second-order offer is shown (row 10): a one-time pop-up after the first order, a
+    // home-screen banner with the days left, and a line on the "Delivered" push.
+    popupEnabled: true,
+    bannerEnabled: true,
+    deliveredPushEnabled: true,
   },
-  // The 5 PM "order before the cut-off" reminder (brief: NEXT). Push now; WhatsApp once a template
-  // is approved and WA_TEMPLATE_CUTOFF_REMINDER is set.
+  // LEGACY: the single 5 PM reminder this replaced (kept so a saved document still reads; nothing
+  // sends from it any more). See `cutoffReminders`.
   reminders: {
     enabled: false,
     time: '17:00',
-    title: 'Order by 5:30 for tomorrow morning',
-    body: 'Tell the farm what to pick tonight — your vegetables arrive by breakfast.',
+    title: 'Order by 9 PM for tomorrow morning',
+    body: 'Harvested overnight, packed at dawn, at your door in the morning.',
+  },
+  // Cut-off reminders (Build List row 22, 9 Dec 2026): in-app at lunch, evening snack and before
+  // dinner, the same for everyone, ON — the owner asked to switch them on at these times. Each slot
+  // has its own switch, time and wording in the admin. Keys are fixed (reports group by them).
+  cutoffReminders: {
+    enabled: true,
+    slots: [
+      {
+        key: 'lunch',
+        time: '13:00',
+        enabled: true,
+        title: 'Tomorrow’s vegetables: order by 9 PM',
+        body: 'Harvested overnight, packed at dawn, at your door in the morning.',
+      },
+      {
+        key: 'tea',
+        time: '17:00',
+        enabled: true,
+        title: 'Order by 9 PM for tomorrow morning',
+        body: 'Fill your basket now — at your door 7 to 11 AM.',
+      },
+      {
+        key: 'evening',
+        time: '20:00',
+        enabled: true,
+        title: 'One hour left: order by 9 PM',
+        body: 'Your vegetables for tomorrow morning, at your door 7 to 11 AM.',
+      },
+    ],
+    // At most this many Fooducia reminder pushes a day per household (server-sent ones).
+    maxPerDay: 3,
+    // Nothing between these times (IST). A slot set inside them is not sent.
+    quietFrom: '21:30',
+    quietTo: '07:00',
+    // After this many days in a row of reminders with no tap and no order, only `lastOnlySlot`.
+    // 0 switches the rule off.
+    ignoredDays: 3,
+    lastOnlySlot: 'evening',
+    // Carry the second-order offer (when the household has one) in each reminder (row 10).
+    includeOffer: true,
+    // WhatsApp last call — only if no order and no reminder opened that day, only to households
+    // that agreed to WhatsApp messages, only once the template env var is set.
+    whatsappEnabled: true,
+    whatsappTime: '20:30',
+    whatsappMaxPerWeek: 2,
+    // Minutes after a slot's time it may still go out (a restart at 1:20 PM still sends lunch; at
+    // 6 PM it does not).
+    graceMinutes: 45,
+  },
+  // "Your days" — tomorrow's basket (Build List row 9). The in-app sheet is on; the evening push is
+  // off until the owner switches it on.
+  tomorrowBasket: {
+    enabled: true,
+    homeCard: true,
+    pushEnabled: false,
+    pushTime: '18:30',
   },
   // Counter / capacity numbers the Friday report reads.
   report: {

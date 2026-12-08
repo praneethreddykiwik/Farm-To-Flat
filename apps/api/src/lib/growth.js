@@ -229,6 +229,8 @@ export function recordOrderSource({
           status: 'PENDING',
           referrerRewardPaise: s.referrerRewardPaise,
           refereeRewardPaise: s.refereeRewardPaise,
+          // The minimum the invited first order had to reach when the invite was used (row 17).
+          minOrderPaise: Number(s.referralMinOrderPaise) || 0,
           at: now,
         });
     }
@@ -300,6 +302,18 @@ export function rewardReferral(order) {
     return null;
   }
   if (!s.referralEnabled) return null;
+  // ₹30 each only on a first order of ₹300 or more (approved offer, Build List row 17). The minimum
+  // is the one in force when the invite was used, so changing it later never re-judges an order.
+  const minOrder = Number(ref.minOrderPaise ?? s.referralMinOrderPaise) || 0;
+  if (minOrder > 0 && Number(order.subtotalPaise) < minOrder) {
+    putOpsSoft('referral', order.customerId, {
+      ...ref,
+      status: 'VOID',
+      reason: 'BELOW_MINIMUM',
+      settledAt: now,
+    });
+    return null;
+  }
   const inviter = getCustomer(ref.referrerId);
   if (!inviter || isErased(inviter)) {
     putOpsSoft('referral', order.customerId, {

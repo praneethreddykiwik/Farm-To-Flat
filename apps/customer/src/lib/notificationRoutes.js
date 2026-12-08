@@ -15,6 +15,7 @@ export const CATEGORY = {
   PLAN: 'planconfirm',
   DELIVERED: 'orderdelivered',
   PLANNER: 'plannertry',
+  BASKET: 'tomorrowbasket',
 };
 
 /** Action ids, shared by the category registration and this router. */
@@ -27,6 +28,9 @@ export const ACTION = {
   RATE: 'RATE',
   ISSUE: 'ISSUE',
   TRY_PLANNER: 'TRY_PLANNER',
+  BASKET_CONFIRM: 'BASKET_CONFIRM',
+  BASKET_EDIT: 'BASKET_EDIT',
+  BASKET_SKIP: 'BASKET_SKIP',
 };
 
 /** The buttons each category shows. Every one brings the app forward — see the note above. */
@@ -45,6 +49,13 @@ export const CATEGORY_ACTIONS = {
     { identifier: ACTION.ISSUE, buttonTitle: 'Something wrong?' },
   ],
   [CATEGORY.PLANNER]: [{ identifier: ACTION.TRY_PLANNER, buttonTitle: 'Try it' }],
+  // "Tomorrow's basket is ready" (row 9). Confirm only OPENS the filled basket; checkout is still
+  // the customer's own tap.
+  [CATEGORY.BASKET]: [
+    { identifier: ACTION.BASKET_CONFIRM, buttonTitle: 'Confirm' },
+    { identifier: ACTION.BASKET_EDIT, buttonTitle: 'Edit' },
+    { identifier: ACTION.BASKET_SKIP, buttonTitle: 'Skip' },
+  ],
 };
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -105,8 +116,17 @@ export function routeForNotification({ actionIdentifier, data } = {}) {
   // the one they could not take before: adding their address.
   if (d.type === 'AREA_LAUNCHED' || d.areaKey) return { pathname: '/address/new' };
 
-  // the 5 PM "order before the cut-off" reminder → the shop
+  // a cut-off reminder (1, 5 or 8 PM) → the shop
   if (d.type === 'CUTOFF_REMINDER') return { pathname: '/(tabs)' };
+
+  // "Tomorrow's basket is ready: ₹X" — Confirm (or a plain tap) opens the basket filled with the
+  // suggested list; Edit opens the basket with the choices; Skip goes to the shop. Never an order.
+  if (d.type === 'TOMORROW_BASKET') {
+    if (action === ACTION.BASKET_SKIP) return { pathname: '/(tabs)' };
+    if (action === ACTION.BASKET_EDIT) return { pathname: '/cart', params: { pick: '1' } };
+    const fill = d.choice === 'last_order' ? 'last_order' : 'same_weekday';
+    return { pathname: '/cart', params: { fill } };
+  }
 
   // a reply on a support request → that request's thread (ids are server-made: tkt_xxxxxxxxxx)
   if (d.type === 'TICKET_REPLY' && /^tkt_[A-Za-z0-9]+$/.test(String(d.ticketId || '')))

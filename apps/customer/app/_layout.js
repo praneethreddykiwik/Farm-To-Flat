@@ -195,6 +195,18 @@ function AuthGate({ ready }) {
           channel: 'push',
           opened_at: new Date().toISOString(),
           sent_on: String(resp.notification.request.content.data.reminder || ''),
+          slot: String(resp.notification.request.content.data.slot || ''),
+        });
+      // Skip on "Tomorrow's basket is ready" (row 9): recorded here, as nothing else sees it.
+      if (
+        resp.notification?.request?.content?.data?.type === 'TOMORROW_BASKET' &&
+        resp.actionIdentifier === 'BASKET_SKIP'
+      )
+        track('tomorrow_basket_action', {
+          action: 'skipped',
+          choice: 'skip',
+          from: 'push',
+          day: String(resp.notification.request.content.data.date || ''),
         });
       if (resp.notification?.request?.content?.data?.kind === 'PLANNER_NUDGE')
         track('planner_nudge_tapped', { from: 'notification' });

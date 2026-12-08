@@ -117,7 +117,7 @@ beforeAll(async () => {
     key: key || me.body.customer?.id,
     communityId: community.id,
     productId: product.id,
-    name: 'reminders',
+    name: 'cutoffReminders',
     date: today,
     orderId: order.id,
     code: 'NONE',
