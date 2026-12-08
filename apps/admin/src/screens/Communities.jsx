@@ -26,6 +26,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { confirmAsk, toast, useResource } from '../lib/useApi.js';
 import { api } from '../lib/api.js';
+import { viewOnlyNow } from '../lib/nav-access.js';
 import { Drawer, ErrorNote, Needed } from '../components/ui.jsx';
 import { IconMap, IconPin, IconPlus } from '../components/icons.jsx';
 import { latLngText, mapUrl, noLead, num, parseLatLng, shortDate } from '../lib/format.js';
@@ -151,7 +152,10 @@ export function Communities() {
 
                 <div style={{ marginTop: 16 }} onClick={(e) => e.stopPropagation()}>
                   <span className="field__label" style={{ margin: '0 0 6px', display: 'block' }}>
-                    Delivery days <span className="muted">· tap to add or remove</span>
+                    Delivery days{' '}
+                    <span data-write className="muted">
+                      · tap to add or remove
+                    </span>
                   </span>
                   <div className="hstack" style={{ gap: 5 }}>
                     {DAYS.map((d, i) => (
@@ -159,7 +163,7 @@ export function Communities() {
                         key={i}
                         title={`${DAYNAME[i]} — click to ${c.deliveryDays.includes(i) ? 'remove' : 'add'}`}
                         className="daypill"
-                        disabled={!!dayBusy[c.id]}
+                        disabled={viewOnlyNow() || !!dayBusy[c.id]}
                         onClick={() => toggleDay(c, i)}
                         style={{
                           background: c.deliveryDays.includes(i)
@@ -505,7 +509,7 @@ function LocationEditor({ community, onSaved }) {
           <span className="field__label" style={{ margin: 0 }}>
             Location
           </span>
-          <button className="btn btn--ghost btn--sm" onClick={open}>
+          <button data-write className="btn btn--ghost btn--sm" onClick={open}>
             {set ? 'Edit location' : 'Set location'}
           </button>
         </div>
@@ -651,7 +655,7 @@ function BlocksEditor({ community, onSaved }) {
           <span className="field__label" style={{ margin: 0 }}>
             Blocks / towers
           </span>
-          <button className="btn btn--ghost btn--sm" onClick={() => setEditing(true)}>
+          <button data-write className="btn btn--ghost btn--sm" onClick={() => setEditing(true)}>
             Edit blocks
           </button>
         </div>
@@ -750,6 +754,7 @@ function WindowEditor({ community, onSaved }) {
           <div className="hstack" style={{ gap: 8 }}>
             <span style={{ fontSize: 16 }}>{windowEmoji(w.start)}</span>
             <input
+              disabled={viewOnlyNow()}
               className="field__input"
               style={{ ...INPUT, fontFamily: 'inherit', fontSize: 13.5, fontWeight: 600 }}
               value={w.label || ''}
@@ -759,6 +764,7 @@ function WindowEditor({ community, onSaved }) {
               onChange={(e) => edit(i, { label: noLead(e.target.value) })}
             />
             <button
+              data-write
               className="btn btn--ghost"
               title={
                 draft.length === 1
@@ -784,6 +790,7 @@ function WindowEditor({ community, onSaved }) {
             <WinField label="Delivers" grow={2}>
               <div className="hstack" style={{ gap: 4 }}>
                 <input
+                  disabled={viewOnlyNow()}
                   className="field__input cutoff-time-input"
                   style={INPUT}
                   type="time"
@@ -792,6 +799,7 @@ function WindowEditor({ community, onSaved }) {
                   onChange={(e) => edit(i, { start: e.target.value })}
                 />
                 <input
+                  disabled={viewOnlyNow()}
                   className="field__input cutoff-time-input"
                   style={INPUT}
                   type="time"
@@ -803,6 +811,7 @@ function WindowEditor({ community, onSaved }) {
             </WinField>
             <WinField label="Orders close" grow>
               <input
+                disabled={viewOnlyNow()}
                 className="field__input cutoff-time-input"
                 style={INPUT}
                 type="time"
@@ -816,6 +825,7 @@ function WindowEditor({ community, onSaved }) {
       ))}
       <div className="hstack" style={{ gap: 8 }}>
         <button
+          data-write
           className="btn btn--ghost"
           onClick={add}
           disabled={draft.length >= 6}

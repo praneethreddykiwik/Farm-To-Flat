@@ -17,6 +17,7 @@ import { createPortal } from 'react-dom';
 import QRCode from 'qrcode';
 import { confirmAsk, toast, useResource } from '../lib/useApi.js';
 import { api } from '../lib/api.js';
+import { viewOnlyNow } from '../lib/nav-access.js';
 import { Drawer as UiDrawer, ErrorNote, Needed, TableSkeleton } from '../components/ui.jsx';
 import { IconCopy, IconEdit, IconPlus, IconTrash } from '../components/icons.jsx';
 import { addDays } from '../components/business.jsx';
@@ -172,6 +173,7 @@ function TagLinks() {
                       QR
                     </button>
                     <button
+                      data-write
                       className="btn btn--ghost btn--sm"
                       aria-label="Edit link"
                       onClick={() => setEdit(l)}
@@ -179,6 +181,7 @@ function TagLinks() {
                       <IconEdit size={15} />
                     </button>
                     <button
+                      data-write
                       className="btn btn--ghost btn--sm"
                       aria-label="Delete link"
                       onClick={async () =>
@@ -429,6 +432,7 @@ function LinkScans({ week }) {
                   </td>
                   <td style={{ textAlign: 'right' }}>
                     <button
+                      data-write
                       className="btn btn--ghost btn--sm"
                       aria-label="Delete scan count"
                       onClick={async () =>
@@ -492,6 +496,7 @@ function InstallSources() {
                   </td>
                   <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                     <button
+                      data-write
                       className="btn btn--ghost btn--sm"
                       aria-label="Correct tag"
                       onClick={() => setEdit(i)}
@@ -499,6 +504,7 @@ function InstallSources() {
                       <IconEdit size={15} />
                     </button>
                     <button
+                      data-write
                       className="btn btn--ghost btn--sm"
                       aria-label="Delete install source"
                       onClick={async () =>
@@ -620,6 +626,7 @@ export function EventSwitches({ names, onChanged }) {
       hint="Switch an event off and it is no longer recorded from now on; what is already recorded stays. Switching tracking off stops every event (the Friday report then has nothing new to count)."
       action={
         <button
+          data-write
           className={`btn ${s.enabled === false ? 'btn--primary' : ''}`}
           disabled={busy}
           onClick={async () =>
@@ -645,7 +652,7 @@ export function EventSwitches({ names, onChanged }) {
               <input
                 type="checkbox"
                 checked={!off.has(n)}
-                disabled={s.enabled === false || busy}
+                disabled={viewOnlyNow() || s.enabled === false || busy}
                 onChange={(e) => {
                   const next = new Set(off);
                   if (e.target.checked) next.delete(n);
@@ -744,6 +751,7 @@ function SourceQuestion({ s, onSaved }) {
       hint="The answers the app offers at the first order, in this order. Reports group by the key, so an answer that has been used is switched off rather than deleted. New answers get a key like FLYER."
       action={
         <button
+          data-write
           className={`btn ${s.required ? '' : 'btn--primary'}`}
           disabled={busy}
           onClick={() =>
@@ -762,7 +770,7 @@ function SourceQuestion({ s, onSaved }) {
               className="field__input mono"
               style={{ width: 210 }}
               value={o.key}
-              disabled={o.saved}
+              disabled={viewOnlyNow() || o.saved}
               onChange={(e) =>
                 update(i, {
                   key: e.target.value
@@ -774,6 +782,7 @@ function SourceQuestion({ s, onSaved }) {
               aria-label="Answer key"
             />
             <input
+              disabled={viewOnlyNow()}
               className="field__input"
               style={{ flex: 1, minWidth: 160 }}
               value={o.label}
@@ -783,6 +792,7 @@ function SourceQuestion({ s, onSaved }) {
             />
             <label className="hstack" style={{ gap: 4, fontSize: 13 }}>
               <input
+                disabled={viewOnlyNow()}
                 type="checkbox"
                 checked={o.enabled}
                 onChange={(e) => update(i, { enabled: e.target.checked })}
@@ -790,6 +800,7 @@ function SourceQuestion({ s, onSaved }) {
               shown
             </label>
             <button
+              data-write
               className="btn btn--ghost btn--sm"
               aria-label="Move up"
               onClick={() => move(i, -1)}
@@ -797,6 +808,7 @@ function SourceQuestion({ s, onSaved }) {
               ↑
             </button>
             <button
+              data-write
               className="btn btn--ghost btn--sm"
               aria-label="Move down"
               onClick={() => move(i, 1)}
@@ -805,6 +817,7 @@ function SourceQuestion({ s, onSaved }) {
             </button>
             {!o.saved && (
               <button
+                data-write
                 className="btn btn--ghost btn--sm"
                 aria-label="Remove answer"
                 onClick={() => setOpts((l) => l.filter((_, j) => j !== i))}
@@ -816,6 +829,7 @@ function SourceQuestion({ s, onSaved }) {
         ))}
         <div className="hstack" style={{ gap: 8, justifyContent: 'space-between', marginTop: 6 }}>
           <button
+            data-write
             className="btn"
             disabled={opts.length >= 12}
             onClick={() =>
@@ -906,6 +920,7 @@ function ReminderFull({ s, onSaved }) {
       hint="A daily app notification at the set time to households with notifications on and no order for tomorrow. It goes out once a day; “Send now” counts as that day’s. WhatsApp joins once a Meta-approved template is set up."
       action={
         <button
+          data-write
           className={`btn ${s.enabled ? '' : 'btn--primary'}`}
           disabled={saving}
           onClick={() => run(() => putSettings('reminders', { enabled: !s.enabled }, onSaved))}
@@ -919,6 +934,7 @@ function ReminderFull({ s, onSaved }) {
         <label className="field">
           <span className="field__label">Send at (IST)</span>
           <input
+            disabled={viewOnlyNow()}
             type="time"
             className="field__input"
             value={f.time}
@@ -928,6 +944,7 @@ function ReminderFull({ s, onSaved }) {
         <label className="field">
           <span className="field__label">Title</span>
           <input
+            disabled={viewOnlyNow()}
             className="field__input"
             maxLength={60}
             value={f.title}
@@ -938,6 +955,7 @@ function ReminderFull({ s, onSaved }) {
         <label className="field">
           <span className="field__label">Message</span>
           <textarea
+            disabled={viewOnlyNow()}
             className="field__input"
             rows={2}
             maxLength={160}
@@ -961,7 +979,12 @@ function ReminderFull({ s, onSaved }) {
           )}
         </div>
         <div className="hstack" style={{ gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-          <button className="btn" disabled={busy || prev.data?.sentToday} onClick={sendNow}>
+          <button
+            data-write
+            className="btn"
+            disabled={busy || prev.data?.sentToday}
+            onClick={sendNow}
+          >
             Send now
           </button>
           <button
@@ -999,7 +1022,7 @@ function Nudges({ s, onSaved }) {
           <input
             type="checkbox"
             checked={!!s.countdown}
-            disabled={busy}
+            disabled={viewOnlyNow() || busy}
             onChange={(e) =>
               run(() => putSettings('appNudges', { countdown: e.target.checked }, onSaved))
             }
@@ -1012,6 +1035,7 @@ function Nudges({ s, onSaved }) {
           </span>
           <div className="hstack" style={{ gap: 8 }}>
             <input
+              disabled={viewOnlyNow()}
               type="number"
               min="1"
               max="24"
@@ -1020,6 +1044,7 @@ function Nudges({ s, onSaved }) {
               onChange={(e) => setHours(e.target.value)}
             />
             <button
+              data-write
               className="btn"
               onClick={saveHours}
               disabled={busy || same}
@@ -1034,7 +1059,7 @@ function Nudges({ s, onSaved }) {
           <input
             type="checkbox"
             checked={!!s.repeatBasket}
-            disabled={busy}
+            disabled={viewOnlyNow() || busy}
             onChange={(e) =>
               run(() => putSettings('appNudges', { repeatBasket: e.target.checked }, onSaved))
             }
@@ -1080,7 +1105,7 @@ function Referrals({ s, onSaved }) {
           <input
             type="checkbox"
             checked={!!s.referralEnabled}
-            disabled={busy}
+            disabled={viewOnlyNow() || busy}
             onChange={(e) => save({ referralEnabled: e.target.checked })}
           />
           <span>Referrals on</span>
@@ -1089,7 +1114,7 @@ function Referrals({ s, onSaved }) {
           <input
             type="checkbox"
             checked={s.mobileReferral !== false}
-            disabled={busy}
+            disabled={viewOnlyNow() || busy}
             onChange={(e) => save({ mobileReferral: e.target.checked })}
           />
           <span>
@@ -1100,6 +1125,7 @@ function Referrals({ s, onSaved }) {
           <label className="field" style={{ flex: 1, minWidth: 140 }}>
             <span className="field__label">Neighbour who invited gets ₹</span>
             <input
+              disabled={viewOnlyNow()}
               type="number"
               min="0"
               className="field__input"
@@ -1111,6 +1137,7 @@ function Referrals({ s, onSaved }) {
           <label className="field" style={{ flex: 1, minWidth: 140 }}>
             <span className="field__label">New household gets ₹</span>
             <input
+              disabled={viewOnlyNow()}
               type="number"
               min="0"
               className="field__input"

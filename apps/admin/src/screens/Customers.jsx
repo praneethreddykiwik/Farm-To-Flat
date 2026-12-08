@@ -23,6 +23,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { toast, usePager, useResource } from '../lib/useApi.js';
 import { api } from '../lib/api.js';
+import { viewOnlyNow } from '../lib/nav-access.js';
 import {
   Drawer as UiDrawer,
   ErrorNote,
@@ -115,7 +116,7 @@ export function Customers() {
   // waiting out its 60 days before erasure.
   const [found, setFound] = useState(/** @type {any} */ (null));
   const [showDeletions, setShowDeletions] = useState(false);
-  const deletions = useResource('/admin/deletions');
+  const deletions = useResource(viewOnlyNow() ? null : '/admin/deletions');
   const deletionCount = deletions.data?.deletions?.length || 0;
   const accountChanged = () => {
     deletions.reload();
@@ -130,8 +131,8 @@ export function Customers() {
           <p className="page-sub">Everyone who has ordered, and which order they are on.</p>
         </div>
         <div className="hstack" style={{ gap: 12, flexWrap: 'wrap', alignItems: 'flex-start' }}>
-          <MobileLookup onFound={setFound} />
-          <button className="btn btn--ghost" onClick={() => setShowDeletions(true)}>
+          {!viewOnlyNow() && <MobileLookup onFound={setFound} />}
+          <button data-write className="btn btn--ghost" onClick={() => setShowDeletions(true)}>
             Scheduled deletions
             {deletionCount > 0 && <span className="chip__count">{deletionCount}</span>}
           </button>
@@ -430,7 +431,7 @@ function CustomerDrawer({ customerKey, reasons, onClose, onAccountChanged }) {
             )}
           </section>
 
-          {hasAccount(customerKey) && !c.erased && (
+          {hasAccount(customerKey) && !c.erased && !viewOnlyNow() && (
             <section className="demand__section">
               <h4>Account</h4>
               <AccountPanel
@@ -533,7 +534,7 @@ function Contact({ customerKey, masked, reasons }) {
           {masked || 'No number on record'}
         </span>
         {masked && !asking && (
-          <button className="btn btn--ghost btn--sm" onClick={() => setAsking(true)}>
+          <button data-write className="btn btn--ghost btn--sm" onClick={() => setAsking(true)}>
             Show number
           </button>
         )}

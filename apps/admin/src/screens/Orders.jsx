@@ -151,6 +151,7 @@ export function Orders() {
             </button>
           )}
           <button
+            data-write
             className="btn btn--ghost"
             onClick={() => download('packing')}
             disabled={!!noSheet}
@@ -159,6 +160,7 @@ export function Orders() {
             <IconDownload size={17} /> Packing sheet
           </button>
           <button
+            data-write
             className="btn btn--ghost"
             onClick={() => download('manifest')}
             disabled={!!noSheet}
@@ -509,6 +511,7 @@ export function OrderDrawer({ id, onClose, onChanged }) {
             {/* "Advance to" alone did not say what it acted on or what would happen — a tester
                 asked what the button was for. Name the thing being moved. */}
             <span
+              data-write
               className="muted"
               style={{ fontSize: 12.5, marginRight: 'auto', alignSelf: 'center' }}
               title="Moves this order to the next fulfilment stage. The customer sees the change immediately."
@@ -646,7 +649,7 @@ export function OrderDrawer({ id, onClose, onChanged }) {
                     </div>
                   )}
                   {iss.status === 'OPEN' && (
-                    <div className="hstack" style={{ gap: 8, marginTop: 12 }}>
+                    <div data-write className="hstack" style={{ gap: 8, marginTop: 12 }}>
                       <button
                         className="btn btn--primary btn--sm"
                         disabled={busy}
@@ -846,7 +849,7 @@ function OrderSource({ orderId }) {
           Source
         </span>
         {data && !editing && (
-          <button className="btn btn--ghost btn--sm" onClick={open}>
+          <button data-write className="btn btn--ghost btn--sm" onClick={open}>
             Edit
           </button>
         )}

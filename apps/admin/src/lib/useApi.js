@@ -8,7 +8,7 @@ import { api } from './api.js';
 
 /**
  * Fetch a resource on mount and whenever `path` changes.
- * @param {string} path
+ * @param {string|null} path  null asks for nothing
  * @returns {{ data:any, loading:boolean, error:Error|null, reload:()=>void }}
  */
 export function useResource(path) {
@@ -25,6 +25,11 @@ export function useResource(path) {
 
   const load = useCallback(() => {
     const mine = ++seq.current;
+    // No path: the page does not need this list (a view-only login, say), so ask for nothing.
+    if (!path) {
+      setLoading(false);
+      return;
+    }
     if (shown.current !== path) setLoading(true);
     api
       .get(path)

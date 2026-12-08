@@ -5,7 +5,7 @@
  */
 import { id } from './lib/ids.js';
 import { IS_PROD } from './lib/env.js';
-import { ROLE_META } from './lib/roles.js';
+import { ROLE_META, isPhoneRole } from './lib/roles.js';
 import { persist } from './persistence.js';
 
 /** @type {Map<string, any>} id -> staff */
@@ -47,7 +47,8 @@ export function addStaff({ mobile, role, name, aiAccess }) {
     return {
       error: { status: 422, code: 'VALIDATION', message: 'Enter a valid 10-digit mobile number.' },
     };
-  if (!ROLE_META[role])
+  // A Google-only role (View only) has no surface in the staff app, so it is never a phone's role.
+  if (!isPhoneRole(role))
     return { error: { status: 422, code: 'VALIDATION', message: 'Choose a valid role.' } };
   if (byMobile(mobile))
     return {
@@ -73,7 +74,7 @@ export function addStaff({ mobile, role, name, aiAccess }) {
 export function updateStaff(sid, patch) {
   const s = staff.get(sid);
   if (!s) return null;
-  if (patch.role && ROLE_META[patch.role]) s.role = patch.role;
+  if (patch.role && isPhoneRole(patch.role)) s.role = patch.role;
   if (patch.name !== undefined) s.name = patch.name?.trim() || null;
   if (patch.aiAccess !== undefined) s.aiAccess = !!patch.aiAccess;
   persist.staffUpsert(s);

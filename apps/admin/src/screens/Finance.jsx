@@ -313,6 +313,7 @@ function TaxRate({ pct, onSaved }) {
       <span>
         Estimated income tax at {pct}%{' '}
         <button
+          data-write
           className="btn btn--ghost btn--sm"
           style={{ padding: '2px 8px', marginLeft: 4 }}
           onClick={() => setEditing(true)}
@@ -419,7 +420,7 @@ function Expenses({ qs, range }) {
           >
             <IconDownload size={17} /> {exporting ? 'Preparing…' : 'Download expenses (.xlsx)'}
           </button>
-          <button className="btn" onClick={() => setImporting(true)} disabled={!data}>
+          <button data-write className="btn" onClick={() => setImporting(true)} disabled={!data}>
             <IconUpload size={17} /> Import from spreadsheet
           </button>
           <button className="btn btn--primary" onClick={() => setEditing('new')} disabled={!data}>
@@ -504,10 +505,15 @@ function Expenses({ qs, range }) {
                     </td>
                     <td className="row-actions-cell">
                       <div className="row-actions">
-                        <button className="btn btn--ghost btn--sm" onClick={() => setEditing(e)}>
+                        <button
+                          data-write
+                          className="btn btn--ghost btn--sm"
+                          onClick={() => setEditing(e)}
+                        >
                           <IconEdit size={15} /> Edit
                         </button>
                         <button
+                          data-write
                           className="btn btn--ghost btn--icon"
                           style={{ color: 'var(--tomato)' }}
                           onClick={() => remove(e)}

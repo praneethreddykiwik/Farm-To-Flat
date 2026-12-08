@@ -12,6 +12,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { toast, useResource } from '../lib/useApi.js';
 import { api } from '../lib/api.js';
+import { viewOnlyNow } from '../lib/nav-access.js';
 import { ErrorNote, TableSkeleton } from '../components/ui.jsx';
 import { inr, toPaise, toRupees } from '../lib/format.js';
 
@@ -222,6 +223,7 @@ export function Charges() {
                   ₹
                 </span>
                 <input
+                  disabled={viewOnlyNow()}
                   className="field__input"
                   type="number"
                   min={0}
@@ -242,7 +244,11 @@ export function Charges() {
             <div className="glass card reveal">
               <div className="card__head">
                 <h2 className="card__title">Fee lines</h2>
-                <button className="btn btn--ghost" onClick={() => setRules((s) => [...s, blank()])}>
+                <button
+                  data-write
+                  className="btn btn--ghost"
+                  onClick={() => setRules((s) => [...s, blank()])}
+                >
                   + Add fee
                 </button>
               </div>
@@ -267,6 +273,7 @@ export function Charges() {
                     >
                       <div className="hstack" style={{ gap: 8, flexWrap: 'wrap' }}>
                         <input
+                          disabled={viewOnlyNow()}
                           className="field__input"
                           style={{
                             flex: '2 1 180px',
@@ -283,6 +290,7 @@ export function Charges() {
                           onChange={(e) => patch(r.key, 'label')(e.target.value)}
                         />
                         <select
+                          disabled={viewOnlyNow()}
                           className="field__input"
                           style={{ flex: '0 0 120px' }}
                           value={r.kind}
@@ -293,6 +301,7 @@ export function Charges() {
                         </select>
                         {r.kind === 'FLAT' ? (
                           <input
+                            disabled={viewOnlyNow()}
                             className="field__input"
                             style={{ flex: '0 0 110px' }}
                             type="number"
@@ -304,6 +313,7 @@ export function Charges() {
                           />
                         ) : (
                           <input
+                            disabled={viewOnlyNow()}
                             className="field__input"
                             style={{ flex: '0 0 110px' }}
                             type="number"
@@ -316,6 +326,7 @@ export function Charges() {
                           />
                         )}
                         <button
+                          data-write
                           className="btn btn--ghost"
                           title="Remove this fee"
                           onClick={() => setRules((s) => s.filter((x) => x.key !== r.key))}
@@ -325,12 +336,14 @@ export function Charges() {
                       </div>
                       <div className="hstack" style={{ gap: 8, flexWrap: 'wrap' }}>
                         <button
+                          disabled={viewOnlyNow()}
                           className={`chip${r.enabled ? ' is-active' : ''}`}
                           onClick={() => patch(r.key, 'enabled')(!r.enabled)}
                         >
                           {r.enabled ? 'Charging' : 'Paused'}
                         </button>
                         <button
+                          disabled={viewOnlyNow()}
                           className={`chip${r.taxable ? ' is-active' : ''}`}
                           onClick={() => patch(r.key, 'taxable')(!r.taxable)}
                           title="Whether tax is added on top of this fee"
@@ -365,6 +378,7 @@ export function Charges() {
               <div className="card__head">
                 <h2 className="card__title">Tax</h2>
                 <button
+                  disabled={viewOnlyNow()}
                   className={`chip${tax.enabled ? ' is-active' : ''}`}
                   onClick={() => setTax((t) => ({ ...t, enabled: !t.enabled }))}
                 >
@@ -387,6 +401,7 @@ export function Charges() {
                 <div className="field" style={{ flex: '0 0 130px' }}>
                   <label className="field__label">Label</label>
                   <input
+                    disabled={viewOnlyNow()}
                     className="field__input"
                     value={tax.label}
                     maxLength={24}
@@ -396,6 +411,7 @@ export function Charges() {
                 <div className="field" style={{ flex: '0 0 150px' }}>
                   <label className="field__label">On items (%)</label>
                   <input
+                    disabled={viewOnlyNow()}
                     className="field__input"
                     type="number"
                     min="0"
@@ -421,6 +437,7 @@ export function Charges() {
                 <div className="field" style={{ flex: '0 0 150px' }}>
                   <label className="field__label">On fees (%)</label>
                   <input
+                    disabled={viewOnlyNow()}
                     className="field__input"
                     type="number"
                     min="0"

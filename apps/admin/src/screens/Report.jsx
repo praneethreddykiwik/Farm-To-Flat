@@ -17,6 +17,7 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { confirmAsk, toast, useResource } from '../lib/useApi.js';
 import { api } from '../lib/api.js';
+import { viewOnlyNow } from '../lib/nav-access.js';
 import { Drawer as UiDrawer, ErrorNote, Needed, Stat, TableSkeleton } from '../components/ui.jsx';
 import {
   IconDownload,
@@ -168,7 +169,7 @@ function WeeklyReport({ week }) {
           Generated {dateTime(r.generatedAt)}. Households in the export are one-way keys — no names,
           phone numbers or flats.
         </p>
-        <button className="btn btn--primary" onClick={exportXlsx} disabled={busy}>
+        <button className="btn btn--primary" data-read onClick={exportXlsx} disabled={busy}>
           <IconDownload size={17} /> {busy ? 'Preparing…' : 'Download weekly export (.xlsx)'}
         </button>
       </div>
@@ -494,6 +495,7 @@ function CounterSessions({ week }) {
                   <td style={{ overflowWrap: 'anywhere' }}>{s.note || '—'}</td>
                   <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                     <button
+                      data-write
                       className="btn btn--ghost btn--sm"
                       aria-label="Edit session"
                       onClick={() => setEdit(s)}
@@ -501,6 +503,7 @@ function CounterSessions({ week }) {
                       <IconEdit size={15} />
                     </button>
                     <button
+                      data-write
                       className="btn btn--ghost btn--sm"
                       aria-label="Delete session"
                       onClick={() => remove(s)}
@@ -731,6 +734,7 @@ function Events({ week }) {
                     </td>
                     <td style={{ textAlign: 'right' }}>
                       <button
+                        data-write
                         className="btn btn--ghost btn--sm"
                         aria-label="Delete event"
                         onClick={() => deleteEvent(e, reload)}
@@ -846,6 +850,7 @@ function LaunchOffer({ s, onSaved }) {
           {s.enabled ? 'On — customers see it' : 'Off'}
         </span>
         <button
+          data-write
           className={`btn ${s.enabled ? '' : 'btn--primary'}`}
           disabled={busy}
           onClick={async () => {
@@ -873,6 +878,7 @@ function LaunchOffer({ s, onSaved }) {
         <label className="field">
           <span className="field__label">Orders placed from</span>
           <input
+            disabled={viewOnlyNow()}
             type="date"
             className="field__input"
             value={f.startDate}
@@ -882,6 +888,7 @@ function LaunchOffer({ s, onSaved }) {
         <label className="field">
           <span className="field__label">Until (inclusive)</span>
           <input
+            disabled={viewOnlyNow()}
             type="date"
             className="field__input"
             value={f.endDate}
@@ -891,6 +898,7 @@ function LaunchOffer({ s, onSaved }) {
         <label className="field">
           <span className="field__label">First order, % off</span>
           <input
+            disabled={viewOnlyNow()}
             type="number"
             min="0"
             max="50"
@@ -903,6 +911,7 @@ function LaunchOffer({ s, onSaved }) {
         <label className="field">
           <span className="field__label">2nd order within (days of 1st delivery)</span>
           <input
+            disabled={viewOnlyNow()}
             type="number"
             min="1"
             max="60"
@@ -915,6 +924,7 @@ function LaunchOffer({ s, onSaved }) {
         <label className="field">
           <span className="field__label">2nd order, % off at or above ₹</span>
           <input
+            disabled={viewOnlyNow()}
             type="number"
             min="0"
             className="field__input"
@@ -926,6 +936,7 @@ function LaunchOffer({ s, onSaved }) {
         <label className="field">
           <span className="field__label">… % off</span>
           <input
+            disabled={viewOnlyNow()}
             type="number"
             min="0"
             max="50"
@@ -938,6 +949,7 @@ function LaunchOffer({ s, onSaved }) {
         <label className="field">
           <span className="field__label">… capped at ₹</span>
           <input
+            disabled={viewOnlyNow()}
             type="number"
             min="0"
             className="field__input"
@@ -949,6 +961,7 @@ function LaunchOffer({ s, onSaved }) {
         <label className="field">
           <span className="field__label">2nd order below the threshold, % off</span>
           <input
+            disabled={viewOnlyNow()}
             type="number"
             min="0"
             max="50"
@@ -995,6 +1008,7 @@ function Capacity({ s, onSaved }) {
         <label className="field">
           <span className="field__label">Kilos per morning</span>
           <input
+            disabled={viewOnlyNow()}
             type="number"
             min="1"
             className="field__input"

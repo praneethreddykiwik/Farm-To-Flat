@@ -69,6 +69,7 @@ import { eventsRouter, linksRouter } from './routes/events.js';
 import './lib/reconcile.js';
 // admin (operator)
 import { adminAuth, adminAuthorize } from './routes/admin/auth.js';
+import { viewerMask } from './lib/viewer-mask.js';
 import { adminProductsRouter } from './routes/admin/products.js';
 import { adminCommunitiesRouter } from './routes/admin/communities.js';
 import { adminDemandRouter } from './routes/admin/demand.js';
@@ -382,6 +383,8 @@ app.use(`${v1}/admin/auth`, adminAuthPublicRouter);
 const admin = express.Router();
 admin.use(adminAuth);
 admin.use(adminAuthorize); // per-route role check — any staff is NOT full admin
+// View only (the launch agency): every answer leaves with names, numbers and flats hidden.
+admin.use(viewerMask);
 // Bodies are read only once the operator is known (review #26): 8 MB for a product photograph,
 // 1 MB for everything else in the console.
 admin.use('/products/upload-image', json8mb);

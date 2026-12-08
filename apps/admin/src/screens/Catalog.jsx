@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { confirmAsk, toast, usePager, useResource } from '../lib/useApi.js';
 import { api } from '../lib/api.js';
+import { viewOnlyNow } from '../lib/nav-access.js';
 import {
   Drawer as UiDrawer,
   ErrorNote,
@@ -84,7 +85,7 @@ export function Catalog() {
           </p>
         </div>
         <div className="hstack" style={{ gap: 8, flexWrap: 'wrap' }}>
-          <button className="btn btn--ghost" onClick={() => setManagingCats(true)}>
+          <button data-write className="btn btn--ghost" onClick={() => setManagingCats(true)}>
             <IconEdit size={17} /> Manage categories
           </button>
           <button className="btn btn--primary" onClick={() => setEditing('new')}>
@@ -179,6 +180,7 @@ export function Catalog() {
                       <td onClick={(e) => e.stopPropagation()}>
                         <div className="dropdown">
                           <button
+                            disabled={viewOnlyNow()}
                             className={`badge avail ${AVAIL[availOf(p)].cls}`}
                             onClick={() => setAvailFor(availFor === p.id ? null : p.id)}
                             title="Change availability"
@@ -231,6 +233,7 @@ export function Catalog() {
                           <IconBook size={16} />
                         </button>
                         <button
+                          data-write
                           className="btn btn--ghost btn--icon"
                           onClick={(e) => {
                             e.stopPropagation();

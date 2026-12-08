@@ -6,6 +6,8 @@
  * would open to an empty, refused screen, so a packer or buyer sees just their own work. It mirrors
  * those server rules; if they disagree, the server still wins.
  */
+import { getOperator } from './auth.js';
+
 const ADMIN_UP = ['ADMIN', 'SUPER_ADMIN'];
 
 /** Page → the roles that may open it. A page not listed is for admins only. */
@@ -22,6 +24,35 @@ const PAGE_ROLES = {
 };
 
 /**
+ * The pages the View only role (the launch agency) reads. Each one loads only routes the server's
+ * viewerMayAccess allows; the menu test (api/test/admin-nav-parity.test.js) keeps the two in step.
+ * Not here: Fulfilment (the packing and door-to-door board is operations, not reporting), Access,
+ * Settings, Payments, Audit, Wallets, Alerts, Tickets.
+ */
+const VIEWER_PAGES = new Set([
+  '/admin',
+  '/orders',
+  '/customers',
+  '/communities',
+  '/demand',
+  '/catalog',
+  '/pricing',
+  '/coupons',
+  '/charges',
+  '/procurement',
+  '/complaints',
+  '/feedback',
+  '/stats',
+  '/growth',
+  '/insights',
+  '/report',
+  '/finance',
+]);
+
+/** True for the View only role: the panel shows everything it opens as read-only. */
+export const isViewOnly = (role) => role === 'VIEWER';
+
+/**
  * @param {string} path  a page address, e.g. '/finance'
  * @param {string|null|undefined} role  the signed-in operator's role
  * @param {boolean} [sharedToken]  signed in with the old shared operator token (full access while it
@@ -30,5 +61,9 @@ const PAGE_ROLES = {
 export function mayOpenPage(path, role, sharedToken = false) {
   if (sharedToken) return true;
   if (!role) return false;
+  if (role === 'VIEWER') return VIEWER_PAGES.has(path);
   return (PAGE_ROLES[path] || ADMIN_UP).includes(role);
 }
+
+/** True while the signed-in operator is View only (read per call, so a sign-out takes effect). */
+export const viewOnlyNow = () => isViewOnly(getOperator()?.role);

@@ -29,6 +29,7 @@ import {
 } from 'recharts';
 import { confirmAsk, toast, useResource } from '../lib/useApi.js';
 import { api } from '../lib/api.js';
+import { viewOnlyNow } from '../lib/nav-access.js';
 import { Drawer as UiDrawer, ErrorNote, Stat, TableSkeleton } from '../components/ui.jsx';
 import {
   IconClock,
@@ -764,6 +765,7 @@ function Routine({ r, onChanged }) {
           <div className="field">
             <label className="field__label">Sent by</label>
             <select
+              disabled={viewOnlyNow()}
               className="field__select"
               value={f.channel}
               onChange={(e) => setF((s) => ({ ...s, channel: e.target.value }))}
@@ -778,6 +780,7 @@ function Routine({ r, onChanged }) {
           <div className="field">
             <label className="field__label">To</label>
             <select
+              disabled={viewOnlyNow()}
               className="field__select"
               value={f.communityId}
               onChange={(e) => setF((s) => ({ ...s, communityId: e.target.value }))}
@@ -793,6 +796,7 @@ function Routine({ r, onChanged }) {
           <div className="field">
             <label className="field__label">When (blank = now)</label>
             <input
+              disabled={viewOnlyNow()}
               type="datetime-local"
               className="field__input"
               value={f.at}
@@ -804,6 +808,7 @@ function Routine({ r, onChanged }) {
           <div className="field" style={{ flex: 1, marginBottom: 0 }}>
             <label className="field__label">Note (optional)</label>
             <input
+              disabled={viewOnlyNow()}
               className="field__input"
               value={f.note}
               maxLength={200}
@@ -870,6 +875,7 @@ function Routine({ r, onChanged }) {
                     </td>
                     <td className="row-actions-cell">
                       <button
+                        data-write
                         className="btn btn--ghost btn--icon"
                         onClick={() => setEditing(x)}
                         aria-label="Edit reminder"
@@ -877,6 +883,7 @@ function Routine({ r, onChanged }) {
                         <IconEdit size={15} />
                       </button>
                       <button
+                        data-write
                         className="btn btn--ghost btn--icon"
                         style={{ color: 'var(--tomato)' }}
                         onClick={() => removeReminder(x)}
@@ -983,6 +990,7 @@ function CapacityRow({ c, onChanged }) {
       <td>
         <div className="hstack" style={{ gap: 6 }}>
           <input
+            disabled={viewOnlyNow()}
             className="field__input cell-input"
             inputMode="numeric"
             value={v}
@@ -1180,6 +1188,7 @@ function DelayEditor({ o, reasons, onChanged }) {
   return (
     <div className="hstack" style={{ gap: 6, flexWrap: 'wrap' }}>
       <select
+        disabled={viewOnlyNow()}
         className="field__select"
         style={{ minWidth: 200, width: 'auto', padding: '7px 10px', fontSize: 13 }}
         value={reason}
@@ -1194,6 +1203,7 @@ function DelayEditor({ o, reasons, onChanged }) {
         ))}
       </select>
       <input
+        disabled={viewOnlyNow()}
         className="field__input"
         style={{ width: 180, padding: '7px 10px', fontSize: 13 }}
         title={note || undefined}
@@ -1208,7 +1218,7 @@ function DelayEditor({ o, reasons, onChanged }) {
         </button>
       )}
       {o.reason && !dirty && (
-        <button className="btn btn--ghost btn--sm" onClick={clear} disabled={busy}>
+        <button data-write className="btn btn--ghost btn--sm" onClick={clear} disabled={busy}>
           Clear
         </button>
       )}
@@ -1447,7 +1457,7 @@ function Products({ qs }) {
                     </span>
                   </span>
                   {p.availability !== 'HIDDEN' && (
-                    <button className="btn btn--ghost btn--sm" onClick={() => park(p)}>
+                    <button data-write className="btn btn--ghost btn--sm" onClick={() => park(p)}>
                       Park product
                     </button>
                   )}
@@ -1514,7 +1524,11 @@ function Products({ qs }) {
                       {p.isActive &&
                         p.availability !== 'HIDDEN' &&
                         data.losers.some((l) => l.id === p.id) && (
-                          <button className="btn btn--ghost btn--sm" onClick={() => park(p)}>
+                          <button
+                            data-write
+                            className="btn btn--ghost btn--sm"
+                            onClick={() => park(p)}
+                          >
                             Park product
                           </button>
                         )}
