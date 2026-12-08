@@ -208,6 +208,9 @@ const VIEWER_READS = [
   (p) => p.startsWith('/procurement'),
   (p) => p.startsWith('/feedback'),
   (p) => p === '/events' || p === '/issues',
+  // Community leaderboard (WP-17): unlock progress, the boards and month-end winners — names,
+  // numbers and flats masked. Not /leaderboard/exclusions: that is a list of staff households.
+  (p) => p === '/leaderboard' || p === '/leaderboard/boards' || p === '/leaderboard/months',
 ];
 const READ_METHODS = new Set(['GET', 'HEAD']);
 

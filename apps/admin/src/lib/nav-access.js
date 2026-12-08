@@ -44,6 +44,7 @@ const VIEWER_PAGES = new Set([
   '/feedback',
   '/stats',
   '/growth',
+  '/leaderboard',
   '/insights',
   '/report',
   '/finance',

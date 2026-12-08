@@ -424,6 +424,7 @@ function Root() {
           {/* Pushed, not presented: iOS will not stack a modal over the basket's form sheet. */}
           <Stack.Screen name="coupon" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="invite" options={{ animation: 'slide_from_right' }} />
+          <Stack.Screen name="leaderboard" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="delete-account" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="support/index" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="support/[id]" options={{ animation: 'slide_from_right' }} />

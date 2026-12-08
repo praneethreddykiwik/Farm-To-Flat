@@ -51,6 +51,11 @@ export const EVENT_NAMES = {
   plan_generated: 'client',
   plan_scheduled: 'client',
   meal_logged: 'server',
+  // Community leaderboard (Leaderboard Strategy v4 §06; Build List 29g)
+  leaderboard_unlocked: 'server',
+  leaderboard_opt_in: 'server',
+  leaderboard_viewed: 'client',
+  leaderboard_prize_awarded: 'server',
 };
 
 export const CLIENT_EVENTS = Object.keys(EVENT_NAMES).filter((n) => EVENT_NAMES[n] === 'client');

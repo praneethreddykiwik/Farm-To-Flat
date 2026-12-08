@@ -81,6 +81,13 @@ export const OPS_KINDS = [
   // in memory, so every deploy started the count again and re-sent "Refund needs a human".
   'staffAlert',
   'refundState',
+  // Community leaderboard (WP-17, Leaderboard Strategy v4): a household's opt-in and display name,
+  // a community's unlock state and admin override, a month's winners awaiting approval, and the
+  // households an operator excluded by hand (the agency, a staff member's family).
+  'leaderboardProfile',
+  'leaderboardCommunity',
+  'leaderboardMonth',
+  'leaderboardExclusion',
 ];
 
 /**
@@ -378,6 +385,31 @@ export const SETTINGS_DEFAULTS = {
   // Counter / capacity numbers the Friday report reads.
   report: {
     capacityKgPerMorning: 100,
+  },
+  // Community leaderboard (WP-17, 29a–29i). Every number here is the business's to change.
+  leaderboard: {
+    // Master switch: off hides the board (and its icon) in every community.
+    enabled: true,
+    // A community's board opens by itself once it reaches this many households (29d).
+    unlockAt: 30,
+    // What is counted: REGISTERED = households with a saved address in the community (the owner's
+    // words, 9 Dec); ORDERING = households with a delivered order in the last 30 days (the
+    // strategy document). Shown side by side in the admin either way.
+    unlockBasis: 'REGISTERED',
+    // Rows shown on each board (the strategy: top 10).
+    topN: 10,
+    // A household that has not joined: ANONYMOUS shows "A neighbour in Tower C"; OMIT leaves the
+    // row out (its place is still counted).
+    hiddenRows: 'ANONYMOUS',
+    // The tower picture inside a community (29f) and the community-against-community view.
+    towerBoard: true,
+    compareBoard: true,
+    // 29i: free greens for every household that ordered in all four weeks. Proposal, so off.
+    rewardEveryone: false,
+    // What each place wins (gifts only — no cash, wallet credit or discount). Fooducia decides.
+    giftFirst: '',
+    giftSecond: '',
+    giftThird: '',
   },
   finance: {
     // Estimated income tax on profit, for the "after tax" line. An estimate, not tax advice.

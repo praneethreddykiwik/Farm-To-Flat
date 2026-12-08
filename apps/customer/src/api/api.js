@@ -26,6 +26,7 @@ export const api = createApi({
     'Waitlist',
     'Review',
     'Tickets',
+    'Leaderboard',
   ],
   endpoints: (b) => ({
     // ---- auth ----
@@ -403,6 +404,20 @@ export const api = createApi({
       providesTags: ['Meals'],
     }),
 
+    // ---- community leaderboard (WP-17) ----
+    getLeaderboard: b.query({ query: () => '/leaderboard', providesTags: ['Leaderboard'] }),
+    getLeaderboardCompare: b.query({
+      query: () => '/leaderboard/compare',
+      providesTags: ['Leaderboard'],
+    }),
+    getLeaderboardProfile: b.query({
+      query: () => '/leaderboard/me',
+      providesTags: ['Leaderboard'],
+    }),
+    saveLeaderboardProfile: b.mutation({
+      query: (body) => ({ url: '/leaderboard/me', method: 'PUT', body }),
+      invalidatesTags: ['Leaderboard'],
+    }),
     // ---- growth (17 Nov 2026 review): invites, promoter codes, waitlist, ratings ----
     getInvite: b.query({ query: () => '/growth/invite', providesTags: ['Growth'] }),
     checkCode: b.mutation({
@@ -448,6 +463,10 @@ export const api = createApi({
 });
 
 export const {
+  useGetLeaderboardQuery,
+  useGetLeaderboardCompareQuery,
+  useGetLeaderboardProfileQuery,
+  useSaveLeaderboardProfileMutation,
   useGetDeletionStatusQuery,
   useRequestDeletionCodeMutation,
   useConfirmDeletionMutation,

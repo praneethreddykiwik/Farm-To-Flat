@@ -22,6 +22,7 @@ import { addDaysISO, todayISO, weekdayOf } from '../../lib/dates';
 import { shortId } from '../../lib/ids';
 import { handleMeals, resetMockMeals } from './meals';
 import { handlePlaces, mockGeo, resetMockPlaces } from './places';
+import { handleLeaderboard, resetMockLeaderboard } from './leaderboard';
 
 const DEV_OTP = '123456';
 const LATENCY_MS = [180, 420];
@@ -89,6 +90,7 @@ function persist() {
 export function resetMockState() {
   resetMockMeals();
   resetMockPlaces();
+  resetMockLeaderboard();
   state.customer = null;
   state.addresses = [];
   state.cart = { items: [], couponCode: null };
@@ -1257,6 +1259,10 @@ async function route(method, path, body, headers = {}) {
   // growth (17 Nov 2026 review) — invites, codes, waitlist, ratings. In-memory only.
   const growth = handleGrowth(method, p, query, body);
   if (growth) return growth;
+
+  // community leaderboard — its own file too
+  const board = handleLeaderboard(method, p, body, state);
+  if (board) return board;
 
   // meal tracking — its own file, it is a small world of its own
   const meals = handleMeals(method, p, query, body);

@@ -40,7 +40,7 @@ import { hydrateDemand } from './demand-store.js';
 import { hydrate, hydrateOrders, enableOrderPersistence } from './store.js';
 import { IS_PROD } from './lib/env.js';
 import { hydrateStaff } from './access-store.js';
-import { releaseLeadership, startLeaderLease } from './lib/leader.js';
+import { isLeader, releaseLeadership, startLeaderLease } from './lib/leader.js';
 import { hydrateCustomerData, mergeMealLogBackups } from './customer-store.js';
 
 // public
@@ -89,6 +89,9 @@ import { ticketsRouter, adminTicketsRouter } from './routes/tickets.js';
 import { adminChargesRouter } from './routes/admin/charges.js';
 import { adminEmailsRouter } from './routes/admin/admin-emails.js';
 import { adminBusinessRouter } from './routes/admin/business.js';
+import { adminLeaderboardRouter } from './routes/admin/leaderboard.js';
+import { leaderboardRouter } from './routes/leaderboard.js';
+import { startLeaderboardMonthEnd } from './lib/leaderboard.js';
 import { adminManageRouter } from './routes/admin/manage.js';
 import { listOps, loadOps, startOpsRecheck } from './ops-store.js';
 import { startDeletionSweep } from './lib/account-deletion.js';
@@ -365,6 +368,7 @@ app.use(`${v1}/ai`, requireAuth, aiRouter);
 app.use(`${v1}/meals`, requireAuth, mealsRouter);
 app.use(`${v1}/demand`, requireAuth, demandRouter);
 app.use(`${v1}/growth`, requireAuth, growthRouter);
+app.use(`${v1}/leaderboard`, requireAuth, leaderboardRouter);
 app.use(`${v1}/events`, requireAuth, eventsRouter);
 // public: anonymous scan counts for /go links — a phone opens a link a few times at most, so a tight
 // per-IP ceiling keeps the counts honest without touching real use.
@@ -406,6 +410,7 @@ admin.use(adminSupportRouter);
 admin.use(adminChargesRouter);
 admin.use(adminEmailsRouter);
 admin.use(adminBusinessRouter);
+admin.use(adminLeaderboardRouter);
 admin.use(adminManageRouter);
 admin.use(adminTicketsRouter);
 app.use(`${v1}/admin`, admin);
@@ -520,6 +525,8 @@ async function hydrateOnce() {
     startCutoffReminders();
     // App Store and Google Play reviews, hourly. Does nothing for a store with no key.
     startStoreReviewSync();
+    // Community leaderboard: last month's winners on the 1st (IST), waiting for approval.
+    startLeaderboardMonthEnd(isLeader);
     // A log line of record counts and memory, so growth is visible before it is an outage.
     startMemoryLog();
   }
