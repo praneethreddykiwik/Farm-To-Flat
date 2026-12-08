@@ -47,7 +47,7 @@ import { PlanVsPlate, WeekChart, WeekStrip, mondayOf } from '../src/components/T
 import { MealLogSheet } from '../src/components/MealLogSheet';
 import { ProfileSheet } from '../src/components/ProfileSheet';
 import { colors, fonts, radius } from '../src/theme';
-import { selectAiVisible } from '../src/features/role/roleSlice';
+import { selectAiVisible, selectEffectiveRole } from '../src/features/role/roleSlice';
 import {
   profileUpdated,
   selectMealsOn,
@@ -66,6 +66,8 @@ import {
 import { dailyTargets } from '../src/lib/nutrition';
 import { pickPhoto } from '../src/lib/photoPicker';
 import { settleMealReminder } from '../src/lib/mealReminders';
+import { NOT_YET, mealIslandRoleOk, plannedLogFields } from '../src/lib/mealIsland';
+import { askForMealIsland, mealIsland } from '../src/lib/mealIslandNative';
 import { addDaysISO, formatDateShort, relativeDayLabel, todayISO } from '../src/lib/dates';
 import { haptic } from '../src/lib/haptics';
 
@@ -154,6 +156,9 @@ export default function MealTracker() {
   const totals = day?.summary?.totals || { kcal: 0, protein: 0, carbs: 0, fat: 0 };
   const retention = day?.photoRetentionDays || 35;
   const remindersOn = profile.mealReminders ?? planned.length > 0;
+  // iPhone only, and only for the people the card is for (lib/mealIsland.js).
+  const canShowIsland =
+    mealIslandRoleOk(useSelector(selectEffectiveRole).role) && mealIsland.supported();
 
   const fail = useCallback(
     (e, fallback) =>
@@ -172,11 +177,10 @@ export default function MealTracker() {
     async (slot, body) => {
       setBusy(slot);
       try {
-        const p = plannedBySlot[slot];
         await logMeal({
           date,
           slot,
-          ...(p ? { mealName: p.name, plannedKcal: Math.round(p.kcal) } : {}),
+          ...plannedLogFields(plannedBySlot[slot]),
           ...body,
         }).unwrap();
         haptic.success();
@@ -224,26 +228,43 @@ export default function MealTracker() {
     [fail, send],
   );
 
-  // Arrived from a reminder's action button: do the thing that was pressed, once.
-  const acted = useRef(false);
+  // Arrived from a reminder's action button, or from a button on the meal's Dynamic Island card:
+  // do the thing that was pressed, once. Once per press: a card's link carries its own `n`, so the
+  // same button on a later card is acted on even if this screen was still open underneath.
+  const acted = useRef(/** @type {string|null} */ (null));
   useEffect(() => {
-    if (!live || acted.current || isLoading) return;
+    if (!live || isLoading) return;
     const slot = SLOT_ORDER.includes(String(params.slot)) ? String(params.slot) : null;
     const act = String(params.do || '');
     if (!slot || !act) return;
-    acted.current = true;
+    const press = `${slot}|${act}|${String(params.n || '')}`;
+    if (acted.current === press) return;
+    acted.current = press;
     // Deferred a beat: the camera (or the save) starts once this screen has finished arriving,
     // not in the middle of its first render. Deliberately not cleared on re-render — `acted` is
     // already set, so cancelling here would silently drop what the customer pressed.
     setTimeout(() => {
-      if (act === 'snap') snap(slot);
+      // A card put up by hand can be for tomorrow: the same answer as the "+" on a day to come.
+      if (future) dispatch(showToast({ ...NOT_YET, tone: 'neutral' }));
+      else if (act === 'snap') snap(slot);
       else if (act === 'skip') send(slot, { mode: 'skipped' });
       else if (act === 'had') {
         if (plannedBySlot[slot]) send(slot, { mode: 'planned' });
         else sheet.current?.open(slot); // nothing planned to have "had" — ask what it was
       }
     }, 300);
-  }, [live, isLoading, params.slot, params.do, snap, send, plannedBySlot]);
+  }, [
+    live,
+    isLoading,
+    future,
+    params.slot,
+    params.do,
+    params.n,
+    snap,
+    send,
+    plannedBySlot,
+    dispatch,
+  ]);
 
   const adjust = async (log, body) => {
     setBusy(log.slot);
@@ -435,13 +456,7 @@ export default function MealTracker() {
                 onToggle={() => setOpen(open === slot ? null : slot)}
                 onAdd={() =>
                   future
-                    ? dispatch(
-                        showToast({
-                          title: 'Not yet',
-                          message: 'You can log this meal once the day comes.',
-                          tone: 'neutral',
-                        }),
-                      )
+                    ? dispatch(showToast({ ...NOT_YET, tone: 'neutral' }))
                     : sheet.current?.open(slot)
                 }
                 onAdjust={adjust}
@@ -449,6 +464,15 @@ export default function MealTracker() {
                 onDelete={del}
               />
             ))}
+
+            {canShowIsland && !future ? (
+              <Button
+                title="Show on Dynamic Island"
+                variant="ghost"
+                onPress={askForMealIsland}
+                style={{ marginTop: 14 }}
+              />
+            ) : null}
 
             <Small muted style={styles.fine}>
               Calories are estimated from your photo and typical recipes. One photo cannot measure a
