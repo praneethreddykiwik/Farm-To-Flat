@@ -524,22 +524,39 @@ function QrCardDrawer({ promoter, onClose }) {
       /* not remembered, nothing else changes */
     }
   };
+  // The leaf mark, read once as a data: address so the picture carries it inside itself. '' while
+  // it loads; 'none' if it cannot be read, and then the code is drawn whole, without the mark.
+  const [mark, setMark] = useState('');
+  useEffect(() => {
+    let on = true;
+    logoDataUri(logoMark)
+      .then((m) => on && setMark(m))
+      .catch(() => on && setMark('none'));
+    return () => {
+      on = false;
+    };
+  }, []);
   // The code is drawn here, in the browser, from the link alone: nothing is fetched or stored.
-  const { svg, err } = useMemo(() => {
+  // It is shown as an image, never put into the page as markup, so nothing in it can run.
+  const { svg, src, err } = useMemo(() => {
+    if (!mark) return { svg: '', src: '', err: '' };
     try {
-      return { svg: brandQr(url, { theme, logo: logoMark }).svg, err: '' };
+      const drawn = brandQr(url, { theme, logo: mark === 'none' ? undefined : mark }).svg;
+      return {
+        svg: drawn,
+        src: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(drawn)}`,
+        err: '',
+      };
     } catch {
-      return { svg: '', err: 'Could not draw the QR code.' };
+      return { svg: '', src: '', err: 'Could not draw the QR code.' };
     }
-  }, [url, theme]);
+  }, [url, theme, mark]);
   const [saving, setSaving] = useState(false);
-  // The file is the code alone, in the look that is showing, with the leaf mark inside it.
+  // The file is the code alone, in the look that is showing.
   async function download() {
     setSaving(true);
     try {
-      const mark = await logoDataUri(logoMark);
-      const png = await svgToPng(brandQr(url, { theme, logo: mark }).svg);
-      saveBlob(png, qrFileName(promoter.code, theme));
+      saveBlob(await svgToPng(svg), qrFileName(promoter.code, theme));
     } catch {
       toast('Could not make the picture. Please try again.', 'err');
     } finally {
@@ -582,12 +599,12 @@ function QrCardDrawer({ promoter, onClose }) {
           phone at the stall before printing many, or print the Light one.
         </p>
       )}
-      <PromoterCard promoter={promoter} svg={svg} />
+      <PromoterCard promoter={promoter} src={src} />
       {/* A copy straight under <body>, shown only when printing: the drawer sits inside animated
           (transformed) ancestors, which would pin a fixed-position print layout to the drawer. */}
       {createPortal(
         <div className="print-area">
-          <PromoterCard promoter={promoter} svg={svg} />
+          <PromoterCard promoter={promoter} src={src} />
         </div>,
         document.body,
       )}
@@ -599,7 +616,7 @@ function QrCardDrawer({ promoter, onClose }) {
   );
 }
 
-function PromoterCard({ promoter, svg }) {
+function PromoterCard({ promoter, src }) {
   return (
     <div className="qrcard">
       <img className="qrcard__logo" src={logoFull} alt="Fooducia" />
@@ -607,12 +624,11 @@ function PromoterCard({ promoter, svg }) {
           app link. React escapes it. */}
       <div className="qrcard__name">{promoter.name}</div>
       {promoter.stall && <div className="qrcard__stall">{promoter.stall}</div>}
-      {svg ? (
-        <div
+      {src ? (
+        <img
           className="qrcard__qr"
-          role="img"
-          aria-label={`QR code for ${promoter.name}, code ${promoter.code}`}
-          dangerouslySetInnerHTML={{ __html: svg }}
+          src={src}
+          alt={`QR code for ${promoter.name}, code ${promoter.code}`}
         />
       ) : (
         <div className="qrcard__qr skeleton" />
