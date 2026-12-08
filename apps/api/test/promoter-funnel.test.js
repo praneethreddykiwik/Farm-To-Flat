@@ -58,7 +58,9 @@ const scan = (tag) => request(app).post('/api/v1/links/click').send(tag);
 const row = async (code) =>
   (await request(app).get(`${A}/growth/promoters`)).body.promoters.find((p) => p.code === code);
 const make = (code, name = 'Ravi') =>
-  request(app).post(`${A}/growth/promoters`).send({ code, name, stall: 'Gate 1' });
+  request(app)
+    .post(`${A}/growth/promoters`)
+    .send({ code, name, stall: 'Gate 1', mobile: '9876501234', communityId: 'com_avatar' });
 
 beforeAll(() => updatePaymentSettings({ codEnabled: true, codMaxOrderPaise: 500000 }));
 

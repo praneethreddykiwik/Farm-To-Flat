@@ -54,6 +54,9 @@ export const KV_KEYS = {
   plannerNudge: 'planner.nudge.v1',
   /** The Dynamic Island card for tomorrow's order (lib/orderIsland.js). */
   orderIsland: 'order.island.v1',
+  /** General Dynamic Island cards this phone put up, and answers pressed on them (lib/islandCard.js). */
+  islandCards: 'island.cards.v1',
+  islandAnswers: 'island.answers.v1',
   language: 'ui.language',
   /** Notification taps already acted on (lib/notificationDedup.js, review #47). Ids only. */
   handledNotifications: 'notif.handled.v1',

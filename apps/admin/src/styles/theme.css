@@ -2582,6 +2582,21 @@ textarea.field__input {
   text-align: center;
   color: var(--ink);
 }
+/* Light / Dark: each button wears the colours of the card it picks */
+.qrseg {
+  margin-bottom: 14px;
+}
+.qrseg__btn--light.is-active {
+  background: #fff;
+  color: #0b1510;
+  box-shadow:
+    inset 0 0 0 1.5px #cdf56a,
+    0 1px 2px rgba(14, 27, 20, 0.12);
+}
+.qrseg__btn--dark.is-active {
+  background: #0b1510;
+  color: #cdf56a;
+}
 .qrcard__logo {
   height: 56px;
   width: auto;
@@ -2599,10 +2614,19 @@ textarea.field__input {
   margin-top: 2px;
 }
 .qrcard__qr {
-  width: 220px;
-  height: 220px;
+  /* as wide as the card allows: a bigger code is an easier scan */
+  width: 292px;
+  max-width: 100%;
+  height: auto;
   display: block;
-  margin: 14px auto 8px;
+  margin: 14px auto 10px;
+  /* the dark card must print dark, and the lime must print lime */
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+.qrcard__qr.skeleton {
+  height: 292px;
+  border-radius: 18px;
 }
 .qrcard__code {
   font-family: var(--font-mono);

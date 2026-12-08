@@ -16,10 +16,11 @@
  * The model never sees prices, stock or anything about the customer. It sees a photograph and a
  * list of names.
  */
+import { visionJSON } from './ai-providers.js';
 import { search } from './search.js';
 
-/** Groq's vision model. Verified against console.groq.com/docs/models on 2026-10-07. */
-export const VISION_MODEL = 'qwen/qwen3.8-27b';
+/** Groq's vision model (the first choice for photos). Kept here for older imports. */
+export { GROQ_VISION_MODEL as VISION_MODEL, isRateLimited } from './ai-providers.js';
 
 /**
  * The catalogue as the model sees it: id, name, aliases. Compact on purpose — this is sent with
@@ -61,55 +62,26 @@ export function systemPrompt(products) {
 }
 
 /**
- * Ask Groq. Thinking is turned down deliberately: this is recognition, not reasoning, and a
- * reasoning model left at full effort spends most of the bill — and most of the wait — on tokens
- * nobody reads.
- */
-export async function callVision(apiKey, { prompt, dataUrl, signal, maxTokens = 512 }) {
-  const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', authorization: `Bearer ${apiKey}` },
-    signal,
-    body: JSON.stringify({
-      model: VISION_MODEL,
-      reasoning_effort: 'low',
-      response_format: { type: 'json_object' },
-      // The budget has to cover the reasoning model's thinking AND the JSON it then emits. 512 is
-      // enough for identify's one-line reply; a meal's items[] array needs more, or the model spends
-      // the whole budget thinking and returns an empty body (Groq then 400s with json_validate_failed).
-      max_completion_tokens: maxTokens,
-      messages: [
-        {
-          role: 'user',
-          content: [
-            { type: 'text', text: prompt },
-            { type: 'image_url', image_url: { url: dataUrl } },
-          ],
-        },
-      ],
-    }),
-  });
-  if (!r.ok) {
-    const body = await r.text().catch(() => '');
-    const err = new Error(`groq ${r.status}: ${body.slice(0, 300)}`);
-    err.status = r.status;
-    throw err;
-  }
-  const data = await r.json();
-  return data.choices?.[0]?.message?.content || '{}';
-}
-
-/**
- * Did Groq refuse because of its usage limits rather than fail? (21 Nov 2026)
+ * Ask a vision model about one photograph and get its text back.
  *
- * On the free plan a vision model allows about 8,000 tokens a minute, and one photo costs roughly
- * 3,000–4,000 — so two searches close together, or a busy evening, get 429 (too many requests) or
- * 413 (request larger than the minute's allowance). That is "busy, try again shortly", not "your
- * photo is broken", and the customer should be told so.
+ * Which service answers is decided in lib/ai-providers.js: Groq first, as always, then any other
+ * service that has a key and a model that reads images. An answer that is not a JSON object with
+ * something in it sends the question to the next service; if none does better, the poor answer is
+ * returned and the lenient parsers below treat it as "nothing recognised", as they always have.
  */
-export function isRateLimited(e) {
-  const s = e?.status;
-  return s === 429 || s === 413 || /rate_limit/i.test(String(e?.message || ''));
+export function callVision({ prompt, dataUrl, signal, maxTokens = 512 }) {
+  return visionJSON(
+    { prompt, dataUrl, maxTokens },
+    {
+      signal,
+      lenient: true,
+      accept: (text) => {
+        const o = JSON.parse(text);
+        if (!o || typeof o !== 'object' || !Object.keys(o).length) throw new Error('empty reply');
+        return text;
+      },
+    },
+  );
 }
 
 /** Parse the model's JSON without letting a malformed reply throw. */

@@ -94,6 +94,7 @@ import { startDeletionSweep } from './lib/account-deletion.js';
 import { startCutoffReminders } from './lib/reminders.js';
 import { startStoreReviewSync } from './lib/store-reviews.js';
 import { startMemoryLog } from './lib/memory-log.js';
+import { describeAi } from './lib/ai-providers.js';
 const IS_TEST_ENV = process.env.NODE_ENV === 'test';
 import { accessRouter } from './routes/access.js';
 import { ipOf, rateLimit } from './lib/rate-limit.js';
@@ -584,6 +585,9 @@ async function boot() {
   const server = app.listen(PORT, HOST, () => {
     // eslint-disable-next-line no-console
     console.log(`f2f-api listening on http://${HOST}:${PORT}  (data: ${source})`);
+    // Which AI services this process can see, by name and model, never by key.
+    // eslint-disable-next-line no-console
+    console.log(describeAi());
   });
 
   /**

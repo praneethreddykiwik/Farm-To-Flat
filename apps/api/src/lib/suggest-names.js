@@ -1,5 +1,6 @@
 /**
- * Hindi and Telugu names for a product, suggested by Groq for the operator to accept or ignore.
+ * Hindi and Telugu names for a product, suggested by the AI service for the operator to accept or
+ * ignore (which service: lib/ai-providers.js).
  *
  * WHY THIS SHAPE: localised product names are not a column. `productName()` in lib/i18n.js reads
  * the operator's own `aliases` and picks whichever one is written in the requested script, so the
@@ -11,10 +12,9 @@
  * The model is asked for the name a Hyderabad shopper would actually say, not a transliteration of
  * the English — "Spinach" should come back as पालक / పాలకూర, not स्पिनच / స్పినాచ్.
  */
-import { fail } from '../http.js';
+import { ApiError, fail } from '../http.js';
+import { aiReady, chatJSON } from './ai-providers.js';
 import { HINDI_NAMES } from './i18n.js';
-
-const MODEL = 'openai/gpt-oss-120b';
 
 const SYSTEM = `You translate grocery product names for an Indian grocery delivery service in Hyderabad.
 Given an English product name, reply with the names a local shopper would actually use.
@@ -100,49 +100,48 @@ const pickNames = (value, scriptRe) => {
  * @returns {Promise<{ hi: string[], te: string[] }>}
  */
 export async function suggestProductNames({ name, category, examples }) {
-  const key = process.env.GROQ_API_KEY;
   // Say so plainly rather than returning empty suggestions that look like "the model had no idea".
-  if (!key)
-    throw fail(501, 'AI_NOT_CONFIGURED', 'Name suggestions need GROQ_API_KEY set on the server.');
+  if (!aiReady('text'))
+    throw fail(
+      501,
+      'AI_NOT_CONFIGURED',
+      'Name suggestions need an AI key set on the server (GROQ_API_KEY or GEMINI_API_KEY).',
+    );
 
   const grounding = examples?.length
     ? `\n\nNames already in use in this catalogue — follow these exactly where they apply:\n${examples.join('\n')}`
     : '';
   const user =
     (category ? `Product: ${name}\nCategory: ${category}` : `Product: ${name}`) + grounding;
-  let r;
+  let parsed;
   try {
-    r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
-      body: JSON.stringify({
-        model: MODEL,
-        messages: [
-          { role: 'system', content: SYSTEM },
-          { role: 'user', content: user },
-        ],
+    parsed = await chatJSON(
+      {
+        system: SYSTEM,
+        user,
         // Near-zero: there is one right answer for "what is spinach called in Telugu", and a
         // creative one is a wrong one.
         temperature: 0.1,
-        // Generous on purpose. This model emits reasoning tokens before the JSON, so a tight cap
+        // Generous on purpose. Groq's model emits reasoning tokens before the JSON, so a tight cap
         // makes it run out mid-document and Groq rejects the whole call with
         // "max completion tokens reached before generating a valid document" — which looked like
         // the model refusing certain products ("Mutton Keema") rather than a budget problem.
-        max_tokens: 4000,
-        response_format: { type: 'json_object' },
-      }),
-    });
-  } catch {
-    throw fail(502, 'AI_UPSTREAM', 'Could not reach the suggestion service.');
-  }
-  if (!r.ok) throw fail(502, 'AI_UPSTREAM', `Suggestion service error (${r.status}).`);
-
-  const data = await r.json().catch(() => ({}));
-  let parsed = {};
-  try {
-    parsed = JSON.parse(data?.choices?.[0]?.message?.content || '{}');
-  } catch {
-    throw fail(502, 'AI_UNREADABLE', 'The suggestion service sent something unreadable.');
+        maxTokens: 4000,
+      },
+      {
+        accept: (text) => {
+          try {
+            return JSON.parse(text) || {};
+          } catch {
+            throw fail(502, 'AI_UNREADABLE', 'The suggestion service sent something unreadable.');
+          }
+        },
+      },
+    );
+  } catch (e) {
+    if (e instanceof ApiError) throw e;
+    if (!e?.status) throw fail(502, 'AI_UPSTREAM', 'Could not reach the suggestion service.');
+    throw fail(502, 'AI_UPSTREAM', `Suggestion service error (${e.status}).`);
   }
 
   // Check the SCRIPT of every candidate, not just that something came back. A model that echoes the

@@ -87,7 +87,13 @@ beforeAll(() =>
 
 describe('#5 order source: Save with nothing altered', () => {
   it('answers unchanged and writes no correction to the audit trail', async () => {
-    await request(app).post(`${A}/growth/promoters`).send({ code: 'TRK5A', name: 'Tracker five' });
+    await request(app).post(`${A}/growth/promoters`).send({
+      code: 'TRK5A',
+      name: 'Tracker five',
+      stall: 'Gate 1',
+      mobile: '9876501234',
+      communityId: 'com_avatar',
+    });
     const s = await shopper();
     const o = await order(s, { heardFrom: 'OTHER' });
     expect(o.status).toBe(201);
