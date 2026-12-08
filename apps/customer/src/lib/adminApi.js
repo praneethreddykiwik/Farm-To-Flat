@@ -122,6 +122,15 @@ export const adminApi = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     }),
+  /** Bag settings and the refund reasons list (Build List rows 4 + 5). */
+  options: () => j(`${ADMIN}/orders/options`),
+  /** The packer's bag count, or a correction of the door count: { packed?, out?, returned? }. */
+  bags: (id, body) =>
+    j(`${ADMIN}/orders/${id}/bags`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
   setStatus: (id, status) =>
     j(`${ADMIN}/orders/${id}/status`, {
       method: 'PATCH',

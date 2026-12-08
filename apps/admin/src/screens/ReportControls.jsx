@@ -23,6 +23,7 @@ import { Drawer as UiDrawer, ErrorNote, Needed, TableSkeleton } from '../compone
 import { IconCopy, IconEdit, IconPlus, IconTrash } from '../components/icons.jsx';
 import { addDays } from '../components/business.jsx';
 import { dateTime, shortDate } from '../lib/format.js';
+import { RefundReasonsCard } from '../components/DeliverySettings.jsx';
 
 /**
  * Drawers are portalled to <body>: the cards they open from are their own stacking layers, so a
@@ -707,6 +708,8 @@ export function MoreSettings() {
       <div className="grid-2 grid-2--even">
         <CurrentSourceQuestion s={cur.data.settings} onSaved={cur.reload} />
       </div>
+      {/* Build List row 5: the reasons asked whenever money or a replacement goes back. */}
+      <RefundReasonsCard />
     </>
   );
 }

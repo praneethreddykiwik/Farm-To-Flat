@@ -855,6 +855,14 @@ async function route(method, path, body, headers = {}) {
     if (!(state.onboarding.currentSource && a === null)) state.onboarding.currentSource = a;
     return ok({ ok: true, ask: false, answer: state.onboarding.currentSource || null });
   }
+  // Reusable bags with this household (Build List row 4; mirrors routes/me.js GET /me/bags). The
+  // mock has no driver, so the count is whatever a test put on its delivered orders (none = 0).
+  if (method === 'GET' && p === '/me/bags') {
+    const withYou = state.orders
+      .filter((o) => o.status === 'DELIVERED')
+      .reduce((n, o) => n + Number(o.bagsOut || 0) - Number(o.bagsReturned || 0), 0);
+    return ok({ enabled: true, withYou: Math.max(0, withYou) });
+  }
   if (method === 'GET' && p === '/me') {
     return ok({
       customer: { ...state.customer, hasAddress: state.addresses.length > 0 },

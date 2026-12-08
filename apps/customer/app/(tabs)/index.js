@@ -22,6 +22,7 @@ import { ConfirmBanner } from '../../src/components/ConfirmBanner';
 import { HomeNudges } from '../../src/components/HomeNudges';
 import { SecondOfferBanner, SecondOfferPopup } from '../../src/components/SecondOffer';
 import { TomorrowBasketCard } from '../../src/components/TomorrowBasket';
+import { BagsWithYou } from '../../src/components/BagsWithYou';
 import { PlannerNudge } from '../../src/components/PlannerNudge';
 import { LeaderboardHomeCard } from '../../src/components/LeaderboardHomeCard';
 import { LiveOrderCard } from '../../src/components/LiveOrderCard';
@@ -162,6 +163,7 @@ export default function Home() {
       <TomorrowBasketCard style={{ paddingHorizontal: CARD_INSET, marginBottom: 12 }} />
       <HomeNudges nextWindow={nextWindow} />
       <LeaderboardHomeCard style={{ paddingHorizontal: CARD_INSET, marginBottom: 12 }} />
+      <BagsWithYou style={{ paddingHorizontal: CARD_INSET, marginBottom: 12 }} />
       <View style={{ marginTop: 4 }}>
         <HarvestBanner nextWindow={nextWindow} onPress={buildBasket} />
       </View>

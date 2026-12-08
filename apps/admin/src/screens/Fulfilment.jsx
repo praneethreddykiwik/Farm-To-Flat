@@ -8,8 +8,9 @@
  *  • Whatever state you set is stored + served by the API, so the customer app's tracking reflects
  *    it the moment it reads from here (USE_MOCKS=0). Tapping a card opens the full order drawer.
  */
+import { askRefundReason } from '../components/RefundReason.jsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { confirmAsk, toast, useResource } from '../lib/useApi.js';
+import { toast, useResource } from '../lib/useApi.js';
 import { api } from '../lib/api.js';
 import { ErrorNote } from '../components/ui.jsx';
 import { IconDownload, IconPlus } from '../components/icons.jsx';
@@ -204,16 +205,20 @@ export function Fulfilment() {
   /** Approve or decline a cancellation request. Approve → CANCELLED (server refunds + releases coupon). */
   async function decideCancel(order, decision) {
     // Approving refunds the customer at once: one stray click on the board should not do that.
-    if (
-      decision === 'APPROVE' &&
-      !(await confirmAsk(
-        `Approve the cancellation of ${order.orderNumber} and refund the customer?`,
-      ))
-    )
-      return;
+    // And it asks why (Build List row 5) — "Cancelled by customer" unless something else is true.
+    let why = null;
+    if (decision === 'APPROVE') {
+      why = await askRefundReason({
+        message: `Approve the cancellation of ${order.orderNumber} and refund the customer?${order.cancelReason ? `\n\nThey said: “${order.cancelReason}”` : ''}`,
+        okLabel: 'Approve and refund',
+        defaultReason: 'CUSTOMER_CANCELLED',
+        danger: true,
+      });
+      if (!why) return;
+    }
     setBusy(`cancel:${order.id}`);
     try {
-      await api.post(`/admin/orders/${order.id}/cancel-decision`, { decision });
+      await api.post(`/admin/orders/${order.id}/cancel-decision`, { decision, ...(why || {}) });
       toast(decision === 'APPROVE' ? 'Cancellation approved' : 'Request declined');
       reload();
     } catch (e) {

@@ -48,6 +48,8 @@ const VIEWER_PAGES = new Set([
   '/insights',
   '/report',
   '/finance',
+  // Reusable bags (Build List row 4): counts per household and community, names masked.
+  '/bags',
 ]);
 
 /** True for the View only role: the panel shows everything it opens as read-only. */

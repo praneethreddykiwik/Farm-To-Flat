@@ -211,6 +211,8 @@ const VIEWER_READS = [
   // Community leaderboard (WP-17): unlock progress, the boards and month-end winners — names,
   // numbers and flats masked. Not /leaderboard/exclusions: that is a list of staff households.
   (p) => p === '/leaderboard' || p === '/leaderboard/boards' || p === '/leaderboard/months',
+  // Reusable bags (Build List row 4): counts per household and community; names masked.
+  (p) => p === '/bags',
 ];
 const READ_METHODS = new Set(['GET', 'HEAD']);
 

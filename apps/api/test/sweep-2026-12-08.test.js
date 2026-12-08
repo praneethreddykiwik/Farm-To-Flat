@@ -92,7 +92,14 @@ async function paidOrder(s) {
   return { id: o.body.order.id, paymentId: o.body.paymentIntent.paymentId, verified: v.body };
 }
 const setStatus = (id, status, headers = {}) =>
-  request(app).patch(`${A}/orders/${id}/status`).set(headers).send({ status, reason: 'sweep' });
+  request(app)
+    .patch(`${A}/orders/${id}/status`)
+    .set(headers)
+    .send({
+      status,
+      reason: 'sweep',
+      ...(status === 'CANCELLED' ? { refundReason: { reason: 'WE_CANCELLED' } } : {}),
+    });
 const notesOf = async (s) =>
   (await request(app).get('/api/v1/notifications').set(auth(s.token))).body.notifications || [];
 const asBuffer = (req) =>
@@ -377,7 +384,13 @@ describe('C. Save with nothing altered changes nothing', () => {
     const answer = () =>
       request(app)
         .post(`${A}/orders/${o.body.order.id}/issues/${issue.body.issue.id}`)
-        .send({ status: 'RESOLVED', resolution: 'Peas are on the way.' });
+        .send({
+          status: 'RESOLVED',
+          resolution: 'Peas are on the way.',
+          outcome: 'REPLACEMENT',
+          refundReason: { reason: 'ITEM_MISSING' },
+          items: [{ name: 'Peas', quantity: '250 g' }],
+        });
     expect((await answer()).status).toBe(200);
     const told = (await notesOf(s)).filter((n) => n.type === 'COMPLAINT_REPLY').length;
     expect(told).toBe(1);

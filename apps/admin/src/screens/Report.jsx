@@ -31,7 +31,7 @@ import {
 } from '../components/icons.jsx';
 import { Bar, SetupBanner, Tabs, addDays, istToday, pctText } from '../components/business.jsx';
 import { EventSwitches, LinksTab, MoreSettings, deleteEvent } from './ReportControls.jsx';
-import { dateTime, inrSigned, shortDate, titleCase } from '../lib/format.js';
+import { dateTime, inr, inrSigned, shortDate, titleCase } from '../lib/format.js';
 
 /**
  * Drawers are portalled to <body>: the cards they open from are their own stacking layers, so a
@@ -386,7 +386,18 @@ function WeeklyReport({ week }) {
           title="9 · Refunds and replacements"
           hint={`${r.refunds.refundedOrReplaced} of ${r.refunds.delivered} delivered orders (${pctText(r.refunds.ratePct)}).`}
         >
-          <KeyTable rows={r.refunds.byReason} label="Reason" value="Orders" keyFmt={refundReason} />
+          <RefundsByReason r={r.refunds.reasons} />
+          <details style={{ marginTop: 10 }}>
+            <summary className="muted" style={{ fontSize: 12.5, cursor: 'pointer' }}>
+              From the event log (includes refunds before reasons were asked)
+            </summary>
+            <KeyTable
+              rows={r.refunds.byReason}
+              label="Reason"
+              value="Orders"
+              keyFmt={refundReason}
+            />
+          </details>
         </Card>
       </div>
 
@@ -431,7 +442,69 @@ const REFUND_REASON = {
   OTHER: 'Something else',
   COMPLAINT: 'Complaint, no reason picked',
   CANCELLED: 'Order cancelled',
+  // The reasons an operator picks (Build List row 5; editable in Settings below).
+  ITEM_MISSING: 'Item missing',
+  SHORT_WEIGHT: 'Short weight',
+  LATE_DELIVERY: 'Late delivery',
+  CUSTOMER_CANCELLED: 'Cancelled by customer',
+  WE_CANCELLED: 'Cancelled by us',
+  PAYMENT_PROBLEM: 'Payment problem',
 };
+
+/**
+ * "Refunds by reason" (Build List row 5): what the operators picked whenever money or a
+ * replacement went back this week — times, how many were replacements, and the money.
+ */
+function RefundsByReason({ r }) {
+  if (!r || !r.byReason?.length)
+    return (
+      <div className="empty" style={{ padding: '20px 12px' }}>
+        No refunds or replacements with a reason this week.
+      </div>
+    );
+  return (
+    <div className="table-wrap">
+      <table className="data">
+        <thead>
+          <tr>
+            <th>Refunds by reason</th>
+            <th style={{ textAlign: 'right' }}>Times</th>
+            <th style={{ textAlign: 'right' }}>Replacements</th>
+            <th style={{ textAlign: 'right' }}>Money back</th>
+          </tr>
+        </thead>
+        <tbody>
+          {r.byReason.map((x) => (
+            <tr key={x.reason}>
+              <td>{x.label}</td>
+              <td style={{ textAlign: 'right' }} className="mono">
+                {x.count}
+              </td>
+              <td style={{ textAlign: 'right' }} className="mono">
+                {x.replacements}
+              </td>
+              <td style={{ textAlign: 'right' }} className="mono">
+                {inr(x.amountPaise)}
+              </td>
+            </tr>
+          ))}
+          <tr>
+            <td>
+              <b>All</b>
+            </td>
+            <td style={{ textAlign: 'right' }} className="mono">
+              <b>{r.total}</b>
+            </td>
+            <td />
+            <td style={{ textAlign: 'right' }} className="mono">
+              <b>{inr(r.amountPaise)}</b>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  );
+}
 const refundReason = (k) => REFUND_REASON[k] || titleCase(k);
 
 const typeLabel = (t) =>

@@ -25,6 +25,7 @@ import { customerPublic } from '../serialize.js';
 import { money } from '../lib/money.js';
 import { ipOf, rateLimit } from '../lib/rate-limit.js';
 import { findStaffByMobile } from '../access-store.js';
+import { bagSettings, bagsHeldBy } from '../lib/bags.js';
 import { recordAction } from '../lib/audit.js';
 import { NOTICE_VERSION, consentOf, consentRequired, recordConsent } from '../lib/consent.js';
 import { logSecurityEvent } from '../lib/security-log.js';
@@ -75,6 +76,18 @@ const numberChangeRequests = rateLimit({
 const isStaffNumber = (m) => !!findStaffByMobile(m);
 
 export const meRouter = Router();
+
+/**
+ * Reusable bags with this household (Build List row 4): what was handed over at the door and not
+ * yet given back. Only the caller's own count. `enabled: false` when the business switched bags off.
+ */
+meRouter.get(
+  '/bags',
+  asyncHandler(async (req, res) => {
+    const s = bagSettings();
+    res.json({ enabled: s.enabled, withYou: s.enabled ? bagsHeldBy(req.customerId) : 0 });
+  }),
+);
 
 meRouter.get(
   '/',

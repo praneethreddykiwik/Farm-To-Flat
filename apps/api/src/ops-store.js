@@ -99,6 +99,15 @@ export const OPS_KINDS = [
   // (reminders muted, "tomorrow's basket" off) and what they have already been shown once (the
   // second-order pop-up, the delivered-offer line). No name, number or flat in it.
   'nudgeState',
+  // Rapture7 Build List rows 4 + 5 (9 Dec 2026): reusable bags, refund reasons, on-time at the door.
+  //   bagCount       one order's bags: packed, handed over, collected back (id = order id)
+  //   bagAdjust      an admin's correction of a household's bag count, with the note why
+  //   refundReason   why money (or a replacement) went back on an order, from the reasons list
+  //   deliveryTiming when the door code was entered and whether that was by the window's end
+  'bagCount',
+  'bagAdjust',
+  'refundReason',
+  'deliveryTiming',
 ];
 
 /**
@@ -507,6 +516,29 @@ export const SETTINGS_DEFAULTS = {
     giftFirst: '',
     giftSecond: '',
     giftThird: '',
+  },
+  // Rapture7 Build List row 4 (9 Dec 2026): reusable bags. The driver's "bags handed over / bags
+  // collected back" at the door, and the packer's count. Optional everywhere; never blocks delivery.
+  bags: {
+    enabled: true,
+    // What the stepper starts at when the packer has not said how many bags went in.
+    defaultPerOrder: 1,
+  },
+  // Rapture7 Build List row 5 (9 Dec 2026): the reasons an operator picks from whenever money (or a
+  // replacement) goes back. Keys are what reports group by, so one that has been used is switched
+  // off rather than deleted (the admin refuses the deletion). `noteRequired`: a short note is needed.
+  refundReasons: {
+    options: [
+      { key: 'DAMAGED', label: 'Damaged / poor quality', enabled: true },
+      { key: 'ITEM_MISSING', label: 'Item missing', enabled: true },
+      { key: 'WRONG_ITEM', label: 'Wrong item', enabled: true },
+      { key: 'SHORT_WEIGHT', label: 'Short weight', enabled: true },
+      { key: 'LATE_DELIVERY', label: 'Late delivery', enabled: true },
+      { key: 'CUSTOMER_CANCELLED', label: 'Cancelled by customer', enabled: true },
+      { key: 'WE_CANCELLED', label: 'Cancelled by us', enabled: true },
+      { key: 'PAYMENT_PROBLEM', label: 'Payment problem', enabled: true },
+      { key: 'OTHER', label: 'Other', enabled: true, noteRequired: true },
+    ],
   },
   finance: {
     // Estimated income tax on profit, for the "after tax" line. An estimate, not tax advice.
