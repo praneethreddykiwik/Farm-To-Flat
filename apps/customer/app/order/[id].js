@@ -113,6 +113,16 @@ export default function OrderDetail() {
     }
   };
   const order = data?.order;
+  // The server sends the window's hours as the community runs it now. An older server sends no
+  // windowInfo at all, and then the built-in table is all we have; a window removed since comes back
+  // as null, and showing no hours beats showing the wrong ones.
+  const orderHours = !order
+    ? ''
+    : 'windowInfo' in order
+      ? order.windowInfo
+        ? windowHours(order.window, order.windowInfo, lang)
+        : ''
+      : windowHours(order.window, null, lang);
   const payRow = orderPaymentRow(order);
 
   // Fire a local banner when the status actually changes (not on first load).
@@ -394,9 +404,7 @@ export default function OrderDetail() {
               <Title style={{ marginTop: 10 }}>
                 {formatDateShort(order.deliveryDate)} · {windowLabel(order.window, null, lang)}
               </Title>
-              {windowHours(order.window, null, lang) ? (
-                <Small muted>{windowHours(order.window, null, lang)}</Small>
-              ) : null}
+              {orderHours ? <Small muted>{orderHours}</Small> : null}
               <View style={styles.addr}>
                 <MapPin size={14} color={colors.leaf} />
                 <Small color={colors.ink2}>{addressLine(order.address)}</Small>

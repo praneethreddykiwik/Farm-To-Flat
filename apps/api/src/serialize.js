@@ -6,7 +6,7 @@
  * procurement figure. The admin serialiser is the operator panel and DOES expose cost + margin, so
  * Tharun can price. There is a test (serialize.test.js) that greps the public shape for leaks.
  */
-import { getProduct, rawCategories } from './store.js';
+import { getCommunity, getProduct, rawCategories } from './store.js';
 import { money } from './lib/money.js';
 import { proxyImageUrl } from './lib/public-image.js';
 import { orderBill, taxRatesOf } from './lib/charges.js';
@@ -281,6 +281,18 @@ function billFields(o) {
 }
 
 /** Customer-facing order (contract Order shape). No cost/margin fields. */
+/** @param {any} o */
+function windowInfoOf(o) {
+  try {
+    const cid = o.address?.communityId;
+    const c = cid ? getCommunity(cid) : null;
+    const w = c ? communityWindows(c).find((x) => x.key === o.window) : null;
+    return w ? { label: w.label, hours: w.hours } : null;
+  } catch {
+    return null;
+  }
+}
+
 export function orderCustomer(o) {
   return {
     id: o.id,
@@ -297,6 +309,10 @@ export function orderCustomer(o) {
     couponCode: o.couponCode || null,
     deliveryDate: o.deliveryDate,
     window: o.window,
+    // The window's name and hours as the community runs it now, so the order screen shows the
+    // operator's real times (7 to 11), not the app's built-in fallback. Null when the window was
+    // removed since; the app then shows no hours rather than guessing.
+    windowInfo: windowInfoOf(o),
     deliveryNote: o.deliveryNote || null,
     address: o.address,
     createdAt: o.createdAt,
