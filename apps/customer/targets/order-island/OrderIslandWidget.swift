@@ -53,24 +53,26 @@ struct OrderIslandWidget: Widget {
       .widgetURL(link(ctx, nil))
     } dynamicIsland: { ctx in
       DynamicIsland {
+        // The badge alone beside the camera: with the name too the side region cut it to "Foodu…",
+        // and a header line of its own pushed the buttons off the bottom. The Lock Screen keeps the name.
         DynamicIslandExpandedRegion(.leading) {
-          BrandRow().padding(.leading, 6)
+          Badge(size: 28).padding(.leading, 8).padding(.top, 2)
         }
         DynamicIslandExpandedRegion(.trailing) {
-          ClosesIn(ctx: ctx).padding(.trailing, 6)
+          ClosesIn(ctx: ctx).padding(.trailing, 8).padding(.top, 8)
         }
         DynamicIslandExpandedRegion(.bottom) {
-          CardBody(ctx: ctx, compact: true).padding(.horizontal, 6).padding(.top, 3)
+          CardBody(ctx: ctx, compact: true).padding(.horizontal, 8).padding(.top, 6)
         }
       } compactLeading: {
-        Mark(height: 20).padding(.leading, 2)
+        Badge(size: 22).padding(.leading, 2)
       } compactTrailing: {
         Text(ctx.isStale ? "Closed" : "₹\(ctx.state.rupees)")
           .font(.system(size: 14, weight: .semibold, design: .rounded))
           .foregroundStyle(ctx.isStale ? Brand.quiet : Brand.sprout)
           .monospacedDigit()
       } minimal: {
-        Mark(height: 18)
+        Badge(size: 20)
       }
       .keylineTint(Brand.sprout)
       .widgetURL(link(ctx, nil))
@@ -78,18 +80,22 @@ struct OrderIslandWidget: Widget {
   }
 }
 
-private struct Mark: View {
-  var height: CGFloat
+/// The leaf on a light round badge: the logo's dark greens disappear straight on the black island.
+private struct Badge: View {
+  var size: CGFloat
   var body: some View {
-    Image("Mark").resizable().scaledToFit().frame(height: height)
+    Image("Mark").resizable().scaledToFit()
+      .frame(height: size * 0.62)
+      .frame(width: size, height: size)
+      .background(Brand.paper, in: Circle())
       .accessibilityLabel("Fooducia")
   }
 }
 
 private struct BrandRow: View {
   var body: some View {
-    HStack(spacing: 7) {
-      Mark(height: 20)
+    HStack(spacing: 8) {
+      Badge(size: 24)
       Text("Fooducia").font(.system(size: 15, weight: .semibold)).foregroundStyle(Brand.paper)
     }
   }
