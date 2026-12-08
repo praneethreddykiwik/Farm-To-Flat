@@ -14,7 +14,6 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import QRCode from 'qrcode';
 import { goUrl } from '../lib/storeLinks.js';
 import { confirmAsk, promptAsk, toast, useResource } from '../lib/useApi.js';
 import { api } from '../lib/api.js';
@@ -22,6 +21,7 @@ import { Drawer, ErrorNote, Needed, Stat, TableSkeleton } from '../components/ui
 import {
   IconEdit,
   IconPlus,
+  IconDownload,
   IconPrint,
   IconQr,
   IconRupee,
@@ -40,7 +40,10 @@ import {
   useDateRange,
 } from '../components/business.jsx';
 import { dateTime, digits, inr, isMobile, noLead, num } from '../lib/format.js';
+import { QR_THEMES, brandQr } from '../lib/brandQr.js';
+import { logoDataUri, qrFileName, saveBlob, svgToPng } from '../lib/qrDownload.js';
 import logoFull from '../assets/fooducia-logo-full.png';
+import logoMark from '../assets/fooducia-mark.png';
 
 const TABS = [
   { key: 'promoters', label: 'Promoters' },
@@ -287,9 +290,11 @@ function Promoters() {
           promoter={editing === 'new' ? null : editing}
           communities={communities}
           onClose={() => setEditing(null)}
-          onSaved={() => {
+          onSaved={(added) => {
             setEditing(null);
             reload();
+            // A new promoter's next step is their QR: show it straight away, ready to download.
+            if (added) setCard(added);
           }}
         />
       )}
@@ -357,15 +362,17 @@ function PromoterDrawer({ promoter, communities, onClose, onSaved }) {
         return setErr('Codes starting with NB are kept for customer invite codes.');
     }
     if (!f.name.trim()) return setErr('Enter the promoter’s name.');
-    if (f.mobile && !isMobile(f.mobile))
-      return setErr('Enter a 10-digit Indian mobile number, or leave it blank.');
+    // Stall, mobile and community are needed for every promoter (owner, 8 Dec 2026): a card with
+    // no stall or community cannot be traced back to where it was handed out.
+    if (!f.stall.trim()) return setErr('Enter the stall, e.g. Clubhouse gate, Sunday.');
+    if (!f.mobile) return setErr('Enter the promoter’s mobile number.');
+    if (!isMobile(f.mobile)) return setErr('Enter a 10-digit Indian mobile number.');
+    if (!f.communityId) return setErr('Choose the community.');
     const body = {
       name: f.name.trim(),
-      stall: f.stall.trim() || null,
-      communityId: f.communityId || null,
-      // An emptied box is sent as '' when editing: the server keeps the old number for a missing
-      // or null mobile, so null said "saved" and left the number in place.
-      mobile: isNew ? f.mobile || null : f.mobile,
+      stall: f.stall.trim(),
+      communityId: f.communityId,
+      mobile: f.mobile,
       active: f.active,
     };
     setBusy(true);
@@ -373,7 +380,7 @@ function PromoterDrawer({ promoter, communities, onClose, onSaved }) {
       if (isNew) await api.post('/admin/growth/promoters', { code, ...body });
       else await api.patch(`/admin/growth/promoters/${encodeURIComponent(promoter.code)}`, body);
       toast(isNew ? `Promoter ${code} added` : `Promoter ${promoter.code} saved`);
-      onSaved();
+      onSaved(isNew ? { code, ...body } : null);
     } catch (e) {
       setErr(e.message || 'Could not save the promoter.');
     } finally {
@@ -440,7 +447,9 @@ function PromoterDrawer({ promoter, communities, onClose, onSaved }) {
       </div>
       <div className="field__row">
         <div className="field">
-          <label className="field__label">Stall (optional)</label>
+          <label className="field__label">
+            Stall <Needed />
+          </label>
           <input
             className="field__input"
             value={f.stall}
@@ -450,10 +459,13 @@ function PromoterDrawer({ promoter, communities, onClose, onSaved }) {
           />
         </div>
         <div className="field">
-          <label className="field__label">Mobile (optional)</label>
+          <label className="field__label">
+            Mobile <Needed />
+          </label>
           <input
             className="field__input mono"
             inputMode="numeric"
+            maxLength={10}
             value={f.mobile}
             onChange={(e) => setF((s) => ({ ...s, mobile: digits(e.target.value) }))}
             placeholder="98xxxxxxxx"
@@ -461,13 +473,15 @@ function PromoterDrawer({ promoter, communities, onClose, onSaved }) {
         </div>
       </div>
       <div className="field">
-        <label className="field__label">Community (optional)</label>
+        <label className="field__label">
+          Community <Needed />
+        </label>
         <select
           className="field__select"
           value={f.communityId}
           onChange={(e) => setF((s) => ({ ...s, communityId: e.target.value }))}
         >
-          <option value="">Not tied to one community</option>
+          <option value="">Choose a community</option>
           {communities.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
@@ -487,38 +501,93 @@ function PromoterDrawer({ promoter, communities, onClose, onSaved }) {
   );
 }
 
+/** Which of the two looks the card was last shown in, remembered on this computer only. */
+const QR_THEME_KEY = 'fooducia.promoterQrTheme';
+const QR_THEME_LABEL = { light: 'Light', dark: 'Dark' };
+function savedQrTheme() {
+  try {
+    const v = window.localStorage.getItem(QR_THEME_KEY);
+    return QR_THEMES.includes(v) ? v : 'light';
+  } catch {
+    return 'light'; // storage blocked: the card still works
+  }
+}
+
 function QrCardDrawer({ promoter, onClose }) {
-  const [src, setSrc] = useState('');
-  const [err, setErr] = useState('');
   const url = joinUrl(promoter.code, promoter.communityId);
-  useEffect(() => {
-    let live = true;
-    QRCode.toDataURL(url, { width: 520, margin: 1, color: { dark: '#0e1b14', light: '#ffffff' } })
-      .then((d) => live && setSrc(d))
-      .catch(() => live && setErr('Could not draw the QR code.'));
-    return () => {
-      live = false;
-    };
-  }, [url]);
+  const [theme, setTheme] = useState(savedQrTheme);
+  const pick = (t) => {
+    setTheme(t);
+    try {
+      window.localStorage.setItem(QR_THEME_KEY, t);
+    } catch {
+      /* not remembered, nothing else changes */
+    }
+  };
+  // The code is drawn here, in the browser, from the link alone: nothing is fetched or stored.
+  const { svg, err } = useMemo(() => {
+    try {
+      return { svg: brandQr(url, { theme, logo: logoMark }).svg, err: '' };
+    } catch {
+      return { svg: '', err: 'Could not draw the QR code.' };
+    }
+  }, [url, theme]);
+  const [saving, setSaving] = useState(false);
+  // The file is the code alone, in the look that is showing, with the leaf mark inside it.
+  async function download() {
+    setSaving(true);
+    try {
+      const mark = await logoDataUri(logoMark);
+      const png = await svgToPng(brandQr(url, { theme, logo: mark }).svg);
+      saveBlob(png, qrFileName(promoter.code, theme));
+    } catch {
+      toast('Could not make the picture. Please try again.', 'err');
+    } finally {
+      setSaving(false);
+    }
+  }
   return (
     <Drawer
       title={`QR card · ${promoter.code}`}
-      subtitle="Print it and keep it at the stall. On Android, scanning installs the app already credited to this promoter; an iPhone shows the code to type."
+      subtitle="Pick Light or Dark, then download the QR or print the card for the stall. On Android, scanning installs the app already credited to this promoter; an iPhone shows the code to type."
       onClose={onClose}
       footer={
         <div className="hstack" style={{ justifyContent: 'flex-end', width: '100%' }}>
-          <button className="btn btn--primary" onClick={() => window.print()} disabled={!src}>
+          <button className="btn btn--ghost" onClick={() => window.print()} disabled={!svg}>
             <IconPrint size={17} /> Print
+          </button>
+          <button className="btn btn--primary" onClick={download} disabled={!svg || saving}>
+            <IconDownload size={17} />{' '}
+            {saving ? 'Preparing…' : `Download ${QR_THEME_LABEL[theme]} QR`}
           </button>
         </div>
       }
     >
-      <PromoterCard promoter={promoter} src={src} />
+      <div className="seg qrseg" role="group" aria-label="QR style">
+        {QR_THEMES.map((t) => (
+          <button
+            key={t}
+            type="button"
+            className={`seg__btn qrseg__btn--${t}${theme === t ? ' is-active' : ''}`}
+            aria-pressed={theme === t}
+            onClick={() => pick(t)}
+          >
+            {QR_THEME_LABEL[t]}
+          </button>
+        ))}
+      </div>
+      {theme === 'dark' && (
+        <p className="field__hint" style={{ margin: '0 0 12px' }}>
+          Light dots on a dark card: iPhones read it, but some Android cameras do not. Try it with a
+          phone at the stall before printing many, or print the Light one.
+        </p>
+      )}
+      <PromoterCard promoter={promoter} svg={svg} />
       {/* A copy straight under <body>, shown only when printing: the drawer sits inside animated
           (transformed) ancestors, which would pin a fixed-position print layout to the drawer. */}
       {createPortal(
         <div className="print-area">
-          <PromoterCard promoter={promoter} src={src} />
+          <PromoterCard promoter={promoter} svg={svg} />
         </div>,
         document.body,
       )}
@@ -530,14 +599,21 @@ function QrCardDrawer({ promoter, onClose }) {
   );
 }
 
-function PromoterCard({ promoter, src }) {
+function PromoterCard({ promoter, svg }) {
   return (
     <div className="qrcard">
       <img className="qrcard__logo" src={logoFull} alt="Fooducia" />
+      {/* The name is on the card, not in the code's picture, so it cannot be taken for the plain
+          app link. React escapes it. */}
       <div className="qrcard__name">{promoter.name}</div>
       {promoter.stall && <div className="qrcard__stall">{promoter.stall}</div>}
-      {src ? (
-        <img className="qrcard__qr" src={src} alt={`QR code for ${promoter.code}`} />
+      {svg ? (
+        <div
+          className="qrcard__qr"
+          role="img"
+          aria-label={`QR code for ${promoter.name}, code ${promoter.code}`}
+          dangerouslySetInnerHTML={{ __html: svg }}
+        />
       ) : (
         <div className="qrcard__qr skeleton" />
       )}
