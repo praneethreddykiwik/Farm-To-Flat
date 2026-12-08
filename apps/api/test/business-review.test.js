@@ -107,9 +107,13 @@ describe('promoter codes', () => {
       .post(`${A}/growth/promoters`)
       .send({ code: 'NB1234', name: 'X' });
     expect(bad.status).toBe(422);
-    const c = await request(app)
-      .post(`${A}/growth/promoters`)
-      .send({ code: 'ravi01', name: 'Ravi', stall: 'Muppa Melody stall' });
+    const c = await request(app).post(`${A}/growth/promoters`).send({
+      code: 'ravi01',
+      name: 'Ravi',
+      stall: 'Muppa Melody stall',
+      mobile: '9876501234',
+      communityId: 'com_avatar',
+    });
     expect(c.status).toBe(201);
     expect(c.body.promoter.code).toBe('RAVI01');
     const dup = await request(app)
@@ -120,7 +124,13 @@ describe('promoter codes', () => {
     expect(p.body.promoter.name).toBe('Ravi K');
     const tmp = await request(app)
       .post(`${A}/growth/promoters`)
-      .send({ code: 'TEMP9', name: 'Temp' });
+      .send({
+        code: 'TEMP9',
+        name: 'Temp',
+        stall: 'Gate 1',
+        mobile: '9876501234',
+        communityId: 'com_avatar',
+      });
     expect(tmp.status).toBe(201);
     const del = await request(app).delete(`${A}/growth/promoters/TEMP9`);
     expect(del.status).toBe(200);
