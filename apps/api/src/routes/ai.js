@@ -1,17 +1,19 @@
 /**
  * AI diet planner passthrough (contract, authenticated). Builds a system prompt from the live
- * catalog, calls Groq (openai/gpt-oss-120b) or Gemini (gemini-3.6-flash) with the SERVER-side key,
- * and returns the model JSON after a server-side shape check (sanitisePlan) — the app still validates
- * it against the catalog and computes every calorie itself. Owner: Vivek. In dev the app calls providers directly with EXPO_PUBLIC keys;
- * this server route is the production path and stays behind the in-memory per-IP rate limiter below
- * (planLimiter) — the upstream models cost real money, so /plan is capped per caller.
+ * catalog, asks the configured AI service with the SERVER-side key, and returns the model JSON after
+ * a server-side shape check (sanitisePlan) — the app still validates it against the catalog and
+ * computes every calorie itself. Owner: Vivek. In dev the app calls providers directly with
+ * EXPO_PUBLIC keys; this server route is the production path and stays behind the in-memory per-IP
+ * rate limiter below (planLimiter) — the upstream models cost real money, so /plan is capped per caller.
  *
- * With no server key configured it returns 501 (honest) rather than pretending — set GROQ_API_KEY
- * or GEMINI_API_KEY in apps/api env to enable it.
+ * Which service answers, and which one is tried next when it fails, is decided in
+ * lib/ai-providers.js (Groq, Gemini, Together or any OpenAI-style service, by environment key).
+ * With no key configured it returns 501 (honest) rather than pretending — set GROQ_API_KEY or
+ * GEMINI_API_KEY in apps/api env to enable it.
  */
 import { Router } from 'express';
 import { z } from 'zod';
-import { asyncHandler, fail } from '../http.js';
+import { ApiError, asyncHandler, fail } from '../http.js';
 import { clientIp, ipBucket } from '../lib/edge.js';
 import { takeDaily } from '../lib/spend-cap.js';
 import { shrinkForVision, toDataUrl } from '../lib/vision-image.js';
@@ -25,6 +27,7 @@ import {
   resolve,
   systemPrompt as visionPrompt,
 } from '../lib/identify.js';
+import { aiReady, chatJSON } from '../lib/ai-providers.js';
 import { getCustomer } from '../customer-store.js';
 import { findStaffByMobile } from '../access-store.js';
 import { hasAi } from '../lib/roles.js';
@@ -160,44 +163,17 @@ function extractJSON(text) {
   throw fail(502, 'AI_INCOMPLETE', 'The planner sent an incomplete plan. Please try again.');
 }
 
-async function callGroq(key, prompt, user) {
-  const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
-    body: JSON.stringify({
-      model: 'openai/gpt-oss-120b',
-      messages: [
-        { role: 'system', content: prompt },
-        { role: 'user', content: user },
-      ],
-      temperature: 0.6,
-      max_tokens: 12000,
-      response_format: { type: 'json_object' },
-    }),
-  });
-  if (r.status === 429 || r.status === 413)
-    throw fail(503, 'AI_BUSY', 'The planner is busy right now. Please try again in a minute.');
-  if (!r.ok) throw fail(502, 'AI_UPSTREAM', `Planner upstream error (${r.status}).`);
-  const data = await r.json();
-  return extractJSON(data.choices?.[0]?.message?.content || '{}');
-}
-
-async function callGemini(key, prompt, user) {
-  const r = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.6-flash:generateContent?key=${key}`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: prompt }] },
-        contents: [{ role: 'user', parts: [{ text: user }] }],
-        generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 12000 },
-      }),
-    },
-  );
-  if (!r.ok) throw fail(502, 'AI_UPSTREAM', `Planner upstream error (${r.status}).`);
-  const data = await r.json();
-  return extractJSON(data.candidates?.[0]?.content?.parts?.map((p) => p.text).join('') || '{}');
+/**
+ * What the customer is told when no service could make a plan. A failure we raised ourselves
+ * (an incomplete plan) passes through; a service's own error becomes "busy" or "upstream error",
+ * and never carries the service's reply.
+ */
+function planFailure(e) {
+  if (e instanceof ApiError) return e;
+  if (isRateLimited(e))
+    return fail(503, 'AI_BUSY', 'The planner is busy right now. Please try again in a minute.');
+  const status = Number.isInteger(e?.status) && e.status > 0 ? e.status : 'no reply';
+  return fail(502, 'AI_UPSTREAM', `Planner upstream error (${status}).`);
 }
 
 /**
@@ -256,14 +232,13 @@ aiRouter.post(
   planLimiter,
   validateBody(PlanBody),
   asyncHandler(async (req, res) => {
-    const groq = process.env.GROQ_API_KEY;
-    const gemini = process.env.GEMINI_API_KEY;
-    if (!groq && !gemini) {
+    if (!aiReady('text')) {
       // The setting's name is for whoever runs the server, not for the customer holding the phone.
-      console.error('[ai] planner refused: neither GROQ_API_KEY nor GEMINI_API_KEY is set');
+      console.error('[ai] planner refused: no AI key is set (GROQ_API_KEY or GEMINI_API_KEY)');
       throw fail(501, 'NOT_IMPLEMENTED', 'The planner is not available just now.');
     }
-    // Spend the shared daily unit only for a request that will really reach the model.
+    // Spend the shared daily unit only for a request that will really reach the model. It is one
+    // unit per request, however many services end up being tried.
     if (!takeDaily('ai'))
       throw fail(503, 'DAILY_LIMIT', 'The planner is resting for today. Please try tomorrow.');
 
@@ -273,23 +248,18 @@ aiRouter.post(
       request: req.body.request || '',
       horizon: req.body.horizon,
     });
-    // Try the primary provider; if it errors (Groq's free tier is only 8k tokens/min, so a second
-    // plan within a minute 429s), fall back to the other provider so the customer still gets a plan.
-    const providers = [
-      groq && (() => callGroq(groq, prompt, user)),
-      gemini && (() => callGemini(gemini, prompt, user)),
-    ].filter(Boolean);
+    // Try the first service; if it errors, is over its allowance (Groq's free tier is only 8k
+    // tokens/min, so a second plan within a minute 429s) or sends a plan that cannot be read, the
+    // next one is asked, so the customer still gets a plan.
     let plan;
-    let lastErr;
-    for (const run of providers) {
-      try {
-        plan = await run();
-        break;
-      } catch (e) {
-        lastErr = e;
-      }
+    try {
+      plan = await chatJSON(
+        { system: prompt, user, temperature: 0.6, maxTokens: 12000 },
+        { accept: extractJSON },
+      );
+    } catch (e) {
+      throw planFailure(e);
     }
-    if (!plan) throw lastErr || fail(502, 'AI_UPSTREAM', 'The planner is unavailable right now.');
     res.json({ plan: sanitisePlan(plan) });
   }),
 );
@@ -344,9 +314,10 @@ aiRouter.post(
   identifyLimiter,
   validateBody(IdentifyBody),
   asyncHandler(async (req, res) => {
-    const key = process.env.GROQ_API_KEY;
-    if (!key) {
-      console.error('[ai] photo search refused: GROQ_API_KEY is not set on the server');
+    if (!aiReady('vision')) {
+      console.error(
+        '[ai] photo search refused: no AI key with a photo model is set on the server (GROQ_API_KEY or GEMINI_API_KEY)',
+      );
       throw fail(501, 'NOT_IMPLEMENTED', 'Photo search is not available just now.');
     }
 
@@ -376,7 +347,7 @@ aiRouter.post(
     const timer = setTimeout(() => ac.abort(), 20000);
     let raw;
     try {
-      raw = await callVision(key, { prompt: visionPrompt(products), dataUrl, signal: ac.signal });
+      raw = await callVision({ prompt: visionPrompt(products), dataUrl, signal: ac.signal });
     } catch (e) {
       if (e.name === 'AbortError')
         throw fail(504, 'UPSTREAM_TIMEOUT', 'That took too long. Please try again.');

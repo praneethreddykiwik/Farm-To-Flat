@@ -2,7 +2,7 @@
  * Read a photo of a COOKED meal and estimate what was eaten — the "objective" half of the adherence
  * loop. Unlike identify.js (which names a single raw vegetable against our catalog), this looks at a
  * finished plate of Indian home food and returns the dishes it sees plus a calorie estimate for the
- * portion shown. We reuse identify.js's Groq vision call; only the prompt and the parsing differ.
+ * portion shown. We reuse identify.js's vision call; only the prompt and the parsing differ.
  *
  * Honesty over precision: estimating calories from one photo is approximate (portion size is the hard
  * part), so the model self-rates confidence and we surface it. This is for adherence and trends, not a
@@ -69,10 +69,10 @@ export function parseMealReply(text) {
 }
 
 /** Photo (as a data URL) → { items, totalKcal, confidence, note }. */
-export async function analyseMealPhoto(apiKey, { dataUrl, signal }) {
+export async function analyseMealPhoto({ dataUrl, signal }) {
   // Bigger token budget than identify: the reasoning model needs room to think AND still emit the
   // items[] JSON. 512 left it empty (json_validate_failed); 1400 gives comfortable headroom.
-  const raw = await callVision(apiKey, {
+  const raw = await callVision({
     prompt: mealVisionPrompt(),
     dataUrl,
     signal,
