@@ -30,8 +30,13 @@ export const imgRouter = Router();
 
 const SUPABASE_URL = (process.env.SUPABASE_URL || '').replace(/\/$/, '');
 const BUCKET = 'product-images';
-// Allowed render widths — mirrors the app's ladder so the cache has few variants.
-const WIDTHS = new Set([120, 240, 480, 960]);
+// Allowed render widths — mirrors the app's ladder so the cache has few variants. 1536 is the size
+// the catalogue photos are uploaded at; the product page draws its photo wider than the screen (a
+// 3:2 photo cropped to fill a near-square area), so it needs the full original to stay sharp.
+const WIDTHS = new Set([120, 240, 480, 960, 1536]);
+// Grid cards stay light (a screenful loads at once); only the one big product-page photo gets the
+// higher quality so it does not look soft.
+const qualityFor = (width) => (width >= 1536 ? 82 : 70);
 
 /** A storage key is `name.ext` with no slashes, no traversal, from the known extensions. */
 const KEY_RE = /^[A-Za-z0-9._-]+\.(png|jpe?g|webp|avif)$/;
@@ -71,7 +76,7 @@ imgRouter.get('/:key', async (req, res, next) => {
     // a URL, host or scheme.
     const renderUrl = `${SUPABASE_URL}/storage/v1/render/image/public/${BUCKET}/${encodeURIComponent(
       key,
-    )}?width=${width}&quality=70&resize=contain`;
+    )}?width=${width}&quality=${qualityFor(width)}&resize=contain`;
     const rawUrl = `${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/${encodeURIComponent(key)}`;
 
     // Try the small WebP transform first; fall back to the raw object. Each step must survive a

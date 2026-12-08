@@ -68,3 +68,50 @@ describe('image proxy embedding headers', () => {
     expect(r.headers['content-type']).toContain('image/webp');
   });
 });
+
+/**
+ * Product photos looked blurry because the product page was served a 480/960 px image at quality 70
+ * and stretched it. The proxy now offers the 1536 px upload size and a higher quality for big images.
+ */
+describe('image proxy sizes and quality', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const capture = () => {
+    const calls = [];
+    const bytes = Buffer.from('fake-webp-bytes');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url) => {
+        calls.push(String(url));
+        return {
+          ok: true,
+          headers: { get: () => 'image/webp' },
+          arrayBuffer: async () =>
+            bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
+        };
+      }),
+    );
+    return calls;
+  };
+
+  it('serves the full 1536 px size at a higher quality for the product page', async () => {
+    const calls = capture();
+    const r = await request(app).get('/api/v1/img/1700000000000-abc123.png?w=1536');
+    expect(r.status).toBe(200);
+    expect(calls[0]).toContain('width=1536');
+    expect(calls[0]).toContain('quality=82');
+  });
+
+  it('keeps small thumbnails light', async () => {
+    const calls = capture();
+    await request(app).get('/api/v1/img/1700000000000-abc123.png?w=240');
+    expect(calls[0]).toContain('width=240');
+    expect(calls[0]).toContain('quality=70');
+  });
+
+  it('falls back to 480 for a width off the ladder (no arbitrary sizes)', async () => {
+    const calls = capture();
+    await request(app).get('/api/v1/img/1700000000000-abc123.png?w=5000');
+    expect(calls[0]).toContain('width=480');
+  });
+});
