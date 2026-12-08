@@ -5,8 +5,9 @@
  *   Links & QR      saved /go links (counter QR, WhatsApp post, flyer) with their QR, scans and
  *                   installs; daily scan counts; which households arrived through an install link.
  *   Event switches  record all events or switch one off; delete a test event (in Events).
- *   Settings        the "how did you hear" answers, the reminder's wording / preview / send now,
- *                   the Home-screen nudges, the neighbour-number referral and the ₹ rewards.
+ *   Settings        the "how did you hear" and "where do you buy vegetables" answers, the
+ *                   reminder's wording / preview / send now, the Home-screen nudges, the
+ *                   neighbour-number referral and the ₹ rewards.
  *
  * API: /admin/growth/links, /admin/growth/link-scans, /admin/growth/install-sources,
  * /admin/events/:id, /admin/business/settings/:name, /admin/business/reminders/*,
@@ -680,11 +681,13 @@ export function MoreSettings() {
   const rem = useResource('/admin/business/settings/reminders');
   const nud = useResource('/admin/business/settings/appNudges');
   const gro = useResource('/admin/growth/settings');
+  const cur = useResource('/admin/business/settings/currentSource');
   // A settings document that failed to load used to leave this half of the page a skeleton for ever.
-  const failed = [sq, rem, nud, gro].filter((r) => r.error);
+  const failed = [sq, rem, nud, gro, cur].filter((r) => r.error);
   if (failed.length)
     return <ErrorNote error={failed[0].error} onRetry={() => failed.forEach((r) => r.reload())} />;
-  if (!sq.data || !rem.data || !nud.data || !gro.data) return <TableSkeleton rows={6} />;
+  if (!sq.data || !rem.data || !nud.data || !gro.data || !cur.data)
+    return <TableSkeleton rows={6} />;
   return (
     <>
       <div className="grid-2 grid-2--even">
@@ -695,6 +698,9 @@ export function MoreSettings() {
         <Nudges s={nud.data.settings} onSaved={nud.reload} />
         <Referrals s={gro.data.settings} onSaved={gro.reload} />
       </div>
+      <div className="grid-2 grid-2--even">
+        <CurrentSourceQuestion s={cur.data.settings} onSaved={cur.reload} />
+      </div>
     </>
   );
 }
@@ -703,6 +709,43 @@ const putSettings = (name, body, done) =>
   call(() => api.put(`/admin/business/settings/${name}`, body), 'Saved', done);
 
 function SourceQuestion({ s, onSaved }) {
+  return (
+    <AnswerList
+      name="sourceQuestion"
+      s={s}
+      onSaved={onSaved}
+      title="“How did you hear about Fooducia?”"
+      hint="The answers the app offers at the first order, in this order. Reports group by the key, so an answer that has been used is switched off rather than deleted. New answers get a key like FLYER."
+      flag="required"
+      flagOn={['Make it optional', 'Required before the first order']}
+      flagOff={['Make it required', 'Optional']}
+      note="The five built-in answers are translated into Hindi and Telugu in the app; a new answer shows as typed here."
+    />
+  );
+}
+
+/** Build List row 25: "Where do you buy vegetables today?" — on/off and its answers. */
+function CurrentSourceQuestion({ s, onSaved }) {
+  return (
+    <AnswerList
+      name="currentSource"
+      s={s}
+      onSaved={onSaved}
+      title="“Where do you buy vegetables today?”"
+      hint="Asked once, as a one-tap pop-up, right after a customer joins their community; they can close it. The Friday report shows second orders within 30 days by this answer. Used answers are switched off rather than deleted."
+      flag="enabled"
+      flagOn={['Stop asking', 'Asked after sign-up']}
+      flagOff={['Start asking', 'Not asked']}
+      note="The four built-in answers are translated into Hindi and Telugu in the app; a new answer shows as typed here."
+    />
+  );
+}
+
+/**
+ * An admin-editable list of answers for a one-tap question, with one on/off flag.
+ * @param {{ name: string, s: any, onSaved: () => void, title: string, hint: string, flag: string, flagOn: [string, string], flagOff: [string, string], note: string }} props
+ */
+function AnswerList({ name, s, onSaved, title, hint, flag, flagOn, flagOff, note }) {
   const [opts, setOpts] = useState(() =>
     s.options.map((o) => ({ ...o, enabled: o.enabled !== false, saved: true, rid: o.key })),
   );
@@ -715,6 +758,7 @@ function SourceQuestion({ s, onSaved }) {
       return n;
     });
   const [busy, run] = useBusy();
+  const on = s[flag] !== false;
   const options = opts.map(({ key, label, enabled }) => ({ key, label: label.trim(), enabled }));
   // Save stays off while the list is exactly what is on file (same answers, wording, order).
   const same =
@@ -738,7 +782,7 @@ function SourceQuestion({ s, onSaved }) {
     const why = problem();
     if (why) return toast(why, 'err');
     return run(() =>
-      putSettings('sourceQuestion', { options }, () => {
+      putSettings(name, { options }, () => {
         // Now on file: a saved answer's key is fixed and it can no longer be deleted, only hidden.
         setOpts((l) => l.map((o) => ({ ...o, saved: true })));
         onSaved();
@@ -747,23 +791,21 @@ function SourceQuestion({ s, onSaved }) {
   };
   return (
     <Card
-      title="“How did you hear about Fooducia?”"
-      hint="The answers the app offers at the first order, in this order. Reports group by the key, so an answer that has been used is switched off rather than deleted. New answers get a key like FLYER."
+      title={title}
+      hint={hint}
       action={
         <button
           data-write
-          className={`btn ${s.required ? '' : 'btn--primary'}`}
+          className={`btn ${on ? '' : 'btn--primary'}`}
           disabled={busy}
-          onClick={() =>
-            run(() => putSettings('sourceQuestion', { required: !s.required }, onSaved))
-          }
+          onClick={() => run(() => putSettings(name, { [flag]: !on }, onSaved))}
         >
-          {s.required ? 'Make it optional' : 'Make it required'}
+          {on ? flagOn[0] : flagOff[0]}
         </button>
       }
     >
       <div className="vstack" style={{ gap: 8 }}>
-        <Badge on={s.required} yes="Required before the first order" no="Optional" />
+        <Badge on={on} yes={flagOn[1]} no={flagOff[1]} />
         {opts.map((o, i) => (
           <div key={o.rid} className="hstack" style={{ gap: 6, flexWrap: 'wrap' }}>
             <input
@@ -855,8 +897,7 @@ function SourceQuestion({ s, onSaved }) {
           characters. Up to 12 answers.
         </p>
         <p className="field__hint" style={{ margin: 0 }}>
-          The five built-in answers are translated into Hindi and Telugu in the app; a new answer
-          shows as typed here.
+          {note}
         </p>
       </div>
     </Card>

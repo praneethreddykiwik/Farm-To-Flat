@@ -1126,6 +1126,23 @@ const SETTINGS_SCHEMAS = {
       .max(12)
       .optional(),
   }),
+  // Rapture7 Build List row 25: "Where do you buy vegetables today?" — on/off and its answers.
+  currentSource: z.object({
+    enabled: z.boolean().optional(),
+    options: z
+      .array(
+        z.object({
+          key: z
+            .string()
+            .regex(/^[A-Z][A-Z0-9_]{1,19}$/, 'Answer keys are 2–20 capital letters, digits or _.'),
+          label: z.string().trim().min(2).max(60),
+          enabled: z.boolean().optional(),
+        }),
+      )
+      .min(1)
+      .max(12)
+      .optional(),
+  }),
   tracking: z.object({
     enabled: z.boolean().optional(),
     disabledEvents: z
@@ -1174,7 +1191,10 @@ adminBusinessRouter.put(
     const next = { ...current, ...r.data };
     if (req.params.name === 'launchOffer' && next.endDate < next.startDate)
       throw fail(422, 'VALIDATION', 'The offer ends before it starts.');
-    if (req.params.name === 'sourceQuestion' && r.data.options) {
+    if (
+      (req.params.name === 'sourceQuestion' || req.params.name === 'currentSource') &&
+      r.data.options
+    ) {
       const keys = r.data.options.map((o) => o.key);
       if (new Set(keys).size !== keys.length)
         throw fail(422, 'VALIDATION', 'Two answers share a key.');

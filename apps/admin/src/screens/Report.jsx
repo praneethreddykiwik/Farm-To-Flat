@@ -315,6 +315,25 @@ function WeeklyReport({ week }) {
         </Card>
       </div>
 
+      <div className="grid-2 grid-2--even">
+        <Card
+          title="3 · Second order within 30 days, by where they bought vegetables before"
+          hint="Their answer to “Where do you buy vegetables today?”, asked once after they join their community. Judged once 30 days have passed since the first delivery."
+        >
+          <CurrentSourceTable rows={r.secondOrder.byCurrentSource || []} />
+        </Card>
+        <Card
+          title="Who we can reach"
+          hint={
+            r.reach?.stored === false
+              ? 'The answers cannot be saved until the OpsRecord table is set up, so these counts mean nothing yet.'
+              : 'Every account today, not only this week. Reminders reach only households that allowed notifications; offers and reminders on WhatsApp go only to those who ticked the box.'
+          }
+        >
+          <ReachTable reach={r.reach} />
+        </Card>
+      </div>
+
       <div className="stat-grid stagger">
         <Stat
           icon={<IconRupee size={20} />}
@@ -422,6 +441,80 @@ const typeLabel = (t) =>
     LAUNCH_SECOND: 'launch offer, 2nd order',
     REFERRAL_CREDIT: 'neighbour invite credits',
   })[t] || String(t).toLowerCase();
+
+/** Report D6: second order within 30 days, by the "where do you buy vegetables" answer. */
+function CurrentSourceTable({ rows }) {
+  if (!rows.length)
+    return (
+      <div className="empty" style={{ padding: '20px 12px' }}>
+        No first deliveries yet.
+      </div>
+    );
+  return (
+    <div className="table-wrap">
+      <table className="data">
+        <thead>
+          <tr>
+            <th>Bought vegetables at</th>
+            <th style={{ textAlign: 'right' }}>Households</th>
+            <th style={{ textAlign: 'right' }}>Within 30 days</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((x) => (
+            <tr key={x.key}>
+              <td>{x.key}</td>
+              <td style={{ textAlign: 'right' }} className="mono">
+                {x.households}
+              </td>
+              <td style={{ textAlign: 'right' }} className="mono">
+                {x.eligible30
+                  ? `${x.hit30}/${x.eligible30} · ${pctText(x.within30Pct)}`
+                  : 'Too early'}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Build List row 2: how many households allowed notifications, and WhatsApp. */
+function ReachTable({ reach }) {
+  if (!reach || !reach.households)
+    return (
+      <div className="empty" style={{ padding: '20px 12px' }}>
+        No accounts yet.
+      </div>
+    );
+  const of = (n) => `${n} of ${reach.households}`;
+  return (
+    <div className="vstack" style={{ gap: 6, fontSize: 14 }}>
+      <Row
+        k={<b>Allowed notifications</b>}
+        v={
+          <b>
+            {of(reach.notificationsAllowed)} · {pctText(reach.notificationsAllowedPct)}
+          </b>
+        }
+      />
+      <Row k="Refused on the phone" v={reach.notificationsRefused} />
+      <Row k="Said “Not now”" v={reach.notificationsNotNow} />
+      <Row k="Not asked yet" v={reach.notificationsUnanswered} />
+      <Row
+        k={<b>Said yes to WhatsApp updates</b>}
+        v={
+          <b>
+            {of(reach.whatsappYes)} · {pctText(reach.whatsappYesPct)}
+          </b>
+        }
+      />
+      <Row k="Said no" v={reach.whatsappNo} />
+      <Row k="Not answered" v={reach.whatsappUnanswered} />
+    </div>
+  );
+}
 
 const Row = ({ k, v }) => (
   <div className="hstack" style={{ justifyContent: 'space-between' }}>

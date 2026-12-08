@@ -32,6 +32,7 @@ import { colors } from '../src/theme';
 import { ToastHost } from '../src/ui';
 import { UpdateRequired } from '../src/components/UpdateRequired';
 import { ConsentPrompt } from '../src/components/ConsentPrompt';
+import { OnboardingPrompts } from '../src/components/OnboardingPrompts';
 import { StatusScrim } from '../src/components/StatusScrim';
 import { FlyToBagHost } from '../src/components/FlyToBag';
 import { KeyboardDoneBar } from '../src/ui/KeyboardDone';
@@ -104,8 +105,10 @@ function AuthGate({ ready }) {
     dispatch(hydrateHousehold());
   }, [dispatch]);
 
-  // Register this phone for order push-notifications once after sign-in (asks permission, gets the
-  // Expo token, hands it to the server). Fail-open — a denied permission just means no push.
+  // Register this phone for order push-notifications once after sign-in (gets the Expo token, hands
+  // it to the server). It no longer ASKS for permission here (Build List row 2, 9 Dec 2026): the
+  // phone's prompt comes only after the reason screen in OnboardingPrompts, or from Profile. A phone
+  // that already allows notifications is registered straight away. Fail-open.
   useEffect(() => {
     if (auth.status !== 'signedIn') {
       pushDone.current = false; // re-register for the next account on this phone
@@ -113,7 +116,7 @@ function AuthGate({ ready }) {
     }
     if (pushDone.current) return;
     pushDone.current = true;
-    registerForPush()
+    registerForPush({ ask: false })
       .then((token) => token && registerDevice({ expoPushToken: token }))
       .catch(() => {});
   }, [auth.status, registerDevice]);
@@ -461,6 +464,9 @@ function Root() {
       {/* A retired app version (MIN_APP_VERSION on the server) stops here — review #45. */}
       {/* The privacy notice once for earlier customers, or after it changes (DPDP). */}
       <ConsentPrompt />
+      {/* Sign-up questions (Build List rows 2 and 25): where they buy vegetables, then the reason
+          screen before the notification prompt with the WhatsApp tick. Once each. */}
+      <OnboardingPrompts />
       <UpdateRequired />
       {/* The opening: the logo drawing itself in, and on a phone's first launch, what Fooducia is.
           On top of everything, and started the moment the system splash comes down. */}

@@ -48,6 +48,8 @@ import {
   scheduledDeletion,
 } from '../../lib/account-deletion.js';
 import { recordAction } from '../../lib/audit.js';
+import { contactPrefsView } from '../../lib/contact-prefs.js';
+import { currentSourceLabelOf } from '../../lib/current-source.js';
 import {
   customerBook,
   historyLine,
@@ -121,6 +123,16 @@ adminCustomersRouter.get(
   }),
 );
 
+/**
+ * What the customer chose at sign-up (Build List rows 2 and 25): notifications, WhatsApp, and where
+ * they bought vegetables before. Only for a real account — guest keys have none. No personal data.
+ */
+const signupAnswers = (customerId) => {
+  const c = customerId ? getCustomer(customerId) : null;
+  if (!c || isErased(c)) return null;
+  return { ...contactPrefsView(c.id), currentSource: currentSourceLabelOf(c.id) };
+};
+
 /** The customer behind a key, or a 404 — never a hint about whether a key was merely malformed. */
 function find(key) {
   const list = ordersByCustomer(listOrders()).get(key);
@@ -144,6 +156,7 @@ adminCustomersRouter.get(
       customer: summarise(req.params.key, list, getCustomer),
       // Newest first to read; each keeps the number it had in the order they were placed.
       orders: list.map((o, i) => historyLine(o, i + 1)).reverse(),
+      signupAnswers: signupAnswers(list[0].customerId),
     });
   }),
 );
@@ -214,6 +227,7 @@ const accountView = (c) => {
       reason,
       consent,
     })),
+    signupAnswers: signupAnswers(c.id),
   };
 };
 

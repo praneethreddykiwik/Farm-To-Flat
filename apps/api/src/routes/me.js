@@ -3,7 +3,14 @@
  */
 import { EXIT_REASON_KEYS } from '../lib/exit-reasons.js';
 import { Router } from 'express';
-import { track } from '../lib/events.js';
+import { platformOf, track } from '../lib/events.js';
+import { contactPrefsOf, saveContactPrefs, NOTIFICATION_STATES } from '../lib/contact-prefs.js';
+import {
+  currentSourceOf,
+  currentSourceOptions,
+  recordCurrentSource,
+  shouldAskCurrentSource,
+} from '../lib/current-source.js';
 import {
   GRACE_DAYS,
   ordersBlockingDeletion,
@@ -441,5 +448,121 @@ meRouter.post(
       details: { via: 'prompt' },
     });
     res.json({ ok: true, required: false, version: NOTICE_VERSION });
+  }),
+);
+
+// ── Rapture7 Build List rows 2 and 25 (9 Dec 2026) ─────────────────────────────────────────────
+
+/**
+ * Notification permission and WhatsApp consent (lib/contact-prefs.js).
+ *   GET /me/contact-prefs  — what this customer chose, and whether the sign-up screen was answered
+ *   PUT /me/contact-prefs  — { whatsappOptIn?, notifications?, platform?, via }: from the sign-up
+ *                            screen, from Profile, or the app noticing the phone's setting changed
+ */
+const contactView = (cid) => {
+  const p = contactPrefsOf(cid);
+  return {
+    whatsappOptIn: p.whatsappOptIn,
+    whatsappAt: p.whatsappAt,
+    notifications: p.notifications,
+    notificationsAt: p.notificationsAt,
+    asked: p.asked,
+  };
+};
+
+meRouter.get('/contact-prefs', (req, res) => res.json({ prefs: contactView(req.customerId) }));
+
+meRouter.put(
+  '/contact-prefs',
+  validateBody(
+    z
+      .object({
+        whatsappOptIn: z.boolean().optional(),
+        notifications: z
+          .enum(/** @type {[string, ...string[]]} */ (NOTIFICATION_STATES))
+          .optional(),
+        platform: z.enum(['ios', 'android', 'web']).optional(),
+        via: z.enum(['signup', 'profile', 'sync']),
+      })
+      .strict()
+      .refine((b) => b.whatsappOptIn !== undefined || b.notifications !== undefined, {
+        message: 'Nothing to save.',
+      }),
+  ),
+  asyncHandler(async (req, res) => {
+    const cid = req.customerId;
+    const platform = req.body.platform || platformOf(req);
+    let r;
+    try {
+      r = await saveContactPrefs(cid, { ...req.body, platform });
+    } catch {
+      throw fail(503, 'TRY_AGAIN', 'Could not save that just now. Please try again.');
+    }
+    if (r.changed.notifications)
+      track(
+        'notification_permission_set',
+        {
+          granted: req.body.notifications === 'granted' ? 'yes' : 'no',
+          state: req.body.notifications,
+          platform,
+          via: req.body.via,
+        },
+        { customerId: cid },
+      );
+    if (r.changed.whatsapp) {
+      track(
+        'whatsapp_consent_set',
+        { whatsapp_consent: req.body.whatsappOptIn ? 'yes' : 'no', via: req.body.via },
+        { customerId: cid },
+      );
+      logSecurityEvent(req.body.whatsappOptIn ? 'CONSENT_GIVEN' : 'CONSENT_WITHDRAWN', {
+        req,
+        customerId: cid,
+        details: { via: req.body.via, what: 'whatsapp' },
+      });
+    }
+    res.json({ prefs: contactView(cid) });
+  }),
+);
+
+/**
+ * "Where do you buy vegetables today?" (lib/current-source.js).
+ *   GET  /me/current-source  — { ask, options, answer }: ask once, while the admin has it on
+ *   POST /me/current-source  — { answer: KEY } or { answer: null } for the X; either ends the asking
+ */
+meRouter.get('/current-source', (req, res) => {
+  const cid = req.customerId;
+  const r = currentSourceOf(cid);
+  res.json({
+    ask: hasAddress(cid) && shouldAskCurrentSource(cid),
+    options: currentSourceOptions(),
+    answer: r?.answer ?? null,
+  });
+});
+
+meRouter.post(
+  '/current-source',
+  validateBody(
+    z
+      .object({
+        answer: z
+          .string()
+          .regex(/^[A-Z][A-Z0-9_]{1,19}$/)
+          .nullable(),
+      })
+      .strict(),
+  ),
+  asyncHandler(async (req, res) => {
+    const cid = req.customerId;
+    const communityId = defaultAddress(cid)?.communityId || null;
+    const r = recordCurrentSource(cid, { answer: req.body.answer, communityId });
+    if ('error' in r) throw fail(r.error.status, r.error.code, r.error.message);
+    if (req.body.answer)
+      track(
+        'current_source_answered',
+        { answer: req.body.answer, community_id: communityId },
+        { customerId: cid },
+      );
+    res.json({ ok: true, ask: false, answer: r.record.answer ?? null });
   }),
 );

@@ -515,6 +515,46 @@ function howAsked(d, short = false) {
 }
 
 /** The Account panel on its own — for an account found by number, or opened from deletions. */
+/**
+ * What the customer chose at sign-up (Build List rows 2 and 25): order updates on WhatsApp,
+ * notifications on the phone, and where they bought vegetables before. Read-only here — only the
+ * customer can change them, in the app's Profile.
+ * @param {{ answers: any }} props
+ */
+export function SignupAnswers({ answers }) {
+  if (!answers) return null;
+  const when = (iso) => (iso ? ` · ${dateTime(iso)}` : '');
+  return (
+    <dl className="demand__facts" style={{ margin: 0 }}>
+      <div className="demand__fact">
+        <dt>WhatsApp updates</dt>
+        <dd>
+          {answers.whatsappLabel}
+          <span className="muted" style={{ fontSize: 12 }}>
+            {when(answers.whatsappAt)}
+          </span>
+        </dd>
+      </div>
+      <div className="demand__fact">
+        <dt>Notifications</dt>
+        <dd>
+          {answers.notificationsLabel}
+          <span className="muted" style={{ fontSize: 12 }}>
+            {answers.platform
+              ? ` · ${answers.platform === 'ios' ? 'iPhone' : answers.platform === 'android' ? 'Android' : 'web'}`
+              : ''}
+            {when(answers.notificationsAt)}
+          </span>
+        </dd>
+      </div>
+      <div className="demand__fact">
+        <dt>Bought vegetables before at</dt>
+        <dd>{answers.currentSource}</dd>
+      </div>
+    </dl>
+  );
+}
+
 export function AccountDrawer({ account, onClose, onChanged }) {
   // The heading follows a name saved in this drawer; `account` is only what it was opened with.
   const [name, setName] = useState(account.name);
@@ -526,6 +566,12 @@ export function AccountDrawer({ account, onClose, onChanged }) {
       footer={null}
     >
       <AccountPanel customerKey={account.key} onChanged={onChanged} onNamed={setName} />
+      {account.signupAnswers && (
+        <section className="demand__section">
+          <h4>Sign-up answers</h4>
+          <SignupAnswers answers={account.signupAnswers} />
+        </section>
+      )}
       <p className="field__hint" style={{ marginTop: 18 }}>
         Their orders, if any, are on the Customers list.
       </p>

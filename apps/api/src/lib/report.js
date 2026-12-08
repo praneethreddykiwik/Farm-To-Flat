@@ -17,6 +17,8 @@ import { communityWindows } from './windows.js';
 import { listEvents } from './events.js';
 import { expenseShare } from './insights.js';
 import { IS_PROD } from './env.js';
+import { currentSourceLabelOf, currentSourceOf } from './current-source.js';
+import { contactCounts, contactPrefsOf } from './contact-prefs.js';
 
 const DAY = 864e5;
 const LIVE = new Set(['CONFIRMED', 'PACKING', 'OUT_FOR_DELIVERY', 'DELIVERED']);
@@ -160,6 +162,8 @@ export function weeklyReport(range) {
   const second = { eligible7: 0, hit7: 0, eligible30: 0, hit30: 0 };
   const bySource = new Map();
   const byCommunity2 = new Map();
+  // Build List D6: the same, by the answer to "Where do you buy vegetables today?".
+  const byCurrent = new Map();
   for (const [k, list] of byHouse) {
     const firstDelivered = list.find((o) => o.status === 'DELIVERED' && o.deliveredAt);
     if (!firstDelivered) continue;
@@ -179,11 +183,21 @@ export function weeklyReport(range) {
     c.households += 1;
     const src = sourceOf(k, list[0]);
     const com = firstDelivered.address?.communityName || '—';
+    const cur = list[0].customerId ? currentSourceLabelOf(list[0].customerId) : 'Guest order';
     for (const [m, keyName] of [
       [bySource, src],
       [byCommunity2, com],
+      [byCurrent, cur],
     ]) {
-      const e = m.get(keyName) || { key: keyName, eligible7: 0, hit7: 0, eligible30: 0, hit30: 0 };
+      const e = m.get(keyName) || {
+        key: keyName,
+        households: 0,
+        eligible7: 0,
+        hit7: 0,
+        eligible30: 0,
+        hit30: 0,
+      };
+      e.households += 1;
       if (now - d1 >= 7 * DAY) {
         e.eligible7 += 1;
         if (gap != null && gap <= 7) e.hit7 += 1;
@@ -224,6 +238,9 @@ export function weeklyReport(range) {
     cohorts: [...cohorts.values()].sort((a, b) => (a.cohortWeek < b.cohortWeek ? -1 : 1)).map(rate),
     bySource: [...bySource.values()].map(rate),
     byCommunity: [...byCommunity2.values()].map(rate),
+    byCurrentSource: [...byCurrent.values()]
+      .map((e) => ({ ...rate(e), households: e.households }))
+      .sort((a, b) => b.households - a.households),
   };
 
   // 4. Ordering three weeks running — at least one order in each of the 3 weeks ending this week.
@@ -396,6 +413,8 @@ export function weeklyReport(range) {
     refunds,
     referral,
     waitlist,
+    // Build List row 2: who can be reached — every live account, as of now (not this week).
+    reach: contactCounts(),
   };
 }
 
@@ -440,6 +459,12 @@ export function weeklyExportRows(range) {
       community: list[list.length - 1].address?.communityName || null,
       tower: list[list.length - 1].address?.block || null,
       acquisition_source: att?.acquisitionSource || att?.heardFrom || null,
+      // Tracking Event List properties `current_source` and `whatsapp_consent` (rows 25 and 2).
+      current_source: first.customerId ? currentSourceOf(first.customerId)?.answer || null : null,
+      whatsapp_consent: (() => {
+        const w = first.customerId ? contactPrefsOf(first.customerId).whatsappOptIn : null;
+        return w === true ? 'yes' : w === false ? 'no' : null;
+      })(),
       promoter_id: att?.promoterCode || null,
       referrer_id: att?.referrerId ? householdKey(att.referrerId) : null,
       first_order_date: istDate(first.createdAt),

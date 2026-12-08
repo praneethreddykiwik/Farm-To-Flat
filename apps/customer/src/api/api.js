@@ -26,6 +26,7 @@ export const api = createApi({
     'Waitlist',
     'Review',
     'Tickets',
+    'Onboarding',
   ],
   endpoints: (b) => ({
     // ---- auth ----
@@ -431,6 +432,19 @@ export const api = createApi({
     trackEvent: b.mutation({
       query: ({ name, props }) => ({ url: '/events', method: 'POST', body: { name, props } }),
     }),
+    // ---- Build List rows 2 and 25 (9 Dec 2026): sign-up answers ----
+    // Notification permission + WhatsApp consent, stored on the server; changeable in Profile.
+    getContactPrefs: b.query({ query: () => '/me/contact-prefs', providesTags: ['Onboarding'] }),
+    saveContactPrefs: b.mutation({
+      query: (body) => ({ url: '/me/contact-prefs', method: 'PUT', body }),
+      invalidatesTags: ['Onboarding'],
+    }),
+    // "Where do you buy vegetables today?" — asked once after joining a community.
+    getCurrentSource: b.query({ query: () => '/me/current-source', providesTags: ['Onboarding'] }),
+    answerCurrentSource: b.mutation({
+      query: (answer) => ({ url: '/me/current-source', method: 'POST', body: { answer } }),
+      invalidatesTags: ['Onboarding'],
+    }),
     getFirstOrder: b.query({
       query: () => '/growth/first-order',
       providesTags: ['Growth', 'Orders'],
@@ -475,6 +489,10 @@ export const {
   usePostInstallSourceMutation,
   useTrackEventMutation,
   useGetFirstOrderQuery,
+  useGetContactPrefsQuery,
+  useSaveContactPrefsMutation,
+  useGetCurrentSourceQuery,
+  useAnswerCurrentSourceMutation,
   useGetWaitlistQuery,
   useJoinWaitlistMutation,
   useLeaveWaitlistMutation,
