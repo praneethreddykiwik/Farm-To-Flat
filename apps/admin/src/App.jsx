@@ -18,6 +18,7 @@ import { Orders } from './screens/Orders.jsx';
 import { Fulfilment } from './screens/Fulfilment.jsx';
 import { Feedback } from './screens/Feedback.jsx';
 import { Growth } from './screens/Growth.jsx';
+import { Leaderboard } from './screens/Leaderboard.jsx';
 import { Insights } from './screens/Insights.jsx';
 import { Report } from './screens/Report.jsx';
 import { Finance } from './screens/Finance.jsx';
@@ -112,6 +113,7 @@ function AdminShell() {
             <Route path="/complaints" element={<Feedback />} />
             <Route path="/feedback" element={<Feedback />} />
             <Route path="/growth" element={<Growth />} />
+            <Route path="/leaderboard" element={<Leaderboard />} />
             <Route path="/insights" element={<Insights />} />
             <Route path="/report" element={<Report />} />
             <Route path="/finance" element={<Finance />} />

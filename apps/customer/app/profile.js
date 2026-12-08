@@ -48,6 +48,7 @@ import { selectAiVisible } from '../src/features/role/roleSlice';
 import { showToast, selectLanguage } from '../src/features/ui/uiSlice';
 import { HouseholdSheet } from '../src/components/HouseholdSheet';
 import { InviteCard } from '../src/components/InviteCard';
+import { LeaderboardSettings } from '../src/components/LeaderboardOptIn';
 import { householdLabel } from '../src/lib/household';
 import { selectHousehold } from '../src/features/household/householdSlice';
 import { useSignOut } from '../src/hooks/useSession';
@@ -546,6 +547,9 @@ export default function Profile() {
 
         {/* Neighbour invites (17 Nov 2026 review): share a code, earn wallet credit. */}
         <InviteCard />
+
+        {/* Community leaderboard (WP-17): join or hide, change the name, bring the Home card back. */}
+        <LeaderboardSettings />
 
         <Label style={{ marginTop: 26, marginBottom: 8 }}>{t('preferencesLabel', lang)}</Label>
         <Glass radius={radius.lg} blur={false} innerStyle={styles.group}>

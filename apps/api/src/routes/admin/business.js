@@ -1162,6 +1162,20 @@ const SETTINGS_SCHEMAS = {
       .max(CHILD_PORTION_MAX, 'A child’s portion is between 0.3 and 1 of an adult’s.')
       .optional(),
   }),
+  // Community leaderboard (WP-17): threshold, switches and the gift for each place.
+  leaderboard: z.object({
+    enabled: z.boolean().optional(),
+    unlockAt: z.number().int().min(1).max(10000).optional(),
+    unlockBasis: z.enum(['REGISTERED', 'ORDERING']).optional(),
+    topN: z.number().int().min(3).max(50).optional(),
+    hiddenRows: z.enum(['ANONYMOUS', 'OMIT']).optional(),
+    towerBoard: z.boolean().optional(),
+    compareBoard: z.boolean().optional(),
+    rewardEveryone: z.boolean().optional(),
+    giftFirst: z.string().trim().max(60).optional(),
+    giftSecond: z.string().trim().max(60).optional(),
+    giftThird: z.string().trim().max(60).optional(),
+  }),
 };
 
 adminBusinessRouter.get(
