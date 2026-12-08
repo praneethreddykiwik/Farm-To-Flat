@@ -32,6 +32,7 @@ import { colors } from '../src/theme';
 import { ToastHost } from '../src/ui';
 import { UpdateRequired } from '../src/components/UpdateRequired';
 import { ConsentPrompt } from '../src/components/ConsentPrompt';
+import { OnboardingPrompts } from '../src/components/OnboardingPrompts';
 import { StatusScrim } from '../src/components/StatusScrim';
 import { FlyToBagHost } from '../src/components/FlyToBag';
 import { KeyboardDoneBar } from '../src/ui/KeyboardDone';
@@ -54,6 +55,7 @@ import { useOrderIsland } from '../src/hooks/useOrderIsland';
 import { useIslandAnswers } from '../src/hooks/useIslandAnswers';
 import { useMealReminders } from '../src/hooks/useMealReminders';
 import { usePlanSync } from '../src/hooks/usePlanSync';
+import { usePlannerHouseholdSync } from '../src/hooks/usePlannerHouseholdSync';
 import { useAppUpdates } from '../src/hooks/useAppUpdates';
 import { routeForNotification } from '../src/lib/notificationRoutes';
 import { createHandledResponses } from '../src/lib/notificationDedup';
@@ -103,8 +105,10 @@ function AuthGate({ ready }) {
     dispatch(hydrateHousehold());
   }, [dispatch]);
 
-  // Register this phone for order push-notifications once after sign-in (asks permission, gets the
-  // Expo token, hands it to the server). Fail-open — a denied permission just means no push.
+  // Register this phone for order push-notifications once after sign-in (gets the Expo token, hands
+  // it to the server). It no longer ASKS for permission here (Build List row 2, 9 Dec 2026): the
+  // phone's prompt comes only after the reason screen in OnboardingPrompts, or from Profile. A phone
+  // that already allows notifications is registered straight away. Fail-open.
   useEffect(() => {
     if (auth.status !== 'signedIn') {
       pushDone.current = false; // re-register for the next account on this phone
@@ -112,7 +116,7 @@ function AuthGate({ ready }) {
     }
     if (pushDone.current) return;
     pushDone.current = true;
-    registerForPush()
+    registerForPush({ ask: false })
       .then((token) => token && registerDevice({ expoPushToken: token }))
       .catch(() => {});
   }, [auth.status, registerDevice]);
@@ -191,6 +195,18 @@ function AuthGate({ ready }) {
           channel: 'push',
           opened_at: new Date().toISOString(),
           sent_on: String(resp.notification.request.content.data.reminder || ''),
+          slot: String(resp.notification.request.content.data.slot || ''),
+        });
+      // Skip on "Tomorrow's basket is ready" (row 9): recorded here, as nothing else sees it.
+      if (
+        resp.notification?.request?.content?.data?.type === 'TOMORROW_BASKET' &&
+        resp.actionIdentifier === 'BASKET_SKIP'
+      )
+        track('tomorrow_basket_action', {
+          action: 'skipped',
+          choice: 'skip',
+          from: 'push',
+          day: String(resp.notification.request.content.data.date || ''),
         });
       if (resp.notification?.request?.content?.data?.kind === 'PLANNER_NUDGE')
         track('planner_nudge_tapped', { from: 'notification' });
@@ -338,6 +354,7 @@ function Root() {
   useMealReminders(); // meal-time "snap your plate" reminders, re-armed as the plan and logs change
   useIslandAnswers(); // iPhone: answers pressed on a Dynamic Island card (meal reminders, super admin)
   usePlanSync(); // the diet plan, calendar and target profile, saved on the server
+  usePlannerHouseholdSync(); // planner "My family" counts ⇄ the phone's household (row 8)
   useAppUpdates(); // switch on published updates without waiting for a full restart
   const [fontsLoaded, fontError] = /** @type {any} */ (
     useFonts({
@@ -424,6 +441,7 @@ function Root() {
           {/* Pushed, not presented: iOS will not stack a modal over the basket's form sheet. */}
           <Stack.Screen name="coupon" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="invite" options={{ animation: 'slide_from_right' }} />
+          <Stack.Screen name="leaderboard" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="delete-account" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="support/index" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="support/[id]" options={{ animation: 'slide_from_right' }} />
@@ -459,6 +477,9 @@ function Root() {
       {/* A retired app version (MIN_APP_VERSION on the server) stops here — review #45. */}
       {/* The privacy notice once for earlier customers, or after it changes (DPDP). */}
       <ConsentPrompt />
+      {/* Sign-up questions (Build List rows 2 and 25): where they buy vegetables, then the reason
+          screen before the notification prompt with the WhatsApp tick. Once each. */}
+      <OnboardingPrompts />
       <UpdateRequired />
       {/* The opening: the logo drawing itself in, and on a phone's first launch, what Fooducia is.
           On top of everything, and started the moment the system splash comes down. */}

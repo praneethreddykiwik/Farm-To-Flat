@@ -272,6 +272,7 @@ describe('GET /admin/customers/:key', () => {
     const second = order(who, { status: 'CONFIRMED', at: '2026-09-08T05:00:00.000Z' });
     const cancel = await admin('patch', `/orders/${second.id}/status`).send({
       status: 'CANCELLED',
+      refundReason: { reason: 'WE_CANCELLED' },
     });
     expect(cancel.status).toBe(200);
     const third = order(who, { status: 'CONFIRMED', at: '2026-09-15T05:00:00.000Z' });

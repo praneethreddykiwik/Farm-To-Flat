@@ -9,6 +9,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { confirmAsk, toast, usePager, useResource } from '../lib/useApi.js';
 import { api } from '../lib/api.js';
+import { viewOnlyNow } from '../lib/nav-access.js';
 import { ErrorNote, Pager, Stat, TableSkeleton } from '../components/ui.jsx';
 import { IconBasket, IconRupee, IconTrash, IconTrend } from '../components/icons.jsx';
 import {
@@ -280,6 +281,7 @@ function WastageRow({ d, onChanged }) {
       <td>
         <span className="hstack" style={{ gap: 4 }}>
           <input
+            disabled={viewOnlyNow()}
             className="field__input cell-input"
             inputMode="decimal"
             value={f.used}
@@ -295,6 +297,7 @@ function WastageRow({ d, onChanged }) {
       <td>
         <span className="hstack" style={{ gap: 4 }}>
           <input
+            disabled={viewOnlyNow()}
             className="field__input cell-input"
             inputMode="decimal"
             value={f.wasted}
@@ -314,6 +317,7 @@ function WastageRow({ d, onChanged }) {
       </td>
       <td>
         <input
+          disabled={viewOnlyNow()}
           className="field__input cell-input cell-input--wide"
           value={f.note}
           title={f.note || undefined}
@@ -325,7 +329,12 @@ function WastageRow({ d, onChanged }) {
       <td className="row-actions-cell">
         <div className="row-actions">
           {(dirty || !d.recorded) && (
-            <button className="btn btn--primary btn--sm" onClick={save} disabled={busy || !dirty}>
+            <button
+              data-write
+              className="btn btn--primary btn--sm"
+              onClick={save}
+              disabled={busy || !dirty}
+            >
               Save
             </button>
           )}
@@ -333,6 +342,7 @@ function WastageRow({ d, onChanged }) {
             <>
               <span className="pill pill--leaf">Recorded</span>
               <button
+                data-write
                 className="btn btn--ghost btn--icon"
                 style={{ color: 'var(--tomato)' }}
                 onClick={clear}

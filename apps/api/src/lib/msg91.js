@@ -194,14 +194,43 @@ export const templateParam = (v) => {
 };
 
 /**
+ * WhatsApp consent (App Build List row 2). Registered by lib/contact-prefs.js — this module stays
+ * free of store imports. (mobile, kind) → may this number be sent a message of this kind?
+ * @type {((mobile: string, kind: string) => boolean) | null}
+ */
+let whatsappGate = null;
+/** @param {(mobile: string, kind: string) => boolean} fn */
+export function setWhatsappGate(fn) {
+  whatsappGate = fn;
+}
+
+/**
+ * The kind of a send when the caller did not say. Templates that are not about the customer's own
+ * order are non-transactional and need the customer's WhatsApp opt-in; everything else keeps
+ * today's behaviour.
+ */
+export function kindOfTemplate(template) {
+  if (template && template === cutoffReminderTemplate) return 'reminder';
+  return 'transactional';
+}
+
+/**
  * Send any approved template, filling body_1…body_N in order.
  *
  * Separate from sendOtpWhatsApp because an authentication template is a different shape: it repeats
  * the code into a copy-code button, which a utility template has no equivalent of.
  *
- * @param {{ mobile: string, template: string, lang?: string, params?: unknown[] }} args
+ * `kind`: 'transactional' (an update about the customer's own order), or 'reminder' / 'offer' /
+ * 'marketing', which go only to customers who ticked "Send my order updates on WhatsApp". A send
+ * that is refused resolves to `{ skipped: 'NO_WHATSAPP_CONSENT' }` without reaching MSG91.
+ *
+ * @param {{ mobile: string, template: string, lang?: string, params?: unknown[], kind?: string }} args
  */
-export async function sendTemplate({ mobile, template, lang, params = [] }) {
+export async function sendTemplate({ mobile, template, lang, params = [], kind }) {
+  const k = kind || kindOfTemplate(template);
+  // Fail closed: a non-transactional send with no way to check consent does not go.
+  if (k !== 'transactional' && !(whatsappGate && whatsappGate(mobile, k)))
+    return { skipped: 'NO_WHATSAPP_CONSENT' };
   const components = {};
   params.forEach((v, i) => {
     components[`body_${i + 1}`] = { type: 'text', value: templateParam(v) };

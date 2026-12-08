@@ -540,18 +540,40 @@ export async function updateSupport(patch) {
 // ── who may open the operator panel with Google (managed from the console) ────────────────────
 // The env ADMIN_GOOGLE_EMAILS is the lockout-proof failsafe (and the only source of SUPER_ADMIN);
 // this list is the part an owner edits from the "Who can access admin" panel, no redeploy. Entries
-// are lowercased email strings and always resolve to the ADMIN role — see lib/admin-directory.js.
-export const listAdminEmails = () =>
-  Array.isArray(db.constants.adminEmails) ? [...db.constants.adminEmails] : [];
+// resolve to ADMIN, or to VIEWER when added as View only — see lib/admin-directory.js.
+export const listAdminEmails = () => listManagedAccess().map((e) => e.email);
 
-export async function addAdminEmail(email) {
+/**
+ * The managed list with each address's role. Stored in the same `adminEmails` column so no database
+ * change is needed: an admin is a plain lowercased string (as it always was), a View only address is
+ * `{ email, role: 'VIEWER' }`. Older code that only understands strings simply ignores the objects,
+ * so rolling back never turns a viewer into an admin.
+ * @returns {{ email: string, role: 'ADMIN' | 'VIEWER' }[]}
+ */
+export function listManagedAccess() {
+  const raw = Array.isArray(db.constants.adminEmails) ? db.constants.adminEmails : [];
+  /** @type {{ email: string, role: 'ADMIN' | 'VIEWER' }[]} */
+  const out = [];
+  for (const entry of raw) {
+    if (typeof entry === 'string' && entry) out.push({ email: entry, role: 'ADMIN' });
+    else if (entry && typeof entry === 'object' && typeof entry.email === 'string')
+      out.push({ email: entry.email, role: entry.role === 'VIEWER' ? 'VIEWER' : 'ADMIN' });
+  }
+  return out;
+}
+
+const toStored = (list) => list.map((e) => (e.role === 'VIEWER' ? { ...e } : e.email));
+
+/** @param {string} email @param {'ADMIN'|'VIEWER'} [role] */
+export async function addAdminEmail(email, role = 'ADMIN') {
   const e = String(email || '')
     .trim()
     .toLowerCase();
-  const list = listAdminEmails();
-  if (e && !list.includes(e)) list.push(e);
-  db.constants.adminEmails = list;
-  await persistConfigDurably({ adminEmails: list });
+  const list = listManagedAccess();
+  if (e && !list.some((x) => x.email === e))
+    list.push({ email: e, role: role === 'VIEWER' ? 'VIEWER' : 'ADMIN' });
+  db.constants.adminEmails = toStored(list);
+  await persistConfigDurably({ adminEmails: db.constants.adminEmails });
   return list;
 }
 
@@ -559,9 +581,9 @@ export async function removeAdminEmail(email) {
   const e = String(email || '')
     .trim()
     .toLowerCase();
-  const list = listAdminEmails().filter((x) => x !== e);
-  db.constants.adminEmails = list;
-  await persistConfigDurably({ adminEmails: list });
+  const list = listManagedAccess().filter((x) => x.email !== e);
+  db.constants.adminEmails = toStored(list);
+  await persistConfigDurably({ adminEmails: db.constants.adminEmails });
   return list;
 }
 

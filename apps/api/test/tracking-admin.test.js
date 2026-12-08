@@ -157,11 +157,21 @@ describe('the "how did you hear" answers', () => {
 });
 
 describe('reminder wording, preview and send now', () => {
-  it('edits the text, previews the reach, sends once, refuses a second send', async () => {
-    const t = await request(app)
-      .put(`${A}/business/settings/reminders`)
-      .send({ title: 'Last call for tomorrow', body: 'Order by 5:30 and we pick it tonight.' });
-    expect(t.body.settings.title).toBe('Last call for tomorrow');
+  it('edits a slot, previews the reach, sends once, refuses a second send', async () => {
+    const cur = await request(app).get(`${A}/business/settings/cutoffReminders`);
+    const slots = cur.body.settings.slots.map((x) =>
+      x.key === 'tea'
+        ? { ...x, title: 'Last call for tomorrow', body: 'Order by 9 PM for tomorrow morning.' }
+        : x,
+    );
+    const t = await request(app).put(`${A}/business/settings/cutoffReminders`).send({ slots });
+    expect(t.status).toBe(200);
+    expect(t.body.settings.slots.find((x) => x.key === 'tea').title).toBe('Last call for tomorrow');
+    // A slot list that is not the three fixed slots is refused, with no change.
+    const bad = await request(app)
+      .put(`${A}/business/settings/cutoffReminders`)
+      .send({ slots: slots.slice(0, 2) });
+    expect(bad.status).toBe(422);
     const s = await shopper();
     await request(app)
       .post('/api/v1/devices')
@@ -169,13 +179,19 @@ describe('reminder wording, preview and send now', () => {
       .send({ expoPushToken: `ExponentPushToken[adm${s.mobile}]` });
     const p = await request(app).get(`${A}/business/reminders/preview`);
     expect(p.body.reach).toBeGreaterThanOrEqual(1);
-    expect(p.body.sentToday).toBe(false);
-    const sent = await request(app).post(`${A}/business/reminders/send-now`);
+    expect(p.body.sentToday.tea).toBe(false);
+    expect(p.body.slots).toHaveLength(3);
+    const sent = await request(app).post(`${A}/business/reminders/send-now`).send({ slot: 'tea' });
     expect(sent.status).toBe(200);
     expect(sent.body.sent).toBeGreaterThanOrEqual(1);
     const notes = await request(app).get('/api/v1/notifications').set(auth(s.token));
     expect(JSON.stringify(notes.body)).toContain('Last call for tomorrow');
-    expect((await request(app).post(`${A}/business/reminders/send-now`)).status).toBe(409);
+    expect(
+      (await request(app).post(`${A}/business/reminders/send-now`).send({ slot: 'tea' })).status,
+    ).toBe(409);
+    expect(
+      (await request(app).post(`${A}/business/reminders/send-now`).send({ slot: 'brunch' })).status,
+    ).toBe(422);
   });
 });
 

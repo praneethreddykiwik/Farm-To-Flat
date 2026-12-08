@@ -20,6 +20,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { toast, useResource } from '../lib/useApi.js';
 import { api } from '../lib/api.js';
+import { viewOnlyNow } from '../lib/nav-access.js';
 import { Drawer, ErrorNote, Stat, TableSkeleton } from '../components/ui.jsx';
 import { IconCopy, IconMap, IconPin, IconSearch } from '../components/icons.jsx';
 import { dateTime, mapUrl } from '../lib/format.js';
@@ -310,7 +311,12 @@ function SetupNote({ sql }) {
       {sql && (
         <>
           <pre className="demand__sql">{sql}</pre>
-          <button className="btn btn--ghost btn--sm" style={{ marginTop: 10 }} onClick={copy}>
+          <button
+            data-write
+            className="btn btn--ghost btn--sm"
+            style={{ marginTop: 10 }}
+            onClick={copy}
+          >
             <IconCopy size={15} /> Copy
           </button>
         </>
@@ -435,7 +441,7 @@ function AreaDrawer({ areaKey, onClose, onChanged }) {
                   key={code}
                   type="button"
                   className={`seg__btn${(picked || area.status) === code ? ` is-active dm-${code}` : ''}`}
-                  disabled={busy}
+                  disabled={viewOnlyNow() || busy}
                   title={s.hint}
                   aria-pressed={(picked || area.status) === code}
                   onClick={() => {
@@ -458,6 +464,7 @@ function AreaDrawer({ areaKey, onClose, onChanged }) {
                 <span className="story__count">{note.length}/300</span>
               </label>
               <textarea
+                disabled={viewOnlyNow()}
                 id="demand-note"
                 className="field__input story__area"
                 rows={2}
@@ -476,7 +483,11 @@ function AreaDrawer({ areaKey, onClose, onChanged }) {
                 >
                   {busy ? 'Saving…' : 'Save note'}
                 </button>
-                <button className="btn btn--ghost btn--sm" onClick={() => setNote(area.note || '')}>
+                <button
+                  data-write
+                  className="btn btn--ghost btn--sm"
+                  onClick={() => setNote(area.note || '')}
+                >
                   Discard
                 </button>
               </div>

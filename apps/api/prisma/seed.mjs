@@ -1,7 +1,7 @@
 // Seeds the reference data (catalog, communities, coupons, staff) into Supabase Postgres.
 // Run once after `prisma db push`:  node prisma/seed.mjs
 import { PrismaClient } from '@prisma/client';
-import { CATEGORIES, PRODUCTS, COMMUNITIES, COUPONS } from '../src/data/seed.js';
+import { CATEGORIES, PRODUCTS, COMMUNITIES } from '../src/data/seed.js';
 
 const prisma = new PrismaClient();
 
@@ -62,23 +62,11 @@ async function main() {
     skipDuplicates: true,
   });
 
-  await prisma.coupon.createMany({
-    data: COUPONS.map((c) => ({
-      code: c.code,
-      label: c.label ?? null,
-      type: c.type,
-      valueBp: c.valueBp ?? null,
-      valuePaise: c.valuePaise ?? null,
-      freeProductId: c.freeProductId ?? null,
-      minOrderPaise: c.minOrderPaise ?? 0,
-      batchId: c.batchId ?? null,
-      expiresAt: new Date(c.expiresAt),
-      globalCap: c.globalCap ?? null,
-      redeemedCount: c.redeemedCount ?? 0,
-      isActive: c.isActive !== false,
-    })),
-    skipDuplicates: true,
-  });
+  // Coupons are NOT seeded into a real database any more (Rapture7 Build List row 17, 9 Dec 2026):
+  // FARM-WELCOME, FARM-FRESH100 and the free-coriander code were test coupons, and the approved
+  // launch offer replaces them (Friday report → Settings → Launch offer). They stay in
+  // src/data/seed.js only as in-memory fixtures for local runs and the test suite. Coupons a
+  // database already holds are untouched — the owner switches live ones off in the admin.
 
   await prisma.staff.createMany({ data: STAFF, skipDuplicates: true });
   await prisma.appConfig.upsert({ where: { id: 1 }, update: {}, create: { id: 1 } });

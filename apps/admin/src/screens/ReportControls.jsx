@@ -5,8 +5,9 @@
  *   Links & QR      saved /go links (counter QR, WhatsApp post, flyer) with their QR, scans and
  *                   installs; daily scan counts; which households arrived through an install link.
  *   Event switches  record all events or switch one off; delete a test event (in Events).
- *   Settings        the "how did you hear" answers, the reminder's wording / preview / send now,
- *                   the Home-screen nudges, the neighbour-number referral and the ₹ rewards.
+ *   Settings        the "how did you hear" and "where do you buy vegetables" answers, the
+ *                   reminder's wording / preview / send now, the Home-screen nudges, the
+ *                   neighbour-number referral and the ₹ rewards.
  *
  * API: /admin/growth/links, /admin/growth/link-scans, /admin/growth/install-sources,
  * /admin/events/:id, /admin/business/settings/:name, /admin/business/reminders/*,
@@ -17,10 +18,12 @@ import { createPortal } from 'react-dom';
 import QRCode from 'qrcode';
 import { confirmAsk, toast, useResource } from '../lib/useApi.js';
 import { api } from '../lib/api.js';
+import { viewOnlyNow } from '../lib/nav-access.js';
 import { Drawer as UiDrawer, ErrorNote, Needed, TableSkeleton } from '../components/ui.jsx';
 import { IconCopy, IconEdit, IconPlus, IconTrash } from '../components/icons.jsx';
 import { addDays } from '../components/business.jsx';
 import { dateTime, shortDate } from '../lib/format.js';
+import { RefundReasonsCard } from '../components/DeliverySettings.jsx';
 
 /**
  * Drawers are portalled to <body>: the cards they open from are their own stacking layers, so a
@@ -172,6 +175,7 @@ function TagLinks() {
                       QR
                     </button>
                     <button
+                      data-write
                       className="btn btn--ghost btn--sm"
                       aria-label="Edit link"
                       onClick={() => setEdit(l)}
@@ -179,6 +183,7 @@ function TagLinks() {
                       <IconEdit size={15} />
                     </button>
                     <button
+                      data-write
                       className="btn btn--ghost btn--sm"
                       aria-label="Delete link"
                       onClick={async () =>
@@ -429,6 +434,7 @@ function LinkScans({ week }) {
                   </td>
                   <td style={{ textAlign: 'right' }}>
                     <button
+                      data-write
                       className="btn btn--ghost btn--sm"
                       aria-label="Delete scan count"
                       onClick={async () =>
@@ -492,6 +498,7 @@ function InstallSources() {
                   </td>
                   <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                     <button
+                      data-write
                       className="btn btn--ghost btn--sm"
                       aria-label="Correct tag"
                       onClick={() => setEdit(i)}
@@ -499,6 +506,7 @@ function InstallSources() {
                       <IconEdit size={15} />
                     </button>
                     <button
+                      data-write
                       className="btn btn--ghost btn--sm"
                       aria-label="Delete install source"
                       onClick={async () =>
@@ -620,6 +628,7 @@ export function EventSwitches({ names, onChanged }) {
       hint="Switch an event off and it is no longer recorded from now on; what is already recorded stays. Switching tracking off stops every event (the Friday report then has nothing new to count)."
       action={
         <button
+          data-write
           className={`btn ${s.enabled === false ? 'btn--primary' : ''}`}
           disabled={busy}
           onClick={async () =>
@@ -645,7 +654,7 @@ export function EventSwitches({ names, onChanged }) {
               <input
                 type="checkbox"
                 checked={!off.has(n)}
-                disabled={s.enabled === false || busy}
+                disabled={viewOnlyNow() || s.enabled === false || busy}
                 onChange={(e) => {
                   const next = new Set(off);
                   if (e.target.checked) next.delete(n);
@@ -670,24 +679,37 @@ export const deleteEvent = async (e, done) =>
 
 export function MoreSettings() {
   const sq = useResource('/admin/business/settings/sourceQuestion');
-  const rem = useResource('/admin/business/settings/reminders');
+  const rem = useResource('/admin/business/settings/cutoffReminders');
+  const tb = useResource('/admin/business/settings/tomorrowBasket');
   const nud = useResource('/admin/business/settings/appNudges');
   const gro = useResource('/admin/growth/settings');
+  const cur = useResource('/admin/business/settings/currentSource');
   // A settings document that failed to load used to leave this half of the page a skeleton for ever.
-  const failed = [sq, rem, nud, gro].filter((r) => r.error);
+  const failed = [sq, rem, tb, nud, gro, cur].filter((r) => r.error);
   if (failed.length)
     return <ErrorNote error={failed[0].error} onRetry={() => failed.forEach((r) => r.reload())} />;
-  if (!sq.data || !rem.data || !nud.data || !gro.data) return <TableSkeleton rows={6} />;
+  if (!sq.data || !rem.data || !tb.data || !nud.data || !gro.data || !cur.data)
+    return <TableSkeleton rows={6} />;
   return (
     <>
+      <CutoffReminders
+        key={JSON.stringify(rem.data.settings)}
+        s={rem.data.settings}
+        onSaved={rem.reload}
+      />
       <div className="grid-2 grid-2--even">
         <SourceQuestion s={sq.data.settings} onSaved={sq.reload} />
-        <ReminderFull s={rem.data.settings} onSaved={rem.reload} />
+        <TomorrowBasket s={tb.data.settings} onSaved={tb.reload} />
       </div>
       <div className="grid-2 grid-2--even">
         <Nudges s={nud.data.settings} onSaved={nud.reload} />
         <Referrals s={gro.data.settings} onSaved={gro.reload} />
       </div>
+      <div className="grid-2 grid-2--even">
+        <CurrentSourceQuestion s={cur.data.settings} onSaved={cur.reload} />
+      </div>
+      {/* Build List row 5: the reasons asked whenever money or a replacement goes back. */}
+      <RefundReasonsCard />
     </>
   );
 }
@@ -696,6 +718,43 @@ const putSettings = (name, body, done) =>
   call(() => api.put(`/admin/business/settings/${name}`, body), 'Saved', done);
 
 function SourceQuestion({ s, onSaved }) {
+  return (
+    <AnswerList
+      name="sourceQuestion"
+      s={s}
+      onSaved={onSaved}
+      title="“How did you hear about Fooducia?”"
+      hint="The answers the app offers at the first order, in this order. Reports group by the key, so an answer that has been used is switched off rather than deleted. New answers get a key like FLYER."
+      flag="required"
+      flagOn={['Make it optional', 'Required before the first order']}
+      flagOff={['Make it required', 'Optional']}
+      note="The five built-in answers are translated into Hindi and Telugu in the app; a new answer shows as typed here."
+    />
+  );
+}
+
+/** Build List row 25: "Where do you buy vegetables today?" — on/off and its answers. */
+function CurrentSourceQuestion({ s, onSaved }) {
+  return (
+    <AnswerList
+      name="currentSource"
+      s={s}
+      onSaved={onSaved}
+      title="“Where do you buy vegetables today?”"
+      hint="Asked once, as a one-tap pop-up, right after a customer joins their community; they can close it. The Friday report shows second orders within 30 days by this answer. Used answers are switched off rather than deleted."
+      flag="enabled"
+      flagOn={['Stop asking', 'Asked after sign-up']}
+      flagOff={['Start asking', 'Not asked']}
+      note="The four built-in answers are translated into Hindi and Telugu in the app; a new answer shows as typed here."
+    />
+  );
+}
+
+/**
+ * An admin-editable list of answers for a one-tap question, with one on/off flag.
+ * @param {{ name: string, s: any, onSaved: () => void, title: string, hint: string, flag: string, flagOn: [string, string], flagOff: [string, string], note: string }} props
+ */
+function AnswerList({ name, s, onSaved, title, hint, flag, flagOn, flagOff, note }) {
   const [opts, setOpts] = useState(() =>
     s.options.map((o) => ({ ...o, enabled: o.enabled !== false, saved: true, rid: o.key })),
   );
@@ -708,6 +767,7 @@ function SourceQuestion({ s, onSaved }) {
       return n;
     });
   const [busy, run] = useBusy();
+  const on = s[flag] !== false;
   const options = opts.map(({ key, label, enabled }) => ({ key, label: label.trim(), enabled }));
   // Save stays off while the list is exactly what is on file (same answers, wording, order).
   const same =
@@ -731,7 +791,7 @@ function SourceQuestion({ s, onSaved }) {
     const why = problem();
     if (why) return toast(why, 'err');
     return run(() =>
-      putSettings('sourceQuestion', { options }, () => {
+      putSettings(name, { options }, () => {
         // Now on file: a saved answer's key is fixed and it can no longer be deleted, only hidden.
         setOpts((l) => l.map((o) => ({ ...o, saved: true })));
         onSaved();
@@ -740,29 +800,28 @@ function SourceQuestion({ s, onSaved }) {
   };
   return (
     <Card
-      title="“How did you hear about Fooducia?”"
-      hint="The answers the app offers at the first order, in this order. Reports group by the key, so an answer that has been used is switched off rather than deleted. New answers get a key like FLYER."
+      title={title}
+      hint={hint}
       action={
         <button
-          className={`btn ${s.required ? '' : 'btn--primary'}`}
+          data-write
+          className={`btn ${on ? '' : 'btn--primary'}`}
           disabled={busy}
-          onClick={() =>
-            run(() => putSettings('sourceQuestion', { required: !s.required }, onSaved))
-          }
+          onClick={() => run(() => putSettings(name, { [flag]: !on }, onSaved))}
         >
-          {s.required ? 'Make it optional' : 'Make it required'}
+          {on ? flagOn[0] : flagOff[0]}
         </button>
       }
     >
       <div className="vstack" style={{ gap: 8 }}>
-        <Badge on={s.required} yes="Required before the first order" no="Optional" />
+        <Badge on={on} yes={flagOn[1]} no={flagOff[1]} />
         {opts.map((o, i) => (
           <div key={o.rid} className="hstack" style={{ gap: 6, flexWrap: 'wrap' }}>
             <input
               className="field__input mono"
               style={{ width: 210 }}
               value={o.key}
-              disabled={o.saved}
+              disabled={viewOnlyNow() || o.saved}
               onChange={(e) =>
                 update(i, {
                   key: e.target.value
@@ -774,6 +833,7 @@ function SourceQuestion({ s, onSaved }) {
               aria-label="Answer key"
             />
             <input
+              disabled={viewOnlyNow()}
               className="field__input"
               style={{ flex: 1, minWidth: 160 }}
               value={o.label}
@@ -783,6 +843,7 @@ function SourceQuestion({ s, onSaved }) {
             />
             <label className="hstack" style={{ gap: 4, fontSize: 13 }}>
               <input
+                disabled={viewOnlyNow()}
                 type="checkbox"
                 checked={o.enabled}
                 onChange={(e) => update(i, { enabled: e.target.checked })}
@@ -790,6 +851,7 @@ function SourceQuestion({ s, onSaved }) {
               shown
             </label>
             <button
+              data-write
               className="btn btn--ghost btn--sm"
               aria-label="Move up"
               onClick={() => move(i, -1)}
@@ -797,6 +859,7 @@ function SourceQuestion({ s, onSaved }) {
               ↑
             </button>
             <button
+              data-write
               className="btn btn--ghost btn--sm"
               aria-label="Move down"
               onClick={() => move(i, 1)}
@@ -805,6 +868,7 @@ function SourceQuestion({ s, onSaved }) {
             </button>
             {!o.saved && (
               <button
+                data-write
                 className="btn btn--ghost btn--sm"
                 aria-label="Remove answer"
                 onClick={() => setOpts((l) => l.filter((_, j) => j !== i))}
@@ -816,6 +880,7 @@ function SourceQuestion({ s, onSaved }) {
         ))}
         <div className="hstack" style={{ gap: 8, justifyContent: 'space-between', marginTop: 6 }}>
           <button
+            data-write
             className="btn"
             disabled={opts.length >= 12}
             onClick={() =>
@@ -841,138 +906,426 @@ function SourceQuestion({ s, onSaved }) {
           characters. Up to 12 answers.
         </p>
         <p className="field__hint" style={{ margin: 0 }}>
-          The five built-in answers are translated into Hindi and Telugu in the app; a new answer
-          shows as typed here.
+          {note}
         </p>
       </div>
     </Card>
   );
 }
 
-function ReminderFull({ s, onSaved }) {
-  const [f, setF] = useState({ time: s.time, title: s.title, body: s.body });
+const SLOT_NAMES = { lunch: 'Lunch', tea: 'Evening snack', evening: 'Before dinner' };
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/**
+ * Cut-off reminders (Build List row 22): three app notifications a day — lunch, evening snack,
+ * before dinner — each with its own switch, time and wording; the limits that keep them polite;
+ * and the WhatsApp last call. "Send now" sends one slot's SAVED wording and counts as that slot's
+ * reminder for today.
+ */
+function CutoffReminders({ s, onSaved }) {
   const prev = useResource('/admin/business/reminders/preview');
-  const [busy, setBusy] = useState(false);
+  const [slots, setSlots] = useState(() => s.slots.map((x) => ({ ...x })));
+  const [lim, setLim] = useState({
+    maxPerDay: String(s.maxPerDay),
+    quietFrom: s.quietFrom,
+    quietTo: s.quietTo,
+    ignoredDays: String(s.ignoredDays),
+    lastOnlySlot: s.lastOnlySlot,
+    whatsappTime: s.whatsappTime,
+    whatsappMaxPerWeek: String(s.whatsappMaxPerWeek),
+  });
   const [saving, run] = useBusy();
-  const title = f.title.trim();
-  const body = f.body.trim();
-  // Typed here but not saved yet. "Send now" sends what is ON FILE, so it waits for a save rather
-  // than asking about one wording and sending another.
-  const edited = f.time !== s.time || title !== s.title || body !== s.body;
-  // The server's own limits for the three boxes, checked before anything is sent.
-  const problem = () => {
-    if (!/^\d{2}:\d{2}$/.test(f.time || '')) return 'Pick the time to send at.';
-    if (title.length < 3 || title.length > 60) return 'The title needs 3 to 60 characters.';
-    if (body.length < 3 || body.length > 160) return 'The message needs 3 to 160 characters.';
+  const [sending, setSending] = useState('');
+  const edit = (i, patch) => setSlots((l) => l.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+  const clean = slots.map((x) => ({
+    key: x.key,
+    enabled: !!x.enabled,
+    time: x.time,
+    title: String(x.title).trim(),
+    body: String(x.body).trim(),
+  }));
+  const slotsEdited = JSON.stringify(clean) !== JSON.stringify(s.slots);
+  const limits = {
+    maxPerDay: Number(lim.maxPerDay),
+    quietFrom: lim.quietFrom,
+    quietTo: lim.quietTo,
+    ignoredDays: Number(lim.ignoredDays),
+    lastOnlySlot: lim.lastOnlySlot,
+    whatsappTime: lim.whatsappTime,
+    whatsappMaxPerWeek: Number(lim.whatsappMaxPerWeek),
+  };
+  const limitsEdited = Object.keys(limits).some((k) => limits[k] !== s[k]);
+  // The server's own limits, said with the name of the box.
+  const slotProblem = () => {
+    for (const x of clean) {
+      const n = SLOT_NAMES[x.key];
+      if (!HHMM.test(x.time || '')) return `${n}: pick the time to send at.`;
+      if (x.title.length < 3 || x.title.length > 60)
+        return `${n}: the title needs 3 to 60 characters.`;
+      if (x.body.length < 3 || x.body.length > 200)
+        return `${n}: the message needs 3 to 200 characters.`;
+    }
     return null;
   };
-  const saveReminder = () => {
-    const why = problem();
-    if (why) return toast(why, 'err');
-    return run(() =>
-      putSettings('reminders', { time: f.time, title, body }, () => {
-        onSaved();
-        prev.reload();
-      }),
-    );
+  const limitProblem = () => {
+    const whole = (v, a, b) => Number.isInteger(v) && v >= a && v <= b;
+    if (!whole(limits.maxPerDay, 1, 10))
+      return '“At most a day” must be a whole number from 1 to 10.';
+    if (!whole(limits.ignoredDays, 0, 30))
+      return '“Ignored days” must be a whole number from 0 to 30.';
+    if (!whole(limits.whatsappMaxPerWeek, 0, 7))
+      return '“WhatsApp at most a week” must be a whole number from 0 to 7.';
+    if (![limits.quietFrom, limits.quietTo, limits.whatsappTime].every((t) => HHMM.test(t || '')))
+      return 'Pick every time (quiet hours and WhatsApp).';
+    return null;
   };
-  const sendNow = async () => {
-    if (edited)
-      return toast(
-        'Save the reminder first — “Send now” sends the saved wording, not what is typed here.',
-        'err',
-      );
-    const p = prev.data;
+  const saveSlots = () => {
+    const why = slotProblem();
+    if (why) return toast(why, 'err');
+    return run(() => putSettings('cutoffReminders', { slots: clean }, onSaved));
+  };
+  const saveLimits = () => {
+    const why = limitProblem();
+    if (why) return toast(why, 'err');
+    return run(() => putSettings('cutoffReminders', limits, onSaved));
+  };
+  const sendNow = async (x) => {
+    if (slotsEdited)
+      return toast('Save the reminders first — “Send now” sends the saved wording.', 'err');
     if (
       !(await confirmAsk(
-        `Send “${s.title}” now to ${p?.reach ?? 'every eligible'} household(s)? This counts as today’s reminder.`,
+        `Send “${x.title}” now to ${prev.data?.reach ?? 'every eligible'} household(s)? It counts as today’s ${SLOT_NAMES[x.key].toLowerCase()} reminder.`,
       ))
     )
       return;
-    setBusy(true);
+    setSending(x.key);
     await call(
-      () => api.post('/admin/business/reminders/send-now'),
+      () => api.post('/admin/business/reminders/send-now', { slot: x.key }),
       null,
       (r) => {
         toast(`Sent to ${r.sent} household(s)`);
         prev.reload();
       },
     );
-    setBusy(false);
+    setSending('');
   };
+  const sentToday = prev.data?.sentToday || {};
   return (
     <Card
-      title="Cut-off reminder"
-      hint="A daily app notification at the set time to households with notifications on and no order for tomorrow. It goes out once a day; “Send now” counts as that day’s. WhatsApp joins once a Meta-approved template is set up."
+      title="Cut-off reminders"
+      hint="App notifications to households with notifications on, no order for tomorrow and reminders not muted in their Profile. They stop for the day once a household orders. The meal planner’s own evening prompts are set on the phone and are not counted in the daily limit."
       action={
         <button
+          data-write
           className={`btn ${s.enabled ? '' : 'btn--primary'}`}
           disabled={saving}
-          onClick={() => run(() => putSettings('reminders', { enabled: !s.enabled }, onSaved))}
+          onClick={() =>
+            run(() => putSettings('cutoffReminders', { enabled: !s.enabled }, onSaved))
+          }
         >
-          {s.enabled ? 'Switch off' : 'Switch on'}
+          {s.enabled ? 'Switch all off' : 'Switch on'}
         </button>
       }
     >
-      <div className="vstack" style={{ gap: 12 }}>
-        <Badge on={s.enabled} yes={`On — daily at ${s.time} IST`} />
-        <label className="field">
-          <span className="field__label">Send at (IST)</span>
-          <input
-            type="time"
-            className="field__input"
-            value={f.time}
-            onChange={(e) => setF((x) => ({ ...x, time: e.target.value }))}
-          />
-        </label>
-        <label className="field">
-          <span className="field__label">Title</span>
-          <input
-            className="field__input"
-            maxLength={60}
-            value={f.title}
-            onChange={(e) => setF((x) => ({ ...x, title: e.target.value }))}
-          />
-          <span className="field__hint">{f.title.length} of 60 characters · at least 3</span>
-        </label>
-        <label className="field">
-          <span className="field__label">Message</span>
-          <textarea
-            className="field__input"
-            rows={2}
-            maxLength={160}
-            value={f.body}
-            onChange={(e) => setF((x) => ({ ...x, body: e.target.value }))}
-          />
-          <span className="field__hint">{f.body.length} of 160 characters · at least 3</span>
-        </label>
-        <div className="glass" style={{ padding: 12, borderRadius: 14 }}>
-          <div className="muted" style={{ fontSize: 12 }}>
-            Preview
-          </div>
-          <b>{f.title}</b>
-          <div style={{ fontSize: 13 }}>{f.body}</div>
-          {prev.data && (
-            <div className="muted" style={{ fontSize: 12, marginTop: 6 }}>
-              Right now it would reach {prev.data.reach} household(s); {prev.data.alreadyOrdered}{' '}
-              already ordered for {shortDate(prev.data.forDate)}.{' '}
-              {prev.data.sentToday ? 'Today’s reminder has gone out.' : 'Not sent today yet.'}
+      <div className="vstack" style={{ gap: 14 }}>
+        <Badge
+          on={s.enabled}
+          yes={`On — ${
+            s.slots
+              .filter((x) => x.enabled)
+              .map((x) => x.time)
+              .join(', ') || 'no slot switched on'
+          } IST`}
+        />
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))',
+            gap: 12,
+          }}
+        >
+          {slots.map((x, i) => (
+            <div
+              key={x.key}
+              className="glass vstack"
+              style={{ padding: 12, borderRadius: 14, gap: 8 }}
+            >
+              <label className="hstack" style={{ gap: 8 }}>
+                <input
+                  type="checkbox"
+                  checked={!!x.enabled}
+                  disabled={viewOnlyNow()}
+                  onChange={(e) => edit(i, { enabled: e.target.checked })}
+                />
+                <b>{SLOT_NAMES[x.key]}</b>
+              </label>
+              <label className="field">
+                <span className="field__label">Send at (IST)</span>
+                <input
+                  disabled={viewOnlyNow()}
+                  type="time"
+                  className="field__input"
+                  value={x.time}
+                  onChange={(e) => edit(i, { time: e.target.value })}
+                />
+              </label>
+              <label className="field">
+                <span className="field__label">Title</span>
+                <input
+                  disabled={viewOnlyNow()}
+                  className="field__input"
+                  maxLength={60}
+                  value={x.title}
+                  onChange={(e) => edit(i, { title: e.target.value })}
+                />
+                <span className="field__hint">{x.title.length} of 60 · at least 3</span>
+              </label>
+              <label className="field">
+                <span className="field__label">Message</span>
+                <textarea
+                  disabled={viewOnlyNow()}
+                  className="field__input"
+                  rows={2}
+                  maxLength={200}
+                  value={x.body}
+                  onChange={(e) => edit(i, { body: e.target.value })}
+                />
+                <span className="field__hint">{x.body.length} of 200 · at least 3</span>
+              </label>
+              <div className="hstack" style={{ justifyContent: 'space-between', gap: 8 }}>
+                <span className="muted" style={{ fontSize: 12 }}>
+                  {sentToday[x.key] ? 'Sent today' : 'Not sent today yet'}
+                </span>
+                <button
+                  data-write
+                  className="btn btn--sm"
+                  disabled={!!sending || !!sentToday[x.key]}
+                  onClick={() => sendNow(x)}
+                >
+                  {sending === x.key ? 'Sending…' : 'Send now'}
+                </button>
+              </div>
             </div>
-          )}
+          ))}
         </div>
-        <div className="hstack" style={{ gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-          <button className="btn" disabled={busy || prev.data?.sentToday} onClick={sendNow}>
-            Send now
-          </button>
+        {prev.data && (
+          <div className="muted" style={{ fontSize: 12.5 }}>
+            Right now a reminder would reach {prev.data.reach} household(s);{' '}
+            {prev.data.alreadyOrdered} already ordered for {shortDate(prev.data.forDate)};{' '}
+            {prev.data.muted} muted reminders.
+          </div>
+        )}
+        <div className="hstack" style={{ justifyContent: 'flex-end' }}>
           <button
             className="btn btn--primary"
-            onClick={saveReminder}
-            disabled={saving || !edited}
-            title={edited ? undefined : 'Nothing was changed'}
+            onClick={saveSlots}
+            disabled={saving || !slotsEdited}
+            title={slotsEdited ? undefined : 'Nothing was changed'}
           >
-            {saving ? 'Saving…' : 'Save reminder'}
+            {saving ? 'Saving…' : 'Save reminders'}
           </button>
         </div>
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))',
+            gap: 12,
+          }}
+        >
+          <label className="field">
+            <span className="field__label">At most a day (per household)</span>
+            <input
+              disabled={viewOnlyNow()}
+              type="number"
+              min="1"
+              max="10"
+              className="field__input"
+              value={lim.maxPerDay}
+              onChange={(e) => setLim((l) => ({ ...l, maxPerDay: e.target.value }))}
+            />
+          </label>
+          <label className="field">
+            <span className="field__label">Quiet from</span>
+            <input
+              disabled={viewOnlyNow()}
+              type="time"
+              className="field__input"
+              value={lim.quietFrom}
+              onChange={(e) => setLim((l) => ({ ...l, quietFrom: e.target.value }))}
+            />
+          </label>
+          <label className="field">
+            <span className="field__label">Quiet until</span>
+            <input
+              disabled={viewOnlyNow()}
+              type="time"
+              className="field__input"
+              value={lim.quietTo}
+              onChange={(e) => setLim((l) => ({ ...l, quietTo: e.target.value }))}
+            />
+          </label>
+          <label className="field">
+            <span className="field__label">After this many ignored days…</span>
+            <input
+              disabled={viewOnlyNow()}
+              type="number"
+              min="0"
+              max="30"
+              className="field__input"
+              value={lim.ignoredDays}
+              onChange={(e) => setLim((l) => ({ ...l, ignoredDays: e.target.value }))}
+            />
+            <span className="field__hint">0 switches this rule off</span>
+          </label>
+          <label className="field">
+            <span className="field__label">…send only</span>
+            <select
+              disabled={viewOnlyNow()}
+              className="field__input"
+              value={lim.lastOnlySlot}
+              onChange={(e) => setLim((l) => ({ ...l, lastOnlySlot: e.target.value }))}
+            >
+              {Object.entries(SLOT_NAMES).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            <span className="field__label">WhatsApp last call at</span>
+            <input
+              disabled={viewOnlyNow()}
+              type="time"
+              className="field__input"
+              value={lim.whatsappTime}
+              onChange={(e) => setLim((l) => ({ ...l, whatsappTime: e.target.value }))}
+            />
+          </label>
+          <label className="field">
+            <span className="field__label">WhatsApp at most a week</span>
+            <input
+              disabled={viewOnlyNow()}
+              type="number"
+              min="0"
+              max="7"
+              className="field__input"
+              value={lim.whatsappMaxPerWeek}
+              onChange={(e) => setLim((l) => ({ ...l, whatsappMaxPerWeek: e.target.value }))}
+            />
+          </label>
+        </div>
+        <div className="hstack" style={{ gap: 16, flexWrap: 'wrap' }}>
+          <label className="hstack" style={{ gap: 8 }}>
+            <input
+              type="checkbox"
+              checked={s.whatsappEnabled !== false}
+              disabled={viewOnlyNow() || saving}
+              onChange={(e) =>
+                run(() =>
+                  putSettings('cutoffReminders', { whatsappEnabled: e.target.checked }, onSaved),
+                )
+              }
+            />
+            <span>WhatsApp last call</span>
+          </label>
+          <label className="hstack" style={{ gap: 8 }}>
+            <input
+              type="checkbox"
+              checked={s.includeOffer !== false}
+              disabled={viewOnlyNow() || saving}
+              onChange={(e) =>
+                run(() =>
+                  putSettings('cutoffReminders', { includeOffer: e.target.checked }, onSaved),
+                )
+              }
+            />
+            <span>Add the second-order offer to reminders (households that have it)</span>
+          </label>
+        </div>
+        {prev.data && !prev.data.whatsappReady && (
+          <p className="field__hint" style={{ margin: 0 }}>
+            WhatsApp is not sending yet: it needs the approved template set on the server and the
+            customer’s WhatsApp opt-in. Until both exist, only app notifications go.
+          </p>
+        )}
+        <div className="hstack" style={{ justifyContent: 'flex-end' }}>
+          <button
+            className="btn btn--primary"
+            onClick={saveLimits}
+            disabled={saving || !limitsEdited}
+            title={limitsEdited ? undefined : 'Nothing was changed'}
+          >
+            {saving ? 'Saving…' : 'Save limits'}
+          </button>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+/** "Your days" — tomorrow's basket (Build List row 9). */
+function TomorrowBasket({ s, onSaved }) {
+  const [time, setTime] = useState(s.pushTime);
+  const [busy, run] = useBusy();
+  const put = (body) => run(() => putSettings('tomorrowBasket', body, onSaved));
+  const same = time === s.pushTime;
+  return (
+    <Card
+      title="Tomorrow’s basket"
+      hint="When a household opens an empty basket (or from a small Home card) the app offers: same as last week’s same day, same as the last order, or choose my own. Choosing fills the basket to edit; nothing is ordered without checkout. Customers can switch it off, and back on in Profile."
+    >
+      <div className="vstack" style={{ gap: 12 }}>
+        <label className="hstack" style={{ gap: 8 }}>
+          <input
+            type="checkbox"
+            checked={s.enabled !== false}
+            disabled={viewOnlyNow() || busy}
+            onChange={(e) => put({ enabled: e.target.checked })}
+          />
+          <span>Offer it in the app</span>
+        </label>
+        <label className="hstack" style={{ gap: 8 }}>
+          <input
+            type="checkbox"
+            checked={s.homeCard !== false}
+            disabled={viewOnlyNow() || busy}
+            onChange={(e) => put({ homeCard: e.target.checked })}
+          />
+          <span>Small card on Home</span>
+        </label>
+        <label className="hstack" style={{ gap: 8 }}>
+          <input
+            type="checkbox"
+            checked={!!s.pushEnabled}
+            disabled={viewOnlyNow() || busy}
+            onChange={(e) => put({ pushEnabled: e.target.checked })}
+          />
+          <span>Evening notification “Tomorrow’s basket is ready: ₹X”</span>
+        </label>
+        <label className="field">
+          <span className="field__label">Send it at (IST)</span>
+          <div className="hstack" style={{ gap: 8 }}>
+            <input
+              disabled={viewOnlyNow()}
+              type="time"
+              className="field__input"
+              value={time}
+              onChange={(e) => setTime(e.target.value)}
+            />
+            <button
+              data-write
+              className="btn"
+              disabled={busy || same || !HHMM.test(time || '')}
+              onClick={() => put({ pushTime: time })}
+            >
+              Save
+            </button>
+          </div>
+          <span className="field__hint">
+            Counts toward the cut-off reminders’ daily limit, and never in quiet hours.
+          </span>
+        </label>
       </div>
     </Card>
   );
@@ -999,7 +1352,7 @@ function Nudges({ s, onSaved }) {
           <input
             type="checkbox"
             checked={!!s.countdown}
-            disabled={busy}
+            disabled={viewOnlyNow() || busy}
             onChange={(e) =>
               run(() => putSettings('appNudges', { countdown: e.target.checked }, onSaved))
             }
@@ -1012,6 +1365,7 @@ function Nudges({ s, onSaved }) {
           </span>
           <div className="hstack" style={{ gap: 8 }}>
             <input
+              disabled={viewOnlyNow()}
               type="number"
               min="1"
               max="24"
@@ -1020,6 +1374,7 @@ function Nudges({ s, onSaved }) {
               onChange={(e) => setHours(e.target.value)}
             />
             <button
+              data-write
               className="btn"
               onClick={saveHours}
               disabled={busy || same}
@@ -1034,7 +1389,7 @@ function Nudges({ s, onSaved }) {
           <input
             type="checkbox"
             checked={!!s.repeatBasket}
-            disabled={busy}
+            disabled={viewOnlyNow() || busy}
             onChange={(e) =>
               run(() => putSettings('appNudges', { repeatBasket: e.target.checked }, onSaved))
             }
@@ -1050,17 +1405,21 @@ function Referrals({ s, onSaved }) {
   const [f, setF] = useState({
     referrer: String(s.referrerRewardPaise / 100),
     referee: String(s.refereeRewardPaise / 100),
+    minimum: String((s.referralMinOrderPaise || 0) / 100),
   });
   const [busy, run] = useBusy();
   const save = (body) =>
     run(() => call(() => api.put('/admin/growth/settings', body), 'Saved', onSaved));
   const referrerRewardPaise = Math.round(Number(f.referrer) * 100);
   const refereeRewardPaise = Math.round(Number(f.referee) * 100);
+  const referralMinOrderPaise = Math.round(Number(f.minimum) * 100);
   const same =
     f.referrer !== '' &&
     f.referee !== '' &&
+    f.minimum !== '' &&
     referrerRewardPaise === Number(s.referrerRewardPaise) &&
-    refereeRewardPaise === Number(s.refereeRewardPaise);
+    refereeRewardPaise === Number(s.refereeRewardPaise) &&
+    referralMinOrderPaise === Number(s.referralMinOrderPaise || 0);
   // The server allows ₹0 to ₹1,000 for each reward; said here in rupees before it is sent.
   const inRange = (text, paise) => text !== '' && paise >= 0 && paise <= 100000;
   const saveRewards = () => {
@@ -1068,7 +1427,9 @@ function Referrals({ s, onSaved }) {
       return toast('“Neighbour who invited gets” must be from ₹0 to ₹1,000.', 'err');
     if (!inRange(f.referee, refereeRewardPaise))
       return toast('“New household gets” must be from ₹0 to ₹1,000.', 'err');
-    return save({ referrerRewardPaise, refereeRewardPaise });
+    if (f.minimum === '' || !(referralMinOrderPaise >= 0 && referralMinOrderPaise <= 1000000))
+      return toast('“First order of at least” must be from ₹0 to ₹10,000.', 'err');
+    return save({ referrerRewardPaise, refereeRewardPaise, referralMinOrderPaise });
   };
   return (
     <Card
@@ -1080,7 +1441,7 @@ function Referrals({ s, onSaved }) {
           <input
             type="checkbox"
             checked={!!s.referralEnabled}
-            disabled={busy}
+            disabled={viewOnlyNow() || busy}
             onChange={(e) => save({ referralEnabled: e.target.checked })}
           />
           <span>Referrals on</span>
@@ -1089,7 +1450,7 @@ function Referrals({ s, onSaved }) {
           <input
             type="checkbox"
             checked={s.mobileReferral !== false}
-            disabled={busy}
+            disabled={viewOnlyNow() || busy}
             onChange={(e) => save({ mobileReferral: e.target.checked })}
           />
           <span>
@@ -1100,6 +1461,7 @@ function Referrals({ s, onSaved }) {
           <label className="field" style={{ flex: 1, minWidth: 140 }}>
             <span className="field__label">Neighbour who invited gets ₹</span>
             <input
+              disabled={viewOnlyNow()}
               type="number"
               min="0"
               className="field__input"
@@ -1111,6 +1473,7 @@ function Referrals({ s, onSaved }) {
           <label className="field" style={{ flex: 1, minWidth: 140 }}>
             <span className="field__label">New household gets ₹</span>
             <input
+              disabled={viewOnlyNow()}
               type="number"
               min="0"
               className="field__input"
@@ -1118,6 +1481,18 @@ function Referrals({ s, onSaved }) {
               onChange={(e) => setF((x) => ({ ...x, referee: e.target.value }))}
             />
             <span className="field__hint">₹0 to ₹1,000</span>
+          </label>
+          <label className="field" style={{ flex: 1, minWidth: 140 }}>
+            <span className="field__label">Invited first order of at least ₹</span>
+            <input
+              disabled={viewOnlyNow()}
+              type="number"
+              min="0"
+              className="field__input"
+              value={f.minimum}
+              onChange={(e) => setF((x) => ({ ...x, minimum: e.target.value }))}
+            />
+            <span className="field__hint">₹0 = no minimum (approved offer: ₹300)</span>
           </label>
         </div>
         <div className="hstack" style={{ justifyContent: 'flex-end' }}>

@@ -18,6 +18,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api.js';
 import { confirmAsk, toast } from '../lib/useApi.js';
 import { Drawer, ErrorNote } from '../components/ui.jsx';
+import { viewOnlyNow } from '../lib/nav-access.js';
 import { IconAlert, IconClock } from '../components/icons.jsx';
 
 const LIMIT = { story: 700, best: 120, keep: 400, careful: 400, recipeName: 80 };
@@ -233,7 +234,7 @@ export function ProductStoryDrawer({ product, onClose }) {
                 Reset to built-in text
               </button>
             )}
-            <button className="btn btn--ghost" onClick={onClose}>
+            <button className="btn btn--ghost" data-read onClick={onClose}>
               Cancel
             </button>
             <button
@@ -262,7 +263,7 @@ export function ProductStoryDrawer({ product, onClose }) {
         <p className="muted">Loading…</p>
       ) : (
         <div className="story">
-          <div className="story__form">
+          <fieldset className="story__form" disabled={viewOnlyNow()}>
             {view.canSave === false && (
               <div className="story__warn" role="alert">
                 <IconAlert size={18} />
@@ -423,7 +424,7 @@ export function ProductStoryDrawer({ product, onClose }) {
               <Problems list={problemsFor('nutrition')} />
             </div>
             <Problems list={problemsFor('form')} />
-          </div>
+          </fieldset>
 
           <aside className="story__side" aria-label="What the app shows">
             <div className="story__sidehead">

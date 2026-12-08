@@ -8,6 +8,7 @@
 import { useEffect, useState } from 'react';
 import { toast, useResource } from '../lib/useApi.js';
 import { api } from '../lib/api.js';
+import { viewOnlyNow } from '../lib/nav-access.js';
 import { CountRupee, ErrorNote, TableSkeleton, Thumb } from '../components/ui.jsx';
 import { IconCheck, IconDownload, IconCopy } from '../components/icons.jsx';
 import { inr, num, shortDate, titleCase, unitWord } from '../lib/format.js';
@@ -317,7 +318,7 @@ function BuyList({ tabs }) {
             <IconCopy size={17} /> Copy buy list
           </button>
           <div className="dropdown">
-            <button className="btn btn--accent" onClick={() => setLangMenu((v) => !v)}>
+            <button data-read className="btn btn--accent" onClick={() => setLangMenu((v) => !v)}>
               <IconDownload size={17} /> Purchase list (.xlsx) ▾
             </button>
             {langMenu && (
@@ -356,6 +357,7 @@ function BuyList({ tabs }) {
             </label>
             <div className="hstack" style={{ gap: 8 }}>
               <input
+                disabled={viewOnlyNow()}
                 className="field__input"
                 type="number"
                 min="0"
@@ -370,6 +372,7 @@ function BuyList({ tabs }) {
                 %
               </span>
               <button
+                data-write
                 className="btn btn--primary"
                 onClick={saveCostBuffer}
                 disabled={savingSettings || costBufferSame}
@@ -386,7 +389,7 @@ function BuyList({ tabs }) {
                 type="button"
                 className={`chip${autoApprove ? ' is-active' : ''}`}
                 onClick={toggleAutoApprove}
-                disabled={savingSettings}
+                disabled={viewOnlyNow() || savingSettings}
                 title="Toggle auto-approve"
               >
                 {autoApprove ? 'Auto-approve on' : 'Every buy needs approval'}
@@ -443,6 +446,7 @@ function BuyList({ tabs }) {
                     </div>
                     <div className="hstack" style={{ gap: 6 }}>
                       <button
+                        data-write
                         className="btn btn--primary"
                         onClick={() => decide(a, 'APPROVE')}
                         disabled={!!busy}
@@ -450,6 +454,7 @@ function BuyList({ tabs }) {
                         {busy === 'APPROVE' ? '…' : 'Approve'}
                       </button>
                       <button
+                        data-write
                         className="btn btn--ghost"
                         onClick={() => decide(a, 'REJECT')}
                         style={{ color: 'var(--tomato)' }}
@@ -657,6 +662,7 @@ function BuyList({ tabs }) {
                           >
                             <td>
                               <button
+                                disabled={viewOnlyNow()}
                                 className={`tick${it.procured ? ' tick--on' : ''}`}
                                 onClick={() => toggleProcured(it.productId, !it.procured)}
                                 title={it.procured ? 'Bought — click to undo' : 'Mark as bought'}
@@ -708,7 +714,7 @@ function BuyList({ tabs }) {
                                     saveBuffer(it.productId, e.target.value, it.bufferPct)
                                   }
                                   onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-                                  disabled={overrideActive}
+                                  disabled={viewOnlyNow() || overrideActive}
                                   title={
                                     overrideActive
                                       ? 'Run override active — clear it to edit per item'

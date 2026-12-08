@@ -110,3 +110,52 @@ export const cleanText = (raw, max = 80) =>
   String(raw || '')
     .replace(/\s{2,}/g, ' ')
     .slice(0, max);
+
+// ── Leaderboard display name (WP-17) ─────────────────────────────────────────
+// Mirror of displayNameProblem in apps/api/src/lib/validators.js. Returns an i18n KEY (the screen
+// says it in the reader's language) or null. Keep the two lists in step.
+export const DISPLAY_NAME_MAX = 24;
+const BLOCKED_WORDS = [
+  'fuck',
+  'shit',
+  'bitch',
+  'bastard',
+  'asshole',
+  'cunt',
+  'whore',
+  'slut',
+  'chutiya',
+  'chutia',
+  'madarchod',
+  'bhenchod',
+  'behenchod',
+  'bhosdi',
+  'gandu',
+  'randi',
+  'harami',
+  'lavda',
+  'lauda',
+  'dengey',
+  'lanja',
+];
+const RESERVED = ['fooducia', 'admin', 'staff', 'support', 'official'];
+
+export const cleanDisplayName = (raw) =>
+  String(raw ?? '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+/** @returns {null | 'lbNameShort' | 'lbNameLong' | 'lbNameLink' | 'lbNamePhone' | 'lbNameChars' | 'lbNameRude' | 'lbNameReserved'} */
+export function checkDisplayName(raw) {
+  const s = cleanDisplayName(raw);
+  if (s.length < 2) return 'lbNameShort';
+  if (s.length > DISPLAY_NAME_MAX) return 'lbNameLong';
+  if (/@/.test(s) || /(https?:|www\.|\.(com|in|net|org|co|io|me|app|xyz|link|ly)\b)/i.test(s))
+    return 'lbNameLink';
+  if ((s.match(/\d/g) || []).length > 3) return 'lbNamePhone';
+  if (!/^[\p{L}\p{M}\p{N} .,'&-]+$/u.test(s)) return 'lbNameChars';
+  const flat = s.toLowerCase().replace(/[^\p{L}\p{M}]/gu, '');
+  if (BLOCKED_WORDS.some((w) => flat.includes(w))) return 'lbNameRude';
+  if (RESERVED.some((w) => flat.includes(w))) return 'lbNameReserved';
+  return null;
+}

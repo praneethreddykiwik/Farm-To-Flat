@@ -51,7 +51,23 @@ export const ROLE_META = {
     description:
       'Only the fulfilment board — packing + delivery details (flat, window) for the delivery team.',
   },
+  // Rapture7 (the launch agency) needs to read orders, households and the weekly numbers without
+  // being able to change anything or see who the customers are (App Build List item 7, 1 Dec 2026).
+  // Granted to a Google address only (ADMIN_GOOGLE_EMAILS or the console's "Who can access admin"
+  // list), never to a phone number: the staff app has no read-only surface. What it may open is
+  // decided in routes/admin/auth.js (viewerMayAccess) and what it sees in lib/viewer-mask.js.
+  VIEWER: {
+    label: 'View only',
+    sections: [],
+    ai: false,
+    googleOnly: true,
+    description:
+      'Reads orders, households and reports. Cannot change anything; names, phone numbers and flats are hidden.',
+  },
 };
+
+/** Roles that may be given to a phone number on the Access page (the staff app's roles). */
+export const isPhoneRole = (role) => !!ROLE_META[role] && !ROLE_META[role].googleOnly;
 
 /** Effective AI-button access = the role grants it, or the member is individually enabled. */
 export const hasAi = (role, aiAccessFlag) => !!(ROLE_META[role]?.ai || aiAccessFlag);
@@ -59,7 +75,8 @@ export const hasAi = (role, aiAccessFlag) => !!(ROLE_META[role]?.ai || aiAccessF
 /** What a staff member resolves to for the app: role, its screens, and AI visibility. */
 export function resolveAccess(role, aiAccessFlag) {
   const meta = ROLE_META[role];
-  if (!meta) return { isStaff: false, role: null, sections: [], aiAccess: false };
+  if (!meta || meta.googleOnly)
+    return { isStaff: false, role: null, sections: [], aiAccess: false };
   return {
     isStaff: true,
     role,

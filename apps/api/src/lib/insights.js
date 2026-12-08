@@ -30,6 +30,7 @@ import { addDaysISO, istInstantMs, todayISO } from './dates.js';
 import { communityWindows } from './windows.js';
 import { planProcurement } from './procure.js';
 import { heardFromLabels } from './growth.js';
+import { onTimeOf } from './delivery-timing.js';
 
 const DAY = 864e5;
 const IN_HAND = new Set(['CONFIRMED', 'PACKING', 'OUT_FOR_DELIVERY', 'DELIVERED']);
@@ -331,8 +332,8 @@ export function promise({ from, to }) {
     const end = windowEndMs(o);
     const at = o.deliveredAt ? Date.parse(o.deliveredAt) : null;
     let state;
-    if (o.status === 'DELIVERED')
-      state = end != null && at != null && at > end ? 'LATE' : 'ON_TIME';
+    // The stored answer from the door (lib/delivery-timing.js) is the single source of on-time.
+    if (o.status === 'DELIVERED') state = onTimeOf(o) === false ? 'LATE' : 'ON_TIME';
     else state = end != null && now > end ? 'OVERDUE' : 'OPEN';
     const lateMin = end != null && at != null && at > end ? Math.round((at - end) / 60000) : null;
     return { o, state, lateMin };

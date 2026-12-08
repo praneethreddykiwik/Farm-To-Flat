@@ -19,10 +19,12 @@
  * There is no export, and there should not be one: these numbers were given to have vegetables
  * delivered, not to be messaged. Marketing to customers needs a consent nobody has been asked for.
  */
+import { RefundReasonList } from '../components/RefundReason.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { toast, usePager, useResource } from '../lib/useApi.js';
 import { api } from '../lib/api.js';
+import { viewOnlyNow } from '../lib/nav-access.js';
 import {
   Drawer as UiDrawer,
   ErrorNote,
@@ -39,6 +41,7 @@ import {
   AccountPanel,
   DeletionsDrawer,
   MobileLookup,
+  SignupAnswers,
   hasAccount,
 } from './CustomerAccount.jsx';
 
@@ -115,7 +118,7 @@ export function Customers() {
   // waiting out its 60 days before erasure.
   const [found, setFound] = useState(/** @type {any} */ (null));
   const [showDeletions, setShowDeletions] = useState(false);
-  const deletions = useResource('/admin/deletions');
+  const deletions = useResource(viewOnlyNow() ? null : '/admin/deletions');
   const deletionCount = deletions.data?.deletions?.length || 0;
   const accountChanged = () => {
     deletions.reload();
@@ -130,8 +133,8 @@ export function Customers() {
           <p className="page-sub">Everyone who has ordered, and which order they are on.</p>
         </div>
         <div className="hstack" style={{ gap: 12, flexWrap: 'wrap', alignItems: 'flex-start' }}>
-          <MobileLookup onFound={setFound} />
-          <button className="btn btn--ghost" onClick={() => setShowDeletions(true)}>
+          {!viewOnlyNow() && <MobileLookup onFound={setFound} />}
+          <button data-write className="btn btn--ghost" onClick={() => setShowDeletions(true)}>
             Scheduled deletions
             {deletionCount > 0 && <span className="chip__count">{deletionCount}</span>}
           </button>
@@ -430,11 +433,19 @@ function CustomerDrawer({ customerKey, reasons, onClose, onAccountChanged }) {
             )}
           </section>
 
-          {hasAccount(customerKey) && !c.erased && (
+          {data?.signupAnswers && (
+            <section className="demand__section">
+              <h4>Sign-up answers</h4>
+              <SignupAnswers answers={data.signupAnswers} />
+            </section>
+          )}
+
+          {hasAccount(customerKey) && !c.erased && !viewOnlyNow() && (
             <section className="demand__section">
               <h4>Account</h4>
               <AccountPanel
                 customerKey={customerKey}
+                orders={orders}
                 onChanged={() => {
                   // The heading and the figures above come from this drawer's own copy.
                   reload();
@@ -443,6 +454,26 @@ function CustomerDrawer({ customerKey, reasons, onClose, onAccountChanged }) {
               />
             </section>
           )}
+
+          {/* Build List rows 4 + 5: bags still with them, and every refund with its reason. The
+              Account panel above already lists the refunds, so they repeat here only when that
+              panel is not shown (a View-only login, or an erased account). */}
+          {(() => {
+            const accountShown = hasAccount(customerKey) && !c.erased && !viewOnlyNow();
+            const refunds = accountShown ? [] : data.refundReasons || [];
+            if (Number(data.bagsHeld) === 0 && refunds.length === 0) return null;
+            return (
+              <section className="demand__section">
+                <h4>{refunds.length ? 'Bags and refunds' : 'Bags'}</h4>
+                {Number(data.bagsHeld) !== 0 && (
+                  <p style={{ margin: '0 0 8px', fontSize: 13.5 }}>
+                    Bags with them now: <b>{data.bagsHeld}</b>
+                  </p>
+                )}
+                {refunds.length > 0 && <RefundReasonList rows={refunds} showOrder />}
+              </section>
+            );
+          })()}
 
           <section className="demand__section">
             <h4>Orders — newest first</h4>
@@ -533,7 +564,7 @@ function Contact({ customerKey, masked, reasons }) {
           {masked || 'No number on record'}
         </span>
         {masked && !asking && (
-          <button className="btn btn--ghost btn--sm" onClick={() => setAsking(true)}>
+          <button data-write className="btn btn--ghost btn--sm" onClick={() => setAsking(true)}>
             Show number
           </button>
         )}

@@ -177,6 +177,53 @@ const RULES = [
   { when: (p) => p.startsWith('/charges'), roles: ADMIN_UP },
 ];
 
+/**
+ * What the View only role may read (App Build List item 7: "read access to reports and settings";
+ * Run-through 8 Dec: "orders, households, reports"). An ALLOW list, unlike RULES: anything not here
+ * is refused, so a route added later stays shut to the agency until someone decides otherwise.
+ * Reading only — every method other than GET/HEAD is refused before this list is consulted.
+ * What comes back is masked by lib/viewer-mask.js: no names, phone numbers, emails or flats.
+ *
+ * Deliberately NOT here:
+ *   /orders/export.*, /orders/notes  files and door instructions carry addresses and free text
+ *   /customer-lookup, /customers/:key/account, /deletions  finding or managing one person
+ *   /access, /admin-emails, /audit, /wallet-audit, /otp-status, /sentry-test  owner's business
+ *   /payment-*, /payments-status, /alerts  payment keys and the money-trouble queue
+ *   /tickets, /support  what customers wrote to us, and our contact settings
+ */
+const VIEWER_READS = [
+  (p) => p === '/metrics',
+  (p) => p === '/orders' || /^\/orders\/[^/]+(\/source)?$/.test(p),
+  (p) => p === '/customers' || /^\/customers\/[^/]+$/.test(p),
+  (p) => p.startsWith('/communities'),
+  (p) => p.startsWith('/demand'),
+  (p) => p === '/categories' || p === '/products' || /^\/products\/[^/]+\/knowledge$/.test(p),
+  (p) => p.startsWith('/analytics') || p.startsWith('/insights'),
+  (p) => p === '/report/weekly' || p === '/report/weekly.xlsx',
+  (p) => p === '/business/status' || p.startsWith('/business/settings/'),
+  (p) => p === '/business/reminders/preview',
+  (p) => p.startsWith('/growth'),
+  (p) => p.startsWith('/finance'),
+  (p) => p === '/charges' || p === '/coupons',
+  (p) => p.startsWith('/procurement'),
+  (p) => p.startsWith('/feedback'),
+  (p) => p === '/events' || p === '/issues',
+  // Community leaderboard (WP-17): unlock progress, the boards and month-end winners — names,
+  // numbers and flats masked. Not /leaderboard/exclusions: that is a list of staff households.
+  (p) => p === '/leaderboard' || p === '/leaderboard/boards' || p === '/leaderboard/months',
+  // Reusable bags (Build List row 4): counts per household and community; names masked.
+  (p) => p === '/bags',
+];
+const READ_METHODS = new Set(['GET', 'HEAD']);
+
+/** Pure check for the View only role, exported for tests. `p` is already canonical. */
+export function viewerMayAccess(p, method) {
+  if (!READ_METHODS.has(String(method).toUpperCase())) return false;
+  // /orders/export.csv would match the one-order pattern; it is a file of addresses, so not here.
+  if (/^\/orders\/export\./.test(p) || p === '/orders/notes') return false;
+  return VIEWER_READS.some((ok) => ok(p));
+}
+
 /** Pure check, exported for tests. */
 export function roleMayAccess(role, path, method) {
   if (!role || !ROLE_META[role]) return false;
@@ -188,6 +235,7 @@ export function roleMayAccess(role, path, method) {
   // broader prefix rule (a FULFILMENT driver reaching the bulk refund, PROCUREMENT self-approving).
   // Every RULE literal is a lower-case canonical path, so lower-casing here is safe.
   const p = (String(path).replace(/\/+$/, '') || '/').toLowerCase();
+  if (role === 'VIEWER') return viewerMayAccess(p, method);
   const rule = RULES.find((r) => r.when(p, method));
   if (!rule) return ADMIN_UP.includes(role);
   if (rule.roles === null) return true;

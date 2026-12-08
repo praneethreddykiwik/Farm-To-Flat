@@ -70,8 +70,9 @@ import {
 } from '../lib/storage.js';
 import { baseUrlOf } from '../lib/media.js';
 import { checkCode, recordOrderSource, trackOrderPlaced } from '../lib/growth.js';
-import { launchOfferFor } from '../lib/launch-offer.js';
+import { firstOrderFreeItem, launchOfferFor } from '../lib/launch-offer.js';
 import { track } from '../lib/events.js';
+import { recordRefundReason } from '../lib/refund-reasons.js';
 import { wasPlaced } from '../lib/customer-history.js';
 import { getOps, putOps } from '../ops-store.js';
 import {
@@ -242,11 +243,24 @@ customerOrdersRouter.post(
     }
     // Launch offer — the same function the cart preview used, and only without a coupon.
     let discountType = code ? 'COUPON' : null;
+    let offerGift = null;
     if (!code) {
-      const offer = launchOfferFor(cid, subtotal);
+      const now = Date.now();
+      const communityId = address.communityId;
+      const offer = launchOfferFor(cid, subtotal, now, { communityId });
       if (offer && offer.discountPaise > 0) {
         discount = Math.min(offer.discountPaise, subtotal);
         discountType = offer.type;
+      }
+      // The first order's free greens (Build List row 17) — the same rule the basket showed. It is
+      // a gift, so if the farm's day cap has no room for it the order still goes, without it.
+      const gift = firstOrderFreeItem(cid, now, { communityId });
+      if (gift) {
+        const p = getProduct(gift.productId);
+        const already =
+          (orderedQty.get(p.id) || 0) +
+          Number(priced.items.find((l) => l.productId === p.id)?.quantity || 0);
+        if (gift.quantity <= Math.max(0, Number(p.dailyCap) - already)) offerGift = gift;
       }
     }
 
@@ -334,6 +348,17 @@ customerOrdersRouter.post(
                 productId: freeLine.productId,
                 quantity: freeLine.quantity,
                 note: `Free with ${code}`,
+                free: true,
+              },
+            ]
+          : []),
+        // The launch offer's first-order gift, at ₹0 — packed and delivered like any line.
+        ...(offerGift
+          ? [
+              {
+                productId: offerGift.productId,
+                quantity: offerGift.quantity,
+                note: 'Free with your first order',
                 free: true,
               },
             ]
@@ -706,6 +731,27 @@ customerOrdersRouter.post(
       0,
     );
     const refundPaise = walletPaise + bankPaise;
+    // Build List row 5: a cancellation the customer made themselves needs nobody to pick a reason —
+    // it is "Cancelled by customer", with their own words kept on the order. Soft: never blocks.
+    if (refundPaise > 0) {
+      recordRefundReason({
+        order: updated,
+        kind: 'CUSTOMER_CANCEL',
+        reason: 'CUSTOMER_CANCELLED',
+        amountPaise: refundPaise,
+        soft: true,
+      }).catch(() => {});
+      track(
+        'order_refunded',
+        {
+          order_id: updated.id,
+          reason: 'CUSTOMER_CANCELLED',
+          amount: refundPaise,
+          kind: 'customer_cancel',
+        },
+        { customerId: cid },
+      );
+    }
     const cc = COPY.ORDER_CANCELLED({ ...updated, refundPaise });
     emitNotification(cid, {
       type: 'ORDER_CANCELLED',

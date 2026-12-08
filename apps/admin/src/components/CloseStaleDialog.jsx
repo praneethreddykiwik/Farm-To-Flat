@@ -3,6 +3,7 @@ import { Drawer, StatusBadge } from './ui.jsx';
 import { api } from '../lib/api.js';
 import { toast } from '../lib/useApi.js';
 import { inr, shortDate } from '../lib/format.js';
+import { RefundReasonFields, reasonProblem, useDeliveryOptions } from './RefundReason.jsx';
 
 /**
  * Confirming a bulk close.
@@ -20,6 +21,10 @@ export function CloseStaleDialog({ orders, onClose, onDone }) {
   const [typed, setTyped] = useState('');
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
+  // Build List row 5: why the money goes back, from the list — required.
+  const [why, setWhy] = useState({ reason: '', note: '' });
+  const opts = useDeliveryOptions();
+  const whyProblem = reasonProblem(why, opts?.refundReasons);
 
   const { total, oldest, newest } = useMemo(() => {
     const dates = orders.map((o) => o.deliveryDate).sort();
@@ -30,7 +35,7 @@ export function CloseStaleDialog({ orders, onClose, onDone }) {
     };
   }, [orders]);
 
-  const confirmed = typed.trim() === String(orders.length);
+  const confirmed = typed.trim() === String(orders.length) && !whyProblem;
 
   async function run() {
     if (!confirmed || busy) return;
@@ -40,6 +45,10 @@ export function CloseStaleDialog({ orders, onClose, onDone }) {
         expectedCount: orders.length,
         orderIds: orders.map((o) => o.id),
         reason: reason.trim() || undefined,
+        refundReason: {
+          reason: why.reason,
+          ...(why.note.trim() ? { note: why.note.trim() } : {}),
+        },
       });
       toast(
         `Closed ${r.closed} order${r.closed === 1 ? '' : 's'} · ${inr(r.refundedPaise)} refunded`,
@@ -140,6 +149,20 @@ export function CloseStaleDialog({ orders, onClose, onDone }) {
             ))}
           </tbody>
         </table>
+      </div>
+
+      <div style={{ marginBottom: 12 }}>
+        <RefundReasonFields
+          value={why}
+          reasons={opts?.refundReasons}
+          idPrefix="close-stale-rr"
+          onChange={(v) => setWhy({ ...why, ...v })}
+        />
+        {whyProblem && why.reason && (
+          <p className="field__hint" style={{ color: 'var(--tomato)', margin: '6px 0 0' }}>
+            {whyProblem}
+          </p>
+        )}
       </div>
 
       <div className="field">

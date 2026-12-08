@@ -1,11 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { AppState, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Bell, ChevronRight, MapPin } from 'lucide-react-native';
+import { Bell, ChevronRight, Lock, MapPin, Trophy } from 'lucide-react-native';
+import { useSelector } from 'react-redux';
 import { Glass, Pressy, Small, Text, Title } from '../ui';
 import { colors, fonts, radius } from '../theme';
 import { greetingFor } from '../lib/dates';
-import { useGetUnreadCountQuery } from '../api/api';
+import { useGetLeaderboardQuery, useGetUnreadCountQuery } from '../api/api';
+import { selectLanguage } from '../features/ui/uiSlice';
+import { t } from '../lib/i18n';
 
 /** @param {{ name?: string|null, address?: any }} props */
 export function HomeHeader({ name, address }) {
@@ -15,6 +18,12 @@ export function HomeHeader({ name, address }) {
   const { data: unread } = useGetUnreadCountQuery(undefined, { pollingInterval: 30000 });
   const count = unread?.count || 0;
   const hello = useGreeting();
+  const lang = useSelector(selectLanguage);
+  // The community leaderboard (WP-17) sits beside the bell: it is something to look at, like the
+  // notifications, not something to buy. A small lock while the community is below the threshold.
+  const board = useGetLeaderboardQuery().data;
+  const showBoard = !!board && board.enabled !== false && !!board.community;
+  const locked = showBoard && !board.status?.unlocked;
   return (
     <View style={styles.wrap}>
       <View style={{ flex: 1 }}>
@@ -42,6 +51,24 @@ export function HomeHeader({ name, address }) {
           <ChevronRight size={13} color={colors.leaf} />
         </Pressy>
       </View>
+      {showBoard ? (
+        <Pressy
+          onPress={() => router.push('/leaderboard')}
+          haptics="select"
+          accessibilityLabel={
+            locked ? `${t('lbOpen', lang)}, ${t('lbComingSoon', lang)}` : t('lbOpen', lang)
+          }
+        >
+          <Glass radius={radius.pill} innerStyle={styles.bell}>
+            <Trophy size={20} color={colors.ink} strokeWidth={2.1} />
+            {locked ? (
+              <View style={styles.lock}>
+                <Lock size={9} color={colors.white} strokeWidth={2.6} />
+              </View>
+            ) : null}
+          </Glass>
+        </Pressy>
+      ) : null}
       <Pressy
         onPress={() => router.push('/notifications')}
         haptics="select"
@@ -88,6 +115,19 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
     borderRadius: 9,
     backgroundColor: colors.tomato,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: colors.white,
+  },
+  lock: {
+    position: 'absolute',
+    top: 7,
+    right: 7,
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: colors.ink2,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1.5,

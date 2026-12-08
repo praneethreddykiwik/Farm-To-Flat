@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { Background, ConfirmHost, Toaster } from './components/ui.jsx';
 import { Sidebar } from './components/Sidebar.jsx';
+import { RefundReasonHost } from './components/RefundReason.jsx';
 import { IconLeaf, IconMenu } from './components/icons.jsx';
 import { Dashboard } from './screens/Dashboard.jsx';
 import { Catalog } from './screens/Catalog.jsx';
@@ -18,6 +19,7 @@ import { Orders } from './screens/Orders.jsx';
 import { Fulfilment } from './screens/Fulfilment.jsx';
 import { Feedback } from './screens/Feedback.jsx';
 import { Growth } from './screens/Growth.jsx';
+import { Leaderboard } from './screens/Leaderboard.jsx';
 import { Insights } from './screens/Insights.jsx';
 import { Report } from './screens/Report.jsx';
 import { Finance } from './screens/Finance.jsx';
@@ -34,13 +36,15 @@ import { Audit } from './screens/Audit.jsx';
 import { Wallets } from './screens/Wallets.jsx';
 import { Alerts } from './screens/Alerts.jsx';
 import { Tickets } from './screens/Tickets.jsx';
+import { Bags } from './screens/Bags.jsx';
 import { Privacy } from './screens/Privacy.jsx';
 import { Terms } from './screens/Terms.jsx';
 import { PolicyPage, PAGES } from './screens/PolicyPage.jsx';
 import { SignIn } from './screens/SignIn.jsx';
 import { Landing } from './screens/Landing.jsx';
 import { NotFound } from './screens/NotFound.jsx';
-import { getToken, onAuthChange } from './lib/auth.js';
+import { getOperator, getToken, onAuthChange } from './lib/auth.js';
+import { isViewOnly } from './lib/nav-access.js';
 
 /** The operator app: sidebar + the admin screens. Everything except the public privacy page. */
 function AdminShell() {
@@ -57,13 +61,20 @@ function AdminShell() {
     return () => window.removeEventListener('keydown', onKey);
   }, [navOpen]);
 
+  const viewOnly = isViewOnly(getOperator()?.role);
+  // Drawers are drawn outside .shell, so the view-only rules hang off <body> too.
+  useEffect(() => {
+    document.body.classList.toggle('view-only', viewOnly);
+    return () => document.body.classList.remove('view-only');
+  }, [viewOnly]);
+
   return (
     <>
       <Background />
       {/* The mobile bar, the scrim and the rail all live INSIDE .shell on purpose: .shell is a
           stacking context (z-index:1), so a scrim outside it would always paint over the rail's
           z-index no matter how high it is — the open drawer showed up dimmed under the scrim. */}
-      <div className="shell">
+      <div className={viewOnly ? 'shell view-only' : 'shell'}>
         {/* Mobile top bar — only shown by CSS under 900px */}
         <header className="mobilebar">
           <button
@@ -82,6 +93,13 @@ function AdminShell() {
         {navOpen && <div className="rail-scrim" onClick={() => setNavOpen(false)} />}
         <Sidebar open={navOpen} onClose={() => setNavOpen(false)} />
         <main className="main">
+          {viewOnly && (
+            <div className="viewonly-note" role="note">
+              <strong>View only.</strong> You can read orders, households and reports. Nothing can
+              be changed from this login, and customers&rsquo; names, phone numbers and flats are
+              hidden.
+            </div>
+          )}
           <Routes>
             <Route path="/admin" element={<Dashboard />} />
             <Route path="/catalog" element={<Catalog />} />
@@ -93,10 +111,12 @@ function AdminShell() {
             <Route path="/orders" element={<Orders />} />
             <Route path="/procurement" element={<Procurement />} />
             <Route path="/fulfilment" element={<Fulfilment />} />
+            <Route path="/bags" element={<Bags />} />
             {/* /complaints is the old address: it opens Feedback on the Complaints tab. */}
             <Route path="/complaints" element={<Feedback />} />
             <Route path="/feedback" element={<Feedback />} />
             <Route path="/growth" element={<Growth />} />
+            <Route path="/leaderboard" element={<Leaderboard />} />
             <Route path="/insights" element={<Insights />} />
             <Route path="/report" element={<Report />} />
             <Route path="/finance" element={<Finance />} />
@@ -114,6 +134,7 @@ function AdminShell() {
       </div>
       <Toaster />
       <ConfirmHost />
+      <RefundReasonHost />
     </>
   );
 }
@@ -145,9 +166,11 @@ const ADMIN_PATHS = new Set([
   '/orders',
   '/procurement',
   '/fulfilment',
+  '/bags',
   '/complaints',
   '/feedback',
   '/growth',
+  '/leaderboard',
   '/insights',
   '/report',
   '/finance',

@@ -14,6 +14,7 @@
  *   Insights — the five Friday questions
  *   GET    /insights?from&to                   acquisition, repeat, routine, promise, offers
  *   GET    /insights/products?from&to          winners and losers
+ *   GET    /insights/baskets?from&to           basket breakers: started, not ordered
  *   POST   /insights/reminders                 log a reminder   DELETE /insights/reminders/:id
  *   PUT    /insights/capacity/:communityId     orders a community can take per morning
  *   PUT    /insights/delays/:orderId           why a delivery was late   DELETE …
@@ -37,6 +38,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { asyncHandler, changesNothing, fail } from '../../http.js';
 import { validateBody } from '../../validate.js';
+import { todayISO } from '../../lib/dates.js';
 import { recordAction } from '../../lib/audit.js';
 import { id as newId } from '../../lib/ids.js';
 import { listCommunities, getCommunity, getOrder, getProduct } from '../../store.js';
@@ -72,8 +74,10 @@ import {
   DELAY_REASONS,
   EXPENSE_CATEGORIES,
 } from '../../lib/insights.js';
+import { basketBreakers } from '../../lib/basket-breakers.js';
 import { reminderEffect } from '../../lib/reminder-effect.js';
 import { plannerUsage } from '../../lib/planner-usage.js';
+import { CHILD_PORTION_MAX, CHILD_PORTION_MIN } from '../../lib/planner-household.js';
 import {
   MANUAL_STORES,
   STORE_LABELS,
@@ -88,7 +92,16 @@ import { maskMobile } from '../../lib/customer-history.js';
 import { weeklyReport, weeklyExportRows, weekOf } from '../../lib/report.js';
 import { listEvents, EVENT_NAMES } from '../../lib/events.js';
 import { buildWorkbook, sendWorkbook } from '../../lib/xlsx.js';
-import { reminderAudience, runCutoffReminder } from '../../lib/reminders.js';
+import {
+  SLOT_KEYS,
+  reminderAudience,
+  reminderSettings,
+  runReminderSlot,
+} from '../../lib/reminders.js';
+import { secondOfferConversion, tomorrowBasketConversion } from '../../lib/nudges.js';
+
+import { BAG_MAX } from '../../lib/bags.js';
+import { REASON_KEY, reasonLabel, usedReasonKeys } from '../../lib/refund-reasons.js';
 
 export const adminBusinessRouter = Router();
 
@@ -282,6 +295,8 @@ const GrowthSettingsBody = z.object({
   waitlistOpenAt: z.number().int().min(1).max(10000).optional(),
   askHeardFrom: z.boolean().optional(),
   mobileReferral: z.boolean().optional(),
+  // The invited household's first order must reach this (₹300 in the approved offer; 0 = none).
+  referralMinOrderPaise: z.number().int().min(0).max(1_000_000).optional(),
 });
 
 adminBusinessRouter.get(
@@ -435,9 +450,23 @@ adminBusinessRouter.get(
       promise: promise(range),
       offers: offers(range),
       planner: plannerUsage(range),
+      // D3 and D4 (Build List rows 9 and 10)
+      habit: {
+        tomorrowBasket: tomorrowBasketConversion(range),
+        secondOffer: secondOfferConversion(range),
+      },
       delayReasons: DELAY_REASONS,
       generatedAt: new Date().toISOString(),
     });
+  }),
+);
+
+// Basket breakers (App Build List item 37): baskets started and not ordered. Aggregates only.
+adminBusinessRouter.get(
+  '/insights/baskets',
+  asyncHandler(async (req, res) => {
+    const range = rangeOf(req.query);
+    res.json({ range, ...basketBreakers(range) });
   }),
 );
 
@@ -1076,17 +1105,27 @@ adminBusinessRouter.delete(
 
 // Settings documents the brief adds: the launch offer (pending approval → off), the 5 PM reminder,
 // and the capacity the report measures mornings against.
+const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use a time like 13:00.');
 const SETTINGS_SCHEMAS = {
   launchOffer: z.object({
     enabled: z.boolean().optional(),
     startDate: isoDate.optional(),
     endDate: isoDate.optional(),
+    // Per community: its own launch date; the offer runs `windowWeeks` weeks from it (row 17).
+    communityStartDates: z.record(z.string().min(1).max(40), isoDate).optional(),
+    windowWeeks: z.number().int().min(1).max(52).optional(),
     firstOrderPct: z.number().min(0).max(50).optional(),
     secondOrderWithinDays: z.number().int().min(1).max(60).optional(),
     secondOrderThresholdPaise: z.number().int().min(0).max(10_000_000).optional(),
     secondOrderPct: z.number().min(0).max(50).optional(),
     secondOrderCapPaise: z.number().int().min(0).max(1_000_000).optional(),
     secondOrderLowPct: z.number().min(0).max(50).optional(),
+    freeItemEnabled: z.boolean().optional(),
+    freeItemProductId: z.string().min(1).max(60).nullable().optional(),
+    freeItemQuantity: z.number().positive().max(100).optional(),
+    popupEnabled: z.boolean().optional(),
+    bannerEnabled: z.boolean().optional(),
+    deliveredPushEnabled: z.boolean().optional(),
   }),
   reminders: z.object({
     enabled: z.boolean().optional(),
@@ -1097,9 +1136,59 @@ const SETTINGS_SCHEMAS = {
     title: z.string().trim().min(3).max(60).optional(),
     body: z.string().trim().min(3).max(160).optional(),
   }),
+  // Cut-off reminders at lunch, evening snack and before dinner (Build List row 22).
+  cutoffReminders: z.object({
+    enabled: z.boolean().optional(),
+    slots: z
+      .array(
+        z.object({
+          key: z.enum(/** @type {[string, ...string[]]} */ (SLOT_KEYS)),
+          enabled: z.boolean(),
+          time: hhmm,
+          title: z.string().trim().min(3).max(60),
+          body: z.string().trim().min(3).max(200),
+        }),
+      )
+      .length(SLOT_KEYS.length)
+      .optional(),
+    maxPerDay: z.number().int().min(1).max(10).optional(),
+    quietFrom: hhmm.optional(),
+    quietTo: hhmm.optional(),
+    ignoredDays: z.number().int().min(0).max(30).optional(),
+    lastOnlySlot: z.enum(/** @type {[string, ...string[]]} */ (SLOT_KEYS)).optional(),
+    includeOffer: z.boolean().optional(),
+    whatsappEnabled: z.boolean().optional(),
+    whatsappTime: hhmm.optional(),
+    whatsappMaxPerWeek: z.number().int().min(0).max(7).optional(),
+    graceMinutes: z.number().int().min(5).max(180).optional(),
+  }),
+  // "Your days" — tomorrow's basket (Build List row 9).
+  tomorrowBasket: z.object({
+    enabled: z.boolean().optional(),
+    homeCard: z.boolean().optional(),
+    pushEnabled: z.boolean().optional(),
+    pushTime: hhmm.optional(),
+  }),
   report: z.object({ capacityKgPerMorning: z.number().min(1).max(100000).optional() }),
   sourceQuestion: z.object({
     required: z.boolean().optional(),
+    options: z
+      .array(
+        z.object({
+          key: z
+            .string()
+            .regex(/^[A-Z][A-Z0-9_]{1,19}$/, 'Answer keys are 2–20 capital letters, digits or _.'),
+          label: z.string().trim().min(2).max(60),
+          enabled: z.boolean().optional(),
+        }),
+      )
+      .min(1)
+      .max(12)
+      .optional(),
+  }),
+  // Rapture7 Build List row 25: "Where do you buy vegetables today?" — on/off and its answers.
+  currentSource: z.object({
+    enabled: z.boolean().optional(),
     options: z
       .array(
         z.object({
@@ -1124,6 +1213,48 @@ const SETTINGS_SCHEMAS = {
     countdown: z.boolean().optional(),
     countdownHours: z.number().int().min(1).max(24).optional(),
     repeatBasket: z.boolean().optional(),
+  }),
+  // Rapture7 row 8: a child's share of an adult portion in a family meal plan.
+  planner: z.object({
+    childPortion: z
+      .number()
+      .min(CHILD_PORTION_MIN, 'A child’s portion is between 0.3 and 1 of an adult’s.')
+      .max(CHILD_PORTION_MAX, 'A child’s portion is between 0.3 and 1 of an adult’s.')
+      .optional(),
+  }),
+  // Community leaderboard (WP-17): threshold, switches and the gift for each place.
+  leaderboard: z.object({
+    enabled: z.boolean().optional(),
+    unlockAt: z.number().int().min(1).max(10000).optional(),
+    unlockBasis: z.enum(['REGISTERED', 'ORDERING']).optional(),
+    topN: z.number().int().min(3).max(50).optional(),
+    hiddenRows: z.enum(['ANONYMOUS', 'OMIT']).optional(),
+    towerBoard: z.boolean().optional(),
+    compareBoard: z.boolean().optional(),
+    rewardEveryone: z.boolean().optional(),
+    giftFirst: z.string().trim().max(60).optional(),
+    giftSecond: z.string().trim().max(60).optional(),
+    giftThird: z.string().trim().max(60).optional(),
+  }),
+  // Build List row 4: reusable bags on/off, and how many bags the stepper starts at.
+  bags: z.object({
+    enabled: z.boolean().optional(),
+    defaultPerOrder: z.number().int().min(0).max(BAG_MAX).optional(),
+  }),
+  // Build List row 5: the reasons asked for whenever money (or a replacement) goes back.
+  refundReasons: z.object({
+    options: z
+      .array(
+        z.object({
+          key: z.string().regex(REASON_KEY, 'Reason keys are 2–24 capital letters, digits or _.'),
+          label: z.string().trim().min(2).max(60),
+          enabled: z.boolean().optional(),
+          noteRequired: z.boolean().optional(),
+        }),
+      )
+      .min(1)
+      .max(20)
+      .optional(),
   }),
 };
 
@@ -1154,12 +1285,45 @@ adminBusinessRouter.put(
     const next = { ...current, ...r.data };
     if (req.params.name === 'launchOffer' && next.endDate < next.startDate)
       throw fail(422, 'VALIDATION', 'The offer ends before it starts.');
-    if (req.params.name === 'sourceQuestion' && r.data.options) {
+    if (req.params.name === 'launchOffer' && r.data.communityStartDates)
+      for (const id of Object.keys(r.data.communityStartDates))
+        if (!getCommunity(id))
+          throw fail(422, 'VALIDATION', 'One of those communities does not exist.');
+    if (req.params.name === 'launchOffer' && next.freeItemEnabled) {
+      const p = next.freeItemProductId ? getProduct(next.freeItemProductId) : null;
+      if (!p)
+        throw fail(422, 'VALIDATION', 'Choose the product to give free with the first order.');
+    }
+    if (req.params.name === 'cutoffReminders' && r.data.slots) {
+      const keys = r.data.slots.map((x) => x.key);
+      if (new Set(keys).size !== keys.length)
+        throw fail(422, 'VALIDATION', 'Each reminder time can appear once.');
+    }
+    if (
+      (req.params.name === 'sourceQuestion' || req.params.name === 'currentSource') &&
+      r.data.options
+    ) {
       const keys = r.data.options.map((o) => o.key);
       if (new Set(keys).size !== keys.length)
         throw fail(422, 'VALIDATION', 'Two answers share a key.');
       if (!r.data.options.some((o) => o.enabled !== false))
         throw fail(422, 'VALIDATION', 'Keep at least one answer switched on.');
+    }
+    if (req.params.name === 'refundReasons' && r.data.options) {
+      const keys = r.data.options.map((o) => o.key);
+      if (new Set(keys).size !== keys.length)
+        throw fail(422, 'VALIDATION', 'Two reasons share a key.');
+      if (!r.data.options.some((o) => o.enabled !== false))
+        throw fail(422, 'VALIDATION', 'Keep at least one reason switched on.');
+      // A key the reports already group by stays: switch it off instead of deleting it.
+      const gone = [...usedReasonKeys()].filter((k) => !keys.includes(k));
+      if (gone.length)
+        throw fail(
+          422,
+          'REASON_IN_USE',
+          `“${reasonLabel(gone[0])}” has been used on a refund, so it cannot be removed. Switch it off instead.`,
+          { keys: gone },
+        );
     }
     // Checked, valid, and exactly what is already saved: not a change of settings.
     if (changesNothing(current, r.data)) return res.json({ settings: current, unchanged: true });
@@ -1312,6 +1476,19 @@ adminBusinessRouter.get(
           columns: col(Object.keys(rows.orders[0] || { order_number: '' })),
           rows: rows.orders,
           filter: true,
+        },
+        // Build List row 5: what went back and why, by the reason the operator picked.
+        {
+          name: 'Refunds by reason',
+          columns: [
+            { header: 'reason', key: 'label', width: 30 },
+            { header: 'times', key: 'count', width: 10 },
+            { header: 'refunds', key: 'refunds', width: 10 },
+            { header: 'replacements', key: 'replacements', width: 14 },
+            { header: 'orders', key: 'orders', width: 10 },
+            { header: 'amount (₹)', key: 'amount', width: 14 },
+          ],
+          rows: r.refunds.reasons.byReason.map((x) => ({ ...x, amount: x.amountPaise / 100 })),
         },
         {
           name: 'Customers',
@@ -1556,29 +1733,26 @@ adminBusinessRouter.delete(
   }),
 );
 
-// The 5 PM reminder: who it would reach now, and sending today's straight away.
+// Cut-off reminders: who a reminder would reach now, and sending one slot straight away.
 adminBusinessRouter.get(
   '/business/reminders/preview',
   asyncHandler(async (_req, res) => {
-    const s = getSettings('reminders');
-    const today = new Date(Date.now() + 330 * 60e3).toISOString().slice(0, 10);
-    res.json({
-      ...reminderAudience(),
-      title: s.title,
-      body: s.body,
-      sentToday: !!getOps('reminder', `auto-${today}`),
-    });
+    const s = reminderSettings();
+    res.json({ ...reminderAudience(), slots: s.slots });
   }),
 );
 
 adminBusinessRouter.post(
   '/business/reminders/send-now',
+  validateBody(
+    z.object({ slot: z.enum(/** @type {[string, ...string[]]} */ (SLOT_KEYS)).default('tea') }),
+  ),
   asyncHandler(async (req, res) => {
-    const today = new Date(Date.now() + 330 * 60e3).toISOString().slice(0, 10);
-    if (getOps('reminder', `auto-${today}`) && req.query.again !== '1')
-      throw fail(409, 'ALREADY_SENT', 'Today’s reminder has already gone out.');
-    const sent = await runCutoffReminder(Date.now(), { force: true });
-    await recordAction({ staff: req.staff, action: 'REMINDER_SENT_NOW', details: { sent } });
-    res.json({ sent });
+    const slot = req.body.slot;
+    if (getOps('reminder', `auto-${todayISO()}-${slot}`))
+      throw fail(409, 'ALREADY_SENT', 'That reminder has already gone out today.');
+    const sent = await runReminderSlot(slot, Date.now(), { force: true });
+    await recordAction({ staff: req.staff, action: 'REMINDER_SENT_NOW', details: { slot, sent } });
+    res.json({ sent, slot });
   }),
 );

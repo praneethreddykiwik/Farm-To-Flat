@@ -40,7 +40,7 @@ import { hydrateDemand } from './demand-store.js';
 import { hydrate, hydrateOrders, enableOrderPersistence } from './store.js';
 import { IS_PROD } from './lib/env.js';
 import { hydrateStaff } from './access-store.js';
-import { releaseLeadership, startLeaderLease } from './lib/leader.js';
+import { isLeader, releaseLeadership, startLeaderLease } from './lib/leader.js';
 import { hydrateCustomerData, mergeMealLogBackups } from './customer-store.js';
 
 // public
@@ -64,11 +64,13 @@ import { mealsRouter } from './routes/meals.js';
 import { demandRouter } from './routes/demand.js';
 import { growthRouter } from './routes/growth.js';
 import { eventsRouter, linksRouter } from './routes/events.js';
+import { nudgesRouter } from './routes/nudges.js';
 // Side-effect import: starts the 10-minute gateway reconciliation pass. The third leg, after the
 // client callback and the webhook — the one that notices when neither of those happened.
 import './lib/reconcile.js';
 // admin (operator)
 import { adminAuth, adminAuthorize } from './routes/admin/auth.js';
+import { viewerMask } from './lib/viewer-mask.js';
 import { adminProductsRouter } from './routes/admin/products.js';
 import { adminCommunitiesRouter } from './routes/admin/communities.js';
 import { adminDemandRouter } from './routes/admin/demand.js';
@@ -88,6 +90,10 @@ import { ticketsRouter, adminTicketsRouter } from './routes/tickets.js';
 import { adminChargesRouter } from './routes/admin/charges.js';
 import { adminEmailsRouter } from './routes/admin/admin-emails.js';
 import { adminBusinessRouter } from './routes/admin/business.js';
+import { adminLeaderboardRouter } from './routes/admin/leaderboard.js';
+import { leaderboardRouter } from './routes/leaderboard.js';
+import { startLeaderboardMonthEnd } from './lib/leaderboard.js';
+import { adminBagsRouter } from './routes/admin/bags.js';
 import { adminManageRouter } from './routes/admin/manage.js';
 import { listOps, loadOps, startOpsRecheck } from './ops-store.js';
 import { startDeletionSweep } from './lib/account-deletion.js';
@@ -364,7 +370,9 @@ app.use(`${v1}/ai`, requireAuth, aiRouter);
 app.use(`${v1}/meals`, requireAuth, mealsRouter);
 app.use(`${v1}/demand`, requireAuth, demandRouter);
 app.use(`${v1}/growth`, requireAuth, growthRouter);
+app.use(`${v1}/leaderboard`, requireAuth, leaderboardRouter);
 app.use(`${v1}/events`, requireAuth, eventsRouter);
+app.use(`${v1}/nudges`, requireAuth, nudgesRouter); // the caller's own offer, reminders, tomorrow's basket
 // public: anonymous scan counts for /go links — a phone opens a link a few times at most, so a tight
 // per-IP ceiling keeps the counts honest without touching real use.
 app.use(
@@ -382,6 +390,8 @@ app.use(`${v1}/admin/auth`, adminAuthPublicRouter);
 const admin = express.Router();
 admin.use(adminAuth);
 admin.use(adminAuthorize); // per-route role check — any staff is NOT full admin
+// View only (the launch agency): every answer leaves with names, numbers and flats hidden.
+admin.use(viewerMask);
 // Bodies are read only once the operator is known (review #26): 8 MB for a product photograph,
 // 1 MB for everything else in the console.
 admin.use('/products/upload-image', json8mb);
@@ -403,6 +413,8 @@ admin.use(adminSupportRouter);
 admin.use(adminChargesRouter);
 admin.use(adminEmailsRouter);
 admin.use(adminBusinessRouter);
+admin.use(adminLeaderboardRouter);
+admin.use(adminBagsRouter);
 admin.use(adminManageRouter);
 admin.use(adminTicketsRouter);
 app.use(`${v1}/admin`, admin);
@@ -513,10 +525,12 @@ async function hydrateOnce() {
   if (!IS_TEST_ENV) {
     // Accounts whose 60-day deletion grace period has ended are erased by this hourly sweep.
     startDeletionSweep();
-    // The 5 PM cut-off reminder — off until switched on in the admin.
+    // Cut-off reminders at 1, 5 and 8 PM, the WhatsApp last call, tomorrow's-basket push (admin).
     startCutoffReminders();
     // App Store and Google Play reviews, hourly. Does nothing for a store with no key.
     startStoreReviewSync();
+    // Community leaderboard: last month's winners on the 1st (IST), waiting for approval.
+    startLeaderboardMonthEnd(isLeader);
     // A log line of record counts and memory, so growth is visible before it is an outage.
     startMemoryLog();
   }

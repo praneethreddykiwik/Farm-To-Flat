@@ -6,6 +6,7 @@
 import { useMemo, useState } from 'react';
 import { useResource, usePager, toast } from '../lib/useApi.js';
 import { api } from '../lib/api.js';
+import { viewOnlyNow } from '../lib/nav-access.js';
 import { ErrorNote, Pager, TableSkeleton, Thumb } from '../components/ui.jsx';
 import { IconCheck } from '../components/icons.jsx';
 import { inr, num, toPaise, toRupees, unitWord } from '../lib/format.js';
@@ -175,6 +176,7 @@ export function Pricing() {
                         </td>
                         <td>
                           <input
+                            disabled={viewOnlyNow()}
                             className="field__input"
                             style={{ padding: '7px 10px', width: 84, minWidth: 84 }}
                             type="number"
@@ -188,6 +190,7 @@ export function Pricing() {
                         </td>
                         <td>
                           <input
+                            disabled={viewOnlyNow()}
                             className="field__input"
                             style={{ padding: '7px 10px', width: 84, minWidth: 84 }}
                             type="number"
@@ -211,6 +214,7 @@ export function Pricing() {
                         </td>
                         <td>
                           <button
+                            data-write
                             className="btn btn--accent btn--sm"
                             disabled={!dirty || savingId === p.id}
                             onClick={() => save(p)}

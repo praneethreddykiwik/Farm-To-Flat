@@ -7,6 +7,7 @@
 import { useState } from 'react';
 import { confirmAsk, toast, useResource } from '../lib/useApi.js';
 import { api } from '../lib/api.js';
+import { viewOnlyNow } from '../lib/nav-access.js';
 import { ErrorNote, TableSkeleton } from '../components/ui.jsx';
 import { IconPlus, IconTicket, IconTrash } from '../components/icons.jsx';
 import { inr, noLead, num, toPaise } from '../lib/format.js';
@@ -115,7 +116,7 @@ export function Coupons() {
       </header>
 
       {/* create coupon */}
-      <div className="glass card reveal">
+      <div data-write className="glass card reveal">
         <div className="card__head">
           <h2 className="card__title">Create a coupon</h2>
         </div>
@@ -326,10 +327,16 @@ export function Coupons() {
                   </div>
                 </div>
                 <div className="hstack" style={{ gap: 6 }}>
-                  <button className="chip" onClick={() => toggleActive(c)} title="Toggle active">
+                  <button
+                    disabled={viewOnlyNow()}
+                    className="chip"
+                    onClick={() => toggleActive(c)}
+                    title="Toggle active"
+                  >
                     {c.isActive ? 'Active' : 'Inactive'}
                   </button>
                   <button
+                    data-write
                     className="btn btn--ghost btn--icon"
                     onClick={() => remove(c)}
                     style={{ color: 'var(--tomato)' }}

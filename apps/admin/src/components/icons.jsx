@@ -227,6 +227,14 @@ export const IconStar = (p) => (
     <path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z" />
   </S>
 );
+/** Trophy — the community leaderboard. */
+export const IconTrophy = (p) => (
+  <S {...p}>
+    <path d="M8 4h8v5a4 4 0 0 1-8 0z" />
+    <path d="M8 6H5a2 2 0 0 0 0 4h3.3M16 6h3a2 2 0 0 1 0 4h-3.3" />
+    <path d="M12 13v4M8.5 21h7M9.5 17h5v4h-5z" />
+  </S>
+);
 export const IconPrint = (p) => (
   <S {...p}>
     <path d="M7 9V3h10v6" />
