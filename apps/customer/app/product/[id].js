@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useRef } from 'react';
-import { Dimensions, StyleSheet, View } from 'react-native';
+import { Dimensions, PixelRatio, StyleSheet, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -45,6 +45,9 @@ import { track } from '../../src/lib/tracking';
 
 const { width: W } = Dimensions.get('window');
 const HERO = W * 1.05;
+// The hero is a 3:2 photo cropped to fill a W x 1.05W area, so it is drawn ~1.6x the screen wide.
+// Ask for that many device pixels (snapped up to the 1536 px originals) so it stays sharp.
+const HERO_PX = PixelRatio.getPixelSizeForLayoutSize(HERO * 1.5);
 const UNIT_SUFFIX = {
   KG: 'per kg',
   BUNCH: 'per bunch',
@@ -105,7 +108,7 @@ export default function ProductDetail() {
             blurhash: product.blurhash,
             tint: product.tint,
             name: product.name,
-            renderWidth: 960,
+            renderWidth: HERO_PX,
           });
         });
       setQuantity(next, { pulse: !flies });
@@ -195,7 +198,7 @@ export default function ProductDetail() {
           name={label}
           radius={0}
           priority="high"
-          renderWidth={960}
+          renderWidth={HERO_PX}
           recyclingKey={product.id}
         />
         <LinearGradient
