@@ -9,6 +9,8 @@ import Animated, { FadeInDown, FadeOut, LinearTransition } from 'react-native-re
 import {
   ArrowLeft,
   Bell,
+  Clock,
+  ListChecks,
   BellRing,
   ChevronRight,
   Leaf,
@@ -35,6 +37,8 @@ import {
   useGetDemandSubscriptionsQuery,
   useGetSupportQuery,
   useRegisterDeviceMutation,
+  useGetNudgesQuery,
+  useSetNudgePrefsMutation,
   useRemoveDemandSubscriptionMutation,
   useSetDefaultAddressMutation,
   useUpdateMeMutation,
@@ -217,6 +221,19 @@ export default function Profile() {
   // sign-in as a brand-new customer and were asked for your community and address again, with your
   // orders left on the old number.
   const changeMobile = () => router.push('/change-mobile');
+
+  const { data: nudgeData } = useGetNudgesQuery();
+  const nudgePrefs = nudgeData?.prefs || null;
+  const [setNudgePrefs, { isLoading: savingPrefs }] = useSetNudgePrefsMutation();
+  // Only the server's answer moves the switch: a save that failed says so and leaves it as it was.
+  const saveNudgePref = async (patch) => {
+    try {
+      await setNudgePrefs(patch).unwrap();
+      dispatch(showToast({ title: t('savedToast', lang), tone: 'success' }));
+    } catch {
+      dispatch(showToast({ title: t('prefSaveFailed', lang), tone: 'error' }));
+    }
+  };
 
   const togglePush = async (v) => {
     setPush(v);
@@ -536,6 +553,38 @@ export default function Profile() {
                 value={push}
                 onValueChange={togglePush}
                 disabled={busy}
+                trackColor={{ true: colors.leaf, false: 'rgba(14,27,20,0.15)' }}
+                thumbColor={colors.white}
+              />
+            }
+          />
+          {/* Rapture7 rows 9 and 22: mute the cut-off reminders; turn "tomorrow's basket" back on.
+              Saved on the server, which is what decides who gets a reminder. */}
+          <Row
+            icon={<Clock size={18} color={colors.ink} />}
+            label={t('prefReminders', lang)}
+            value={t('prefRemindersHint', lang)}
+            lines={2}
+            right={
+              <Switch
+                value={!nudgePrefs?.remindersMuted}
+                onValueChange={(v) => saveNudgePref({ remindersMuted: !v })}
+                disabled={!nudgePrefs || savingPrefs}
+                trackColor={{ true: colors.leaf, false: 'rgba(14,27,20,0.15)' }}
+                thumbColor={colors.white}
+              />
+            }
+          />
+          <Row
+            icon={<ListChecks size={18} color={colors.ink} />}
+            label={t('prefTomorrow', lang)}
+            value={t('prefTomorrowHint', lang)}
+            lines={2}
+            right={
+              <Switch
+                value={!nudgePrefs?.tomorrowBasketOff}
+                onValueChange={(v) => saveNudgePref({ tomorrowBasketOff: !v })}
+                disabled={!nudgePrefs || savingPrefs}
                 trackColor={{ true: colors.leaf, false: 'rgba(14,27,20,0.15)' }}
                 thumbColor={colors.white}
               />

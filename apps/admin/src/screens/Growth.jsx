@@ -665,6 +665,8 @@ const REF_LABEL = {
 const REF_REASON = {
   INVITER_GONE: 'The inviter deleted their account',
   MONTHLY_CAP: 'The inviter reached this month’s limit',
+  BELOW_MINIMUM: 'The first order was below the referral minimum',
+  FIRST_ORDER_CANCELLED: 'The invited first order was cancelled',
 };
 const person = (p) =>
   p?.name || p?.mobileMasked ? (

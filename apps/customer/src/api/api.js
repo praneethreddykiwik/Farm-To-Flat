@@ -26,6 +26,7 @@ export const api = createApi({
     'Waitlist',
     'Review',
     'Tickets',
+    'Nudges',
   ],
   endpoints: (b) => ({
     // ---- auth ----
@@ -436,6 +437,22 @@ export const api = createApi({
       query: (body) => ({ url: '/growth/community-requests', method: 'POST', body }),
       invalidatesTags: ['Waitlist'],
     }),
+    // ---- Rapture7 rows 9, 10, 22 (9 Dec 2026): second-order offer, reminder mute, tomorrow's
+    // basket. The server alone decides the offer; the app only shows what comes back.
+    getNudges: b.query({ query: () => '/nudges', providesTags: ['Nudges', 'Orders'] }),
+    offerPopupSeen: b.mutation({
+      query: () => ({ url: '/nudges/offer-popup-seen', method: 'POST', body: {} }),
+      invalidatesTags: ['Nudges'],
+    }),
+    setNudgePrefs: b.mutation({
+      query: (body) => ({ url: '/nudges/prefs', method: 'PUT', body }),
+      invalidatesTags: ['Nudges'],
+    }),
+    getTomorrowBasket: b.query({
+      query: (/** @type {string|undefined} */ date) =>
+        `/nudges/tomorrow-basket${date ? `?date=${encodeURIComponent(date)}` : ''}`,
+      providesTags: ['Nudges', 'Orders'],
+    }),
     getReview: b.query({
       query: (orderId) => `/orders/${orderId}/review`,
       providesTags: (_r, _e, id) => [{ type: 'Review', id }],
@@ -448,6 +465,11 @@ export const api = createApi({
 });
 
 export const {
+  useGetNudgesQuery,
+  useOfferPopupSeenMutation,
+  useSetNudgePrefsMutation,
+  useGetTomorrowBasketQuery,
+  useLazyGetTomorrowBasketQuery,
   useGetDeletionStatusQuery,
   useRequestDeletionCodeMutation,
   useConfirmDeletionMutation,

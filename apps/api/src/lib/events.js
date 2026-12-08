@@ -51,6 +51,11 @@ export const EVENT_NAMES = {
   plan_generated: 'client',
   plan_scheduled: 'client',
   meal_logged: 'server',
+  // Rapture7 Build List rows 9 and 10 (Tracking Event List rows 33–35, 9 Dec 2026). 'client' so the
+  // app may send them; the server also records the push versions itself.
+  tomorrow_basket_prompt_sent: 'client',
+  tomorrow_basket_action: 'client',
+  offer_reminder_shown: 'client',
 };
 
 export const CLIENT_EVENTS = Object.keys(EVENT_NAMES).filter((n) => EVENT_NAMES[n] === 'client');

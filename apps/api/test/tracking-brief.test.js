@@ -17,8 +17,8 @@ const { getOrder, updatePaymentSettings } = await import('../src/store.js');
 const { getWallet } = await import('../src/customer-store.js');
 const { listEvents } = await import('../src/lib/events.js');
 const { parseReferrer } = await import('../src/routes/growth.js');
-const { runCutoffReminder } = await import('../src/lib/reminders.js');
-const { todayISO } = await import('../src/lib/dates.js');
+const { runReminderSlot } = await import('../src/lib/reminders.js');
+const { istInstantMs, todayISO } = await import('../src/lib/dates.js');
 
 const auth = (t) => ({ Authorization: `Bearer ${t}` });
 const A = '/api/v1/admin';
@@ -377,9 +377,10 @@ describe('counter sessions, the Friday report and the events viewer', () => {
   });
 });
 
-describe('the 5 PM cut-off reminder', () => {
-  it('is off by default, and skips households that already ordered for tomorrow', async () => {
-    expect(await runCutoffReminder(Date.now())).toBe(0); // off
+describe('the cut-off reminders', () => {
+  it('send nothing before a slot is due, and skip households that already ordered for tomorrow', async () => {
+    // Lunch is due at 13:00 IST: at 10:00 nothing goes, and nothing is marked as sent.
+    expect(await runReminderSlot('lunch', istInstantMs(todayISO(), '10:00'))).toBe(0);
     const ordered = await shopper();
     const idle = await shopper();
     for (const s of [ordered, idle])
@@ -391,7 +392,7 @@ describe('the 5 PM cut-off reminder', () => {
     expect(o.status).toBe(201);
     const tomorrowOrder = getOrder(o.body.order.id).deliveryDate;
 
-    await runCutoffReminder(Date.now(), { force: true });
+    await runReminderSlot('tea', Date.now(), { force: true });
     const sentTo = new Set(evs('cutoff_reminder_sent').map((e) => e.customerId));
     expect(sentTo.has(idle.id)).toBe(true);
     // the reminder looks at tomorrow's orders; only assert the skip when the order is for tomorrow

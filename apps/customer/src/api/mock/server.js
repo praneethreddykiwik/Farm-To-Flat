@@ -22,6 +22,7 @@ import { addDaysISO, todayISO, weekdayOf } from '../../lib/dates';
 import { shortId } from '../../lib/ids';
 import { handleMeals, resetMockMeals } from './meals';
 import { handlePlaces, mockGeo, resetMockPlaces } from './places';
+import { handleNudges, resetMockNudges } from './nudges';
 
 const DEV_OTP = '123456';
 const LATENCY_MS = [180, 420];
@@ -88,6 +89,7 @@ function persist() {
 /** Test/dev helper: wipe persisted mock state. */
 export function resetMockState() {
   resetMockMeals();
+  resetMockNudges();
   resetMockPlaces();
   state.customer = null;
   state.addresses = [];
@@ -1257,6 +1259,10 @@ async function route(method, path, body, headers = {}) {
   // growth (17 Nov 2026 review) — invites, codes, waitlist, ratings. In-memory only.
   const growth = handleGrowth(method, p, query, body);
   if (growth) return growth;
+
+  // Rapture7 rows 9, 10, 22: second-order offer, reminder mute, tomorrow's basket
+  const nudges = handleNudges(method, p, query, body, state);
+  if (nudges) return nudges;
 
   // meal tracking — its own file, it is a small world of its own
   const meals = handleMeals(method, p, query, body);

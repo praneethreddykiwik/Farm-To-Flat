@@ -843,6 +843,9 @@ export const COMMUNITIES = [
   },
 ];
 
+// TEST FIXTURES ONLY (9 Dec 2026): these three are the test coupons the approved launch offer
+// replaces (Build List row 17). They are kept for local runs and the test suite, which use them, and
+// are no longer written to a real database by prisma/seed.mjs.
 export const COUPONS = [
   {
     code: 'FARM-WELCOME',

@@ -767,6 +767,11 @@ function OfferSettings() {
         <LaunchOffer s={offer.data.settings} onSaved={offer.reload} />
         <Capacity s={rep.data.settings} onSaved={rep.reload} />
       </div>
+      <OfferExtras
+        key={JSON.stringify(offer.data.settings)}
+        s={offer.data.settings}
+        onSaved={offer.reload}
+      />
       <MoreSettings />
     </div>
   );
@@ -983,6 +988,184 @@ function LaunchOffer({ s, onSaved }) {
         </button>
       </div>
     </Card>
+  );
+}
+
+/**
+ * The rest of the approved offer (Build List rows 10 and 17): its dates per community (six weeks
+ * from each community's launch), the first order's free item, and how the second-order offer is
+ * shown in the app. Every number the app shows comes from these settings, via the server.
+ */
+function OfferExtras({ s, onSaved }) {
+  const communities = useResource('/admin/communities');
+  const products = useResource('/admin/products');
+  const [dates, setDates] = useState(() => ({ ...(s.communityStartDates || {}) }));
+  const [weeks, setWeeks] = useState(String(s.windowWeeks ?? 6));
+  const [gift, setGift] = useState({
+    productId: s.freeItemProductId || '',
+    quantity: String(s.freeItemQuantity ?? 1),
+  });
+  const [busy, setBusy] = useState(false);
+  const send = async (body) => {
+    setBusy(true);
+    await saveSettings('launchOffer', body, onSaved);
+    setBusy(false);
+  };
+  const list = communities.data?.communities || [];
+  const sellable = (products.data?.products || []).filter((p) => p.isActive !== false);
+  const cleanDates = Object.fromEntries(Object.entries(dates).filter(([, v]) => !!v));
+  const datesSame =
+    JSON.stringify(cleanDates) === JSON.stringify(s.communityStartDates || {}) &&
+    Number(weeks) === Number(s.windowWeeks ?? 6);
+  const saveDates = () => {
+    const n = Number(weeks);
+    if (!Number.isInteger(n) || n < 1 || n > 52)
+      return toast('“Weeks from launch” must be a whole number from 1 to 52.', 'err');
+    return send({ communityStartDates: cleanDates, windowWeeks: n });
+  };
+  const giftSame =
+    gift.productId === (s.freeItemProductId || '') &&
+    Number(gift.quantity) === Number(s.freeItemQuantity ?? 1);
+  const saveGift = () => {
+    const q = Number(gift.quantity);
+    if (!gift.productId) return toast('Choose the product to give free.', 'err');
+    if (!(q > 0 && q <= 100))
+      return toast('The free quantity must be more than 0, up to 100.', 'err');
+    return send({ freeItemProductId: gift.productId, freeItemQuantity: q });
+  };
+  const toggle = (key, label) => (
+    <label className="hstack" style={{ gap: 8 }}>
+      <input
+        type="checkbox"
+        checked={s[key] !== false}
+        disabled={viewOnlyNow() || busy}
+        onChange={(e) => send({ [key]: e.target.checked })}
+      />
+      <span>{label}</span>
+    </label>
+  );
+  return (
+    <div className="grid-2 grid-2--even">
+      <Card
+        title="Offer dates per community"
+        hint="A community with a launch date gets the offer for the set number of weeks from that date. A community left empty uses the dates on the Launch offer card."
+      >
+        <div className="vstack" style={{ gap: 10 }}>
+          <label className="field">
+            <span className="field__label">Weeks from launch</span>
+            <input
+              disabled={viewOnlyNow()}
+              type="number"
+              min="1"
+              max="52"
+              className="field__input"
+              value={weeks}
+              onChange={(e) => setWeeks(e.target.value)}
+            />
+            <span className="field__hint">1 to 52 weeks, a whole number (approved: 6)</span>
+          </label>
+          {communities.error ? (
+            <ErrorNote error={communities.error} onRetry={communities.reload} />
+          ) : !communities.data ? (
+            <TableSkeleton rows={3} />
+          ) : list.length === 0 ? (
+            <span className="muted">No communities yet.</span>
+          ) : (
+            list.map((c) => (
+              <label key={c.id} className="hstack" style={{ gap: 8, flexWrap: 'wrap' }}>
+                <span style={{ flex: 1, minWidth: 160 }}>{c.name}</span>
+                <input
+                  disabled={viewOnlyNow()}
+                  type="date"
+                  className="field__input"
+                  style={{ width: 170 }}
+                  value={dates[c.id] || ''}
+                  aria-label={`Launch date for ${c.name}`}
+                  onChange={(e) => setDates((d) => ({ ...d, [c.id]: e.target.value }))}
+                />
+              </label>
+            ))
+          )}
+          <div className="hstack" style={{ justifyContent: 'flex-end' }}>
+            <button
+              className="btn btn--primary"
+              onClick={saveDates}
+              disabled={busy || datesSame}
+              title={datesSame ? 'Nothing was changed' : undefined}
+            >
+              {busy ? 'Saving…' : 'Save dates'}
+            </button>
+          </div>
+        </div>
+      </Card>
+      <Card
+        title="First-order gift and how the offer is shown"
+        hint="The gift is added to a household’s first order at ₹0 while the offer is on — packed and delivered like any item. If the farm’s day limit for it is reached the order goes without it."
+      >
+        <div className="vstack" style={{ gap: 12 }}>
+          <label className="hstack" style={{ gap: 8 }}>
+            <input
+              type="checkbox"
+              checked={!!s.freeItemEnabled}
+              disabled={viewOnlyNow() || busy || (!s.freeItemProductId && !s.freeItemEnabled)}
+              title={!s.freeItemProductId ? 'Save a product first' : undefined}
+              onChange={(e) => send({ freeItemEnabled: e.target.checked })}
+            />
+            <span>Free item with the first order</span>
+          </label>
+          <div className="hstack" style={{ gap: 8, flexWrap: 'wrap' }}>
+            <label className="field" style={{ flex: 2, minWidth: 180 }}>
+              <span className="field__label">Product</span>
+              <select
+                disabled={viewOnlyNow()}
+                className="field__input"
+                value={gift.productId}
+                onChange={(e) => setGift((g) => ({ ...g, productId: e.target.value }))}
+              >
+                <option value="">Choose…</option>
+                {sellable.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field" style={{ flex: 1, minWidth: 100 }}>
+              <span className="field__label">Quantity</span>
+              <input
+                disabled={viewOnlyNow()}
+                type="number"
+                min="0"
+                step="any"
+                className="field__input"
+                value={gift.quantity}
+                onChange={(e) => setGift((g) => ({ ...g, quantity: e.target.value }))}
+              />
+            </label>
+          </div>
+          <div className="hstack" style={{ justifyContent: 'flex-end' }}>
+            <button
+              className="btn"
+              data-write
+              onClick={saveGift}
+              disabled={busy || giftSame}
+              title={giftSame ? 'Nothing was changed' : undefined}
+            >
+              Save gift
+            </button>
+          </div>
+          {toggle(
+            'popupEnabled',
+            'One-time pop-up after the first order (“10% off your next order…”)',
+          )}
+          {toggle('bannerEnabled', 'Home-screen banner with the days left')}
+          {toggle(
+            'deliveredPushEnabled',
+            'Mention the offer on the first “Delivered” notification',
+          )}
+        </div>
+      </Card>
+    </div>
   );
 }
 

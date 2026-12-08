@@ -102,7 +102,7 @@ export function Insights() {
         <div style={{ opacity: loading ? 0.6 : 1, transition: 'opacity 160ms' }}>
           {tab === 'first' && <FirstOrders a={data.acquisition} />}
           {tab === 'repeat' && <Repeat r={data.repeat} />}
-          {tab === 'routine' && <Routine r={data.routine} onChanged={reload} />}
+          {tab === 'routine' && <Routine r={data.routine} habit={data.habit} onChanged={reload} />}
           {tab === 'promise' && (
             <PromiseTab p={data.promise} reasons={data.delayReasons} onChanged={reload} />
           )}
@@ -702,7 +702,118 @@ function ReminderEffect({ e }) {
   );
 }
 
-function Routine({ r, onChanged }) {
+const SLOT_LABEL = {
+  lunch: 'Lunch (1 PM)',
+  tea: 'Evening snack (5 PM)',
+  evening: 'Before dinner (8 PM)',
+  evening_before: 'Tomorrow’s basket',
+  whatsapp_last_call: 'WhatsApp last call',
+  single: 'Single daily reminder (before Dec 2026)',
+};
+const share = (n, p) => (p == null ? '—' : `${num(n)} (${p}%)`);
+
+/** Row 23: orders within 2 hours of each reminder, by time, channel and community. */
+function ReminderLift({ lift }) {
+  if (!lift) return null;
+  const head = (first) => (
+    <thead>
+      <tr>
+        <th>{first}</th>
+        <th className="num">Households reminded</th>
+        <th className="num">Ordered within {lift.windowHours} h</th>
+        <th className="num">Orders in {lift.windowHours} h</th>
+        <th className="num">Orders per household reminded</th>
+      </tr>
+    </thead>
+  );
+  const cells = (g) => (
+    <>
+      <td className="num">{num(g.reminded)}</td>
+      <td className="num">{share(g.orderedHouseholds, g.orderedPct)}</td>
+      <td className="num">{num(g.orders)}</td>
+      <td className="num">{g.ordersPerReminded == null ? '—' : g.ordersPerReminded}</td>
+    </>
+  );
+  return (
+    <Card
+      title="Reminder lift by time, channel and community"
+      pad={false}
+      hint={`Each household reminded counts once per reminder. “Orders in ${lift.windowHours} h” are the orders those households placed in the ${lift.windowHours} hours after their reminder. An order after a reminder is not proof the reminder caused it.`}
+    >
+      {lift.bySlot.length === 0 ? (
+        <div className="muted" style={{ padding: '12px 20px' }}>
+          No reminder has gone out in this range.
+        </div>
+      ) : (
+        <>
+          <div className="table-wrap">
+            <table className="data">
+              {head('Reminder')}
+              <tbody>
+                {lift.bySlot.map((g) => (
+                  <tr key={g.key}>
+                    <td className="data__name">
+                      {SLOT_LABEL[g.slot] || g.slot} ·{' '}
+                      {g.channel === 'whatsapp' ? 'WhatsApp' : 'App notification'}
+                    </td>
+                    {cells(g)}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="table-wrap">
+            <table className="data">
+              {head('Community')}
+              <tbody>
+                {lift.byCommunity.map((g) => (
+                  <tr key={g.key || 'none'}>
+                    <td className="data__name">{g.communityName}</td>
+                    {cells(g)}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </Card>
+  );
+}
+
+/** D3 and D4 (Build List rows 9 and 10). */
+function HabitMeasures({ h }) {
+  if (!h) return null;
+  const tb = h.tomorrowBasket;
+  const so = h.secondOffer;
+  return (
+    <Card
+      title="Tomorrow’s basket and the second-order offer"
+      hint="Tomorrow’s basket: prompts (the in-app sheet or the evening notification, once per household per evening) followed by an order for that morning. Second-order offer: households shown the offer (Home, pop-up, a reminder or the Delivered notification) that then used it."
+    >
+      <div className="vstack" style={{ gap: 6, fontSize: 14 }}>
+        <div>
+          Tomorrow’s basket prompts that became orders:{' '}
+          <b>
+            {tb.prompts
+              ? `${num(tb.converted)} of ${num(tb.prompts)} (${tb.pct}%)`
+              : 'none shown yet'}
+          </b>
+        </div>
+        <div>
+          Households that used the second-order offer:{' '}
+          <b>
+            {so.shown
+              ? `${num(so.used)} of ${num(so.shown)} shown it (${so.pct}%)`
+              : 'nobody shown it yet'}
+          </b>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+function Routine({ r, habit, onChanged }) {
   const communities = r.communities;
   const nameOf = (id) => communities.find((c) => c.id === id)?.name || 'All communities';
   const [f, setF] = useState({ channel: 'WHATSAPP', communityId: '', note: '', at: '' });
@@ -760,6 +871,8 @@ function Routine({ r, onChanged }) {
         />
       )}
       <ReminderEffect e={r.effect} />
+      <ReminderLift lift={r.effect?.lift} />
+      <HabitMeasures h={habit} />
       <Card title="Log a reminder">
         <div className="field__row" style={{ gridTemplateColumns: '1fr 1fr 1fr' }}>
           <div className="field">
