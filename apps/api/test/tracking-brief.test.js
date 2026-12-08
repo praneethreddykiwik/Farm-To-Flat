@@ -187,9 +187,13 @@ describe('install referrer', () => {
   });
 
   it('records the first tag only, and a counter tag credits the promoter on the first order', async () => {
-    await request(app)
-      .post(`${A}/growth/promoters`)
-      .send({ code: 'TRK01', name: 'Tracker', stall: 'Gate stall' });
+    await request(app).post(`${A}/growth/promoters`).send({
+      code: 'TRK01',
+      name: 'Tracker',
+      stall: 'Gate stall',
+      mobile: '9876501234',
+      communityId: 'com_avatar',
+    });
     const s = await shopper();
     const a = await request(app)
       .post('/api/v1/growth/install-source')

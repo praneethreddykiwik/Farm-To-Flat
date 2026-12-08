@@ -82,8 +82,25 @@ services:
       - key: CORS_ORIGIN # EVERY admin origin, comma-separated — www and bare, each domain
         sync: false
       # AI meal planner: the server calls the provider so the key never ships in the app bundle.
-      # At least ONE of these is required for the "Build my plan" feature (else the route returns 501).
+      # At least ONE key is required for the "Build my plan" feature (else the route returns 501).
+      # With more than one, the next service is tried when the first fails or is over its
+      # allowance (apps/api/src/lib/ai-providers.js). GEMINI_API_KEY is further down this list.
       - key: GROQ_API_KEY
+        sync: false
+      # Optional, all of them. Order to try services in, e.g. "gemini,groq" (default groq first).
+      - key: AI_PROVIDER_ORDER
+        sync: false
+      # A different Gemini model without a deploy, e.g. gemini-3.5-flash-lite.
+      - key: GEMINI_MODEL
+        sync: false
+      # Together AI, or any other service that speaks the OpenAI chat format (https only).
+      - key: TOGETHER_API_KEY
+        sync: false
+      - key: AI_CUSTOM_BASE_URL
+        sync: false
+      - key: AI_CUSTOM_API_KEY
+        sync: false
+      - key: AI_CUSTOM_MODEL
         sync: false
       # Error tracking. Unset means Sentry never initialises and nothing is sent — which is the
       # correct behaviour for a fork or a local run, not a degraded one.

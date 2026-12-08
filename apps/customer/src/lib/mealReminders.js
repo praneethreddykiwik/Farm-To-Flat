@@ -16,22 +16,15 @@
  */
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
+import { coverWithIsland, mealIsland } from './mealIslandNative';
+import { SLOT_ORDER, SLOT_TIMES, slotInstant } from './mealSlots';
 import { CATEGORY } from './notificationRoutes';
 import { t } from './i18n';
 import { deviceLang } from './lang';
 
-export const SLOT_ORDER = ['breakfast', 'lunch', 'snack', 'dinner'];
-
-/** 24h IST clock time per meal slot. All inside 9 am – 9 pm: no reminder ever lands at night. */
-export const SLOT_TIMES = {
-  breakfast: { hour: 9, minute: 0 },
-  lunch: { hour: 13, minute: 30 },
-  snack: { hour: 17, minute: 0 },
-  dinner: { hour: 20, minute: 30 },
-};
+export { SLOT_ORDER, SLOT_TIMES, slotInstant };
 
 const REMINDER_CHANNEL = 'reminders';
-const IST_OFFSET_MIN = 330;
 export const REMINDER_DAYS = 5;
 
 /** Which meals a person who eats `n` times a day should be asked about. */
@@ -41,14 +34,6 @@ export function slotsForMeals(n) {
   if (count === 2) return ['lunch', 'dinner'];
   if (count === 3) return ['breakfast', 'lunch', 'dinner'];
   return ['breakfast', 'lunch', 'snack', 'dinner'];
-}
-
-/** The instant a slot's reminder fires on an IST calendar date. */
-export function slotInstant(dateISO, slot) {
-  const t = SLOT_TIMES[slot];
-  if (!t) return null;
-  const [y, m, d] = dateISO.split('-').map(Number);
-  return new Date(Date.UTC(y, m - 1, d, t.hour, t.minute) - IST_OFFSET_MIN * 60000);
 }
 
 export const reminderId = (dateISO, slot) => `meal_${dateISO}_${slot}`;
@@ -132,16 +117,23 @@ export async function clearMealReminders() {
  * Replace the scheduled meal reminders with the set described by `input` (see planReminders).
  * Never asks for notification permission — that happens once, at sign-in. Never throws.
  * @param {ReminderInput} input
- * @returns {Promise<number>} how many were scheduled
+ * @param {{ island?: boolean }} [opts]  island: this person may get Dynamic Island cards
+ *        (lib/mealIsland.js says who). Off by default, so every other caller is unchanged.
+ * @returns {Promise<number>} how many reminders there are (notifications and cards together)
  */
-export async function armMealReminders(input) {
+export async function armMealReminders(input, { island = false } = {}) {
   try {
     const { status } = await Notifications.getPermissionsAsync();
     if (status !== 'granted') return 0;
     await ensureReminderChannel();
     await clearMealReminders();
     const reminders = planReminders({ ...input, lang: deviceLang() });
+    // iPhone, iOS 26+, super admin: the next few meals go up as Dynamic Island cards instead. A
+    // meal a card answers for gets no notification; any meal whose card could not be put up keeps
+    // its notification. Everywhere else this is an empty set and nothing below changes.
+    const covered = await coverWithIsland(reminders, input, island);
     for (const r of reminders) {
+      if (covered.has(r.id)) continue;
       await Notifications.scheduleNotificationAsync({
         identifier: r.id,
         content: {
@@ -165,6 +157,7 @@ export async function armMealReminders(input) {
 
 /** A meal was logged: its reminder must not fire, and one already showing should go away. */
 export async function settleMealReminder(dateISO, slot) {
+  mealIsland.end(dateISO, slot); // its Dynamic Island card too (does nothing where there is none)
   try {
     await Notifications.cancelScheduledNotificationAsync(reminderId(dateISO, slot)).catch(() => {});
     const shown = await Notifications.getPresentedNotificationsAsync();

@@ -546,7 +546,13 @@ describe('E. words, not stored codes; a retired answer is not a new mistake', ()
       .put(`${A}/business/settings/sourceQuestion`)
       .send({ options: withTemple });
     expect(on.status).toBe(200);
-    await request(app).post(`${A}/growth/promoters`).send({ code: 'SWEEP5A', name: 'Sweep five' });
+    await request(app).post(`${A}/growth/promoters`).send({
+      code: 'SWEEP5A',
+      name: 'Sweep five',
+      stall: 'Gate 1',
+      mobile: '9876501234',
+      communityId: 'com_avatar',
+    });
     const s = await shopper();
     const o = await order(s, { heardFrom: 'SWEEPTEMPLE' });
     expect(o.status).toBe(201);
@@ -738,7 +744,13 @@ describe('H. delivery staff see no more in an answer than in the list', () => {
 
 describe('I. first orders by promoter, from one read of the order book', () => {
   it('still credits each promoter with exactly their orders', async () => {
-    await request(app).post(`${A}/growth/promoters`).send({ code: 'SWEEP9A', name: 'Sweep nine' });
+    await request(app).post(`${A}/growth/promoters`).send({
+      code: 'SWEEP9A',
+      name: 'Sweep nine',
+      stall: 'Gate 1',
+      mobile: '9876501234',
+      communityId: 'com_avatar',
+    });
     const a = await shopper();
     const b = await shopper();
     const oa = await order(a);

@@ -52,6 +52,7 @@ import { useRegisterDeviceMutation } from '../src/api/api';
 import { useReducedMotionSync } from '../src/hooks/useReducedMotion';
 import { useOrderLiveNotification } from '../src/hooks/useOrderLiveNotification';
 import { useOrderIsland } from '../src/hooks/useOrderIsland';
+import { useIslandAnswers } from '../src/hooks/useIslandAnswers';
 import { useMealReminders } from '../src/hooks/useMealReminders';
 import { usePlanSync } from '../src/hooks/usePlanSync';
 import { useAppUpdates } from '../src/hooks/useAppUpdates';
@@ -336,6 +337,7 @@ function Root() {
   useOrderLiveNotification(); // Android: keep the live order card in sync
   useOrderIsland(); // iPhone: "tomorrow's order" in the Dynamic Island (super admin)
   useMealReminders(); // meal-time "snap your plate" reminders, re-armed as the plan and logs change
+  useIslandAnswers(); // iPhone: answers pressed on a Dynamic Island card (meal reminders, super admin)
   usePlanSync(); // the diet plan, calendar and target profile, saved on the server
   useAppUpdates(); // switch on published updates without waiting for a full restart
   const [fontsLoaded, fontError] = /** @type {any} */ (
@@ -419,6 +421,7 @@ function Root() {
           <Stack.Screen name="order/[id]" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="profile" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="meal-checkin" options={{ animation: 'slide_from_right' }} />
+          <Stack.Screen name="island" options={{ animation: 'none' }} />
           {/* Pushed, not presented: iOS will not stack a modal over the basket's form sheet. */}
           <Stack.Screen name="coupon" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="invite" options={{ animation: 'slide_from_right' }} />

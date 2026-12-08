@@ -1,11 +1,14 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
-import { useSelector } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 import { useMealDayQuery } from '../api/api';
 import { selectAuth } from '../features/auth/authSlice';
 import { selectProfile, selectScheduled } from '../features/plan/planSlice';
-import { selectAiVisible } from '../features/role/roleSlice';
+import { selectAiVisible, selectEffectiveRole } from '../features/role/roleSlice';
+import { showToast } from '../features/ui/uiSlice';
 import { addDaysISO, todayISO } from '../lib/dates';
+import { cardToShowNow, mealIslandRoleOk } from '../lib/mealIsland';
+import { mealIsland, onMealIslandAsked } from '../lib/mealIslandNative';
 import {
   REMINDER_DAYS,
   armMealReminders,
@@ -23,11 +26,20 @@ import {
  * Reminders are ON by default once a plan is on the calendar, and can be switched off from the
  * meal-tracking screen (`profile.mealReminders`). Without a plan they stay off unless the customer
  * turns them on, in which case they follow "meals a day" from the profile.
+ *
+ * iPhone (iOS 26 and later), super admin, tracking agreed to: the next few meals are put up as
+ * Dynamic Island cards at their time instead of notifications (lib/mealIsland.js). Everyone else,
+ * and every other phone, gets the notifications exactly as before.
  */
 export function useMealReminders() {
-  const signedIn = useSelector(selectAuth).status === 'signedIn';
+  const dispatch = useDispatch();
+  const status = useSelector(selectAuth).status;
+  const signedIn = status === 'signedIn';
   const enabledFor = useSelector(selectAiVisible) && signedIn; // same audience as the tracker
+  const { role, resolved: roleKnown } = useSelector(selectEffectiveRole);
   const profile = useSelector(selectProfile);
+  // A card's "I had it" is recorded in the tracker, so the tracker must have been agreed to.
+  const island = enabledFor && mealIslandRoleOk(role) && !!profile.trackingConsentAt;
   const scheduled = useSelector(selectScheduled);
   const [tick, setTick] = useState(0);
   const today = todayISO();
@@ -70,14 +82,70 @@ export function useMealReminders() {
   useEffect(() => {
     if (!enabledFor || !wanted) {
       clearMealReminders();
+      // Cards too. Not while the role is still loading at start-up: a card that is up must not
+      // blink away each time the app opens.
+      if (status === 'signedOut' || (signedIn && roleKnown && !enabledFor)) mealIsland.endAll();
+      else if (enabledFor) mealIsland.endWaiting(); // reminders switched off: none to come
       return;
     }
-    armMealReminders({
-      now: new Date(),
-      dates: Array.from({ length: REMINDER_DAYS }, (_, i) => addDaysISO(today, i)),
-      mealsByDate,
-      defaultSlots,
-      logged: { [today]: loggedKey ? loggedKey.split(',') : [] },
-    });
-  }, [enabledFor, wanted, mealsByDate, defaultSlots, loggedKey, today, tick]);
+    armMealReminders(
+      {
+        now: new Date(),
+        dates: Array.from({ length: REMINDER_DAYS }, (_, i) => addDaysISO(today, i)),
+        mealsByDate,
+        defaultSlots,
+        logged: { [today]: loggedKey ? loggedKey.split(',') : [] },
+      },
+      { island },
+    );
+  }, [
+    enabledFor,
+    wanted,
+    island,
+    status,
+    signedIn,
+    roleKnown,
+    mealsByDate,
+    defaultSlots,
+    loggedKey,
+    today,
+    tick,
+  ]);
+
+  // "Show on Dynamic Island" in the tracker: the next meal's card, now.
+  const latest = useRef(/** @type {any} */ (null));
+  useEffect(() => {
+    latest.current = { island, mealsByDate, defaultSlots, loggedKey, today };
+  }, [island, mealsByDate, defaultSlots, loggedKey, today]);
+  useEffect(
+    () =>
+      onMealIslandAsked(async () => {
+        const v = latest.current;
+        if (!v?.island || !mealIsland.supported()) return;
+        const card = cardToShowNow({
+          now: new Date(),
+          dates: Array.from({ length: REMINDER_DAYS }, (_, i) => addDaysISO(v.today, i)),
+          mealsByDate: v.mealsByDate,
+          defaultSlots: v.defaultSlots,
+          logged: { [v.today]: v.loggedKey ? v.loggedKey.split(',') : [] },
+        });
+        const id = card ? await mealIsland.showNow(card) : null;
+        dispatch(
+          showToast(
+            id
+              ? {
+                  title: 'On your Dynamic Island',
+                  message: 'Leave the app to see it. Hold the island to open it.',
+                  tone: 'success',
+                }
+              : {
+                  title: 'Could not show it',
+                  message: 'Check that Live Activities are on for Fooducia in Settings.',
+                  tone: 'neutral',
+                },
+          ),
+        );
+      }),
+    [dispatch],
+  );
 }

@@ -66,6 +66,7 @@ import {
   uploadMealPhoto,
 } from '../lib/storage.js';
 import { isRateLimited } from '../lib/identify.js';
+import { aiReady } from '../lib/ai-providers.js';
 import { shrinkForVision, toDataUrl } from '../lib/vision-image.js';
 
 export const mealsRouter = Router();
@@ -117,10 +118,11 @@ function present(log) {
 
 /** Photo → checked analysis (+ the stored photo's key). Throws the right HTTP failure for each way it can go wrong. */
 async function analysePhoto(req, { imageBase64, contentType }) {
-  const key = process.env.GROQ_API_KEY;
-  if (!key) {
+  if (!aiReady('vision')) {
     // The setting's name is for whoever runs the server, not for the customer holding the phone.
-    console.error('[meals] photo estimate refused: GROQ_API_KEY is not set on the server');
+    console.error(
+      '[meals] photo estimate refused: no AI key with a photo model is set on the server (GROQ_API_KEY or GEMINI_API_KEY)',
+    );
     throw fail(501, 'NOT_IMPLEMENTED', 'Meal photos are not available just now.');
   }
 
@@ -143,7 +145,7 @@ async function analysePhoto(req, { imageBase64, contentType }) {
   let parsed;
   try {
     // The model gets a 640 px copy (lib/vision-image.js); the photo we store stays as it was.
-    parsed = await analyseMealPhoto(key, {
+    parsed = await analyseMealPhoto({
       dataUrl: toDataUrl(await shrinkForVision(buffer, contentType)),
       signal: ac.signal,
     });

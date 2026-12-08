@@ -18,8 +18,16 @@ const { withDangerousMod, withInfoPlist, withXcodeProject } = require('expo/conf
 // Not 'OrderIsland': that is the pod's module name, and two modules with one name overwrite each other.
 const TARGET = 'FooduciaIsland';
 const MIN_IOS = '17.0'; // buttons inside a Live Activity
-const SHARED = ['OrderIslandAttributes.swift', 'OrderIslandIntents.swift'];
-const SOURCES = [...SHARED, 'OrderIslandWidget.swift'];
+// The general card (8 Dec 2026; first used by the meal-time reminder) lives in the same extension:
+// one more attributes type, its answer button and its drawing. What a card says is data from
+// JavaScript, so these files change rarely.
+const SHARED = [
+  'OrderIslandAttributes.swift',
+  'OrderIslandIntents.swift',
+  'IslandCardAttributes.swift',
+  'IslandCardIntents.swift',
+];
+const SOURCES = [...SHARED, 'OrderIslandWidget.swift', 'IslandCardWidget.swift'];
 
 const bundleIdOf = (config) => `${config.ios.bundleIdentifier}.${TARGET}`;
 
@@ -58,6 +66,9 @@ const withFiles = (config) =>
       copy('modules/order-island/apple', 'OrderIslandAttributes.swift');
       copy('targets/order-island', 'OrderIslandIntents.swift');
       copy('targets/order-island', 'OrderIslandWidget.swift');
+      copy('modules/order-island/apple', 'IslandCardAttributes.swift');
+      copy('targets/order-island', 'IslandCardIntents.swift');
+      copy('targets/order-island', 'IslandCardWidget.swift');
       fs.cpSync(
         path.join(root, 'targets/order-island/Assets.xcassets'),
         path.join(out, 'Assets.xcassets'),

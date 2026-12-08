@@ -17,6 +17,10 @@ import {
 // planning half under test needs neither. (vi.mock is hoisted above the imports.)
 vi.mock('expo-notifications', () => ({}));
 vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }));
+// ...and, since 8 Dec 2026, the Dynamic Island card's stand-in, which looks for a native module and
+// the phone's key-value store. Neither exists here; the planning half needs neither.
+vi.mock('expo', () => ({ requireOptionalNativeModule: () => null }));
+vi.mock('../lib/kv', () => ({ KV_KEYS: {}, kv: {} }));
 
 describe('where a notification tap goes', () => {
   it('a meal reminder opens the tracker on that meal', () => {

@@ -116,6 +116,9 @@ export const LIB_STRINGS = {
     libIssueOpen: 'Being reviewed',
     libIssueResolved: 'Resolved',
     libIssueDeclined: 'Declined',
+    // lib/mealIsland.js NOT_YET, shown as a toast from three places (found by tMsg)
+    libNotYet: 'Not yet',
+    libNotYetBody: 'You can log this meal once the day comes.',
   },
 
   hi: {
@@ -213,6 +216,8 @@ export const LIB_STRINGS = {
     libIssueOpen: 'जाँच हो रही है',
     libIssueResolved: 'हल हो गया',
     libIssueDeclined: 'अस्वीकार',
+    libNotYet: 'अभी नहीं',
+    libNotYetBody: 'यह खाना आप उसी दिन दर्ज कर सकेंगे।',
   },
 
   te: {
@@ -313,5 +318,7 @@ export const LIB_STRINGS = {
     libIssueOpen: 'పరిశీలనలో ఉంది',
     libIssueResolved: 'పరిష్కరించబడింది',
     libIssueDeclined: 'తిరస్కరించబడింది',
+    libNotYet: 'ఇంకా కాదు',
+    libNotYetBody: 'ఆ రోజు వచ్చాక ఈ భోజనం నమోదు చేయవచ్చు.',
   },
 };

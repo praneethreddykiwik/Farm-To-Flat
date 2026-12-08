@@ -123,6 +123,23 @@ const PromoterBody = z.object({
   active: z.boolean().optional(),
 });
 
+/**
+ * Stall, mobile and community are needed for every promoter (owner, 8 Dec 2026). The schema above
+ * stays loose so each gap can be answered in words, not "Invalid request".
+ *
+ * `all` checks a whole new promoter. Without it only the boxes that were sent are checked, so a
+ * promoter added before this rule can still be switched on and off, but nobody can blank a box.
+ * @returns {string|null} what is missing, or null
+ */
+export function promoterGap(body, { all = false } = {}) {
+  const sent = (k) => all || Object.prototype.hasOwnProperty.call(body, k);
+  const blank = (v) => v === null || v === undefined || String(v).trim() === '';
+  if (sent('stall') && blank(body.stall)) return 'Enter the stall, e.g. Clubhouse gate, Sunday.';
+  if (sent('mobile') && blank(body.mobile)) return 'Enter the promoter’s mobile number.';
+  if (sent('communityId') && blank(body.communityId)) return 'Choose the community.';
+  return null;
+}
+
 adminBusinessRouter.get(
   '/growth/promoters',
   asyncHandler(async (req, res) => {
@@ -166,9 +183,11 @@ adminBusinessRouter.post(
       );
     if (getOps('promoter', code) || getOps('refCode', code))
       throw fail(409, 'CONFLICT', `The code ${code} is already in use.`);
-    if (req.body.communityId && !getCommunity(req.body.communityId))
+    const gap = promoterGap(req.body, { all: true });
+    if (gap) throw fail(422, 'VALIDATION', gap);
+    if (!getCommunity(req.body.communityId))
       throw fail(422, 'VALIDATION', 'That community does not exist.');
-    const saved = await savePromoter(code, { ...req.body, mobile: req.body.mobile || null });
+    const saved = await savePromoter(code, req.body);
     await recordAction({
       staff: req.staff,
       action: 'PROMOTER_ADDED',
@@ -186,6 +205,8 @@ adminBusinessRouter.patch(
     const code = normaliseCode(req.params.code);
     const cur = getOps('promoter', code);
     if (!cur) throw fail(404, 'NOT_FOUND', 'No promoter with that code.');
+    const gap = promoterGap(req.body);
+    if (gap) throw fail(422, 'VALIDATION', gap);
     if (req.body.communityId && !getCommunity(req.body.communityId))
       throw fail(422, 'VALIDATION', 'That community does not exist.');
     // Save on a form nobody altered is not an edit: no write, no line in the audit trail
