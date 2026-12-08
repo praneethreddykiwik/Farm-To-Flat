@@ -247,12 +247,14 @@ function Building({ geo, item, index, leader, selected, dim, reduced, onPress })
           strokeWidth={0.8}
         />
       ) : null}
+      {/* On the roof, not on the ground: a front tower hides the ground in front of the one behind
+          it, but every roof is visible (towers are drawn back to front). */}
       <SvgText
-        x={cx}
-        y={gy + 14}
+        x={cx + (b - a) / 2}
+        y={roofY - (a + b) / 4 + 3}
         fontSize={9}
         fontFamily={fonts.bodyMedium}
-        fill={selected ? colors.leafDeep : colors.ink2}
+        fill={dim && !item.mine ? colors.ink2 : colors.white}
         textAnchor="middle"
       >
         {shortLabel(item.label)}
