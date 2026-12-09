@@ -5,7 +5,7 @@ import { Check } from 'lucide-react-native';
 import { Small, Text } from '../ui';
 import { colors, motion } from '../theme';
 import { useSelector } from 'react-redux';
-import { formatDateTime } from '../lib/dates';
+import { clockIn, formatDateTime, windowEnd } from '../lib/dates';
 import { t } from '../lib/i18n';
 import { selectLanguage } from '../features/ui/uiSlice';
 
@@ -29,11 +29,18 @@ const TRACK = {
 };
 
 /**
- * @param {{ status: string, timeline?: {status:string, at:string}[], tracker?: any }} props
+ * @param {{ status: string, timeline?: {status:string, at:string}[], tracker?: any, hours?: string, cutoff?: string|null }} props
  */
-export function OrderStatusTimeline({ status, timeline = [], tracker = null }) {
+export function OrderStatusTimeline({
+  status,
+  timeline = [],
+  tracker = null,
+  hours = '',
+  cutoff = null,
+}) {
   const lang = useSelector(selectLanguage);
-  if (tracker?.stages?.length) return <Tracker tracker={tracker} lang={lang} />;
+  if (tracker?.stages?.length)
+    return <Tracker tracker={tracker} lang={lang} hours={hours} cutoff={cutoff} />;
   if (status === 'CANCELLED' || status === 'PAYMENT_FAILED' || status === 'PENDING_PAYMENT') {
     const at = timeline.find((t) => t.status === status)?.at;
     return (
@@ -89,8 +96,12 @@ export function OrderStatusTimeline({ status, timeline = [], tracker = null }) {
   );
 }
 
-function Tracker({ tracker, lang }) {
+function Tracker({ tracker, lang, hours, cutoff }) {
   const n = tracker.stages.length;
+  const doneBy = windowEnd(hours);
+  // The order's own cut-off ("9 PM" once the owner applies the promise, the community's time
+  // until then), so these two steps never contradict the "change until …" line lower down.
+  const lockAt = clockIn(cutoff, lang);
   return (
     <View>
       {tracker.late ? (
@@ -125,9 +136,19 @@ function Tracker({ tracker, lang }) {
             </View>
             <View style={styles.body}>
               <Text variant="bodyMedium" color={s.done ? colors.ink : colors.ink3}>
-                {t(label, lang)}
+                {s.key === 'LOCKED' && lockAt
+                  ? t('trkLockedAt', lang, { time: lockAt })
+                  : t(label, lang)}
               </Text>
-              <Small muted>{harvest?.note || t(hint, lang)}</Small>
+              <Small muted>
+                {harvest?.note ||
+                  (s.key === 'PLACED' && lockAt
+                    ? t('trkPlacedHintAt', lang, { time: lockAt })
+                    : null) ||
+                  (s.key === 'DELIVERED' && doneBy
+                    ? t('trkDeliveredBy', lang, { time: doneBy })
+                    : t(hint, lang))}
+              </Small>
               {harvest?.photo ? (
                 <Image
                   source={{ uri: harvest.photo }}
