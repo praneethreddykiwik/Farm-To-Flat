@@ -122,3 +122,54 @@ describe('voice session: acting while the shopper talks', () => {
     expect(s.undoEffect(effects[0])).toBe(false);
   });
 });
+
+describe('voice session: things the shop cannot give today', () => {
+  const SOLD = { ...P('oni', 'Onion', 'KG', 0.25, ['pyaz']), availability: 'SOLD_OUT' };
+  const withSoldOut = (searchUnknown = true) => {
+    const basket = new Map();
+    const exec = {
+      getQty: (id) => basket.get(id) || 0,
+      setQty: vi.fn((p, q) => (q > 0 ? basket.set(p.id, q) : basket.delete(p.id))),
+      basket: () => [],
+      navigate: vi.fn(),
+      openProduct: vi.fn(),
+      search: vi.fn(),
+      setLanguage: vi.fn(),
+      repeatLast: vi.fn(),
+      checkout: vi.fn(),
+      track: vi.fn(),
+      cancelOrder: vi.fn(),
+      stop: vi.fn(),
+    };
+    const idx = buildProductIndex([PRODUCTS[0], SOLD, PRODUCTS[2]]);
+    return { s: createVoiceSession({ index: idx, exec, searchUnknown }), exec, basket };
+  };
+
+  it('does not add a sold-out item and says it is not available', () => {
+    const { s, exec, basket } = withSoldOut();
+    const snap = s.update('1 kg tomato and 2 kg onion', { final: true });
+    expect(Object.fromEntries(basket)).toEqual({ tom: 1 });
+    expect(exec.setQty).toHaveBeenCalledTimes(1);
+    expect(snap.effects.map((e) => e.kind)).toEqual(['added', 'soldOut']);
+  });
+
+  it('still lets a sold-out item be taken out of the basket', () => {
+    const { s, exec, basket } = withSoldOut();
+    basket.set('oni', 1);
+    s.update('remove onion', { final: true });
+    expect(exec.setQty).toHaveBeenCalledWith(expect.objectContaining({ id: 'oni' }), 0);
+  });
+
+  it('lists a word that is not in the shop instead of searching, when asked to', () => {
+    const { s, exec } = withSoldOut(false);
+    const snap = s.update('mushrooms', { final: true });
+    expect(exec.search).not.toHaveBeenCalled();
+    expect(snap.effects.map((e) => e.kind)).toEqual(['notUnderstood']);
+  });
+
+  it('searches a word that is not in the shop by default', () => {
+    const { s, exec } = withSoldOut();
+    s.update('mushrooms', { final: true });
+    expect(exec.search).toHaveBeenCalledWith('mushrooms');
+  });
+});

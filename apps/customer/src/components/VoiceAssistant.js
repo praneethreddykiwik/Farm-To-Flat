@@ -14,7 +14,15 @@
  * typed words, a letter at a time, exactly as it takes speech.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  TextInput,
+  View,
+  useWindowDimensions,
+} from 'react-native';
+import Svg, { Circle, Defs, Pattern, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, {
   Easing,
@@ -32,22 +40,17 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import {
-  ArrowUpRight,
-  Check,
-  CircleHelp,
   Keyboard as KeyboardIcon,
-  Languages,
   Mic,
-  Plus,
-  RefreshCw,
   Search,
-  Trash2,
-  Undo2,
+  ShoppingBag,
+  User,
+  Users,
   X,
 } from 'lucide-react-native';
 import { useDispatch, useSelector } from 'react-redux';
 import { useRouter } from 'expo-router';
-import { Pressy, Small, Text } from '../ui';
+import { Pressy, ProductImage, Small, Stepper, Text } from '../ui';
 import { colors } from '../theme';
 import { api, useGetCartQuery, useGetCatalogQuery, useGetOrdersQuery } from '../api/api';
 import { selectIsSignedIn } from '../features/auth/authSlice';
@@ -56,12 +59,16 @@ import { selectHousehold } from '../features/household/householdSlice';
 import { pendingQty, requestQuantity } from '../lib/cartWrites';
 import { haptic } from '../lib/haptics';
 import { useKeyboardHeight } from '../hooks/useKeyboardHeight';
-import { t } from '../lib/i18n';
+import { productLabel, t } from '../lib/i18n';
+import { formatPaise } from '../lib/money';
+import { kv } from '../lib/kv';
+import { headcount } from '../lib/household';
+import { useCartLine } from '../hooks/useCart';
 import { track } from '../lib/tracking';
 import { isLiveStatus, pickLiveOrder } from '../lib/liveOrder';
 import { buildProductIndex } from '../lib/voice/products';
 import { createVoiceSession } from '../lib/voice/session';
-import { formatQty } from '../lib/voice/quantity';
+import { defaultQty, formatQty } from '../lib/voice/quantity';
 import { canHear, closeVoice, useListener, useVoiceOpen } from '../lib/voice/listen';
 import { VoiceMark } from './VoiceOrb';
 
@@ -190,22 +197,25 @@ const GLIDE = LinearTransition.duration(260).easing(EASE_OUT);
 /** The examples inside the hint text ("…"), as chips. */
 const examplesOf = (hint) => (hint.match(/“([^”]+)”/g) || []).map((x) => x.slice(1, -1));
 
-const ICON_OF = {
-  added: Plus,
-  changed: RefreshCw,
-  removed: Trash2,
-  cleared: Trash2,
-  undid: Undo2,
-  navigated: ArrowUpRight,
-  openedProduct: ArrowUpRight,
-  searched: Search,
-  language: Languages,
-  command: Check,
-};
+/** Basket effects that put a product card on the panel. */
+const CARD_KINDS = new Set(['added', 'changed', 'removed', 'unchanged', 'notInBasket', 'undid']);
+/** Effects that are not about one product: shown as a single line under the caption. */
+const NOTE_KINDS = new Set([
+  'navigated',
+  'openedProduct',
+  'searched',
+  'language',
+  'command',
+  'cleared',
+  'nothingToUndo',
+]);
+const SINGLE = { adults: 1, children: 0 };
+const SERVINGS_KEY = 'voice.servings';
 
 /**
- * The mic. While listening it is lit, and two rings around it grow and fade with how loud the
- * voice is (`level`, 0–1), over a slow breath so it never looks frozen between words.
+ * The mic. Night green with a lime mic at rest; lit lime while listening, with two rings around it
+ * that grow and fade with how loud the voice is (`level`, 0–1), over a slow breath so it never
+ * looks frozen between words.
  */
 function MicOrb({ listening, level, onPress, label }) {
   const breath = useSharedValue(0);
@@ -218,16 +228,14 @@ function MicOrb({ listening, level, onPress, label }) {
         : withTiming(0, { duration: 200 });
   }, [listening, still, breath]);
   const inner = useAnimatedStyle(() => ({
-    opacity: listening ? 0.42 + level.value * 0.3 : 0,
-    transform: [{ scale: 1.08 + breath.value * 0.06 + level.value * 0.42 }],
+    opacity: listening ? 0.45 + level.value * 0.3 : 0,
+    transform: [{ scale: 1.1 + breath.value * 0.06 + level.value * 0.4 }],
   }));
   const outer = useAnimatedStyle(() => ({
-    opacity: listening ? 0.18 + level.value * 0.22 : 0,
-    transform: [{ scale: 1.2 + breath.value * 0.1 + level.value * 0.85 }],
+    opacity: listening ? 0.2 + level.value * 0.22 : 0,
+    transform: [{ scale: 1.22 + breath.value * 0.1 + level.value * 0.8 }],
   }));
-  const core = useAnimatedStyle(() => ({
-    transform: [{ scale: 1 + level.value * 0.06 }],
-  }));
+  const core = useAnimatedStyle(() => ({ transform: [{ scale: 1 + level.value * 0.06 }] }));
   return (
     <Pressy
       onPress={onPress}
@@ -240,74 +248,125 @@ function MicOrb({ listening, level, onPress, label }) {
       <Animated.View pointerEvents="none" style={[styles.ring, outer]} />
       <Animated.View pointerEvents="none" style={[styles.ring, inner]} />
       <Animated.View style={[styles.mic, listening && styles.micOn, core]}>
-        <Mic size={30} color={listening ? colors.ink : colors.inkOnDark} strokeWidth={2.2} />
+        <Mic size={28} color={listening ? colors.night : colors.sprout} strokeWidth={2.2} />
       </Animated.View>
     </Pressy>
   );
 }
 
-const WAVE = 29;
-/** A bell: taller bars in the middle of the wave, shorter at its ends. */
-const BELL = Array.from({ length: WAVE }, (_, i) => {
-  const x = (i - (WAVE - 1) / 2) / ((WAVE - 1) / 2);
-  return 0.25 + 0.75 * Math.exp(-2.2 * x * x);
-});
-
-function WaveBar({ i, level, clock, listening }) {
-  const style = useAnimatedStyle(() => {
-    const wobble =
-      0.55 + 0.45 * Math.sin(clock.value * Math.PI * 2 * (1 + (i % 3) * 0.35) + i * 1.7);
-    const amount = listening ? 0.12 + level.value * 0.88 : 0.08;
-    return { height: 4 + 34 * BELL[i] * amount * wobble };
-  });
-  return <Animated.View style={[styles.waveBar, listening && styles.waveBarOn, style]} />;
+/** Mint from the top left, butter from the right, and a faint field of dots: the home screen's light. */
+function Glow() {
+  return (
+    <Svg style={StyleSheet.absoluteFill} pointerEvents="none">
+      <Defs>
+        <RadialGradient id="vMint" cx="18%" cy="10%" r="65%">
+          <Stop offset="0%" stopColor={colors.mint} stopOpacity={0.95} />
+          <Stop offset="100%" stopColor={colors.mint} stopOpacity={0} />
+        </RadialGradient>
+        <RadialGradient id="vButter" cx="92%" cy="32%" r="60%">
+          <Stop offset="0%" stopColor={colors.butter} stopOpacity={1} />
+          <Stop offset="100%" stopColor={colors.butter} stopOpacity={0} />
+        </RadialGradient>
+        <Pattern id="vDots" width={14} height={14} patternUnits="userSpaceOnUse">
+          <Circle cx={7} cy={7} r={1.1} fill={colors.leafDeep} fillOpacity={0.1} />
+        </Pattern>
+      </Defs>
+      <Rect width="100%" height="100%" fill={colors.canvas} />
+      <Rect width="100%" height="100%" fill="url(#vMint)" />
+      <Rect width="100%" height="100%" fill="url(#vButter)" />
+      <Rect width="100%" height="42%" fill="url(#vDots)" />
+    </Svg>
+  );
 }
 
-/** The voice, drawn: bars that rise with how loud it is, centred, calm when nobody speaks. */
-function VoiceWave({ level, listening }) {
-  const clock = useSharedValue(0);
-  const still = useReducedMotion();
-  useEffect(() => {
-    if (still) return undefined;
-    clock.value = withRepeat(withTiming(1, { duration: 2400, easing: Easing.linear }), -1, false);
-    return () => cancelAnimation(clock);
-  }, [still, clock]);
+/** Family or just me: how much "add tomato" brings when no amount is said. */
+function ServingsSwitch({ value, onChange, lang }) {
+  const opts = [
+    { id: 'family', Icon: Users, label: t('voiceFamily', lang) },
+    { id: 'single', Icon: User, label: t('voiceJustMe', lang) },
+  ];
   return (
-    <View style={styles.wave} pointerEvents="none">
-      {BELL.map((_, i) => (
-        <WaveBar key={i} i={i} level={level} clock={clock} listening={listening} />
-      ))}
+    <View style={styles.switch} accessibilityRole="radiogroup">
+      {opts.map(({ id, Icon, label }) => {
+        const on = value === id;
+        return (
+          <Pressy
+            key={id}
+            onPress={() => onChange(id)}
+            haptics="none"
+            style={[styles.switchOpt, on && styles.switchOn]}
+            accessibilityRole="radio"
+            accessibilityState={{ selected: on }}
+            accessibilityLabel={label}
+          >
+            <Icon size={13} color={on ? colors.sprout : colors.ink2} strokeWidth={2.4} />
+            <Small style={[styles.switchText, on && styles.switchTextOn]}>{label}</Small>
+          </Pressy>
+        );
+      })}
     </View>
   );
 }
 
-function EffectRow({ e, lang, onUndo }) {
-  const Icon = ICON_OF[e.kind] || CircleHelp;
-  const quiet = !ICON_OF[e.kind];
+/** One product voice touched: its photo, the line price, and the shop's own − amount + control. */
+function ItemCard({ product, lang }) {
+  const { quantity, setQuantity } = useCartLine(product);
+  const label = productLabel(product, lang);
+  const line = Math.round(Number(product.pricePaise || 0) * quantity);
   return (
     <Animated.View
       entering={FadeInDown.duration(260).easing(EASE_OUT)}
       layout={GLIDE}
-      style={[styles.row, e.undone && styles.rowUndone]}
+      style={[styles.item, quantity <= 0 && styles.itemOff]}
     >
-      <View style={[styles.rowIcon, quiet && styles.rowIconQuiet]}>
-        <Icon size={15} color={quiet ? colors.ink3 : colors.leafDeep} strokeWidth={2.4} />
+      <ProductImage
+        uri={product.image}
+        blurhash={product.blurhash}
+        tint={product.tint}
+        name={label}
+        size={46}
+        radius={14}
+      />
+      <View style={{ flex: 1 }}>
+        <Text variant="bodyMedium" numberOfLines={1}>
+          {label}
+        </Text>
+        <Small style={{ color: colors.ink2 }}>
+          {quantity > 0 ? formatPaise(line) : t('voiceRemovedShort', lang)}
+        </Small>
       </View>
-      <Small style={[styles.rowText, e.undone && styles.struck]} numberOfLines={2}>
-        {describeEffect(e, lang)}
-      </Small>
-      {e.undo && !e.undone ? (
-        <Pressy
-          onPress={() => onUndo(e)}
-          style={styles.undo}
-          hitSlop={6}
-          accessibilityRole="button"
-          accessibilityLabel={t('voiceUndoTap', lang)}
-        >
-          <Undo2 size={13} color={colors.leafDeep} strokeWidth={2.4} />
-          <Small style={styles.undoText}>{t('voiceUndoTap', lang)}</Small>
-        </Pressy>
-      ) : null}
+      <Stepper
+        value={quantity}
+        increment={product.increment}
+        unit={product.unit}
+        max={product.dailyCap}
+        onChange={(q) => setQuantity(q)}
+        size="sm"
+      />
+    </Animated.View>
+  );
+}
+
+/** A product we sell but did not harvest today. */
+function SoldOutRow({ product, lang }) {
+  const label = productLabel(product, lang);
+  return (
+    <Animated.View entering={FadeInDown.duration(260).easing(EASE_OUT)} style={styles.missRow}>
+      <ProductImage
+        uri={product.image}
+        blurhash={product.blurhash}
+        tint={product.tint}
+        name={label}
+        size={36}
+        radius={11}
+        style={{ opacity: 0.55 }}
+      />
+      <Text variant="bodyMedium" style={{ flex: 1, color: colors.ink2 }} numberOfLines={1}>
+        {label}
+      </Text>
+      <View style={styles.missTag}>
+        <Small style={styles.missTagText}>{t('voiceNotHarvested', lang)}</Small>
+      </View>
     </Animated.View>
   );
 }
@@ -322,6 +381,7 @@ export function VoiceAssistant() {
 function Panel() {
   const insets = useSafeAreaInsets();
   const keyboard = useKeyboardHeight();
+  const { height: screenH } = useWindowDimensions();
   const dispatch = useDispatch();
   const router = useRouter();
   const lang = useSelector(selectLanguage);
@@ -336,6 +396,12 @@ function Panel() {
   const hints = useMemo(
     () => (products || []).flatMap((p) => [p.name, ...(p.aliases || [])]).filter(Boolean),
     [products],
+  );
+
+  // Words that name a product, to show in green in the caption: what was understood.
+  const productWords = useMemo(
+    () => new Set(hints.flatMap((h) => String(h).toLowerCase().split(/\s+/)).filter(Boolean)),
+    [hints],
   );
 
   // The latest basket and orders, read by the session at the moment it acts.
@@ -449,10 +515,32 @@ function Panel() {
 
   // Made again when the catalogue, the household or the screen's helpers change; what was said
   // before then can no longer be undone by voice, but its lines stay on screen.
+  // Family or just me: what "add tomato" brings when no amount is said. Remembered on this phone.
+  const [servings, setServings] = useState(() => {
+    try {
+      const saved = kv.getString(SERVINGS_KEY);
+      if (saved === 'family' || saved === 'single') return saved;
+    } catch {
+      /* no saved choice */
+    }
+    return headcount(household) === 1 ? 'single' : 'family';
+  });
+  const servingsFor = useCallback(
+    (which) => (which === 'single' ? SINGLE : headcount(household) > 1 ? household : null),
+    [household],
+  );
+  const serveFor = useMemo(() => servingsFor(servings), [servingsFor, servings]);
+
   const sessionRef = useRef(/** @type {ReturnType<typeof createVoiceSession>|null} */ (null));
   useEffect(() => {
-    sessionRef.current = createVoiceSession({ index, exec, household });
-  }, [index, exec, household]);
+    // Here a word not in the shop is listed apart, not searched: searching would leave the panel.
+    sessionRef.current = createVoiceSession({
+      index,
+      exec,
+      household: serveFor,
+      searchUnknown: false,
+    });
+  }, [index, exec, serveFor]);
 
   const show = useCallback(
     (snap) => {
@@ -528,14 +616,6 @@ function Panel() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const undo = (e) => {
-    const session = sessionRef.current;
-    if (session?.undoEffect(e)) {
-      haptic.tap();
-      setEffects(session.snapshot().effects);
-    }
-  };
-
   const errorText =
     error === 'no-mic'
       ? t('voiceNoMic', lang)
@@ -544,13 +624,60 @@ function Panel() {
         : error
           ? t('voiceCouldNot', lang)
           : null;
-  const recent = effects.slice(-6);
+  // One card per product, in the order they were first spoken; sold-out and unknown apart.
+  const cardProducts = [];
+  const soldOut = [];
+  const missing = [];
+  const seen = new Set();
+  for (const e of effects) {
+    if (e.kind === 'soldOut' && e.product && !seen.has(`x${e.product.id}`)) {
+      seen.add(`x${e.product.id}`);
+      soldOut.push(byId.get(e.product.id) || e.product);
+    } else if (CARD_KINDS.has(e.kind) && e.product && !seen.has(e.product.id)) {
+      seen.add(e.product.id);
+      cardProducts.push(byId.get(e.product.id) || e.product);
+    } else if (e.kind === 'notUnderstood' && e.words?.length) {
+      const w = e.words.join(' ');
+      if (!seen.has(`w${w}`)) {
+        seen.add(`w${w}`);
+        missing.push(w);
+      }
+    }
+  }
+  const lastNote = [...effects].reverse().find((e) => NOTE_KINDS.has(e.kind));
+  const note = lastNote ? describeEffect(lastNote, lang) : '';
+  const subtotal = Number(cartQ.data?.cart?.subtotalPaise || 0);
   const examples = examplesOf(t('voiceHint', lang));
-  const status = listening
-    ? t('voiceListening', lang)
-    : canHear
-      ? t('voiceTapToTalk', lang)
-      : t('voiceTypeInstead', lang);
+
+  const changeServings = (next) => {
+    if (next === servings) return;
+    haptic.select();
+    // What voice added at the old default follows the switch; an amount someone said stays.
+    const from = servingsFor(servings);
+    const to = servingsFor(next);
+    for (const product of cardProducts) {
+      const cur = exec.getQty(product.id);
+      if (cur > 0 && Math.abs(cur - defaultQty(product, from)) < 1e-6)
+        setQty(product, defaultQty(product, to));
+    }
+    setServings(next);
+    try {
+      kv.setString(SERVINGS_KEY, next);
+    } catch {
+      /* kept for this visit only */
+    }
+  };
+
+  const searchFor = (w) => {
+    close();
+    router.push(/** @type {any} */ ({ pathname: '/search', params: { q: w } }));
+  };
+
+  const empty = !cardProducts.length && !soldOut.length && !missing.length;
+  // The card never reaches past the status bar: room left above the keyboard (or the home bar),
+  // less the close button and a margin. The list inside scrolls instead.
+  const below = keyboard > 0 ? keyboard + 10 : Math.max(insets.bottom, 12);
+  const cardMax = Math.max(320, screenH - insets.top - below - 70);
 
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
@@ -559,7 +686,7 @@ function Panel() {
         exiting={FadeOut.duration(200)}
         style={styles.scrim}
       >
-        {/* Tapping outside the panel closes it. A plain Pressable: no press-scale on the screen. */}
+        {/* Tapping outside the card closes it. A plain Pressable: no press-scale on the screen. */}
         <Pressable
           style={StyleSheet.absoluteFill}
           onPress={close}
@@ -570,46 +697,78 @@ function Panel() {
       <Animated.View
         entering={SlideInDown.duration(380).easing(EASE_OUT)}
         exiting={SlideOutDown.duration(240).easing(Easing.in(Easing.cubic))}
-        layout={GLIDE}
-        style={[styles.panel, { paddingBottom: Math.max(insets.bottom, 16) }, liftStyle]}
-        accessibilityViewIsModal
+        style={[styles.wrap, { bottom: Math.max(insets.bottom, 12) }, liftStyle]}
+        pointerEvents="box-none"
       >
-        <View style={styles.handle} />
+        <Pressy
+          onPress={close}
+          haptics="select"
+          style={styles.close}
+          accessibilityRole="button"
+          accessibilityLabel={t('voiceDone', lang)}
+          hitSlop={8}
+        >
+          <X size={20} color={colors.inkOnDark} strokeWidth={2.4} />
+        </Pressy>
 
-        <View style={styles.head}>
-          <View style={styles.badge}>
-            <VoiceMark size={16} tone="dark" active={listening} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text variant="bodyMedium" style={styles.title}>
-              {t('voiceTitle', lang)}
-            </Text>
-            <View style={styles.statusRow}>
-              <View style={[styles.dot, listening && styles.dotOn]} />
-              <Small style={[styles.status, listening && styles.statusOn]}>{status}</Small>
-            </View>
-          </View>
-          <Pressy
-            onPress={close}
-            style={styles.close}
-            haptics="select"
-            accessibilityRole="button"
-            accessibilityLabel={t('voiceDone', lang)}
-            hitSlop={8}
-          >
-            <X size={18} color={colors.ink2} strokeWidth={2.4} />
-          </Pressy>
-        </View>
+        <Animated.View
+          layout={GLIDE}
+          style={[styles.card, { maxHeight: cardMax }]}
+          accessibilityViewIsModal
+        >
+          <Glow />
 
-        {heard ? (
-          <Animated.View entering={FadeIn.duration(200)} layout={GLIDE} style={styles.heardCard}>
-            <Text variant="h3" style={styles.heard} numberOfLines={3}>
-              {heard}
-            </Text>
+          <View style={styles.top}>
+            <VoiceMark size={18} tone="light" active={listening} />
+            <Small style={[styles.status, listening && styles.statusOn]} numberOfLines={1}>
+              {listening
+                ? t('voiceListening', lang)
+                : canHear
+                  ? t('voiceTapToTalk', lang)
+                  : t('voiceTypeInstead', lang)}
+            </Small>
+            <ServingsSwitch value={servings} onChange={changeServings} lang={lang} />
+          </View>
+
+          <Animated.View layout={GLIDE} style={styles.captionBox}>
+            {heard ? (
+              // While typing, the keyboard takes half the screen: one smaller line leaves the
+              // list room to show what was added.
+              <Text
+                variant="h2"
+                style={[styles.caption, keyboard > 0 && styles.captionSmall]}
+                numberOfLines={keyboard > 0 ? 1 : 3}
+              >
+                “
+                {heard.split(/(\s+)/).map((w, i) => (
+                  <Text
+                    key={i}
+                    variant="h2"
+                    style={[
+                      keyboard > 0 && styles.captionSmall,
+                      productWords.has(w.toLowerCase()) && styles.captionHit,
+                    ]}
+                  >
+                    {w}
+                  </Text>
+                ))}
+                ”
+              </Text>
+            ) : (
+              <>
+                <Text variant="h2" style={styles.prompt}>
+                  {cardProducts.length ? t('voiceKeepTalking', lang) : t('voiceTellMe', lang)}
+                </Text>
+                {keyboard === 0 ? (
+                  <Small style={styles.langs}>English, हिंदी or తెలుగు</Small>
+                ) : null}
+              </>
+            )}
+            {note ? <Small style={styles.note}>{note}</Small> : null}
           </Animated.View>
-        ) : (
-          <Animated.View entering={FadeIn.duration(200)} layout={GLIDE}>
-            <Small style={styles.tryLabel}>{t('voiceTry', lang)}</Small>
+
+          {/* Examples to tap; hidden while the keyboard is up (typing already). */}
+          {empty && !heard && keyboard === 0 ? (
             <View style={styles.chips}>
               {examples.map((x) => (
                 <Pressy
@@ -628,76 +787,124 @@ function Panel() {
                 </Pressy>
               ))}
             </View>
-          </Animated.View>
-        )}
+          ) : null}
 
-        {recent.length ? (
-          <ScrollView style={styles.list} contentContainerStyle={{ gap: 8 }}>
-            {recent.map((e) => (
-              <EffectRow key={e.at} e={e} lang={lang} onUndo={undo} />
-            ))}
-          </ScrollView>
-        ) : null}
+          {!empty ? (
+            <ScrollView
+              style={styles.list}
+              contentContainerStyle={{ gap: 8, paddingHorizontal: 14, paddingBottom: 4 }}
+              keyboardShouldPersistTaps="handled"
+            >
+              {cardProducts.map((p) => (
+                <ItemCard key={p.id} product={p} lang={lang} />
+              ))}
+              {soldOut.length || missing.length ? (
+                <Animated.View layout={GLIDE} style={styles.missBox}>
+                  <Small style={styles.missHead}>{t('voiceNotHere', lang)}</Small>
+                  {soldOut.map((p) => (
+                    <SoldOutRow key={p.id} product={p} lang={lang} />
+                  ))}
+                  {missing.map((w) => (
+                    <View key={w} style={styles.missRow}>
+                      <View style={styles.missIcon}>
+                        <Search size={15} color={colors.ink3} strokeWidth={2.4} />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text variant="bodyMedium" style={{ color: colors.ink }} numberOfLines={1}>
+                          “{w}”
+                        </Text>
+                        <Small style={{ color: colors.ink3 }}>{t('voiceNotInShop', lang)}</Small>
+                      </View>
+                      <Pressy
+                        onPress={() => searchFor(w)}
+                        haptics="select"
+                        style={styles.missBtn}
+                        accessibilityRole="button"
+                        accessibilityLabel={t('voiceSearched', lang, { q: w })}
+                      >
+                        <Small style={styles.missBtnText}>{t('voiceSearch', lang)}</Small>
+                      </Pressy>
+                    </View>
+                  ))}
+                </Animated.View>
+              ) : null}
+            </ScrollView>
+          ) : null}
 
-        {errorText ? <Small style={styles.error}>{errorText}</Small> : null}
+          {errorText ? <Small style={styles.error}>{errorText}</Small> : null}
 
-        {typing ? (
-          <Animated.View entering={FadeIn.duration(200)} layout={GLIDE} style={styles.typeRow}>
-            <TextInput
-              ref={inputRef}
-              value={typed}
-              onChangeText={(v) => {
-                setTyped(v);
-                onHeard(v, false);
-              }}
-              onSubmitEditing={(e) => {
-                // The native event carries the field's text as it is now; `typed` can lag a fast
-                // typist by a keystroke or two.
-                onHeard(e.nativeEvent.text ?? typed, true);
-                setTyped('');
-              }}
-              placeholder={t('voiceTypeInstead', lang)}
-              placeholderTextColor={colors.ink3}
-              style={styles.input}
-              returnKeyType="done"
-              autoCorrect={false}
-              accessibilityLabel={t('voiceTypeInstead', lang)}
-            />
-          </Animated.View>
-        ) : (
-          <VoiceWave level={level} listening={listening} />
-        )}
+          {typing ? (
+            <Animated.View entering={FadeIn.duration(200)} layout={GLIDE} style={styles.typeRow}>
+              <TextInput
+                ref={inputRef}
+                value={typed}
+                onChangeText={(v) => {
+                  setTyped(v);
+                  onHeard(v, false);
+                }}
+                onSubmitEditing={(e) => {
+                  // The native event carries the field's text as it is now; `typed` can lag a fast
+                  // typist by a keystroke or two.
+                  onHeard(e.nativeEvent.text ?? typed, true);
+                  setTyped('');
+                }}
+                placeholder={t('voiceTypeInstead', lang)}
+                placeholderTextColor={colors.ink3}
+                style={styles.input}
+                returnKeyType="send"
+                // The keyboard stays after sending, ready for the next line.
+                submitBehavior="submit"
+                autoCorrect={false}
+                accessibilityLabel={t('voiceTypeInstead', lang)}
+              />
+            </Animated.View>
+          ) : null}
 
-        <View style={styles.controls}>
-          <Pressy
-            onPress={() => {
-              const next = !typing;
-              setTyping(next);
-              if (next) requestAnimationFrame(() => inputRef.current?.focus());
-            }}
-            haptics="select"
-            style={[styles.side, typing && styles.sideOn]}
-            accessibilityRole="button"
-            accessibilityLabel={t('voiceTypeInstead', lang)}
-          >
-            <KeyboardIcon size={20} color={typing ? colors.ink : colors.ink2} strokeWidth={2.2} />
-          </Pressy>
-          <MicOrb
-            listening={listening}
-            level={level}
-            onPress={() => (listening ? stop() : start())}
-            label={listening ? t('voiceDone', lang) : t('voiceTapToTalk', lang)}
-          />
-          <Pressy
-            onPress={close}
-            haptics="tap"
-            style={styles.side}
-            accessibilityRole="button"
-            accessibilityLabel={t('voiceDone', lang)}
-          >
-            <Check size={20} color={colors.ink2} strokeWidth={2.4} />
-          </Pressy>
-        </View>
+          <View style={styles.controls}>
+            <View style={styles.control}>
+              <Small style={styles.controlLabel}>{t('voiceType', lang)}</Small>
+              <Pressy
+                onPress={() => {
+                  const next = !typing;
+                  setTyping(next);
+                  if (next) requestAnimationFrame(() => inputRef.current?.focus());
+                }}
+                haptics="select"
+                style={[styles.side, typing && styles.sideOn]}
+                accessibilityRole="button"
+                accessibilityLabel={t('voiceTypeInstead', lang)}
+              >
+                <KeyboardIcon size={21} color={colors.ink} strokeWidth={2.2} />
+              </Pressy>
+            </View>
+            <View style={styles.control}>
+              <Small style={styles.controlLabel}>{t('voiceSpeak', lang)}</Small>
+              <MicOrb
+                listening={listening}
+                level={level}
+                onPress={() => (listening ? stop() : start())}
+                label={listening ? t('voiceDone', lang) : t('voiceTapToTalk', lang)}
+              />
+            </View>
+            <View style={styles.control}>
+              <Small style={styles.controlLabel}>
+                {subtotal > 0 ? formatPaise(subtotal) : t('voiceBasket', lang)}
+              </Small>
+              <Pressy
+                onPress={() => {
+                  close();
+                  router.push('/cart');
+                }}
+                haptics="tap"
+                style={[styles.side, styles.basket]}
+                accessibilityRole="button"
+                accessibilityLabel={t('voiceBasket', lang)}
+              >
+                <ShoppingBag size={21} color={colors.night} strokeWidth={2.2} />
+              </Pressy>
+            </View>
+          </View>
+        </Animated.View>
       </Animated.View>
     </View>
   );
@@ -710,117 +917,123 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: 'rgba(11,21,16,0.28)',
+    backgroundColor: 'rgba(11,21,16,0.42)',
   },
-  panel: {
-    position: 'absolute',
-    left: 8,
-    right: 8,
-    bottom: 0,
-    backgroundColor: colors.canvas,
-    borderTopLeftRadius: 32,
-    borderTopRightRadius: 32,
-    paddingHorizontal: 20,
-    paddingTop: 10,
-    gap: 14,
-    shadowColor: '#0B1510',
-    shadowOpacity: 0.18,
-    shadowRadius: 28,
-    shadowOffset: { width: 0, height: -8 },
-    elevation: 16,
-    maxHeight: '72%',
-  },
-  handle: {
-    alignSelf: 'center',
-    width: 40,
-    height: 5,
-    borderRadius: 3,
-    backgroundColor: 'rgba(14,27,20,0.14)',
-  },
-  head: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  badge: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: colors.night,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  title: { color: colors.ink, fontSize: 17 },
-  statusRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 },
-  dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.ink3 },
-  dotOn: { backgroundColor: colors.leaf },
-  status: { color: colors.ink3 },
-  statusOn: { color: colors.leaf },
+  wrap: { position: 'absolute', left: 10, right: 10, alignItems: 'stretch' },
   close: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: 'rgba(14,27,20,0.06)',
+    alignSelf: 'center',
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: 'rgba(11,21,16,0.86)',
     alignItems: 'center',
     justifyContent: 'center',
+    marginBottom: 14,
   },
-  heardCard: {
-    backgroundColor: colors.white,
-    borderRadius: 20,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    borderLeftWidth: 3,
-    borderLeftColor: colors.sproutDeep,
+  card: {
+    borderRadius: 32,
+    overflow: 'hidden',
+    backgroundColor: colors.canvas,
+    paddingTop: 16,
+    gap: 12,
   },
-  heard: { color: colors.ink, lineHeight: 28 },
-  tryLabel: {
-    color: colors.ink3,
-    letterSpacing: 1.2,
-    textTransform: 'uppercase',
-    fontSize: 11,
-    marginBottom: 8,
-  },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+  top: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 18 },
+  status: { flex: 1, color: colors.ink3 },
+  statusOn: { color: colors.leaf },
+  switch: {
+    flexDirection: 'row',
+    padding: 3,
     borderRadius: 999,
-    backgroundColor: colors.white,
+    backgroundColor: 'rgba(255,255,255,0.75)',
     borderWidth: 1,
-    borderColor: 'rgba(14,27,20,0.07)',
+    borderColor: 'rgba(14,27,20,0.06)',
   },
-  chipText: { color: colors.ink },
-  list: { maxHeight: 240 },
-  row: {
+  switchOpt: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+  },
+  switchOn: { backgroundColor: colors.night },
+  switchText: { color: colors.ink2, fontSize: 12 },
+  switchTextOn: { color: colors.inkOnDark },
+  captionBox: { paddingHorizontal: 20, paddingTop: 4, gap: 4 },
+  caption: { color: colors.ink, lineHeight: 32 },
+  captionHit: { color: colors.leaf },
+  captionSmall: { fontSize: 18, lineHeight: 24 },
+  prompt: { color: colors.leafDeep, textAlign: 'center', marginTop: 6 },
+  langs: { color: colors.ink2, textAlign: 'center' },
+  note: { color: colors.leaf, marginTop: 2 },
+  chips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+  },
+  chip: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.85)',
+  },
+  chipText: { color: colors.ink },
+  list: { maxHeight: 300, flexGrow: 0, flexShrink: 1 },
+  item: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
     backgroundColor: colors.white,
-    borderRadius: 18,
-    paddingLeft: 10,
+    borderRadius: 20,
+    paddingLeft: 8,
     paddingRight: 8,
     paddingVertical: 8,
   },
-  rowIcon: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    backgroundColor: colors.leafSoft,
+  itemOff: { opacity: 0.6 },
+  missBox: {
+    marginTop: 4,
+    borderRadius: 20,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    gap: 8,
+    backgroundColor: 'rgba(255,255,255,0.55)',
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(14,27,20,0.14)',
+  },
+  missHead: {
+    color: colors.ink3,
+    letterSpacing: 1.1,
+    textTransform: 'uppercase',
+    fontSize: 11,
+  },
+  missRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  missIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 11,
+    backgroundColor: 'rgba(14,27,20,0.05)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  rowIconQuiet: { backgroundColor: 'rgba(14,27,20,0.05)' },
-  rowUndone: { opacity: 0.5 },
-  rowText: { flex: 1, color: colors.ink, fontSize: 15 },
-  struck: { textDecorationLine: 'line-through' },
-  undo: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 10,
+  missTag: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: colors.amberSoft,
+  },
+  missTagText: { color: colors.amber, fontSize: 11 },
+  missBtn: {
+    paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 999,
     backgroundColor: colors.leafSoft,
   },
-  undoText: { color: colors.leafDeep },
-  error: { color: colors.tomato },
-  typeRow: { flexDirection: 'row' },
+  missBtnText: { color: colors.leafDeep },
+  error: { color: colors.tomato, paddingHorizontal: 20 },
+  typeRow: { flexDirection: 'row', paddingHorizontal: 14 },
   input: {
     flex: 1,
     height: 50,
@@ -832,50 +1045,48 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(14,27,20,0.08)',
   },
-  wave: {
-    height: 44,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 4,
-  },
-  waveBar: { width: 4, borderRadius: 2, backgroundColor: 'rgba(14,27,20,0.16)' },
-  waveBarOn: { backgroundColor: colors.leaf },
   controls: {
     flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 12,
+    alignItems: 'flex-start',
+    justifyContent: 'center',
+    gap: 22,
+    paddingBottom: 18,
+    paddingTop: 2,
   },
+  control: { alignItems: 'center', gap: 6 },
+  controlLabel: { color: colors.ink2 },
   side: {
-    width: 50,
-    height: 50,
-    borderRadius: 25,
+    width: 54,
+    height: 54,
+    borderRadius: 27,
     backgroundColor: colors.white,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
     borderColor: 'rgba(14,27,20,0.07)',
+    // Centred on the mic, which is taller, so the three labels sit on one line.
+    marginVertical: 9,
   },
-  sideOn: { backgroundColor: colors.sprout, borderColor: colors.sprout },
-  micWrap: { width: 112, height: 112, alignItems: 'center', justifyContent: 'center' },
+  sideOn: { backgroundColor: colors.mint, borderColor: colors.mint },
+  basket: { backgroundColor: colors.sprout, borderColor: colors.sprout },
+  micWrap: { width: 96, height: 72, alignItems: 'center', justifyContent: 'center' },
   ring: {
     position: 'absolute',
-    width: 76,
-    height: 76,
-    borderRadius: 38,
+    width: 68,
+    height: 68,
+    borderRadius: 34,
     backgroundColor: colors.sprout,
   },
   mic: {
-    width: 76,
-    height: 76,
-    borderRadius: 38,
+    width: 68,
+    height: 68,
+    borderRadius: 34,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.leafDeep,
-    shadowColor: colors.leafDeep,
-    shadowOpacity: 0.35,
-    shadowRadius: 14,
+    backgroundColor: colors.night,
+    shadowColor: colors.night,
+    shadowOpacity: 0.3,
+    shadowRadius: 12,
     shadowOffset: { width: 0, height: 6 },
     elevation: 6,
   },

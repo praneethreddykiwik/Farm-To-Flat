@@ -49,9 +49,11 @@ import { defaultQty, peopleQty, roundToStep, stepOf, toProductQty } from './quan
 const EARLY = (intent) => intent.type === 'cart';
 
 /**
- * @param {{ index: any, exec: Exec, household?: any }} opts
+ * @param {{ index: any, exec: Exec, household?: any, searchUnknown?: boolean }} opts
+ *   searchUnknown: a word on its own that is not in the shop opens search (default). The voice panel
+ *   turns it off and lists such words apart instead.
  */
-export function createVoiceSession({ index, exec, household = null }) {
+export function createVoiceSession({ index, exec, household = null, searchUnknown = true }) {
   /** Basket changes from earlier sentences, oldest first, for "undo". @type {Effect[]} */
   let history = [];
   /** What this sentence has done so far, one per request. @type {Effect[]} */
@@ -88,6 +90,10 @@ export function createVoiceSession({ index, exec, household = null }) {
   function cartEffect(intent, sig) {
     const { product, op } = intent;
     const cur = exec.getQty(product.id) || 0;
+    // Not harvested today: nothing can be added, so say so rather than try and fail.
+    const soldOut = !!product.availability && product.availability !== 'AVAILABLE';
+    if (soldOut && op !== 'LESS' && op !== 'REMOVE' && !(op === 'ENSURE' && cur > 0))
+      return { sig, kind: 'soldOut', product, before: cur, after: cur, at: ++seq };
     const step = stepOf(product);
     const said = intent.amount
       ? toProductQty(product, intent.amount)
@@ -157,7 +163,7 @@ export function createVoiceSession({ index, exec, household = null }) {
         return { ...base, kind: 'language', lang: intent.lang };
       case 'unknown':
         // Said on its own ("mushrooms"), it is a search; inside a longer sentence, a slip.
-        if (intent.alone && intent.words.length) {
+        if (searchUnknown && intent.alone && intent.words.length) {
           exec.search(intent.words.join(' '));
           return { ...base, kind: 'searched', query: intent.words.join(' ') };
         }
