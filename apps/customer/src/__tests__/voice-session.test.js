@@ -39,8 +39,10 @@ function setup(start = {}) {
     cancelOrder: vi.fn(),
     stop: vi.fn(),
   };
-  const s = createVoiceSession({ index, exec });
-  return { s, basket, writes, exec, state: () => Object.fromEntries(basket) };
+  // Each sentence a little apart, as when a person speaks; tests that need otherwise move it.
+  const clock = { t: 1_000_000 };
+  const s = createVoiceSession({ index, exec, now: () => (clock.t += 2000) });
+  return { s, basket, writes, exec, clock, state: () => Object.fromEntries(basket) };
 }
 
 describe('voice session: acting while the shopper talks', () => {
@@ -87,6 +89,11 @@ describe('voice session: acting while the shopper talks', () => {
     s.update('2 bunches spinach', { final: true });
     s.update('undo', { final: true });
     expect(state()).toEqual({ tom: 1 });
+    // The very same word again is what the phone sends when it stops listening, so it does not undo
+    // twice; said again after listening restarted (the panel commits then), it does.
+    s.update('undo', { final: true });
+    expect(state()).toEqual({ tom: 1 });
+    s.commit();
     s.update('undo', { final: true });
     expect(state()).toEqual({});
   });

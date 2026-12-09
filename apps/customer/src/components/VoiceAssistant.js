@@ -418,9 +418,15 @@ function Panel() {
   const settle = useRef(/** @type {any} */ (null));
   const stopRef = useRef(() => {});
 
+  // Close first, then stop the mic: the panel must go the moment ✕ is tapped, whatever the
+  // recogniser is doing.
   const close = useCallback(() => {
-    stopRef.current();
     closeVoice();
+    try {
+      stopRef.current();
+    } catch {
+      /* the mic is already off */
+    }
   }, []);
 
   /** The same quantity write the + and − buttons use (instant on screen, saved a moment later). */
@@ -531,16 +537,25 @@ function Panel() {
   );
   const serveFor = useMemo(() => servingsFor(servings), [servingsFor, servings]);
 
+  // One session for as long as the panel is open. It reads the catalogue, the screen's helpers and
+  // family/just me as they are at the moment it acts: making a new session when one of them
+  // changed (as this once did, on every family/just-me tap) made it do the sentence in hand again.
+  const live = useRef({ index, exec, serveFor });
+  useEffect(() => {
+    live.current = { index, exec, serveFor };
+  }, [index, exec, serveFor]);
   const sessionRef = useRef(/** @type {ReturnType<typeof createVoiceSession>|null} */ (null));
   useEffect(() => {
     // Here a word not in the shop is listed apart, not searched: searching would leave the panel.
     sessionRef.current = createVoiceSession({
-      index,
-      exec,
-      household: serveFor,
+      index: () => live.current.index,
+      exec: () => live.current.exec,
+      household: () => live.current.serveFor,
       searchUnknown: false,
     });
-  }, [index, exec, serveFor]);
+  }, []);
+  /** The last thing heard in this run of the recogniser, to finish it when the run ends. */
+  const lastHeard = useRef('');
 
   const show = useCallback(
     (snap) => {
@@ -555,6 +570,7 @@ function Panel() {
   const onHeard = useCallback(
     (text, final) => {
       setHeard(text);
+      lastHeard.current = text;
       clearTimeout(settle.current);
       const session = sessionRef.current;
       if (!session) return;
@@ -585,7 +601,24 @@ function Panel() {
     },
     [level],
   );
-  const { listening, error, start, stop } = useListener({ lang, words: hints, onHeard, onLevel });
+  /**
+   * One run of the recogniser ended (about a minute is its limit; the mic starts again by itself):
+   * what it heard last is done. The next run's words are a new sentence even if they are the same.
+   */
+  const onEnd = useCallback(() => {
+    clearTimeout(settle.current);
+    const session = sessionRef.current;
+    if (session && lastHeard.current) show(session.update(lastHeard.current, { final: true }));
+    session?.commit({ fresh: true });
+    lastHeard.current = '';
+  }, [show]);
+  const { listening, error, start, stop, cancel } = useListener({
+    lang,
+    words: hints,
+    onHeard,
+    onLevel,
+    onEnd,
+  });
   useEffect(() => {
     if (!listening) level.value = withTiming(0, { duration: 200 });
   }, [listening, level]);
@@ -603,15 +636,15 @@ function Panel() {
   }, [keyboard, insets.bottom, lift]);
   const liftStyle = useAnimatedStyle(() => ({ transform: [{ translateY: -lift.value }] }));
   useEffect(() => {
-    stopRef.current = stop;
-  }, [stop]);
+    stopRef.current = cancel;
+  }, [cancel]);
 
   // Start listening as soon as the panel opens (on a phone), stop when it closes.
   useEffect(() => {
     if (canHear) start();
     return () => {
       clearTimeout(settle.current);
-      stop();
+      cancel();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -846,7 +879,12 @@ function Panel() {
                   // The native event carries the field's text as it is now; `typed` can lag a fast
                   // typist by a keystroke or two.
                   onHeard(e.nativeEvent.text ?? typed, true);
+                  // A typed line is a whole sentence: the next one starts afresh.
+                  sessionRef.current?.commit();
+                  lastHeard.current = '';
                   setTyped('');
+                  // Cleared natively too: a fast typist's next keys can land before React's '' does.
+                  inputRef.current?.clear();
                 }}
                 placeholder={t('voiceTypeInstead', lang)}
                 placeholderTextColor={colors.ink3}

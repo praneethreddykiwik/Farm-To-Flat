@@ -284,7 +284,9 @@ const styles = StyleSheet.create({
   // The field reaches a little further left than the page text, so with the voice button beside
   // it the field itself stays wide.
   search: { marginLeft: GUTTER - 8, marginRight: GUTTER, marginTop: 18, marginBottom: 16 },
-  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  // Top-aligned, not centred: the search bar shows a line under itself ("Could not hear that…"),
+  // which made the row taller and dropped the voice button below the field. Both are 50 tall.
+  searchRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   searchField: { flex: 1 },
   dietRow: { paddingHorizontal: GUTTER, paddingBottom: 12 },
   sticky: { position: 'absolute', left: GUTTER - 8, right: GUTTER },

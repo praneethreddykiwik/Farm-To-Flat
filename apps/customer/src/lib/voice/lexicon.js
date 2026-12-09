@@ -369,6 +369,7 @@ export const VERBS = {
   ],
   LESS: [
     'less',
+    'minus',
     'reduce',
     'decrease',
     'fewer',
@@ -390,6 +391,7 @@ export const VERBS = {
     'thagginchandi',
     'konchem takkuva',
   ],
+  DOUBLE: ['double', 'twice', 'double it', 'do guna', 'dugna', 'rendu rettu', 'rettimpu'],
   SET: [
     'make it',
     'make that',
@@ -703,6 +705,18 @@ export const JOINERS = [
 
 /** Words that carry no meaning here and are dropped before anything is matched. */
 export const FILLERS = new Set([
+  // "increase tomato BY 2 kg", "tomato QUANTITY to 3 kg", "CAN YOU add brinjal"
+  'by',
+  'quantity',
+  'qty',
+  'can',
+  'could',
+  'you',
+  'will',
+  'should',
+  'be',
+  'is',
+  'just',
   'please',
   'pls',
   'plz',

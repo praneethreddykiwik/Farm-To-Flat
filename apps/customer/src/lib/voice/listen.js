@@ -53,43 +53,96 @@ export function useVoiceOpen() {
 
 // ---------------------------------------------------------------- listening
 
+/** Restarts in a row with nothing heard before the mic gives up and waits for a tap. */
+const MAX_QUIET_RESTARTS = 3;
+
 /**
- * @param {{ lang: string, words?: string[], onHeard: (text: string, final: boolean) => void, onLevel?: (level: number) => void }} opts
+ * @param {{ lang: string, words?: string[], onHeard: (text: string, final: boolean) => void, onLevel?: (level: number) => void, onEnd?: () => void }} opts
  *   words: names the recogniser should expect (product names and aliases)
  *   onLevel: how loud the voice is, 0 (silence) to 1, about ten times a second while listening
+ *   onEnd: one run of the recogniser ended (whatever it said last is done)
+ *
+ * The phone's recogniser stops on its own after about a minute (Apple's limit for one request), or
+ * after a long silence. While the shopper has not tapped the mic off, it is started again at once,
+ * so the panel keeps listening for as long as it is open. Three runs in a row that heard nothing
+ * and it stops, to spare the battery; a tap starts it again.
  */
-export function useListener({ lang, words = [], onHeard, onLevel }) {
+export function useListener({ lang, words = [], onHeard, onLevel, onEnd }) {
   const [listening, setListening] = useState(false);
   const [error, setError] = useState(/** @type {string|null} */ (null));
   const cb = useRef(onHeard);
   const levelCb = useRef(onLevel);
+  const endCb = useRef(onEnd);
+  /** The shopper wants the mic on (true between start() and stop()). */
+  const wanted = useRef(false);
+  const quietRuns = useRef(0);
+  /** A run of the recogniser this hook started is going (the search mic shares the recogniser). */
+  const running = useRef(false);
+  const heardThisRun = useRef(false);
+  const restartTimer = useRef(/** @type {any} */ (null));
+  const startRef = useRef(/** @type {() => void} */ (() => {}));
   useEffect(() => {
     cb.current = onHeard;
     levelCb.current = onLevel;
-  }, [onHeard, onLevel]);
+    endCb.current = onEnd;
+  }, [onHeard, onLevel, onEnd]);
 
   // The recogniser reports -2 (nothing) to 10 (loud); below 0 is inaudible.
   useEvent('volumechange', (e) => {
+    if (!running.current) return;
     const v = Number(e?.value);
     if (Number.isFinite(v)) levelCb.current?.(Math.max(0, Math.min(1, v / 10)));
   });
 
   useEvent('result', (e) => {
-    const text = e?.results?.[0]?.transcript ?? '';
-    if (text) cb.current?.(text, !!e.isFinal);
+    // iOS puts a space before the text after its first pause; it is the same sentence.
+    const text = String(e?.results?.[0]?.transcript ?? '').trim();
+    // After a tap on the mic (stop) the last words still come, and count; after cancel they don't.
+    if (!text || !running.current) return;
+    heardThisRun.current = true;
+    quietRuns.current = 0;
+    cb.current?.(text, !!e.isFinal);
   });
   useEvent('error', (e) => {
-    if (e?.error && e.error !== 'no-speech' && e.error !== 'aborted') setError(e.error);
+    if (!running.current) return;
+    const quiet = !e?.error || e.error === 'no-speech' || e.error === 'aborted';
+    if (!quiet) {
+      // Mic refused, no network for the recogniser…: say so, and do not try again on our own.
+      setError(e.error);
+      wanted.current = false;
+    }
     setListening(false);
   });
   useEvent('end', () => {
+    if (!running.current) return;
+    running.current = false;
     setListening(false);
     levelCb.current?.(0);
+    endCb.current?.();
+    if (!wanted.current) return;
+    if (!heardThisRun.current) quietRuns.current += 1;
+    if (quietRuns.current >= MAX_QUIET_RESTARTS) {
+      wanted.current = false;
+      return;
+    }
+    // Straight back on: a short gap so the audio session is released first.
+    clearTimeout(restartTimer.current);
+    restartTimer.current = setTimeout(() => {
+      if (wanted.current) startRef.current();
+    }, 250);
   });
   useEvent('start', () => setListening(true));
 
-  const start = useCallback(async () => {
-    setError(null);
+  // Never leave a restart pending once the screen using this is gone.
+  useEffect(
+    () => () => {
+      wanted.current = false;
+      clearTimeout(restartTimer.current);
+    },
+    [],
+  );
+
+  const run = useCallback(async () => {
     if (!canHear) {
       setError('no-mic');
       return;
@@ -97,25 +150,51 @@ export function useListener({ lang, words = [], onHeard, onLevel }) {
     const perm = await Module.requestPermissionsAsync();
     if (!perm.granted) {
       setError('not-allowed');
+      wanted.current = false;
       return;
     }
-    Module.start({
-      lang: RECOGNISER_LANG[lang] || 'en-IN',
-      interimResults: true,
-      continuous: true,
-      // Not forced on-device: Telugu and Hindi are not on-device on most phones, so the phone may
-      // send the audio to Apple or Google to transcribe — the same as the voice search already live.
-      requiresOnDeviceRecognition: false,
-      // The voice level, for the moving rings on the mic.
-      volumeChangeEventOptions: { enabled: true, intervalMillis: 100 },
-      addsPunctuation: false,
-      // iOS takes up to 100 hints; the produce names it would otherwise mishear.
-      contextualStrings: words.slice(0, 100),
-    });
+    // Tapped off (or the panel closed) while permission was being asked.
+    if (!wanted.current) return;
+    heardThisRun.current = false;
+    running.current = true;
+    try {
+      Module.start({
+        lang: RECOGNISER_LANG[lang] || 'en-IN',
+        interimResults: true,
+        continuous: true,
+        // Not forced on-device: Telugu and Hindi are not on-device on most phones, so the phone may
+        // send the audio to Apple or Google to transcribe — the same as the voice search already live.
+        requiresOnDeviceRecognition: false,
+        // The voice level, for the moving rings on the mic.
+        volumeChangeEventOptions: { enabled: true, intervalMillis: 100 },
+        addsPunctuation: false,
+        // iOS takes up to 100 hints; the produce names it would otherwise mishear.
+        contextualStrings: words.slice(0, 100),
+      });
+    } catch {
+      running.current = false;
+      setError('start');
+      wanted.current = false;
+      return;
+    }
     setListening(true);
   }, [lang, words]);
+  useEffect(() => {
+    startRef.current = run;
+  }, [run]);
 
+  const start = useCallback(() => {
+    wanted.current = true;
+    quietRuns.current = 0;
+    clearTimeout(restartTimer.current);
+    setError(null);
+    return run();
+  }, [run]);
+
+  /** The shopper tapped the mic off: finish the sentence being said, then stop. */
   const stop = useCallback(() => {
+    wanted.current = false;
+    clearTimeout(restartTimer.current);
     try {
       Module?.stop();
     } catch {
@@ -124,5 +203,18 @@ export function useListener({ lang, words = [], onHeard, onLevel }) {
     setListening(false);
   }, []);
 
-  return { listening, error, start, stop };
+  /** The panel is closing: stop at once, and send nothing more. */
+  const cancel = useCallback(() => {
+    wanted.current = false;
+    running.current = false;
+    clearTimeout(restartTimer.current);
+    try {
+      (Module?.abort ?? Module?.stop)?.call(Module);
+    } catch {
+      /* already stopped */
+    }
+    setListening(false);
+  }, []);
+
+  return { listening, error, start, stop, cancel };
 }
