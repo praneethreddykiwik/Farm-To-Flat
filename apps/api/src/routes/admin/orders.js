@@ -962,7 +962,7 @@ function notifyCustomer(order, { was, reason } = {}) {
   // In-app feed + push for each lifecycle status (order placed is handled at creation / payment).
   const builders = {
     PACKING: ['ORDER_PACKED', () => COPY.ORDER_PACKED(order)],
-    OUT_FOR_DELIVERY: ['ORDER_OUT', () => COPY.ORDER_OUT(order, when)],
+    OUT_FOR_DELIVERY: ['ORDER_OUT', () => COPY.ORDER_OUT(order)],
     // A first delivery also carries the second-order offer, when it applies (row 10).
     DELIVERED: [
       'ORDER_DELIVERED',
