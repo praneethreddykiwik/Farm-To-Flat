@@ -32,6 +32,7 @@ import { api } from '../lib/api.js';
 import { viewOnlyNow } from '../lib/nav-access.js';
 import { BasketBreakers } from './BasketBreakers.jsx';
 import { ItemScorecard } from '../components/ItemScorecard.jsx';
+import { HabitReport } from '../components/HabitReport.jsx';
 import { Drawer as UiDrawer, ErrorNote, Stat, TableSkeleton } from '../components/ui.jsx';
 import {
   IconClock,
@@ -61,6 +62,7 @@ const TABS = [
   { key: 'first', label: 'First orders' },
   { key: 'repeat', label: 'Repeat' },
   { key: 'routine', label: 'Routine' },
+  { key: 'habit', label: 'Habit' },
   { key: 'promise', label: 'Promise' },
   { key: 'offers', label: 'Offers' },
   { key: 'planner', label: 'Meal planner' },
@@ -97,6 +99,8 @@ export function Insights() {
         <Products qs={dr.qs} />
       ) : tab === 'baskets' ? (
         <BasketBreakers qs={dr.qs} />
+      ) : tab === 'habit' ? (
+        <HabitReport qs={dr.qs} />
       ) : error ? (
         <ErrorNote error={error} onRetry={reload} />
       ) : !data ? (

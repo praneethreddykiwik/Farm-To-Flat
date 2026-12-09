@@ -526,6 +526,11 @@ export const SETTINGS_DEFAULTS = {
   // Counter / capacity numbers the Friday report reads.
   report: {
     capacityKgPerMorning: 100,
+    // Rapture7 WP-15: flag a morning at 80% of capacity; alert staff once at 27 orders.
+    capacityFlagPct: 80,
+    ordersAlertPerMorning: 27,
+    // Average kilos per unit for items not sold by the kg (an estimate; editable).
+    unitKg: { BUNCH: 0.25, PIECE: 0.5, DOZEN: 0.6, PACK: 0.25 },
   },
   // Community leaderboard (WP-17, 29a–29i). Every number here is the business's to change.
   leaderboard: {

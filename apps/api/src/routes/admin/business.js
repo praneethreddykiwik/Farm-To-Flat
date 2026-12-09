@@ -40,6 +40,7 @@ import { asyncHandler, changesNothing, fail } from '../../http.js';
 import { validateBody } from '../../validate.js';
 import { todayISO } from '../../lib/dates.js';
 import { recordAction } from '../../lib/audit.js';
+import { habitReport } from '../../lib/habit.js';
 import { DECISIONS, GROUPS, decideTrial, itemScorecard, startTrial } from '../../lib/scorecard.js';
 import { id as newId } from '../../lib/ids.js';
 import { listCommunities, getCommunity, getOrder, getProduct } from '../../store.js';
@@ -557,6 +558,53 @@ adminBusinessRouter.delete(
     if (!getOps('reminder', req.params.id)) throw fail(404, 'NOT_FOUND', 'No such reminder.');
     await removeOps('reminder', req.params.id);
     res.json({ ok: true });
+  }),
+);
+
+// Rapture7 WP-15: the habit report, and flats per community and tower (for share of flats).
+adminBusinessRouter.get(
+  '/insights/habit',
+  asyncHandler(async (req, res) =>
+    res.json(
+      habitReport(rangeOf(req.query), {
+        communityId: req.query.communityId ? String(req.query.communityId) : undefined,
+        noOrderDays: Number(req.query.noOrderDays) || undefined,
+        filter: ['firstNoSecond', 'quiet'].includes(String(req.query.filter))
+          ? /** @type {any} */ (String(req.query.filter))
+          : '',
+      }),
+    ),
+  ),
+);
+adminBusinessRouter.put(
+  '/insights/flats/:communityId',
+  validateBody(
+    z.object({
+      flats: z.number().int().min(0).max(100000).nullable().optional(),
+      towers: z
+        .record(z.string().trim().min(1).max(40), z.number().int().min(0).max(10000))
+        .optional(),
+    }),
+  ),
+  asyncHandler(async (req, res) => {
+    const c = getCommunity(req.params.communityId);
+    if (!c) throw fail(404, 'NOT_FOUND', 'No such community.');
+    const cur = getOps('communityMeta', c.id) || {};
+    const next = { ...cur };
+    if (req.body.flats !== undefined) next.flats = req.body.flats;
+    if (req.body.towers) {
+      if (Object.keys(req.body.towers).length > 200)
+        throw fail(422, 'VALIDATION', 'At most 200 towers.');
+      next.towers = req.body.towers;
+    }
+    const saved = await putOps('communityMeta', c.id, next);
+    await recordAction({
+      staff: req.staff,
+      action: 'FLATS_SET',
+      target: c.id,
+      details: { flats: saved.flats ?? null, towers: Object.keys(saved.towers || {}).length },
+    });
+    res.json({ communityId: c.id, flats: saved.flats ?? null, towers: saved.towers || {} });
   }),
 );
 
@@ -1081,6 +1129,8 @@ const SessionBody = z.object({
   end: z.string().regex(/^\d{2}:\d{2}$/, 'Use a time like 20:00.'),
   promoterCodes: z.array(z.string().trim().max(12)).max(10).optional(),
   note: z.string().trim().max(200).optional().nullable(),
+  // WP-15: what the session cost (stall, promoters' pay, printing), in paise.
+  costPaise: z.number().int().min(0).max(10_000_000).optional().nullable(),
 });
 
 const sessionView = (s) => ({
@@ -1092,6 +1142,7 @@ const sessionView = (s) => ({
   end: s.end,
   promoterCodes: s.promoterCodes || [],
   note: s.note || null,
+  costPaise: s.costPaise == null ? null : String(s.costPaise),
 });
 
 adminBusinessRouter.get(
@@ -1236,7 +1287,19 @@ const SETTINGS_SCHEMAS = {
     pushForChosenDays: z.boolean().optional(),
     pushTime: hhmm.optional(),
   }),
-  report: z.object({ capacityKgPerMorning: z.number().min(1).max(100000).optional() }),
+  report: z.object({
+    capacityKgPerMorning: z.number().min(1).max(100000).optional(),
+    capacityFlagPct: z.number().int().min(50).max(100).optional(),
+    ordersAlertPerMorning: z.number().int().min(0).max(10000).optional(),
+    unitKg: z
+      .object({
+        BUNCH: z.number().min(0).max(20).optional(),
+        PIECE: z.number().min(0).max(20).optional(),
+        DOZEN: z.number().min(0).max(20).optional(),
+        PACK: z.number().min(0).max(20).optional(),
+      })
+      .optional(),
+  }),
   sourceQuestion: z.object({
     required: z.boolean().optional(),
     options: z

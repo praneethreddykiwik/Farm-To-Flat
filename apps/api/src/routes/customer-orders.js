@@ -8,6 +8,7 @@
  * row locks + idempotency; the shape and rules are identical.
  */
 import { Router } from 'express';
+import { checkMorningLoad } from '../lib/capacity.js';
 import { z } from 'zod';
 import { asyncHandler, fail } from '../http.js';
 import { validateBody } from '../validate.js';
@@ -476,6 +477,8 @@ customerOrdersRouter.post(
     };
     idempotencyPut(cid, idempotencyKey, 201, body);
     res.status(201).json(body);
+    // WP-15: one staff alert when this morning reaches the order threshold. Never blocks the order.
+    checkMorningLoad(order.deliveryDate).catch(() => {});
   }),
 );
 

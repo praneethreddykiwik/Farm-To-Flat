@@ -9,6 +9,7 @@
  * so cohorts can be followed without anyone being identifiable from the file.
  */
 import { createHmac } from 'node:crypto';
+import { kgOfLine, loadSettings } from './capacity.js';
 import { listOrders, getCommunity, listProducts } from '../store.js';
 import { getOps, listOps, getSettings } from '../ops-store.js';
 import { wasPlaced, customerKeyOf } from './customer-history.js';
@@ -123,6 +124,21 @@ export function weeklyReport(range) {
       community: getCommunity(s.communityId)?.name || s.communityId,
       promoters: (s.promoterCodes || []).join(', '),
       assistedFirstOrders: assisted.length,
+      // WP-15 (D7): how those first orders turned out, and what each one cost.
+      deliveredFirstOrders: assisted.filter((o) => o.status === 'DELIVERED').length,
+      secondOrders: assisted.filter(
+        (o) =>
+          (byHouse.get(customerKeyOf(o)) || []).filter((x) => x.status !== 'CANCELLED').length >= 2,
+      ).length,
+      costPaise: s.costPaise == null ? null : String(s.costPaise),
+      costPerFirstOrderPaise:
+        s.costPaise == null || !assisted.length
+          ? null
+          : String(Math.round(s.costPaise / assisted.length)),
+      costPerDeliveredFirstOrderPaise: (() => {
+        const n = assisted.filter((o) => o.status === 'DELIVERED').length;
+        return s.costPaise == null || !n ? null : String(Math.round(s.costPaise / n));
+      })(),
       // QR / link scans that day for this session's promoters (anonymous counts from /go).
       scans: listOps('linkClick')
         .filter((k) => k.day === s.date && k.p && (s.promoterCodes || []).includes(k.p))
@@ -255,15 +271,16 @@ export function weeklyReport(range) {
   };
 
   // 5. Orders and kg per morning against capacity — delivered orders by delivery date.
-  const capacityKg = Number(getSettings('report').capacityKgPerMorning) || 100;
+  const load = loadSettings();
+  const capacityKg = load.capacityKg;
   const deliveredWeek = live.filter(
     (o) => o.status === 'DELIVERED' && between(o.deliveryDate, from, to),
   );
   const mornings = new Map();
   for (const o of deliveredWeek) {
+    // WP-15: bunches, pieces and packs count at their average weight (Settings), not as zero.
     const kg = (o.items || []).reduce(
-      (n, it) =>
-        n + ((products.get(it.productId)?.unit || it.unit) === 'KG' ? Number(it.quantity) || 0 : 0),
+      (n, it) => n + kgOfLine(it, products.get(it.productId)?.unit, load.unitKg),
       0,
     );
     const k = `${o.deliveryDate}|${o.address?.communityName || '—'}|${o.address?.block || '—'}`;
@@ -287,9 +304,18 @@ export function weeklyReport(range) {
   }
   const capacity = {
     capacityKg,
+    flagPct: load.flagPct,
+    ordersAlert: load.ordersAlert,
     days: [...perDay.values()]
       .sort((a, b) => (a.date < b.date ? -1 : 1))
-      .map((d) => ({ ...d, kg: Math.round(d.kg * 10) / 10, capacityPct: pct(d.kg, capacityKg) })),
+      .map((d) => ({
+        ...d,
+        kg: Math.round(d.kg * 10) / 10,
+        capacityPct: pct(d.kg, capacityKg),
+        flagged:
+          pct(d.kg, capacityKg) >= load.flagPct ||
+          (load.ordersAlert > 0 && d.orders >= load.ordersAlert),
+      })),
     rows: [...mornings.values()].map((r) => ({ ...r, kg: Math.round(r.kg * 10) / 10 })),
   };
 
