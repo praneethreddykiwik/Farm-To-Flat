@@ -15,6 +15,7 @@ import { categoryPublic, dietOf, productPublic } from '../serialize.js';
 import { getProduct, listCategories, listProducts, rawProducts } from '../store.js';
 import { search } from '../lib/search.js';
 import { knowledgeFor } from '../lib/knowledge.js';
+import { productName } from '../lib/i18n.js';
 
 export const catalogRouter = Router();
 
@@ -106,7 +107,21 @@ catalogRouter.get(
     // A minute, not an hour: this text is now edited in the admin console, and an operator who
     // fixes a recipe should see it in the app when they look, not after lunch.
     res.set('Cache-Control', 'public, max-age=60');
-    res.json({ productId: product.id, knowledge: knowledgeFor(product) });
+    const knowledge = knowledgeFor(product);
+    // WP-12: the story card names the item in English, Telugu and Hindi, and "Goes with" carries
+    // what the app needs to add each item in one tap (only items on sale today).
+    if (knowledge?.storyCard) {
+      knowledge.storyCard.names = {
+        en: product.name,
+        te: productName(product, 'te'),
+        hi: productName(product, 'hi'),
+      };
+      knowledge.storyCard.goesWith = knowledge.storyCard.goesWith
+        .map((id) => getProduct(id))
+        .filter((p) => p && p.isActive !== false && (p.availability || 'AVAILABLE') === 'AVAILABLE')
+        .map(productPublic);
+    }
+    res.json({ productId: product.id, knowledge });
   }),
 );
 

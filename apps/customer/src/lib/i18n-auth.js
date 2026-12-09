@@ -16,16 +16,16 @@
 export const AUTH_STRINGS = {
   en: {
     // The opening (first launch on a phone)
-    authIntroLine1: 'Vegetables harvested after you order.',
-    authIntroLine2: 'Order by evening — picked at first light.',
-    authIntroLine3: 'At your door by breakfast, in your own language.',
+    authIntroLine1: 'Vegetables and greens from partner farms.',
+    authIntroLine2: 'Order by 9 PM — harvested overnight.',
+    authIntroLine3: 'At your door in the morning, in your own language.',
     authGetStarted: 'Get started',
     authFarmToFlatCity: 'Farm to flat · Hyderabad',
     // Welcome
     authBrandCity: 'Fooducia · Hyderabad',
-    authHero: 'Picked tonight.\nAt your door\nby breakfast.',
+    authHero: 'Harvested overnight.\nAt your door\nin the morning.',
     authHeroSub:
-      'Vegetables and greens harvested after you order, meat cut that morning, delivered to your flat the next morning.',
+      'Vegetables and greens from partner farms, harvested overnight and packed at dawn for your flat.',
     authStatCommunities: 'communities',
     authStatFarmItems: 'farm items',
     authStatWindowOne: 'daily window',
@@ -75,7 +75,7 @@ export const AUTH_STRINGS = {
     authYourLocation: 'your location',
     authGpsUnsure: "We couldn't place you in one of our communities",
     authUseMyLocation: 'Use my location',
-    authGpsOkLine: 'Picked for you below. Change it if we got it wrong.',
+    authGpsOkLine: 'Chosen for you below. Change it if we got it wrong.',
     authGpsNearestLine:
       'The nearest we serve is {name}, {distance} away. If you live in one of ours, pick it below.',
     authGpsOutLine: 'If you live in one of our communities, pick it below.',
@@ -181,16 +181,16 @@ export const AUTH_STRINGS = {
   },
   hi: {
     // The opening (first launch on a phone)
-    authIntroLine1: 'आपके ऑर्डर के बाद तोड़ी गई सब्ज़ियाँ।',
-    authIntroLine2: 'शाम तक ऑर्डर करें — सुबह-सुबह तोड़ी जाएँगी।',
-    authIntroLine3: 'नाश्ते तक आपके दरवाज़े पर, आपकी अपनी भाषा में।',
+    authIntroLine1: 'साझेदार खेतों की सब्ज़ियाँ और साग।',
+    authIntroLine2: 'रात 9 बजे तक ऑर्डर करें — रातोंरात खेत से।',
+    authIntroLine3: 'सुबह आपके दरवाज़े पर, आपकी अपनी भाषा में।',
     authGetStarted: 'शुरू करें',
     authFarmToFlatCity: 'खेत से फ्लैट तक · हैदराबाद',
     // Welcome
     authBrandCity: 'Fooducia · हैदराबाद',
-    authHero: 'आज रात तोड़ी।\nनाश्ते तक\nआपके दरवाज़े पर।',
+    authHero: 'रातोंरात खेत से।\nसुबह\nआपके दरवाज़े पर।',
     authHeroSub:
-      'सब्ज़ियाँ और साग आपके ऑर्डर के बाद तोड़े जाते हैं, मीट उसी सुबह कटता है, और अगली सुबह आपके फ्लैट पर पहुँचता है।',
+      'साझेदार खेतों की सब्ज़ियाँ और साग, रातोंरात खेत से और भोर में आपके फ्लैट के लिए पैक।',
     authStatCommunities: 'सोसाइटी',
     authStatFarmItems: 'खेत की चीज़ें',
     authStatWindowOne: 'रोज़ का डिलीवरी समय',
@@ -348,16 +348,16 @@ export const AUTH_STRINGS = {
   },
   te: {
     // The opening (first launch on a phone)
-    authIntroLine1: 'మీరు ఆర్డర్ చేసిన తర్వాతే కోసిన కూరగాయలు.',
-    authIntroLine2: 'సాయంత్రంలోపు ఆర్డర్ చేయండి — తెల్లవారుజామున కోస్తాం.',
-    authIntroLine3: 'టిఫిన్ సమయానికి మీ ఇంటి ముందు, మీ సొంత భాషలో.',
+    authIntroLine1: 'భాగస్వామి పొలాల కూరగాయలు, ఆకుకూరలు.',
+    authIntroLine2: 'రాత్రి 9 లోపు ఆర్డర్ చేయండి — రాత్రికి రాత్రే పొలం నుండి.',
+    authIntroLine3: 'ఉదయానికల్లా మీ ఇంటి ముందు, మీ సొంత భాషలో.',
     authGetStarted: 'మొదలుపెట్టండి',
     authFarmToFlatCity: 'పొలం నుండి ఫ్లాట్‌కు · హైదరాబాద్',
     // Welcome
     authBrandCity: 'Fooducia · హైదరాబాద్',
-    authHero: 'ఈ రాత్రే కోస్తాం.\nటిఫిన్ సమయానికి\nమీ ఇంటి ముందు.',
+    authHero: 'రాత్రికి రాత్రే పొలం నుండి.\nఉదయానికల్లా\nమీ ఇంటి ముందు.',
     authHeroSub:
-      'కూరగాయలు, ఆకుకూరలు మీరు ఆర్డర్ చేసిన తర్వాతే కోస్తాం, మాంసం అదే ఉదయం కోస్తాం, మరుసటి ఉదయం మీ ఫ్లాట్‌కు చేరుస్తాం.',
+      'భాగస్వామి పొలాల కూరగాయలు, ఆకుకూరలు — రాత్రికి రాత్రే పొలం నుండి, తెల్లవారుజామున మీ ఫ్లాట్ కోసం ప్యాక్.',
     authStatCommunities: 'కమ్యూనిటీలు',
     authStatFarmItems: 'పొలం వస్తువులు',
     authStatWindowOne: 'రోజువారీ డెలివరీ సమయం',

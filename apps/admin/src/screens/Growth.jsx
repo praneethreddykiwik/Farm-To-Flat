@@ -245,6 +245,15 @@ function Promoters() {
                             {p.typed} typed the code
                           </div>
                         )}
+                        {p.unverifiedFirstOrders > 0 && (
+                          <div
+                            className="muted"
+                            style={{ fontSize: 11, whiteSpace: 'nowrap' }}
+                            title="Not on that promoter’s counter day, in that community"
+                          >
+                            {p.unverifiedFirstOrders} unverified
+                          </div>
+                        )}
                       </td>
                       <td className="num">{p.orders}</td>
                       <td className="num" style={{ fontWeight: 600 }}>

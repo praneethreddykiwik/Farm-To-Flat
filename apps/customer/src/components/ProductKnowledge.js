@@ -1,13 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
-import { AlertTriangle, Clock, Users } from 'lucide-react-native';
+import { AlertTriangle, Clock, Plus, Users } from 'lucide-react-native';
+import { useSelector } from 'react-redux';
+import { useCartLine } from '../hooks/useCart';
+import { selectLanguage } from '../features/ui/uiSlice';
+import { t } from '../lib/i18n';
 import { Label, Pressy, Skeleton, Small, Text } from '../ui';
 import { useGetProductKnowledgeQuery } from '../api/api';
 import { colors, fonts, radius, shadow } from '../theme';
-import { useSelector } from 'react-redux';
-import { selectLanguage } from '../features/ui/uiSlice';
-import { t } from '../lib/i18n';
 import { track } from '../lib/tracking';
 
 /**
@@ -66,10 +67,11 @@ export function ProductKnowledge({ productId, initialTab, compact = false }) {
       </View>
     );
   }
-  if (!k || tabs.length === 0) return null;
+  if (!k || (tabs.length === 0 && !k.storyCard)) return null;
 
   return (
     <View style={{ marginTop: compact ? 6 : 18 }}>
+      {k.storyCard ? <StoryCard card={k.storyCard} productId={productId} /> : null}
       {tabs.length > 1 ? (
         <View style={styles.tabs} accessibilityRole="tablist">
           {tabs.map(({ key, label }) => {
@@ -103,6 +105,105 @@ export function ProductKnowledge({ productId, initialTab, compact = false }) {
         {tab === 'recipe' ? <Recipe recipe={k.recipe} lang={lang} /> : null}
       </Animated.View>
     </View>
+  );
+}
+
+/**
+ * Rapture7 WP-12: the story card — readable in ten seconds, ending in the next basket. Every word
+ * comes from the admin (the "Good for you" lines only from the approved phrase list).
+ */
+function StoryCard({ card, productId }) {
+  const lang = useSelector(selectLanguage);
+  useEffect(() => {
+    track('product_story_viewed', { product_id: String(productId), surface: 'card' });
+  }, [productId]);
+  const names = [card.names?.en, card.names?.te, card.names?.hi].filter(
+    (n, i, all) => n && all.indexOf(n) === i,
+  );
+  const badges = [
+    card.harvestBadge ? t('scHarvested', lang) : null,
+    card.season ? t('scBest', lang, { season: card.season }) : null,
+  ].filter(Boolean);
+  return (
+    <View style={styles.card}>
+      {badges.length ? (
+        <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
+          {badges.map((b) => (
+            <View key={b} style={styles.badge}>
+              <Small color={colors.leafDeep} style={{ fontSize: 11, letterSpacing: 0.6 }}>
+                {b.toUpperCase()}
+              </Small>
+            </View>
+          ))}
+        </View>
+      ) : null}
+      {names.length > 1 ? <Small muted>{names.join(' · ')}</Small> : null}
+      {card.oneLiner ? <Text style={[styles.story, { marginTop: 4 }]}>{card.oneLiner}</Text> : null}
+      {card.goodForYou?.length ? (
+        <View style={styles.fact}>
+          <Label>{t('scGood', lang)}</Label>
+          {card.goodForYou.map((p) => (
+            <Text key={p} variant="small" style={{ marginTop: 4 }}>
+              {p}
+            </Text>
+          ))}
+        </View>
+      ) : null}
+      {card.cookIt?.length ? (
+        <View style={styles.fact}>
+          <Label>{t('scCook', lang)}</Label>
+          {card.cookIt.map((c) => (
+            <Text key={c.dish} variant="small" style={{ marginTop: 4 }}>
+              {c.dish}
+              {c.mins ? ` · ${t('scMins', lang, { n: c.mins })}` : ''}
+            </Text>
+          ))}
+        </View>
+      ) : null}
+      {card.keep ? (
+        <View style={styles.fact}>
+          <Label>{t('scKeep', lang)}</Label>
+          <Text variant="small" style={{ marginTop: 4 }}>
+            {card.keep}
+          </Text>
+        </View>
+      ) : null}
+      {card.goesWith?.length ? (
+        <View style={styles.fact}>
+          <Label>{t('scGoes', lang)}</Label>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 6 }}>
+            {card.goesWith.map((p) => (
+              <GoesWith key={p.id} product={p} from={productId} lang={lang} />
+            ))}
+          </View>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+/** One tap: one more of it in the basket. */
+function GoesWith({ product, from, lang }) {
+  const { quantity, setQuantity } = useCartLine(product);
+  const name = (lang !== 'en' && product.names?.[lang]) || product.name;
+  const inBasket = Number(quantity) > 0;
+  return (
+    <Pressy
+      onPress={() => {
+        setQuantity(Number(quantity || 0) + Number(product.increment || 1));
+        track('story_goes_with_added', {
+          product_id: String(product.id),
+          from_product: String(from),
+        });
+      }}
+      haptics="select"
+      accessibilityRole="button"
+      accessibilityLabel={t('scAdd', lang, { name })}
+      style={[styles.goes, inBasket && styles.goesOn]}
+    >
+      <Plus size={14} color={colors.leafDeep} strokeWidth={2.5} />
+      <Small color={colors.ink}>{name}</Small>
+    </Pressy>
   );
 }
 
@@ -267,6 +368,29 @@ const styles = StyleSheet.create({
   },
   tabOn: { backgroundColor: colors.white, ...shadow.seg },
   claim: { flexDirection: 'row', gap: 12, paddingVertical: 8 },
+  card: {
+    backgroundColor: 'rgba(255,255,255,0.55)',
+    borderRadius: radius.md,
+    padding: 14,
+    marginBottom: 16,
+  },
+  badge: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+    backgroundColor: 'rgba(76,140,74,0.12)',
+  },
+  goes: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: 'rgba(14,27,20,0.12)',
+  },
+  goesOn: { borderColor: colors.leaf, backgroundColor: 'rgba(76,140,74,0.10)' },
   dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.sproutDeep, marginTop: 6 },
   table: { backgroundColor: 'rgba(255,255,255,0.5)', borderRadius: radius.md, padding: 12 },
   cells: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 8, rowGap: 10 },

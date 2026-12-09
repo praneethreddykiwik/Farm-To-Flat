@@ -36,15 +36,8 @@ import { z } from 'zod';
 import { asyncHandler, fail } from '../http.js';
 import { takeDaily } from '../lib/spend-cap.js';
 import { validateBody, validateQuery } from '../validate.js';
-import {
-  deleteMealLog,
-  getCustomer,
-  getMealLog,
-  listMealLogs,
-  upsertMealLog,
-} from '../customer-store.js';
-import { findStaffByMobile } from '../access-store.js';
-import { hasAi } from '../lib/roles.js';
+import { deleteMealLog, getMealLog, listMealLogs, upsertMealLog } from '../customer-store.js';
+import { plannerAccessFor } from '../lib/planner-access.js';
 import { analyseMealPhoto } from '../lib/meal-vision.js';
 import {
   applyOil,
@@ -85,9 +78,8 @@ startMealRetention(MEAL_PHOTO_RETENTION_DAYS);
 
 /** Super-admin only, mirroring the planner's gate. See the note at the top before widening it. */
 function requireMealAccess(req, _res, next) {
-  const cust = getCustomer(req.customerId);
-  const staff = cust && findStaffByMobile(cust.mobile);
-  if (!staff || !hasAi(staff.role, staff.aiAccess))
+  // WP-6: the same rule as the planner — see lib/planner-access.js.
+  if (!plannerAccessFor(req.customerId).allowed)
     return next(fail(403, 'FORBIDDEN', 'Meal tracking is not available on this account.'));
   next();
 }

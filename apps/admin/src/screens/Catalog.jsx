@@ -18,6 +18,7 @@ import {
 } from '../components/ui.jsx';
 import { IconBook, IconEdit, IconPlus, IconSearch, IconTrash } from '../components/icons.jsx';
 import { ProductStoryDrawer } from './ProductStory.jsx';
+import { StoryImportDrawer } from './StoryImport.jsx';
 import { UNIT_LABEL, inr, noLead, num, toPaise, toRupees, unitWord } from '../lib/format.js';
 
 /** Drawers are portalled to <body> so no card's stacking layer paints over them. */
@@ -45,6 +46,7 @@ export function Catalog() {
   const [editing, setEditing] = useState(null); // product | 'new' | null
   const [availFor, setAvailFor] = useState(null); // product id whose availability menu is open
   const [story, setStory] = useState(null); // product whose app page text is being edited
+  const [importing, setImporting] = useState(false); // row 39b: story cards from the sheet
   const [managingCats, setManagingCats] = useState(false);
 
   const products = useMemo(() => data?.products || [], [data]);
@@ -85,6 +87,9 @@ export function Catalog() {
           </p>
         </div>
         <div className="hstack" style={{ gap: 8, flexWrap: 'wrap' }}>
+          <button data-write className="btn btn--ghost" onClick={() => setImporting(true)}>
+            <IconBook size={17} /> Load story cards
+          </button>
           <button data-write className="btn btn--ghost" onClick={() => setManagingCats(true)}>
             <IconEdit size={17} /> Manage categories
           </button>
@@ -271,6 +276,7 @@ export function Catalog() {
         />
       )}
       {story && <ProductStoryDrawer product={story} onClose={() => setStory(null)} />}
+      {importing && <StoryImportDrawer onClose={() => setImporting(false)} />}
       {managingCats && (
         <CategoriesDrawer
           onClose={() => setManagingCats(false)}

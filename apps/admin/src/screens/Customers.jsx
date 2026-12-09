@@ -102,6 +102,9 @@ export function Customers() {
     query.set('to', dr.range.to);
   }
   if (within) query.set('secondWithin', within);
+  // WP-7: test households (staff, app review, marked) are hidden unless asked for.
+  const [showTest, setShowTest] = useState(false);
+  if (showTest) query.set('test', 'show');
   const qstr = query.toString();
   const ranged = !!dr.range.from;
   const { data, loading, error, reload } = useResource(`/admin/customers${qstr ? `?${qstr}` : ''}`);
@@ -195,6 +198,13 @@ export function Customers() {
                 {w.label}
               </button>
             ))}
+            <button
+              className={`chip${showTest ? ' is-active' : ''}`}
+              title="Staff numbers, app-review numbers and households marked as test are left out of every report. Show them here to mark or unmark one."
+              onClick={() => setShowTest((v) => !v)}
+            >
+              {showTest ? 'Showing test households' : 'Show test households'}
+            </button>
           </div>
 
           <div
@@ -304,6 +314,29 @@ export function Customers() {
                         </td>
                         <td>
                           <StageChip customer={c} />
+                          {showTest && !viewOnlyNow() && (
+                            <button
+                              className="btn btn--sm"
+                              style={{ marginLeft: 6, color: c.test ? 'var(--tomato)' : undefined }}
+                              onClick={async (e) => {
+                                e.stopPropagation();
+                                try {
+                                  await api.post(
+                                    `/admin/households/${encodeURIComponent(c.key)}/test`,
+                                    {
+                                      test: !c.test,
+                                    },
+                                  );
+                                  toast(c.test ? 'Counted in reports again' : 'Marked as test');
+                                  reload();
+                                } catch (err) {
+                                  toast(err.message || 'Could not save', 'err');
+                                }
+                              }}
+                            >
+                              {c.test ? 'Test · undo' : 'Mark test'}
+                            </button>
+                          )}
                         </td>
                         <td className="num">
                           {c.delivered}

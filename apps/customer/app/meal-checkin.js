@@ -47,7 +47,7 @@ import { PlanVsPlate, WeekChart, WeekStrip, mondayOf } from '../src/components/T
 import { MealLogSheet } from '../src/components/MealLogSheet';
 import { ProfileSheet } from '../src/components/ProfileSheet';
 import { colors, fonts, radius } from '../src/theme';
-import { selectAiVisible, selectEffectiveRole } from '../src/features/role/roleSlice';
+import { selectPlannerAllowed, selectEffectiveRole } from '../src/features/role/roleSlice';
 import {
   profileUpdated,
   selectMealsOn,
@@ -100,7 +100,7 @@ export default function MealTracker() {
   const insets = useSafeAreaInsets();
   const dispatch = useDispatch();
   const params = useLocalSearchParams();
-  const aiVisible = useSelector(selectAiVisible);
+  const aiVisible = useSelector(selectPlannerAllowed);
   const lang = useSelector(selectLanguage);
   const profile = useSelector(selectProfile);
   const today = todayISO(); // the customer's day, in IST — not the UTC date

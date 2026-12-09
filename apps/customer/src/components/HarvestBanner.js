@@ -52,7 +52,8 @@ export function HarvestBanner({ nextWindow, onPress }) {
             </View>
             <Text style={styles.title}>{t('shopHarvestTitle', lang, { when })}</Text>
             <Small color="rgba(243,245,239,0.78)" style={{ marginTop: 6, maxWidth: 240 }}>
-              {/* Says what we do. "Never from a cold room" said what others do, by implication. */}
+              {/* Says what we do. "Never from a cold room" said what others do, by implication.
+                  "Picked" and "cut" are off the copy list (Rapture7 positioning, WP-5). */}
               {t('shopNothingPickedUntil', lang)}
             </Small>
             <View style={[styles.row, { marginTop: 14 }]}>

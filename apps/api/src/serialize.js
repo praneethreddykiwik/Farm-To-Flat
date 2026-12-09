@@ -7,15 +7,17 @@
  * Tharun can price. There is a test (serialize.test.js) that greps the public shape for leaks.
  */
 import { getCommunity, getProduct, rawCategories } from './store.js';
+import { shortsOf, trackerFor } from './lib/tracker.js';
 import { money } from './lib/money.js';
 import { proxyImageUrl } from './lib/public-image.js';
 import { orderBill, taxRatesOf } from './lib/charges.js';
 import { categoryName, productName } from './lib/i18n.js';
 import { badgesFor } from './lib/knowledge.js';
-import { communityWindows } from './lib/windows.js';
+import { communityWindows, cutoffMsFor } from './lib/windows.js';
 import { DEFAULT_RADIUS_M, communityGeo } from './lib/geo.js';
 import { geoTableReady } from './demand-store.js';
 import { todayISO } from './lib/dates.js';
+import { getSettings } from './ops-store.js';
 
 const rupees = (paise) => `₹${Math.round(Number(paise) / 100).toLocaleString('en-IN')}`;
 
@@ -196,6 +198,7 @@ function orderItems(items) {
     unitPricePaise: money(it.unitPricePaise),
     lineTotalPaise: money(it.lineTotalPaise),
     note: it.note || null,
+    ...(it.free ? { free: true } : {}),
   }));
 }
 
@@ -316,7 +319,12 @@ export function orderCustomer(o) {
     deliveryNote: o.deliveryNote || null,
     address: o.address,
     createdAt: o.createdAt,
-    timeline: o.timeline,
+    // The door photo's storage path is turned into a short-lived link by linkOrderIssuePhotos;
+    // the raw path is kept off the timeline that goes out.
+    timeline: (o.timeline || []).map(({ doorPhoto: _p, ...t }) => t),
+    ...handoverFields(o),
+    // WP-13: the farm-to-door tracker (customer only).
+    tracker: trackerFor(o, { pastCutoff: pastCutoff(o) }),
     cancelRequested: !!o.cancelRequested,
     cancelReason: o.cancelReason || null,
     paymentMethod: o.paymentMethod || 'PREPAID',
@@ -336,21 +344,72 @@ export function orderCustomer(o) {
     })),
     // Mirrors the cancel route exactly: free until the packing bench, refused after. Kept in step
     // with it so the app never offers a button the server will reject.
+    // WP-2 (row 13): free cancellation closes at the cut-off (9 PM by default), not at packing.
     canCancel:
       // A failed payment is already dead and already refunded: there is nothing left to cancel.
       !['DELIVERED', 'CANCELLED', 'PACKING', 'OUT_FOR_DELIVERY', 'PAYMENT_FAILED'].includes(
         o.status,
-      ) && !o.cancelRequested,
-    // From the packing bench onwards the customer can still ASK. Separate flag so the app can word
-    // the button honestly — "Request cancellation", not "Cancel" — and stop offering it once asked.
-    canRequestCancel: ['PACKING', 'OUT_FOR_DELIVERY'].includes(o.status) && !o.cancelRequested,
+      ) &&
+      !o.cancelRequested &&
+      !(o.status === 'CONFIRMED' && pastCutoff(o)),
+    // After the cut-off or from the packing bench the customer can still ASK. Separate flag so the
+    // app can word the button honestly — "Request cancellation" — and stop offering it once asked.
+    canRequestCancel:
+      (['PACKING', 'OUT_FOR_DELIVERY'].includes(o.status) ||
+        (o.status === 'CONFIRMED' && pastCutoff(o))) &&
+      !o.cancelRequested,
+    // The instant orders for this window were fixed; the app says "change until 9 PM".
+    editableUntil: (() => {
+      const ms = cutoffOf(o);
+      return ms == null ? null : new Date(ms).toISOString();
+    })(),
+    canRemoveItems: o.status === 'CONFIRMED' && !pastCutoff(o),
     // Items can be ADDED only while the order sits CONFIRMED (before the packing bench). This is the
     // status half of the gate; the edit window's cut-off is re-checked authoritatively on submit, so
     // the app may still get an ORDER_CUTOFF_PASSED if the slot closed since the screen last loaded —
     // same contract as canCancel, where the server is the final word.
-    canAddItems: o.status === 'CONFIRMED',
+    canAddItems: o.status === 'CONFIRMED' && !pastCutoff(o),
+    ...complaintFields(o),
   };
 }
+
+/** WP-3: until when a problem can be reported, and whether a photo is needed (Admin settings). */
+function complaintFields(o) {
+  const s = getSettings('complaints');
+  const h = Number(s.windowHours) > 0 ? Number(s.windowHours) : 3;
+  const at = Date.parse(o.deliveredAt || '');
+  return {
+    complaintWindowHours: h,
+    photoRequired: s.photoRequired !== false,
+    reportUntil:
+      o.status === 'DELIVERED' && Number.isFinite(at)
+        ? new Date(at + h * 3600 * 1000).toISOString()
+        : null,
+    // The server decides; the app only hides the form once the window has closed.
+    canReport:
+      o.status === 'DELIVERED' && (!Number.isFinite(at) || Date.now() < at + h * 3600 * 1000),
+  };
+}
+
+/** WP-3: how the customer wanted it handed over, and the door photo if the bag was left. */
+function handoverFields(o) {
+  const step = (o.timeline || []).find((t) => t?.status === 'DELIVERED' && t.leftAtDoor);
+  return {
+    handover: o.address?.handover === 'DOOR' ? 'DOOR' : 'HAND',
+    leftAtDoor: !!step,
+    doorPhoto: step?.doorPhoto || null,
+    // WP-13: the checkout choice for a short item (older orders: the money back).
+    onShort: o.address?.onShort === 'REPLACE' ? 'REPLACE' : 'REFUND',
+    shorts: shortsOf(o),
+  };
+}
+
+const cutoffOf = (o) => cutoffMsFor(getCommunity(o.address?.communityId), o.deliveryDate, o.window);
+/** True once the order's window has passed its cut-off. Unknown window → not past (server decides). */
+const pastCutoff = (o) => {
+  const ms = cutoffOf(o);
+  return ms != null && Date.now() >= ms;
+};
 
 /**
  * Cash still owed at the door. Zero on a prepaid order, and zero again once a cash order has been
@@ -404,7 +463,10 @@ export function orderAdmin(o, today = todayISO()) {
     deliveryNote: o.deliveryNote || null,
     address: o.address,
     createdAt: o.createdAt,
-    timeline: o.timeline,
+    // The door photo's storage path is turned into a short-lived link by linkOrderIssuePhotos;
+    // the raw path is kept off the timeline that goes out.
+    timeline: (o.timeline || []).map(({ doorPhoto: _p, ...t }) => t),
+    ...handoverFields(o),
     cancelRequested: !!o.cancelRequested,
     cancelReason: o.cancelReason || null,
     cancelRequestedAt: o.cancelRequestedAt || null,

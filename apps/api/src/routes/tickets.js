@@ -14,6 +14,7 @@
  * The full design is in lib/tickets.js.
  */
 import { Router } from 'express';
+import { track } from '../lib/events.js';
 import { z } from 'zod';
 import { asyncHandler, fail } from '../http.js';
 import { validateBody } from '../validate.js';
@@ -75,6 +76,11 @@ ticketsRouter.post(
   ),
   asyncHandler(async (req, res) => {
     const { ticket } = unwrap(await createTicket(req.customerId, req.body));
+    track(
+      'ticket_opened',
+      { ticket_id: ticket.id, category: ticket.category, screen: ticket.context?.screen || null },
+      { customerId: req.customerId },
+    );
     notifyAdmins({
       title: `New support request ${ticket.number}`,
       body: `${TICKET_CATEGORIES[ticket.category]} · ${req.body.message.slice(0, 80)}`,

@@ -3,7 +3,7 @@ import { Tabs, useRouter } from 'expo-router';
 import { useSelector } from 'react-redux';
 import { TabBar } from '../../src/components/TabBar';
 import { colors } from '../../src/theme';
-import { selectAiVisible } from '../../src/features/role/roleSlice';
+import { selectPlannerTab } from '../../src/features/role/roleSlice';
 import { selectLanguage } from '../../src/features/ui/uiSlice';
 import { t } from '../../src/lib/i18n';
 import { usePostInstallSourceMutation } from '../../src/api/api';
@@ -13,7 +13,7 @@ export default function TabsLayout() {
   const router = useRouter();
   // The AI meal planner is gated: only staff numbers granted AI access — and super admin —
   // see it. Normal customers don't. Managed on the admin "Access & roles" page.
-  const aiVisible = useSelector(selectAiVisible);
+  const aiVisible = useSelector(selectPlannerTab);
   const lang = useSelector(selectLanguage);
   // The tabs only mount once signed in: hand the install link's tag (Android) to the server once.
   const [postInstallSource] = usePostInstallSourceMutation();

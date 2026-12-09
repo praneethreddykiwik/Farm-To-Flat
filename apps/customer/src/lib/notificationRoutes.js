@@ -117,14 +117,15 @@ export function routeForNotification({ actionIdentifier, data } = {}) {
   if (d.type === 'AREA_LAUNCHED' || d.areaKey) return { pathname: '/address/new' };
 
   // a cut-off reminder (1, 5 or 8 PM) → the shop
-  if (d.type === 'CUTOFF_REMINDER') return { pathname: '/(tabs)' };
+  if (d.type === 'CUTOFF_REMINDER' || d.type === 'WIN_BACK') return { pathname: '/(tabs)' };
 
   // "Tomorrow's basket is ready: ₹X" — Confirm (or a plain tap) opens the basket filled with the
   // suggested list; Edit opens the basket with the choices; Skip goes to the shop. Never an order.
   if (d.type === 'TOMORROW_BASKET') {
     if (action === ACTION.BASKET_SKIP) return { pathname: '/(tabs)' };
     if (action === ACTION.BASKET_EDIT) return { pathname: '/cart', params: { pick: '1' } };
-    const fill = d.choice === 'last_order' ? 'last_order' : 'same_weekday';
+    const fill =
+      d.choice === 'last_order' ? 'last_order' : d.choice === 'usual' ? 'usual' : 'same_weekday';
     return { pathname: '/cart', params: { fill } };
   }
 

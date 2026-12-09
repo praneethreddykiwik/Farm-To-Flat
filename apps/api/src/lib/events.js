@@ -40,6 +40,22 @@ export const EVENT_NAMES = {
   // LATER (built early, 20 Nov 2026 — each is one line in the app)
   product_viewed: 'client',
   product_story_viewed: 'client',
+  // Rapture7 WP-12: a "Goes with" item added from a story card, one tap.
+  story_goes_with_added: 'client',
+  // Rapture7 WP-13: the tracker moved on a staff tap; an item short at packing; "running late".
+  order_stage_changed: 'server',
+  item_short: 'server',
+  order_late_notice_sent: 'server',
+  // Rapture7 WP-14: a trial started or decided on the item scorecard.
+  item_trial_set: 'server',
+  // Rapture7 WP-16: stored before, now also events. Categories and numbers only — never the
+  // customer's own words.
+  order_edited: 'server',
+  complaint_raised: 'server',
+  feedback_given: 'server',
+  wastage_recorded: 'server',
+  ticket_opened: 'server',
+  account_exit: 'server',
   cart_updated: 'client',
   // Meal planner usage (strategy discussion, 22 Nov 2026)
   planner_nudge_shown: 'client',
@@ -48,6 +64,8 @@ export const EVENT_NAMES = {
   planner_opened: 'client',
   plan_generated: 'client',
   plan_scheduled: 'client',
+  // Rapture7 row 27: "Confirm tomorrow's order" pressed on the planner's confirm screen.
+  plan_order_confirmed: 'client',
   meal_logged: 'server',
   // Rapture7 Build List rows 2 and 25 (9 Dec 2026). Tracking Event List names; the WhatsApp one
   // has no event of its own in the list (only the `whatsapp_consent` property), so it follows
@@ -67,6 +85,15 @@ export const EVENT_NAMES = {
   offer_reminder_shown: 'client',
   // Reusable bags (Build List row 4, 9 Dec 2026): the packer's or driver's count saved on an order.
   bag_count_recorded: 'server',
+  // Rapture7 WP-8: the mornings a household chose ("Which mornings?"), with where it was asked.
+  ordering_days_set: 'server',
+  // Rapture7 WP-9: a household placed on reminder design A or B.
+  reminder_design_assigned: 'server',
+  // Rapture7 WP-9: a lapsed household was nudged (day 7 in-app, day 14 WhatsApp).
+  win_back_sent: 'server',
+  // Rapture7 WP-6: meal planner consent given or withdrawn (server), and the app's own tap.
+  planner_consent: 'server',
+  planner_consent_given: 'client',
 };
 
 export const CLIENT_EVENTS = Object.keys(EVENT_NAMES).filter((n) => EVENT_NAMES[n] === 'client');
@@ -148,6 +175,8 @@ export function trackDelivered(order) {
       order_id: order.id,
       delivered_at: order.deliveredAt || new Date().toISOString(),
       on_time: onTime,
+      // WP-16: left at the door with a photo, rather than handed over.
+      left_at_door: (order.timeline || []).some((t) => t?.status === 'DELIVERED' && t.leftAtDoor),
       ...(bags && typeof bags.returned === 'number' ? { bags_returned: bags.returned } : {}),
       ...(bags && typeof bags.out === 'number' ? { bags_out: bags.out } : {}),
     },

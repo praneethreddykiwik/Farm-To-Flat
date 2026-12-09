@@ -39,6 +39,7 @@ import {
 import { idempotencyKey } from '../../src/lib/ids';
 import { classifyGatewayError, openRazorpay, paymentPathFor } from '../../src/lib/razorpay';
 import { haptic } from '../../src/lib/haptics';
+import { track } from '../../src/lib/tracking';
 import { notifyLocal } from '../../src/lib/notifications';
 import { apiMessage, orderNotPlacedCopy, verifyOutcome } from '../../src/lib/paymentOutcome';
 import { colors, radius } from '../../src/theme';
@@ -320,6 +321,8 @@ export default function ConfirmDay() {
     }
     setBusy(true);
     haptic.soft();
+    // Rapture7 row 27: the planner's "Confirm tomorrow's order" was pressed (cash or not).
+    track('plan_order_confirmed', { cash: !!cash });
     try {
       await fillBasket();
       const res = await placeOrder({
@@ -331,6 +334,8 @@ export default function ConfirmDay() {
         paymentMethod: cash ? 'COD' : 'PREPAID',
         // The total on this screen (or on the island card). A different one is refused, not charged.
         expectedTotalPaise: String(quote.totalPaise),
+        // Row 27: the order counts as one the planner brought in.
+        fromPlan: true,
       }).unwrap();
       if (!res.paymentIntent) {
         finish(res.order);

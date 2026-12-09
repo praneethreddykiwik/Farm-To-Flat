@@ -221,6 +221,9 @@ function WeeklyReport({ week }) {
                     <th>Session</th>
                     <th style={{ textAlign: 'right' }}>Scans</th>
                     <th style={{ textAlign: 'right' }}>First orders</th>
+                    <th style={{ textAlign: 'right' }}>Delivered</th>
+                    <th style={{ textAlign: 'right' }}>Second orders</th>
+                    <th style={{ textAlign: 'right' }}>Cost / first order</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -238,6 +241,15 @@ function WeeklyReport({ week }) {
                       </td>
                       <td style={{ textAlign: 'right' }} className="mono">
                         {s.assistedFirstOrders}
+                      </td>
+                      <td style={{ textAlign: 'right' }} className="mono">
+                        {s.deliveredFirstOrders ?? '—'}
+                      </td>
+                      <td style={{ textAlign: 'right' }} className="mono">
+                        {s.secondOrders ?? '—'}
+                      </td>
+                      <td style={{ textAlign: 'right' }} className="mono">
+                        {s.costPerFirstOrderPaise == null ? '—' : inr(s.costPerFirstOrderPaise)}
                       </td>
                     </tr>
                   ))}
@@ -286,7 +298,7 @@ function WeeklyReport({ week }) {
         </Card>
         <Card
           title="5 · Orders and kilos per morning"
-          hint={`Measured against ${r.capacity.capacityKg} kg a morning (change it on the Settings tab). Kilos count items sold by weight.`}
+          hint={`Measured against ${r.capacity.capacityKg} kg a morning; red from ${r.capacity.flagPct ?? 80}% or ${r.capacity.ordersAlert ?? 27} orders (Settings tab). Bunches, pieces and packs count at an average weight.`}
         >
           {r.capacity.days.length === 0 ? (
             <div className="empty" style={{ padding: '20px 12px' }}>
@@ -306,7 +318,7 @@ function WeeklyReport({ week }) {
                   </div>
                   <Bar
                     pct={Math.min(100, d.capacityPct || 0)}
-                    tone={(d.capacityPct || 0) > 90 ? 'tomato' : 'leaf'}
+                    tone={d.flagged ? 'tomato' : 'leaf'}
                   />
                 </div>
               ))}
@@ -333,6 +345,31 @@ function WeeklyReport({ week }) {
           <ReachTable reach={r.reach} />
         </Card>
       </div>
+
+      {/* Build List D8 */}
+      {r.signupsNoOrder && (
+        <div className="grid-2 grid-2--even">
+          <Card
+            title={`Sign-ups without an order · ${r.signupsNoOrder.total}`}
+            hint={`Accounts that signed in but never ordered (${r.signupsNoOrder.signedUpInRange} signed up this week). Staff and test numbers are left out.`}
+          >
+            <KeyTable rows={r.signupsNoOrder.byCommunity} label="Community" value="Accounts" />
+          </Card>
+          <Card
+            title="Sign-ups without an order, by arrival"
+            hint="How they came in, and how long ago."
+          >
+            <KeyTable rows={r.signupsNoOrder.bySource} label="Came from" value="Accounts" />
+            <div style={{ marginTop: 10 }}>
+              <KeyTable
+                rows={r.signupsNoOrder.byAge.map((x) => ({ key: x.label, n: x.n }))}
+                label="Signed up"
+                value="Accounts"
+              />
+            </div>
+          </Card>
+        </div>
+      )}
 
       <div className="stat-grid stagger">
         <Stat
@@ -706,6 +743,8 @@ function SessionDrawer({ session, communities, onClose, onSaved }) {
     end: session.end,
     promoterCodes: (session.promoterCodes || []).join(', '),
     note: session.note || '',
+    // WP-15: what the session cost, in rupees.
+    cost: session.costPaise == null ? '' : String(Number(session.costPaise) / 100),
   });
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -724,7 +763,8 @@ function SessionDrawer({ session, communities, onClose, onSaved }) {
     f.start !== session.start ||
     f.end !== session.end ||
     codesOf(f.promoterCodes) !== (session.promoterCodes || []).join(',') ||
-    f.note.trim() !== (session.note || '').trim();
+    f.note.trim() !== (session.note || '').trim() ||
+    f.cost !== (session.costPaise == null ? '' : String(Number(session.costPaise) / 100));
   async function save() {
     // The same limits the server enforces (10 codes, 12 characters each), said in plain words
     // before the request goes out, instead of the server's bare "Invalid request." afterwards.
@@ -732,6 +772,9 @@ function SessionDrawer({ session, communities, onClose, onSaved }) {
     const long = codes.find((c) => c.length > 12);
     if (!f.date || !f.start || !f.end) return toast('Fill in the date and both times.', 'err');
     if (codes.length > 10) return toast('A session can list at most 10 promoter codes.', 'err');
+    const cost = f.cost.trim() === '' ? null : Number(f.cost);
+    if (cost != null && !(cost >= 0 && cost <= 100000))
+      return toast('The cost must be from ₹0 to ₹1,00,000.', 'err');
     if (long)
       return toast(
         `“${long.slice(0, 16)}${long.length > 16 ? '…' : ''}” is not a promoter code. Codes are short (12 characters at most), separated by commas.`,
@@ -745,6 +788,7 @@ function SessionDrawer({ session, communities, onClose, onSaved }) {
       end: f.end,
       promoterCodes: codes,
       note: f.note.trim() || null,
+      costPaise: cost == null ? null : Math.round(cost * 100),
     };
     try {
       if (session.id) await api.patch(`/admin/growth/counter-sessions/${session.id}`, body);
@@ -832,6 +876,19 @@ function SessionDrawer({ session, communities, onClose, onSaved }) {
             maxLength={200}
           />
           <span className="field__hint">{f.note.length} of 200 characters</span>
+        </label>
+        <label className="field">
+          <span className="field__label">Cost (₹, optional)</span>
+          <input
+            className="field__input"
+            type="number"
+            min="0"
+            step="1"
+            placeholder="Stall, promoters’ pay, printing"
+            value={f.cost}
+            onChange={set('cost')}
+          />
+          <span className="field__hint">Used for cost per first order in the report.</span>
         </label>
       </div>
     </Drawer>
@@ -1335,17 +1392,56 @@ function OfferExtras({ s, onSaved }) {
   );
 }
 
+const UNIT_WORD = { BUNCH: 'A bunch', PIECE: 'A piece', DOZEN: 'A dozen', PACK: 'A pack' };
 function Capacity({ s, onSaved }) {
   const [kg, setKg] = useState(s.capacityKgPerMorning);
+  // WP-15: the flag, the order alert, and the average weights for items not sold by the kg.
+  const [flag, setFlag] = useState(s.capacityFlagPct ?? 80);
+  const [alertAt, setAlertAt] = useState(s.ordersAlertPerMorning ?? 27);
+  const [unitKg, setUnitKg] = useState({
+    BUNCH: 0.25,
+    PIECE: 0.5,
+    DOZEN: 0.6,
+    PACK: 0.25,
+    ...(s.unitKg || {}),
+  });
   const [busy, setBusy] = useState(false);
-  const same = String(kg) !== '' && Number(kg) === Number(s.capacityKgPerMorning);
+  const same =
+    String(kg) !== '' &&
+    Number(kg) === Number(s.capacityKgPerMorning) &&
+    Number(flag) === Number(s.capacityFlagPct ?? 80) &&
+    Number(alertAt) === Number(s.ordersAlertPerMorning ?? 27) &&
+    Object.keys(UNIT_WORD).every(
+      (u) =>
+        Number(unitKg[u]) ===
+        Number({ BUNCH: 0.25, PIECE: 0.5, DOZEN: 0.6, PACK: 0.25, ...(s.unitKg || {}) }[u]),
+    );
   async function save() {
     const n = Number(kg);
-    // The server's own range for this number.
+    // The server's own ranges for these numbers.
     if (String(kg) === '' || !(n >= 1 && n <= 100000))
       return toast('“Kilos per morning” must be from 1 to 1,00,000.', 'err');
+    if (!(Number(flag) >= 50 && Number(flag) <= 100))
+      return toast('The flag must be from 50% to 100%.', 'err');
+    if (!(Number.isInteger(Number(alertAt)) && Number(alertAt) >= 0))
+      return toast('The order alert must be a whole number (0 turns it off).', 'err');
+    const weights = {};
+    for (const u of Object.keys(UNIT_WORD)) {
+      const w = Number(unitKg[u]);
+      if (!(w >= 0 && w <= 20)) return toast(`${UNIT_WORD[u]} must weigh 0 to 20 kg.`, 'err');
+      weights[u] = w;
+    }
     setBusy(true);
-    await saveSettings('report', { capacityKgPerMorning: n }, onSaved);
+    await saveSettings(
+      'report',
+      {
+        capacityKgPerMorning: n,
+        capacityFlagPct: Number(flag),
+        ordersAlertPerMorning: Number(alertAt),
+        unitKg: weights,
+      },
+      onSaved,
+    );
     setBusy(false);
   }
   return (
@@ -1366,6 +1462,48 @@ function Capacity({ s, onSaved }) {
           />
           <span className="field__hint">1 to 1,00,000 kg</span>
         </label>
+        <div className="hstack" style={{ gap: 10 }}>
+          <label className="field" style={{ flex: 1 }}>
+            <span className="field__label">Flag a morning at (%)</span>
+            <input
+              disabled={viewOnlyNow()}
+              type="number"
+              min="50"
+              max="100"
+              className="field__input"
+              value={flag}
+              onChange={(e) => setFlag(e.target.value)}
+            />
+          </label>
+          <label className="field" style={{ flex: 1 }}>
+            <span className="field__label">Alert staff at (orders)</span>
+            <input
+              disabled={viewOnlyNow()}
+              type="number"
+              min="0"
+              className="field__input"
+              value={alertAt}
+              onChange={(e) => setAlertAt(e.target.value)}
+            />
+          </label>
+        </div>
+        <div className="field__label">Average weight of items not sold by the kg (kg)</div>
+        <div className="hstack" style={{ gap: 10, flexWrap: 'wrap' }}>
+          {Object.entries(UNIT_WORD).map(([u, word]) => (
+            <label key={u} className="field" style={{ width: 110 }}>
+              <span className="field__label">{word}</span>
+              <input
+                disabled={viewOnlyNow()}
+                type="number"
+                min="0"
+                step="0.05"
+                className="field__input"
+                value={unitKg[u]}
+                onChange={(e) => setUnitKg((x) => ({ ...x, [u]: e.target.value }))}
+              />
+            </label>
+          ))}
+        </div>
         <div className="hstack" style={{ justifyContent: 'flex-end' }}>
           <button
             className="btn btn--primary"

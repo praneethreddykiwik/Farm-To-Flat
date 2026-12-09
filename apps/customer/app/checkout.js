@@ -131,6 +131,10 @@ export default function Checkout() {
   const [addressId, setAddressId] = useState(null);
   const [slot, setSlot] = useState(null);
   const [deliveryNote, setDeliveryNote] = useState('');
+  // WP-3: hand it over, or leave it at the door (paid orders only — nobody collects cash there).
+  const [atDoor, setAtDoor] = useState(false);
+  // WP-13: an item short at packing — something similar, or the money back.
+  const [onShort, setOnShort] = useState(/** @type {'REPLACE'|'REFUND'} */ ('REPLACE'));
   // Promoter / invite code (optional) and "how did you hear" (required on the first order) — see
   // OrderSource.
   const [source, setSource] = useState(
@@ -200,6 +204,13 @@ export default function Checkout() {
         (w) => w.date === chosenSlot?.date && w.window === chosenSlot?.window,
       ) || null,
     [windows.data, chosenSlot],
+  );
+  // Rapture7 WP-2 (row 1): one window a day ("order by 9 PM, at your door 7 to 11 the next
+  // morning") means there is nothing to choose — the order goes to the next open morning, and the
+  // row is shown without a picker. A community given a second window gets the picker back.
+  const singleWindow = useMemo(
+    () => new Set((windows.data?.windows || []).map((w) => w.window)).size === 1,
+    [windows.data],
   );
   // How many days a week this community actually delivers (distinct weekdays in the 14-day schedule)
   // — the sheet used to hard-code "three days a week", which was wrong for 4-day communities.
@@ -353,6 +364,8 @@ export default function Checkout() {
         useWallet: cash ? false : useWallet,
         paymentMethod: cash ? 'COD' : 'PREPAID',
         deliveryNote: deliveryNote.trim() || undefined,
+        handover: atDoor && !cash ? 'DOOR' : 'HAND',
+        onShort,
         code: source.code || undefined,
         heardFrom: source.heardFrom || undefined,
         // The bill total on this screen. If the server's differs (a price changed while the
@@ -542,8 +555,12 @@ export default function Checkout() {
               ? windowHours(chosenSlot.window, chosenWindow, lang)
               : t('chooseDeliveryWindowSub', lang)
           }
-          onPress={() => windowSheet.current?.present()}
-          right={<Small color={colors.leafDeep}>{t('change', lang)}</Small>}
+          onPress={singleWindow && chosenSlot ? undefined : () => windowSheet.current?.present()}
+          right={
+            singleWindow && chosenSlot ? null : (
+              <Small color={colors.leafDeep}>{t('change', lang)}</Small>
+            )
+          }
           delay={60}
         />
 
@@ -687,6 +704,98 @@ export default function Checkout() {
             ) : null}
           </Animated.View>
         ) : null}
+
+        <Animated.View
+          entering={FadeInDown.delay(205).duration(360).springify().damping(18)}
+          style={{ marginTop: 20 }}
+        >
+          <Label>{t('handoverTitle', lang)}</Label>
+          <View style={{ flexDirection: 'row', gap: 10, marginTop: 8 }}>
+            {[
+              { door: false, title: t('handToMe', lang), sub: t('handToMeSub', lang) },
+              { door: true, title: t('leaveAtDoor', lang), sub: t('leaveAtDoorSub', lang) },
+            ].map((opt) => {
+              const active = (atDoor && !cash) === opt.door;
+              const blocked = opt.door && cash;
+              return (
+                <Pressy
+                  key={String(opt.door)}
+                  style={{ flex: 1 }}
+                  haptics="select"
+                  disabled={blocked}
+                  onPress={() => setAtDoor(opt.door)}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: active, disabled: blocked }}
+                  accessibilityLabel={opt.title}
+                >
+                  <Glass
+                    radius={radius.lg}
+                    innerStyle={{
+                      padding: 14,
+                      borderWidth: 1.5,
+                      borderColor: active ? colors.leaf : 'rgba(14,27,20,0.10)',
+                      opacity: blocked ? 0.45 : 1,
+                    }}
+                  >
+                    <Label style={{ color: active ? colors.leafDeep : colors.ink }}>
+                      {opt.title}
+                    </Label>
+                    <Small muted style={{ marginTop: 3 }}>
+                      {opt.sub}
+                    </Small>
+                  </Glass>
+                </Pressy>
+              );
+            })}
+          </View>
+          {cash ? (
+            <Small muted style={{ marginTop: 8 }}>
+              {t('doorNeedsPay', lang)}
+            </Small>
+          ) : null}
+        </Animated.View>
+
+        <Animated.View
+          entering={FadeInDown.delay(208).duration(360).springify().damping(18)}
+          style={{ marginTop: 20 }}
+        >
+          <Label>{t('shortTitle', lang)}</Label>
+          <View style={{ flexDirection: 'row', gap: 10, marginTop: 8 }}>
+            {[
+              { key: 'REPLACE', title: t('shortReplace', lang), sub: t('shortReplaceSub', lang) },
+              { key: 'REFUND', title: t('shortRefund', lang), sub: t('shortRefundSub', lang) },
+            ].map((opt) => {
+              const active = onShort === opt.key;
+              return (
+                <Pressy
+                  key={opt.key}
+                  style={{ flex: 1 }}
+                  haptics="select"
+                  onPress={() => setOnShort(/** @type {any} */ (opt.key))}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: active }}
+                  accessibilityLabel={opt.title}
+                >
+                  <Glass
+                    radius={radius.lg}
+                    innerStyle={{
+                      padding: 14,
+                      borderWidth: 1.5,
+                      borderColor: active ? colors.leaf : 'rgba(14,27,20,0.10)',
+                    }}
+                  >
+                    <Label style={{ color: active ? colors.leafDeep : colors.ink }}>
+                      {opt.title}
+                    </Label>
+                    <Small muted style={{ marginTop: 3 }}>
+                      {opt.sub}
+                    </Small>
+                  </Glass>
+                </Pressy>
+              );
+            })}
+          </View>
+        </Animated.View>
 
         <Animated.View
           entering={FadeInDown.delay(210).duration(360).springify().damping(18)}

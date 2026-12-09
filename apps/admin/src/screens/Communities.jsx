@@ -78,9 +78,32 @@ export function Communities() {
             {unlocated > 0 && <span className="warn-text"> · {unlocated} without a location</span>}
           </p>
         </div>
-        <button className="btn btn--primary" onClick={() => setAdding(true)}>
-          <IconPlus size={18} /> New community
-        </button>
+        <div className="hstack" style={{ gap: 8 }}>
+          {!viewOnlyNow() && (
+            <button
+              className="btn"
+              title="Every community: one Morning window, orders close 9 PM, delivered 7–11 AM, every day"
+              onClick={async () => {
+                const yes = await confirmAsk(
+                  'Set EVERY community to: orders close at 9 PM, delivery 7–11 AM the next morning, every day? Towers, pins and names stay as they are; you can still change any one community afterwards.',
+                );
+                if (!yes) return;
+                try {
+                  const r = await api.post('/admin/communities/apply-standard', {});
+                  toast(`${r.changed} communities set to 9 PM · 7–11 AM · every day`);
+                  reload();
+                } catch (e) {
+                  toast(e.message || 'Could not update', 'err');
+                }
+              }}
+            >
+              Apply 9 PM · 7–11 to all
+            </button>
+          )}
+          <button className="btn btn--primary" onClick={() => setAdding(true)}>
+            <IconPlus size={18} /> New community
+          </button>
+        </div>
       </header>
 
       {adding && (

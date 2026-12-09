@@ -10,6 +10,7 @@
  * replay, double tap — returns `already` and changes nothing.
  */
 import { getOrder, patchOrder, applyOrderAddition, getCommunity, bookedIndex } from '../store.js';
+import { track } from './events.js';
 import { generateWindows } from './windows.js';
 import { todayISO } from './dates.js';
 import { razorpayEnabled } from './razorpay.js';
@@ -152,6 +153,18 @@ export async function capturePayment({
     const updated = applyOrderAddition(pay.orderId, pend.lineInputs, {
       gatewayPaid: pay.amountPaise,
     });
+    if (updated)
+      track(
+        'order_edited',
+        {
+          order_id: updated.id,
+          change: 'ADD',
+          items: pend.lineInputs.length,
+          delta: Number(pay.amountPaise),
+          paid_online: true,
+        },
+        { customerId: updated.customerId || null },
+      );
     if (updated?.customerId)
       emitNotification(updated.customerId, {
         type: 'ORDER_UPDATED',

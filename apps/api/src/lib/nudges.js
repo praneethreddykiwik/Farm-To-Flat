@@ -14,12 +14,15 @@
  *                    D4 (households that used the second-order offer ÷ households shown it).
  */
 import { getProduct, listOrders, listOrdersForCustomer } from '../store.js';
+import { defaultAddress } from '../customer-store.js';
 import { getOps, getSettings, listOps, putOpsSoft } from '../ops-store.js';
 import { addDaysISO, todayISO, weekdayOf } from './dates.js';
 import { listEvents, track } from './events.js';
 import { secondOfferSentence, secondOfferStatus } from './launch-offer.js';
 import { productName } from './i18n.js';
 import { proxyImageUrl } from './public-image.js';
+import { reportOrders } from './test-data.js';
+import { foundingHouseholds } from './founding.js';
 
 // ── nudge state ──────────────────────────────────────────────────────────────
 
@@ -27,16 +30,62 @@ export const NUDGE_DEFAULTS = Object.freeze({
   remindersMuted: false,
   tomorrowBasketOff: false,
   offerPopupSeenAt: null,
+  // WP-8: "Which mornings do you want your vegetables?" — weekdays 0 (Sunday) to 6, or null when
+  // never answered ([] = answered "none"). `usual` is the list saved from the last order then.
+  days: null,
+  usual: null,
 });
 
-/** @returns {{ remindersMuted: boolean, tomorrowBasketOff: boolean, offerPopupSeenAt: string|null }} */
+const cleanDays = (d) =>
+  Array.isArray(d)
+    ? [...new Set(d.map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n <= 6))].sort()
+    : null;
+
+/**
+ * @returns {{ remindersMuted: boolean, tomorrowBasketOff: boolean, offerPopupSeenAt: string|null,
+ *   days: number[]|null, usual: any[]|null, daysSetAt: string|null }}
+ */
 export function nudgeStateOf(customerId) {
   const saved = (customerId && getOps('nudgeState', customerId)) || {};
   return {
     remindersMuted: saved.remindersMuted === true,
     tomorrowBasketOff: saved.tomorrowBasketOff === true,
     offerPopupSeenAt: saved.offerPopupSeenAt || null,
+    days: cleanDays(saved.days),
+    usual: Array.isArray(saved.usual) && saved.usual.length ? saved.usual : null,
+    daysSetAt: saved.daysSetAt || null,
   };
+}
+
+/**
+ * WP-8: save the mornings a household wants, and — when there are any — its usual basket: the
+ * items of its most recent order (not gifts), which the evening prompt then offers first.
+ * Event `ordering_days_set`.
+ * @param {string} customerId
+ * @param {number[]} days
+ * @param {{ source?: string }} [opts]
+ */
+export function setOrderingDays(customerId, days, { source = 'settings' } = {}) {
+  const clean = cleanDays(days) || [];
+  const last = listOrdersForCustomer(customerId)
+    .filter((o) => COUNTS.has(o.status))
+    .sort(newestFirst)[0];
+  const usual = clean.length
+    ? (last?.items || [])
+        .filter((l) => !l.free && Number(l.quantity) > 0)
+        .map((l) => ({ productId: l.productId, quantity: String(l.quantity) }))
+    : null;
+  const st = setNudgeState(customerId, {
+    days: clean,
+    usual: usual && usual.length ? usual : null,
+    daysSetAt: new Date().toISOString(),
+  });
+  track(
+    'ordering_days_set',
+    { days: clean, count: clean.length, source, has_usual: !!st.usual },
+    { customerId },
+  );
+  return st;
 }
 
 /** Soft write: a reporting/preference row must never be why a screen fails. */
@@ -150,11 +199,19 @@ export function suggestedBaskets(customerId, forDate) {
   const sameWeekday = asBasket(sameDay);
   // The same order twice would be two buttons that do one thing.
   const lastOrder = last && sameDay && last.id === sameDay.id ? null : asBasket(last);
+  // WP-8: the usual basket, at today's prices, offered first on a morning the household chose.
+  const st = nudgeStateOf(customerId);
+  const usualB = st.usual
+    ? asBasket({ id: null, orderNumber: null, deliveryDate: forDate, items: st.usual })
+    : null;
   return {
     forDate,
     weekday: wd,
     weekdayName: WEEKDAYS[wd],
     alreadyOrdered,
+    days: st.days,
+    chosenDay: !!st.days?.includes(wd),
+    usual: usualB ? { ...usualB, orderId: null, orderNumber: null } : null,
     sameWeekday,
     lastOrder,
   };
@@ -186,11 +243,32 @@ export function tomorrowBasketConversion({ from, to }) {
     const t = Date.parse(e.at);
     if (!prompts.has(k) || t < prompts.get(k)) prompts.set(k, t);
   }
-  const orders = listOrders().filter((o) => COUNTS.has(o.status) || o.status === 'CANCELLED');
+  const orders = reportOrders().filter((o) => COUNTS.has(o.status) || o.status === 'CANCELLED');
   let converted = 0;
   const byChoice = {};
+  // WP-8/9: the same share by community, tower and reminder design.
+  const cuts = { byCommunity: {}, byTower: {}, byDesign: {}, byCohort: {} };
+  const founding = foundingHouseholds();
+  const bump = (table, key, hit) => {
+    const t = (table[key] = table[key] || { prompts: 0, converted: 0 });
+    t.prompts += 1;
+    if (hit) t.converted += 1;
+  };
   for (const [k, at] of prompts) {
     const [cid, day] = k.split('|');
+    const addr = defaultAddress(cid);
+    const design = getOps('reminderDesign', cid)?.design === 'B' ? 'B' : 'A';
+    const hit = orders.some(
+      (o) =>
+        o.customerId === cid &&
+        o.deliveryDate === day &&
+        Date.parse(o.createdAt) >= at &&
+        (o.status !== 'CANCELLED' || (o.timeline || []).some((t) => COUNTS.has(t.status))),
+    );
+    bump(cuts.byCommunity, addr?.communityId || 'unknown', hit);
+    bump(cuts.byTower, `${addr?.communityId || 'unknown'}|${addr?.block || '?'}`, hit);
+    bump(cuts.byDesign, design, hit);
+    bump(cuts.byCohort, founding.has(cid) ? 'founding' : 'later', hit);
     if (
       orders.some(
         (o) =>
@@ -207,7 +285,20 @@ export function tomorrowBasketConversion({ from, to }) {
     const c = String(e.props?.choice || e.props?.action || 'unknown');
     byChoice[c] = (byChoice[c] || 0) + 1;
   }
-  return { prompts: prompts.size, converted, pct: pct(converted, prompts.size), byChoice };
+  const withPct = (table) =>
+    Object.fromEntries(
+      Object.entries(table).map(([k, t]) => [k, { ...t, pct: pct(t.converted, t.prompts) }]),
+    );
+  return {
+    prompts: prompts.size,
+    converted,
+    pct: pct(converted, prompts.size),
+    byChoice,
+    byCommunity: withPct(cuts.byCommunity),
+    byTower: withPct(cuts.byTower),
+    byDesign: withPct(cuts.byDesign),
+    byCohort: withPct(cuts.byCohort),
+  };
 }
 
 /**

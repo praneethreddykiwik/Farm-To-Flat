@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, Image, ScrollView, Share, StyleSheet, View } from 'react-native';
+import { Alert, Image, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useDispatch } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { ArrowLeft, Download, MapPin, Plus, RotateCcw, Share2 } from 'lucide-react-native';
 import {
@@ -23,6 +23,7 @@ import {
 import { OrderStatusTimeline } from '../../src/components/OrderStatusTimeline';
 import { DeliveryCode } from '../../src/components/DeliveryCode';
 import { ReportIssue } from '../../src/components/ReportIssue';
+import { YourDays } from '../../src/components/YourDays';
 import { RateOrder } from '../../src/components/RateOrder';
 import { BagsWithYou } from '../../src/components/BagsWithYou';
 import { AddItemsSheet } from '../../src/components/AddItemsSheet';
@@ -30,13 +31,14 @@ import { PaymentSimulator } from '../../src/components/PaymentSimulator';
 import {
   useCancelOrderMutation,
   useAddItemsToOrderMutation,
+  useRemoveItemsFromOrderMutation,
   useReportOrderIssueMutation,
   useGetOrderQuery,
   useGetCatalogQuery,
   useSetCartItemMutation,
   useVerifyPaymentMutation,
 } from '../../src/api/api';
-import { showToast } from '../../src/features/ui/uiSlice';
+import { showToast, selectLanguage } from '../../src/features/ui/uiSlice';
 import { downloadAndShare } from '../../src/lib/downloadFile';
 import { selectAccessToken, selectCustomer } from '../../src/features/auth/authSlice';
 import { API_BASE } from '../../src/lib/env';
@@ -44,14 +46,12 @@ import { colors, radius } from '../../src/theme';
 import { formatDateShort, windowHours, windowLabel } from '../../src/lib/dates';
 import { formatQty } from '../../src/ui/Stepper';
 import { notifyLocal } from '../../src/lib/notifications';
-import { selectLanguage } from '../../src/features/ui/uiSlice';
 import { productLabel, t, tMsg } from '../../src/lib/i18n';
 import { classifyGatewayError, openRazorpay, paymentPathFor } from '../../src/lib/razorpay';
 import { haptic } from '../../src/lib/haptics';
 import { orderBillRows, orderPaymentRow, reorderLines } from '../../src/lib/bill';
 import { issueStatusLabel } from '../../src/lib/orderStatus';
 import { itemsAddedCopy, itemsNotAddedCopy, verifyOutcome } from '../../src/lib/paymentOutcome';
-import { useSelector } from 'react-redux';
 import { track } from '../../src/lib/tracking';
 
 // In-app banner shown when the ops board advances THIS order while the screen is open. Works with no
@@ -81,6 +81,7 @@ export default function OrderDetail() {
   const [reportIssue, { isLoading: reporting }] = useReportOrderIssueMutation();
   const [setCartItem] = useSetCartItemMutation();
   const [addItems, { isLoading: addingItems }] = useAddItemsToOrderMutation();
+  const [removeItems, { isLoading: removing }] = useRemoveItemsFromOrderMutation();
   const [verifyPayment] = useVerifyPaymentMutation();
   const catalog = useGetCatalogQuery();
   const customer = useSelector(selectCustomer);
@@ -310,6 +311,54 @@ export default function OrderDetail() {
     }
   };
 
+  // WP-2: "change until 9 PM" — the order's own cut-off, as the clock reads it.
+  const untilClock = order?.editableUntil
+    ? new Date(order.editableUntil)
+        .toLocaleTimeString('en-IN', {
+          hour: 'numeric',
+          minute: '2-digit',
+          timeZone: 'Asia/Kolkata',
+        })
+        .replace(':00', '')
+        .toUpperCase()
+    : null;
+
+  const confirmRemove = (it) => {
+    Alert.alert(
+      `Remove ${productLabel(it, lang)}?`,
+      'It comes off this order and the total goes down.',
+      [
+        { text: 'Keep it', style: 'cancel' },
+        {
+          text: 'Remove',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              const res = await removeItems({
+                id,
+                items: [{ productId: it.productId, quantity: 0 }],
+              }).unwrap();
+              const back = Number(res?.refundedPaise || 0);
+              dispatch(
+                showToast({
+                  title: 'Item removed',
+                  message:
+                    back > 0
+                      ? `₹${Math.round(back / 100)} is back in your Fooducia wallet.`
+                      : undefined,
+                  tone: 'success',
+                }),
+              );
+              refetch();
+            } catch (e) {
+              dispatch(showToast({ title: e?.message || 'Could not remove it', tone: 'error' }));
+            }
+          },
+        },
+      ],
+    );
+  };
+
   const confirmCancel = () => {
     // Two different things, split at the packing bench. Before it, cancelling is immediate. After
     // it the goods are already bagged, so this becomes a REQUEST someone answers — and the wording
@@ -317,7 +366,11 @@ export default function OrderDetail() {
     const isRequest = !!order?.canRequestCancel;
     Alert.alert(
       isRequest ? t('ordAskCancelQ', lang) : t('ordCancelQ', lang),
-      isRequest ? t('ordAskCancelBody', lang) : t('ordCancelBody', lang),
+      isRequest
+        ? order?.status === 'CONFIRMED'
+          ? t('ordAskCancelBodyCutoff', lang)
+          : t('ordAskCancelBody', lang)
+        : t('ordCancelBody', lang),
       [
         { text: t('ordKeep', lang), style: 'cancel' },
         {
@@ -430,7 +483,11 @@ export default function OrderDetail() {
             >
               <Label style={{ marginBottom: 8 }}>{t('ordStatus', lang)}</Label>
               <Glass radius={radius.lg} innerStyle={{ padding: 18, paddingBottom: 4 }}>
-                <OrderStatusTimeline status={order.status} timeline={order.timeline} />
+                <OrderStatusTimeline
+                  status={order.status}
+                  timeline={order.timeline}
+                  tracker={order.tracker}
+                />
               </Glass>
             </Animated.View>
 
@@ -465,7 +522,22 @@ export default function OrderDetail() {
                         </Small>
                       ) : null}
                     </View>
-                    <Money paise={it.lineTotalPaise} variant="bodyMedium" />
+                    <View style={{ alignItems: 'flex-end' }}>
+                      <Money paise={it.lineTotalPaise} variant="bodyMedium" />
+                      {order.canRemoveItems && order.items.length > 1 && !it.free ? (
+                        <Pressable
+                          onPress={() => confirmRemove(it)}
+                          disabled={removing}
+                          hitSlop={10}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Remove ${productLabel(it, lang)}`}
+                        >
+                          <Small color={colors.tomato} style={{ marginTop: 4 }}>
+                            Remove
+                          </Small>
+                        </Pressable>
+                      ) : null}
+                    </View>
                   </View>
                 ))}
                 <View style={{ paddingVertical: 12, gap: 6 }}>
@@ -536,7 +608,9 @@ export default function OrderDetail() {
                   icon={<Plus size={18} color={colors.ink} />}
                 />
                 <Small muted center style={{ marginTop: 8 }}>
-                  {t('ordAddItemsHint', lang)}
+                  {untilClock
+                    ? t('ordAddItemsUntil', lang, { time: untilClock })
+                    : t('ordAddItemsHint', lang)}
                 </Small>
               </Animated.View>
             ) : null}
@@ -553,7 +627,13 @@ export default function OrderDetail() {
                   loading={cancelling}
                 />
                 <Small muted center style={{ marginTop: 8 }}>
-                  {order.canCancel ? t('ordFreeCancel', lang) : t('ordPackedReview', lang)}
+                  {order.canCancel
+                    ? untilClock
+                      ? t('ordFreeCancelUntil', lang, { time: untilClock })
+                      : t('ordFreeCancel', lang)
+                    : order.status === 'CONFIRMED'
+                      ? t('ordPastCutoffReview', lang)
+                      : t('ordPackedReview', lang)}
                 </Small>
               </Animated.View>
             ) : order.cancelRequested && !['CANCELLED', 'DELIVERED'].includes(order.status) ? (
@@ -582,8 +662,28 @@ export default function OrderDetail() {
             {/* Reusable bags still with this household, after a delivery (Build List row 4). */}
             {order.status === 'DELIVERED' ? <BagsWithYou style={{ marginBottom: 12 }} /> : null}
 
+            {/* WP-8: "Which mornings?" — asked once, after a delivery. */}
             {order.status === 'DELIVERED' ? (
+              <YourDays mode="ask" style={{ marginBottom: 12 }} />
+            ) : null}
+
+            {/* WP-3: the photo the driver took when the bag was left at the door. */}
+            {order.leftAtDoor && order.doorPhoto ? (
+              <Glass radius={radius.lg} innerStyle={{ padding: 14 }} style={{ marginBottom: 12 }}>
+                <Label style={{ color: colors.leafDeep }}>Left at your door</Label>
+                <Image
+                  source={{ uri: order.doorPhoto }}
+                  style={{ width: '100%', height: 220, borderRadius: 12, marginTop: 10 }}
+                  resizeMode="cover"
+                  accessibilityLabel="Photo of your bag at the door"
+                />
+              </Glass>
+            ) : null}
+
+            {order.status === 'DELIVERED' && order.canReport !== false ? (
               <ReportIssue
+                photoRequired={!!order.photoRequired}
+                windowHours={order.complaintWindowHours || 0}
                 busy={reporting}
                 onSubmit={async (body) => {
                   await reportIssue({ id, ...body }).unwrap();

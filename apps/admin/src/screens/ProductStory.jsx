@@ -71,7 +71,26 @@ const toForm = (d) => ({
   needs: toLines(d?.recipe?.needs),
   steps: toLines(d?.recipe?.steps),
   nutrition: d?.nutrition || 'auto',
+  // WP-12 story card
+  oneLiner: d?.oneLiner || '',
+  gfy: [0, 1, 2].map((i) => d?.goodForYou?.[i] || ''),
+  dishes: [0, 1].map((i) => ({
+    dish: d?.cookIt?.[i]?.dish || '',
+    mins: d?.cookIt?.[i]?.mins ? String(d.cookIt[i].mins) : '',
+  })),
+  goes: [0, 1, 2].map((i) => d?.goesWith?.[i] || ''),
+  harvestBadge: d?.harvestBadge !== false,
+  season: d?.season || '',
+  source: d?.source || '',
 });
+
+/** The words a customer reads on the story card — the same count as the server's. */
+const cardWords = (f) =>
+  [f.oneLiner, ...f.gfy, ...f.dishes.map((c) => c.dish), f.keep, f.season]
+    .join(' ')
+    .split(/\s+/)
+    .filter(Boolean).length +
+  f.dishes.filter((c) => c.dish && c.mins).length * 2;
 
 /** …and back. Whole numbers only for minutes and servings; anything else is left out. */
 const toDraft = (f) => {
@@ -88,6 +107,15 @@ const toDraft = (f) => {
       ? { name: f.recipeName, mins: whole(f.mins), serves: whole(f.serves), needs, steps }
       : null,
     nutrition: f.nutrition,
+    oneLiner: f.oneLiner,
+    goodForYou: f.gfy.filter(Boolean),
+    cookIt: f.dishes
+      .filter((c) => c.dish.trim() || String(c.mins).trim())
+      .map((c) => ({ dish: c.dish, mins: whole(c.mins) })),
+    goesWith: f.goes.filter(Boolean),
+    harvestBadge: f.harvestBadge,
+    season: f.season,
+    source: f.source,
   };
 };
 
@@ -285,6 +313,159 @@ export function ProductStoryDrawer({ product, onClose }) {
                   : 'Nothing written for this product yet — the app shows no story or recipe.'}
             </p>
 
+            <h4 className="story__section">
+              Story card — {cardWords(f)} of {view.storyMaxWords} words
+            </h4>
+            <div className="field">
+              <label className="field__label" htmlFor="ps-one">
+                One line (10 words or fewer)
+              </label>
+              <input
+                id="ps-one"
+                className="field__input"
+                value={f.oneLiner}
+                maxLength={120}
+                onChange={set('oneLiner')}
+                placeholder="The leafy green Telugu kitchens start with."
+              />
+              <Problems list={problemsFor('oneLiner')} />
+            </div>
+            <div className="field">
+              <span className="field__label">Good for you — two or three, from the list</span>
+              {f.gfy.map((v, i) => (
+                <select
+                  key={i}
+                  className="field__select"
+                  style={{ marginTop: i ? 6 : 0 }}
+                  value={v}
+                  aria-label={`Good for you ${i + 1}`}
+                  onChange={(e) =>
+                    setF((s) => ({
+                      ...s,
+                      gfy: s.gfy.map((x, j) => (j === i ? e.target.value : x)),
+                    }))
+                  }
+                >
+                  <option value="">—</option>
+                  {view.storyPhrases.map((p) => (
+                    <option key={p} value={p}>
+                      {p}
+                    </option>
+                  ))}
+                </select>
+              ))}
+              <p className="field__hint">
+                Word for word from the phrase list. Keep the source for each line below; it is never
+                shown in the app.
+              </p>
+              <Problems list={problemsFor('goodForYou')} />
+            </div>
+            {f.dishes.map((c, i) => (
+              <div className="field__row" key={i}>
+                <div className="field">
+                  <label className="field__label" htmlFor={`ps-dish${i}`}>
+                    Cook it — {i === 0 ? 'a home dish' : 'a quick idea'}
+                  </label>
+                  <input
+                    id={`ps-dish${i}`}
+                    className="field__input"
+                    value={c.dish}
+                    maxLength={60}
+                    onChange={(e) =>
+                      setF((s) => ({
+                        ...s,
+                        dishes: s.dishes.map((x, j) =>
+                          j === i ? { ...x, dish: e.target.value } : x,
+                        ),
+                      }))
+                    }
+                  />
+                </div>
+                <div className="field">
+                  <label className="field__label" htmlFor={`ps-dmins${i}`}>
+                    Minutes
+                  </label>
+                  <input
+                    id={`ps-dmins${i}`}
+                    className="field__input"
+                    inputMode="numeric"
+                    value={c.mins}
+                    onChange={(e) =>
+                      setF((s) => ({
+                        ...s,
+                        dishes: s.dishes.map((x, j) =>
+                          j === i ? { ...x, mins: e.target.value } : x,
+                        ),
+                      }))
+                    }
+                  />
+                </div>
+              </div>
+            ))}
+            <Problems list={problemsFor('cookIt')} />
+            <div className="field">
+              <span className="field__label">Goes with — two or three items</span>
+              {f.goes.map((v, i) => (
+                <select
+                  key={i}
+                  className="field__select"
+                  style={{ marginTop: i ? 6 : 0 }}
+                  value={v}
+                  aria-label={`Goes with ${i + 1}`}
+                  onChange={(e) =>
+                    setF((s) => ({
+                      ...s,
+                      goes: s.goes.map((x, j) => (j === i ? e.target.value : x)),
+                    }))
+                  }
+                >
+                  <option value="">—</option>
+                  {view.goesWithOptions.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+              ))}
+              <p className="field__hint">Each is one tap into the basket in the app.</p>
+              <Problems list={problemsFor('goesWith')} />
+            </div>
+            <div className="field__row">
+              <div className="field">
+                <label className="field__label" htmlFor="ps-season">
+                  Season (badge)
+                </label>
+                <input
+                  id="ps-season"
+                  className="field__input"
+                  value={f.season}
+                  maxLength={24}
+                  onChange={set('season')}
+                  placeholder="Nov–Feb"
+                />
+                <Problems list={problemsFor('season')} />
+              </div>
+              <label className="field hstack" style={{ gap: 8, alignSelf: 'end' }}>
+                <input
+                  type="checkbox"
+                  checked={f.harvestBadge}
+                  onChange={(e) => setF((s) => ({ ...s, harvestBadge: e.target.checked }))}
+                />
+                <span>“Harvested overnight” badge (only where true)</span>
+              </label>
+            </div>
+            <Area
+              label="Source (never shown in the app)"
+              hint="Where each “Good for you” line comes from (IFCT, NIN-ICMR) and who checked it."
+              value={f.source}
+              onChange={set('source')}
+              max={300}
+              rows={2}
+              problems={problemsFor('source')}
+            />
+            <Problems list={problemsFor('words')} />
+
+            <h4 className="story__section">The product page</h4>
             <Area
               label="Its story"
               hint="Where it grows, how it is cooked, what it tastes like. Two or three sentences."
@@ -498,10 +679,57 @@ function Area({ label, hint, value, onChange, max, rows = 3, problems }) {
 function Phone({ name, k }) {
   const hasKnow = k && (k.goodToKnow?.length > 0 || k.nutrition);
   const hasStory = k && (k.story || k.best || k.keep || k.careful);
+  const card = k?.storyCard;
   return (
     <div className="phone">
       <div className="phone__name">{name}</div>
-      {!k || (!hasKnow && !hasStory && !k.recipe) ? (
+      {card ? (
+        <section>
+          <div className="phone__tab">Story card</div>
+          <div className="phone__muted">
+            {[
+              card.harvestBadge ? 'HARVESTED OVERNIGHT' : null,
+              card.season ? `BEST ${card.season.toUpperCase()}` : null,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </div>
+          {card.oneLiner ? <p className="phone__story">{card.oneLiner}</p> : null}
+          {card.goodForYou.length ? (
+            <>
+              <div className="phone__label">Good for you</div>
+              {card.goodForYou.map((p) => (
+                <div key={p} className="phone__body">
+                  {p}
+                </div>
+              ))}
+            </>
+          ) : null}
+          {card.cookIt.length ? (
+            <>
+              <div className="phone__label">Cook it</div>
+              {card.cookIt.map((c) => (
+                <div key={c.dish} className="phone__body">
+                  {c.dish}
+                  {c.mins ? ` · ${c.mins} min` : ''}
+                </div>
+              ))}
+            </>
+          ) : null}
+          {card.keep ? (
+            <>
+              <div className="phone__label">Keep it</div>
+              <div className="phone__body">{card.keep}</div>
+            </>
+          ) : null}
+          {card.goesWith.length ? (
+            <div className="phone__muted">
+              Goes with: {card.goesWith.length} item(s), one tap each
+            </div>
+          ) : null}
+        </section>
+      ) : null}
+      {!k || (!hasKnow && !hasStory && !k.recipe && !card) ? (
         <p className="phone__empty">
           Nothing to show. The product page will have its price and “How it reaches you”, and no
           tabs below.

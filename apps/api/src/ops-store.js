@@ -108,6 +108,20 @@ export const OPS_KINDS = [
   'bagAdjust',
   'refundReason',
   'deliveryTiming',
+  // Rapture7 WP-7 (9 Dec 2026): an operator's test / not-test mark on an order or a household
+  // (lib/test-data.js). Staff numbers and app-review numbers are test without a mark.
+  'testMark',
+  // Rapture7 WP-6: a customer's consent to the meal planner and tracker (lib/planner-access.js).
+  'plannerConsent',
+  // Rapture7 WP-9: the reminder design (A/B) a household was placed on.
+  'reminderDesign',
+  // Rapture7 WP-9: which win-back steps a lapsed household has had, for its last delivery.
+  'winBack',
+  // Rapture7 WP-13: a farm batch tapped "Harvested" for a morning; a running-late message sent.
+  'harvestBatch',
+  // Rapture7 WP-14: an item on a 4-week trial, then the keep / reprice / drop decision.
+  'itemTrial',
+  'lateNotice',
 ];
 
 /**
@@ -372,6 +386,8 @@ export const SETTINGS_DEFAULTS = {
       { key: 'WHATSAPP', label: 'The Fooducia WhatsApp channel', enabled: true },
       { key: 'NEIGHBOUR', label: 'A neighbour or friend', enabled: true },
       { key: 'RESIDENT_GROUP', label: 'My residents’ group', enabled: true },
+      // Rapture7 WP-11 (item 18).
+      { key: 'SOCIAL_AD', label: 'An Instagram or Facebook ad', enabled: true },
       { key: 'OTHER', label: 'Somewhere else', enabled: true },
     ],
   },
@@ -479,6 +495,23 @@ export const SETTINGS_DEFAULTS = {
     // Minutes after a slot's time it may still go out (a restart at 1:20 PM still sends lunch; at
     // 6 PM it does not).
     graceMinutes: 45,
+    // Reminder test A/B (row 11, WP-9) — see lib/reminders.js reminderTest().
+    abTestEnabled: false,
+    abTestStartedAt: null,
+    abWinner: null,
+    designBLastCall: true,
+  },
+  // Rapture7 WP-9 win-back: day 7 in-app, day 14 WhatsApp (template needed), nothing after day 30.
+  // Rapture7 WP-14: what the item scorecard's suggested groups are measured against.
+  itemScorecard: { targetMarginPct: 25, repeatSharePct: 40, trialWeeks: 4 },
+  winBack: {
+    enabled: true,
+    time: '11:00',
+    day7Push: true,
+    day7Title: 'Fresh vegetables tomorrow?',
+    day7Body:
+      'It’s been a week. Order by 9 PM and it’s at your door by 11 AM tomorrow, harvested overnight.',
+    day14WhatsApp: true,
   },
   // "Your days" — tomorrow's basket (Build List row 9). The in-app sheet is on; the evening push is
   // off until the owner switches it on.
@@ -486,11 +519,18 @@ export const SETTINGS_DEFAULTS = {
     enabled: true,
     homeCard: true,
     pushEnabled: false,
+    // WP-8: the push for households that chose their mornings (they asked for it).
+    pushForChosenDays: true,
     pushTime: '18:30',
   },
   // Counter / capacity numbers the Friday report reads.
   report: {
     capacityKgPerMorning: 100,
+    // Rapture7 WP-15: flag a morning at 80% of capacity; alert staff once at 27 orders.
+    capacityFlagPct: 80,
+    ordersAlertPerMorning: 27,
+    // Average kilos per unit for items not sold by the kg (an estimate; editable).
+    unitKg: { BUNCH: 0.25, PIECE: 0.5, DOZEN: 0.6, PACK: 0.25 },
   },
   // Community leaderboard (WP-17, 29a–29i). Every number here is the business's to change.
   leaderboard: {
@@ -540,6 +580,16 @@ export const SETTINGS_DEFAULTS = {
       { key: 'OTHER', label: 'Other', enabled: true, noteRequired: true },
     ],
   },
+  // Rapture7 WP-3: how long after delivery a problem can be reported, and whether a photo is
+  // needed. The Terms say 3 hours with a photo; change both together.
+  complaints: {
+    windowHours: 3,
+    photoRequired: true,
+  },
+  // Rapture7 WP-3: "Hand it to me / Leave at the door" at checkout.
+  handover: {
+    doorEnabled: true,
+  },
   finance: {
     // Estimated income tax on profit, for the "after tax" line. An estimate, not tax advice.
     incomeTaxPct: 25,
@@ -548,6 +598,9 @@ export const SETTINGS_DEFAULTS = {
   // share of an adult portion (lib/planner-household.js). 0.3 to 1.
   planner: {
     childPortion: 0.6,
+    // WP-6: open the meal planner and tracker to customers (each must accept the consent first).
+    // OFF until the owner has the nutritionist review and is ready — see lib/planner-access.js.
+    openToCustomers: false,
   },
 };
 
@@ -555,7 +608,20 @@ export function getSettings(name) {
   const base = SETTINGS_DEFAULTS[name] || {};
   const saved = getOps('settings', name) || {};
   const { id: _id, ...rest } = saved;
-  return { ...base, ...rest };
+  const out = { ...base, ...rest };
+  // WP-11: a source answer list saved before "An Instagram or Facebook ad" existed gets it added
+  // (before "Somewhere else"). Once the admin saves the list again (`socialAdOffered`), their list
+  // stands as saved, with or without it.
+  if (name === 'sourceQuestion' && Array.isArray(rest.options) && !rest.socialAdOffered) {
+    const add = base.options.find((o) => o.key === 'SOCIAL_AD');
+    if (add && !rest.options.some((o) => o?.key === 'SOCIAL_AD')) {
+      const i = rest.options.findIndex((o) => o?.key === 'OTHER');
+      const list = [...rest.options];
+      list.splice(i < 0 ? list.length : i, 0, { ...add });
+      out.options = list;
+    }
+  }
+  return out;
 }
 
 export async function saveSettings(name, patch) {

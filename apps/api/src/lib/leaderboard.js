@@ -36,6 +36,7 @@ import { getOps, getSettings, listOps, putOps, putOpsSoft } from '../ops-store.j
 import { isErased } from './customer-history.js';
 import { addDaysISO, todayISO } from './dates.js';
 import { track } from './events.js';
+import { isTestOrder } from './test-data.js';
 
 export const BOARDS = ['invites', 'orders'];
 export const PLACES = 3;
@@ -125,6 +126,8 @@ export function collect(now = Date.now()) {
     .filter((o) => o.status === 'DELIVERED' && !seen.has(o.id) && seen.add(o.id))
     // An erased account's orders are anonymised; they no longer belong to a household we can show.
     .filter((o) => !o.customerId || live.has(o.customerId))
+    // WP-7: staff and test households never rank.
+    .filter((o) => !isTestOrder(o))
     .map((o) => ({ o, key: orderKey(o), day: orderDay(o) }))
     .filter((x) => x.key)
     .sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));

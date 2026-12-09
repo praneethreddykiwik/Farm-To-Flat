@@ -15,6 +15,7 @@ import { api } from '../lib/api.js';
 import { ErrorNote } from '../components/ui.jsx';
 import { IconDownload, IconPlus } from '../components/icons.jsx';
 import { OrderDrawer } from './Orders.jsx';
+import { MorningTaps } from '../components/MorningTaps.jsx';
 import { inr, titleCase, todayIST } from '../lib/format.js';
 
 const COLUMNS = [
@@ -546,6 +547,9 @@ export function Fulfilment() {
           </button>
         </div>
       </header>
+
+      {/* Rapture7 WP-13: harvested / running late — the tracker's staff taps. */}
+      <MorningTaps />
 
       {touchPicked && drag && (
         <div className="pickup-banner">

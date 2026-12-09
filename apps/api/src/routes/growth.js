@@ -49,7 +49,7 @@ growthRouter.get(
       ...s,
       link: shareLink(s.code),
       shareText:
-        `I order my vegetables from Fooducia — harvested after you order and at the door by breakfast. ` +
+        `I order my vegetables from Fooducia — harvested overnight and at my door in the morning. ` +
         `Use my code ${s.code} on your first order` +
         (s.enabled && welcome > 0
           ? ` and get ₹${welcome} in your Fooducia wallet when it arrives. `

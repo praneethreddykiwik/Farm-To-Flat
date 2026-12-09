@@ -31,6 +31,8 @@ import { communityWindows } from './windows.js';
 import { planProcurement } from './procure.js';
 import { heardFromLabels } from './growth.js';
 import { onTimeOf } from './delivery-timing.js';
+import { reportOrders } from './test-data.js';
+import { foundingHouseholds, promoterCreditVerified, FOUNDING_SIZE } from './founding.js';
 
 const DAY = 864e5;
 const IN_HAND = new Set(['CONFIRMED', 'PACKING', 'OUT_FOR_DELIVERY', 'DELIVERED']);
@@ -57,7 +59,7 @@ export function rangeOf(query = {}) {
 
 /** Every placed order (not abandoned checkouts), oldest first, keyed per customer. */
 function placedBook() {
-  const placed = listOrders()
+  const placed = reportOrders()
     .filter(wasPlaced)
     .sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1));
   const byCustomer = new Map();
@@ -127,8 +129,13 @@ export function acquisition({ from, to }) {
     const o = orderById.get(a.orderId);
     return o && wasPlaced(o) && between(istDate(o.createdAt), from, to);
   });
+  const counterSessions = listOps('counterSession');
   const byPromoter = [...promoters.values()].map((p) => {
     const mine = credited.filter((a) => a.promoterCode === p.id);
+    const myFirsts = firsts.filter((f) => f.attr?.promoterCode === p.id);
+    const verified = myFirsts.filter((f) =>
+      promoterCreditVerified(p.id, f.order, counterSessions),
+    ).length;
     const orders = mine.map((a) => orderById.get(a.orderId)).filter(Boolean);
     return {
       code: p.id,
@@ -137,7 +144,10 @@ export function acquisition({ from, to }) {
       communityId: p.communityId || null,
       active: p.active !== false,
       orders: orders.length,
-      firstOrders: firsts.filter((f) => f.attr?.promoterCode === p.id).length,
+      firstOrders: myFirsts.length,
+      // WP-11: on that promoter's counter day, in that community; the rest are "unverified".
+      verifiedFirstOrders: verified,
+      unverifiedFirstOrders: myFirsts.length - verified,
       revenuePaise: str(
         sum(
           orders.filter((o) => o.status !== 'CANCELLED'),
@@ -153,11 +163,13 @@ export function acquisition({ from, to }) {
       stall: k,
       orders: 0,
       firstOrders: 0,
+      unverifiedFirstOrders: 0,
       revenuePaise: 0,
       promoters: 0,
     };
     s.orders += p.orders;
     s.firstOrders += p.firstOrders;
+    s.unverifiedFirstOrders += p.unverifiedFirstOrders;
     s.revenuePaise += Number(p.revenuePaise);
     s.promoters += 1;
     stalls.set(k, s);
@@ -179,20 +191,27 @@ export function repeat({ from, to }) {
   for (const [key, list] of byCustomer) {
     const first = list[0];
     if (!between(istDate(first.createdAt), from, to)) continue;
-    const second = list[1] || null;
-    const gapDays = second
-      ? Math.round(((Date.parse(second.createdAt) - Date.parse(first.createdAt)) / DAY) * 10) / 10
+    // WP-7: "second order within 7 / 30 days" counts from the FIRST DELIVERY, the same definition
+    // as the Friday report, so the two pages agree. No delivery yet → not judged.
+    const firstDelivered = list.find((o) => o.status === 'DELIVERED' && o.deliveredAt) || null;
+    const d1 = firstDelivered ? Date.parse(firstDelivered.deliveredAt) : null;
+    const second = firstDelivered
+      ? list.slice(list.indexOf(firstDelivered) + 1).find((o) => o.status !== 'CANCELLED') || null
       : null;
-    cohort.push({ key, first, second, gapDays, orders: list.length });
+    const gapDays =
+      second && d1 != null
+        ? Math.max(0, Math.round(((Date.parse(second.createdAt) - d1) / DAY) * 10) / 10)
+        : null;
+    cohort.push({ key, first, second, gapDays, d1, orders: list.length });
   }
   const now = Date.now();
-  // Only customers who have HAD 7 (or 30) days since their first order can be judged on it —
+  // Only customers who have HAD 7 (or 30) days since their first delivery can be judged on it —
   // otherwise last night's new customer would count as "did not come back within a week".
   const judged7 = cohort.filter(
-    (c) => now - Date.parse(c.first.createdAt) >= 7 * DAY || c.gapDays != null,
+    (c) => (c.d1 != null && now - c.d1 >= 7 * DAY) || c.gapDays != null,
   );
   const judged30 = cohort.filter(
-    (c) => now - Date.parse(c.first.createdAt) >= 30 * DAY || c.gapDays != null,
+    (c) => (c.d1 != null && now - c.d1 >= 30 * DAY) || c.gapDays != null,
   );
   const in7 = cohort.filter((c) => c.gapDays != null && c.gapDays <= 7).length;
   const in30 = cohort.filter((c) => c.gapDays != null && c.gapDays <= 30).length;
@@ -223,6 +242,47 @@ export function repeat({ from, to }) {
     medianDaysToSecond: median,
     cameBack: gaps.length,
     weekly: [...weeks.values()].sort((a, b) => (a.weekOf < b.weekOf ? -1 : 1)),
+    founding: foundingCohort(byCustomer, now),
+  };
+}
+
+/**
+ * Cohort 0 (WP-11): the first 50 households, all time — how many came back within 7 and 30 days
+ * of their first delivery, how many ordered in the last 7 days, and orders a household a week.
+ */
+function foundingCohort(byCustomer, now) {
+  const founding = foundingHouseholds();
+  let in7 = 0;
+  let in30 = 0;
+  let judged7 = 0;
+  let judged30 = 0;
+  let recent = 0;
+  let orders = 0;
+  let weeks = 0;
+  for (const key of founding.keys()) {
+    const list = (byCustomer.get(key) || []).filter((o) => o.status !== 'CANCELLED');
+    if (!list.length) continue;
+    orders += list.length;
+    weeks += Math.max(1, (now - Date.parse(list[0].createdAt)) / (7 * DAY));
+    if (list.some((o) => now - Date.parse(o.createdAt) <= 7 * DAY)) recent += 1;
+    const d = list.find((o) => o.status === 'DELIVERED' && o.deliveredAt);
+    if (!d) continue;
+    const d1 = Date.parse(d.deliveredAt);
+    const next = list.slice(list.indexOf(d) + 1)[0];
+    const gap = next ? (Date.parse(next.createdAt) - d1) / DAY : null;
+    if (gap != null || now - d1 >= 7 * DAY) judged7 += 1;
+    if (gap != null || now - d1 >= 30 * DAY) judged30 += 1;
+    if (gap != null && gap <= 7) in7 += 1;
+    if (gap != null && gap <= 30) in30 += 1;
+  }
+  return {
+    cohort: 0,
+    size: FOUNDING_SIZE,
+    households: founding.size,
+    secondOrderWithin7Pct: pct(in7, judged7),
+    secondOrderWithin30Pct: pct(in30, judged30),
+    orderedLast7Days: recent,
+    ordersPerHouseholdWeek: weeks ? Math.round((orders / weeks) * 100) / 100 : null,
   };
 }
 

@@ -17,7 +17,13 @@ import { asyncHandler } from '../http.js';
 import { validateBody, validateQuery } from '../validate.js';
 import { getSettings } from '../ops-store.js';
 import { secondOfferStatus } from '../lib/launch-offer.js';
-import { nudgeStateOf, setNudgeState, shoppingForDate, suggestedBaskets } from '../lib/nudges.js';
+import {
+  nudgeStateOf,
+  setNudgeState,
+  setOrderingDays,
+  shoppingForDate,
+  suggestedBaskets,
+} from '../lib/nudges.js';
 import { addDaysISO, todayISO } from '../lib/dates.js';
 
 export const nudgesRouter = Router();
@@ -25,6 +31,9 @@ export const nudgesRouter = Router();
 const prefsView = (st) => ({
   remindersMuted: st.remindersMuted,
   tomorrowBasketOff: st.tomorrowBasketOff,
+  // WP-8: the mornings chosen (null = never asked/answered) and whether a usual basket is saved.
+  days: st.days,
+  hasUsual: !!st.usual,
 });
 
 function offerView(customerId, st) {
@@ -79,11 +88,18 @@ nudgesRouter.put(
       .object({
         remindersMuted: z.boolean().optional(),
         tomorrowBasketOff: z.boolean().optional(),
+        // WP-8: weekdays 0 (Sunday)–6; [] clears them.
+        days: z.array(z.number().int().min(0).max(6)).max(7).optional(),
+        daysSource: z.enum(['after_delivery', 'settings']).optional(),
       })
       .strict(),
   ),
   asyncHandler(async (req, res) => {
-    const st = setNudgeState(req.customerId, req.body);
+    const { days, daysSource, ...rest } = req.body;
+    if (days) setOrderingDays(req.customerId, days, { source: daysSource || 'settings' });
+    const st = Object.keys(rest).length
+      ? setNudgeState(req.customerId, rest)
+      : nudgeStateOf(req.customerId);
     res.json({ prefs: prefsView(st) });
   }),
 );

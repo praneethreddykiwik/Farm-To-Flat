@@ -208,7 +208,7 @@ function Root() {
             ? 'AI Notice · Fooducia'
             : !PUBLIC.has(pathname)
               ? 'Page not found · Fooducia'
-              : 'Fooducia — vegetables harvested after you order';
+              : 'Fooducia — vegetables harvested overnight';
   }, [pathname]);
 
   // The customer-facing site is what `/` is for now. The operator panel lives at /admin and the

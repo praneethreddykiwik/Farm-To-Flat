@@ -24,6 +24,7 @@ import { listEvents } from './events.js';
 import { wasPlaced } from './customer-history.js';
 import { addDaysISO, istInstantMs } from './dates.js';
 import { REMINDER_WINDOW_H, istDate } from './insights.js';
+import { reportOrders } from './test-data.js';
 
 const USUAL_DAYS = 4;
 const USUAL_LOOKBACK_WEEKS = 8;
@@ -32,7 +33,7 @@ const pct = (n, d) => (d > 0 ? Math.round((n / d) * 1000) / 10 : null);
 const who = (e) => e.customerId || `gone:${e.id}`;
 
 function context() {
-  const orders = listOrders()
+  const orders = reportOrders()
     .filter(wasPlaced)
     .map((o) => ({ at: Date.parse(o.createdAt), day: istDate(o.createdAt), cid: o.customerId }));
   const byCustomer = new Map();
