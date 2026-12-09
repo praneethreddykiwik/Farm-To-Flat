@@ -44,6 +44,8 @@ export const EVENT_NAMES = {
   story_goes_with_added: 'client',
   // Rapture7 WP-13: the tracker moved on a staff tap; an item short at packing; "running late".
   order_stage_changed: 'server',
+  // Rapture7 WP-14: a trial started or decided on the item scorecard.
+  item_trial_set: 'server',
   item_short: 'server',
   order_late_notice_sent: 'server',
   cart_updated: 'client',

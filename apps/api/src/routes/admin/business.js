@@ -40,6 +40,7 @@ import { asyncHandler, changesNothing, fail } from '../../http.js';
 import { validateBody } from '../../validate.js';
 import { todayISO } from '../../lib/dates.js';
 import { recordAction } from '../../lib/audit.js';
+import { DECISIONS, GROUPS, decideTrial, itemScorecard, startTrial } from '../../lib/scorecard.js';
 import { id as newId } from '../../lib/ids.js';
 import { listCommunities, getCommunity, getOrder, getProduct } from '../../store.js';
 import { getCustomer } from '../../customer-store.js';
@@ -479,6 +480,49 @@ adminBusinessRouter.get(
   asyncHandler(async (req, res) => {
     const range = rangeOf(req.query);
     res.json({ range, ...products(range) });
+  }),
+);
+
+// Rapture7 WP-14: the item scorecard, and trials with a recorded decision.
+adminBusinessRouter.get(
+  '/insights/scorecard',
+  asyncHandler(async (req, res) => res.json(itemScorecard(rangeOf(req.query)))),
+);
+adminBusinessRouter.post(
+  '/products/:id/trial',
+  validateBody(
+    z.object({
+      decision: z.enum(/** @type {[string, ...string[]]} */ (DECISIONS)).optional(),
+      note: z.string().trim().max(200).optional().nullable(),
+    }),
+  ),
+  asyncHandler(async (req, res) => {
+    if (!getProduct(req.params.id)) throw fail(404, 'NOT_FOUND', 'Product not found');
+    const by = req.staff?.email || null;
+    if (!req.body.decision) {
+      const r = await startTrial(req.params.id, { by });
+      if (r.started)
+        await recordAction({
+          staff: req.staff,
+          action: 'ITEM_TRIAL_STARTED',
+          target: req.params.id,
+          details: { weeks: r.trial.weeks },
+        });
+      return res.status(r.started ? 201 : 200).json(r);
+    }
+    const trial = await decideTrial(req.params.id, {
+      decision: req.body.decision,
+      note: req.body.note,
+      by,
+    });
+    if (!trial) throw fail(409, 'NO_TRIAL', 'Start a trial for this item first.');
+    await recordAction({
+      staff: req.staff,
+      action: 'ITEM_TRIAL_DECIDED',
+      target: req.params.id,
+      details: { decision: req.body.decision },
+    });
+    res.json({ trial });
   }),
 );
 
@@ -1171,6 +1215,11 @@ const SETTINGS_SCHEMAS = {
     designBLastCall: z.boolean().optional(),
   }),
   // WP-9 win-back.
+  itemScorecard: z.object({
+    targetMarginPct: z.number().min(0).max(90).optional(),
+    repeatSharePct: z.number().min(0).max(100).optional(),
+    trialWeeks: z.number().int().min(1).max(12).optional(),
+  }),
   winBack: z.object({
     enabled: z.boolean().optional(),
     time: hhmm.optional(),
@@ -1526,6 +1575,29 @@ adminBusinessRouter.get(
             { header: 'amount (₹)', key: 'amount', width: 14 },
           ],
           rows: r.refunds.reasons.byReason.map((x) => ({ ...x, amount: x.amountPaise / 100 })),
+        },
+        // Rapture7 WP-14: the item scorecard for the week, from week 1.
+        {
+          name: 'Item scorecard',
+          columns: [
+            { header: 'item', key: 'name', width: 26 },
+            { header: 'group', key: 'groupLabel', width: 22 },
+            { header: 'orders/week', key: 'ordersPerWeek', width: 12 },
+            { header: 'households', key: 'households', width: 12 },
+            { header: 'repeat buyers', key: 'repeatBuyers', width: 14 },
+            { header: 'margin per unit (₹)', key: 'marginPerUnit', width: 18 },
+            { header: 'margin after wastage %', key: 'marginAfterWastagePct', width: 22 },
+            { header: 'wastage (₹)', key: 'wastage', width: 12 },
+            { header: 'trial', key: 'trialState', width: 14 },
+          ],
+          rows: itemScorecard(week).items.map((x) => ({
+            ...x,
+            groupLabel: GROUPS[x.group],
+            marginPerUnit: x.marginPerUnitPaise == null ? '' : Number(x.marginPerUnitPaise) / 100,
+            wastage: Number(x.wastagePaise) / 100,
+            trialState: x.trial ? x.trial.decision || x.trial.state : '',
+          })),
+          filter: true,
         },
         {
           name: 'Customers',

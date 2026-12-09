@@ -31,6 +31,7 @@ import { confirmAsk, toast, useResource } from '../lib/useApi.js';
 import { api } from '../lib/api.js';
 import { viewOnlyNow } from '../lib/nav-access.js';
 import { BasketBreakers } from './BasketBreakers.jsx';
+import { ItemScorecard } from '../components/ItemScorecard.jsx';
 import { Drawer as UiDrawer, ErrorNote, Stat, TableSkeleton } from '../components/ui.jsx';
 import {
   IconClock,
@@ -1724,6 +1725,8 @@ function Products({ qs }) {
 
   return (
     <div className="vstack" style={{ gap: 16, opacity: loading ? 0.6 : 1 }}>
+      {/* Rapture7 WP-14 */}
+      <ItemScorecard qs={qs} />
       <div className="grid-2 grid-2--even">
         <Card title="Most profitable products">
           {data.winners.length === 0 ? (

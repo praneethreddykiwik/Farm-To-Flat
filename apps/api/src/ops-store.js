@@ -119,6 +119,8 @@ export const OPS_KINDS = [
   'winBack',
   // Rapture7 WP-13: a farm batch tapped "Harvested" for a morning; a running-late message sent.
   'harvestBatch',
+  // Rapture7 WP-14: an item on a 4-week trial, then the keep / reprice / drop decision.
+  'itemTrial',
   'lateNotice',
 ];
 
@@ -500,6 +502,8 @@ export const SETTINGS_DEFAULTS = {
     designBLastCall: true,
   },
   // Rapture7 WP-9 win-back: day 7 in-app, day 14 WhatsApp (template needed), nothing after day 30.
+  // Rapture7 WP-14: what the item scorecard's suggested groups are measured against.
+  itemScorecard: { targetMarginPct: 25, repeatSharePct: 40, trialWeeks: 4 },
   winBack: {
     enabled: true,
     time: '11:00',
