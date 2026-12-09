@@ -40,6 +40,8 @@ export const EVENT_NAMES = {
   // LATER (built early, 20 Nov 2026 — each is one line in the app)
   product_viewed: 'client',
   product_story_viewed: 'client',
+  // Rapture7 WP-12: a "Goes with" item added from a story card, one tap.
+  story_goes_with_added: 'client',
   cart_updated: 'client',
   // Meal planner usage (strategy discussion, 22 Nov 2026)
   planner_nudge_shown: 'client',

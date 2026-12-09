@@ -22,6 +22,39 @@ const COMPOSITION = JSON.parse(
   readFileSync(new URL('../data/composition.json', import.meta.url), 'utf8'),
 );
 
+/**
+ * Rapture7 WP-12 — the "Good for you" lines on a story card are picked from this list, word for
+ * word (Product Story Template v4 §02 / Story Sheet v4 "Phrase list"). Nothing else can be saved
+ * there: "contains", never "rich in"; normal body functions only; no hype.
+ */
+export const STORY_PHRASES = [
+  'Fibre · helps digestion',
+  'Folate · helps make red blood cells',
+  'Iron · helps carry oxygen in the blood',
+  'Vitamin A (beta-carotene) · for normal vision and skin',
+  'Vitamin C · helps the body absorb iron',
+  'Vitamin C · supports normal immune function',
+  'Vitamin K · helps blood clot normally',
+  'Potassium · helps keep blood pressure normal',
+  'Calcium · for normal bones and teeth',
+  'Magnesium · for normal muscle function',
+  'Protein · helps build and repair muscle',
+  'Water · light and hydrating',
+];
+/** A card reads in ten seconds: about 40 words, 50 at most (template v4 §01). */
+export const STORY_MAX_WORDS = 50;
+const words = (t) => (t ? String(t).trim().split(/\s+/).filter(Boolean).length : 0);
+/** The words a customer reads on the story card. */
+export function storyCardWords(d) {
+  return (
+    words(d.oneLiner) +
+    (d.goodForYou || []).reduce((n, p) => n + words(p), 0) +
+    (d.cookIt || []).reduce((n, c) => n + words(c.dish) + (c.mins ? 2 : 0), 0) +
+    words(d.keep) +
+    words(d.season)
+  );
+}
+
 /** The line that has to travel with any nutrition statement (regulation 7(1)(d),(e)). */
 export const NUTRITION_FOOTNOTE =
   'Reference values for the raw edible portion; real produce varies with the harvest. Part of a varied, balanced diet. This is general information, not medical advice.';
@@ -224,6 +257,19 @@ export function knowledgeFor(product, draft) {
     keep: text?.keep || null,
     careful: text?.careful || null,
     recipe,
+    // WP-12: the story card. `source` is never part of it — it stays in the admin.
+    storyCard:
+      text?.oneLiner || text?.goodForYou?.length || text?.cookIt?.length
+        ? {
+            oneLiner: text.oneLiner || null,
+            goodForYou: text.goodForYou || [],
+            cookIt: text.cookIt || [],
+            keep: text.keep || null,
+            goesWith: text.goesWith || [],
+            harvestBadge: text.harvestBadge !== false,
+            season: text.season || null,
+          }
+        : null,
   };
   // An edit that blanks everything, on a product with no reference row, leaves nothing to show.
   const empty =
@@ -233,7 +279,8 @@ export function knowledgeFor(product, draft) {
     !card.best &&
     !card.keep &&
     !card.careful &&
-    !card.recipe;
+    !card.recipe &&
+    !card.storyCard;
   return empty ? null : card;
 }
 
@@ -290,7 +337,29 @@ export function normaliseKnowledgeDraft(draft) {
     careful: clean(d.careful),
     recipe,
     nutrition: typeof d.nutrition === 'string' && d.nutrition ? d.nutrition : 'auto',
+    // WP-12 story card — only what is filled in, so documents saved before it keep their shape.
+    ...storyCardFields(d),
   };
+}
+
+function storyCardFields(d) {
+  const cookIt = (Array.isArray(d.cookIt) ? d.cookIt : [])
+    .map((c) => ({
+      dish: clean(c?.dish),
+      mins: Number.isFinite(Number(c?.mins)) && Number(c.mins) > 0 ? Math.round(c.mins) : null,
+    }))
+    .filter((c) => c.dish || c.mins);
+  const goodForYou = [...new Set(cleanList(d.goodForYou))];
+  const goesWith = [...new Set(cleanList(d.goesWith))];
+  const out = {};
+  if (clean(d.oneLiner)) out.oneLiner = clean(d.oneLiner);
+  if (goodForYou.length) out.goodForYou = goodForYou;
+  if (cookIt.length) out.cookIt = cookIt;
+  if (goesWith.length) out.goesWith = goesWith;
+  if (d.harvestBadge === false) out.harvestBadge = false;
+  if (clean(d.season)) out.season = clean(d.season);
+  if (clean(d.source)) out.source = clean(d.source);
+  return out;
 }
 
 const FIELD_LABEL = {
@@ -299,6 +368,8 @@ const FIELD_LABEL = {
   keep: 'How to keep it',
   careful: 'Worth knowing',
   'recipe.name': 'Recipe name',
+  oneLiner: 'One line',
+  season: 'Season',
 };
 
 /**
@@ -334,8 +405,35 @@ export function checkKnowledgeDraft(data) {
       say('recipe.steps', 'Recipe steps', 'Add at least one step, or clear the recipe.');
   }
 
+  // WP-12 story card
+  if (data.oneLiner && words(data.oneLiner) > 10)
+    say('oneLiner', 'One line', 'Keep the one line to 10 words or fewer.');
+  if ((data.goodForYou || []).length > 3)
+    say('goodForYou', 'Good for you', 'Pick at most three lines.');
+  for (const p of data.goodForYou || [])
+    if (!STORY_PHRASES.includes(p))
+      say('goodForYou', 'Good for you', `“${p}” is not on the phrase list. Pick from the list.`);
+  if ((data.cookIt || []).length > 2) say('cookIt', 'Cook it', 'Two dishes at most.');
+  for (const [i, c] of (data.cookIt || []).entries()) {
+    if (!c.dish) say(`cookIt.${i}`, `Dish ${i + 1}`, 'Give the dish a name, or clear the row.');
+    if (!c.mins) say(`cookIt.${i}`, `Dish ${i + 1}`, 'Give the dish a cooking time in minutes.');
+  }
+  if ((data.goesWith || []).length > 3)
+    say('goesWith', 'Goes with', 'Pick two or three items at most.');
+  if (data.season && data.season.length > 24)
+    say('season', 'Season', 'Keep the season short, like “Nov–Feb”.');
+  const n = storyCardWords(data);
+  if (n > STORY_MAX_WORDS)
+    say('words', 'Story card', `The card has ${n} words; keep it to ${STORY_MAX_WORDS} or fewer.`);
+
   /** @type {[string, string, string|null][]} */
   const strings = [
+    ['oneLiner', FIELD_LABEL.oneLiner, data.oneLiner || null],
+    ['season', FIELD_LABEL.season, data.season || null],
+    ...(data.cookIt || []).map(
+      (c, i) =>
+        /** @type {[string, string, string|null]} */ ([`cookIt.${i}`, `Dish ${i + 1}`, c.dish]),
+    ),
     ['story', FIELD_LABEL.story, data.story],
     ['best', FIELD_LABEL.best, data.best],
     ['keep', FIELD_LABEL.keep, data.keep],

@@ -45,6 +45,8 @@ import {
   referenceFoods,
   setKnowledgeOverride,
   setKnowledgeTableReady,
+  STORY_MAX_WORDS,
+  STORY_PHRASES,
 } from '../../lib/knowledge.js';
 import {
   deleteProductKnowledge,
@@ -156,9 +158,52 @@ const KnowledgeDraft = z.object({
     .optional(),
   // 'auto' — follow the built-in match · 'off' — make no nutrient statements · else a reference key
   nutrition: z.string().max(60).optional(),
+  // WP-12 story card
+  oneLiner: text(120),
+  goodForYou: z.array(z.string().max(80)).max(6).optional(),
+  cookIt: z
+    .array(
+      z.object({
+        dish: z.string().max(60).nullable().optional(),
+        mins: z.number().int().min(0).max(600).nullable().optional(),
+      }),
+    )
+    .max(4)
+    .optional(),
+  goesWith: z.array(z.string().max(60)).max(6).optional(),
+  harvestBadge: z.boolean().optional(),
+  season: text(40),
+  source: text(300),
 });
 
-const BLANK = { story: null, best: null, keep: null, careful: null, recipe: null };
+const BLANK = {
+  story: null,
+  best: null,
+  keep: null,
+  careful: null,
+  recipe: null,
+  oneLiner: null,
+  goodForYou: [],
+  cookIt: [],
+  goesWith: [],
+  harvestBadge: true,
+  season: null,
+  source: null,
+};
+
+/** WP-12: "Goes with" must name other products that exist. */
+function goesWithProblems(product, data) {
+  return (data.goesWith || [])
+    .filter((id) => id === product.id || !getProduct(id))
+    .map((id) => ({
+      field: 'goesWith',
+      label: 'Goes with',
+      message:
+        id === product.id
+          ? 'An item cannot go with itself.'
+          : `“${id}” is not a product. Pick from the list.`,
+    }));
+}
 
 /** Everything the editor needs for one product, in one response. */
 function editorView(product) {
@@ -180,6 +225,13 @@ function editorView(product) {
     // exactly what GET /catalog/:id/knowledge sends the app right now
     preview: knowledgeFor(product),
     nutrition: { auto: autoReferenceFor(product), foods: referenceFoods() },
+    // WP-12: the "Good for you" phrase list and the word limit
+    storyPhrases: STORY_PHRASES,
+    storyMaxWords: STORY_MAX_WORDS,
+    goesWithOptions: listProducts()
+      .filter((p) => p.id !== product.id && p.isActive !== false)
+      .map((p) => ({ id: p.id, name: p.name }))
+      .sort((a, b) => a.name.localeCompare(b.name)),
     // false only when a database is connected but the ProductKnowledge table is missing
     canSave: knowledgeTableReady(),
   };
@@ -223,7 +275,10 @@ adminProductsRouter.post(
   asyncHandler(async (req, res) => {
     const product = productOr404(req);
     const data = normaliseKnowledgeDraft(req.body);
-    res.json({ preview: knowledgeFor(product, data), problems: checkKnowledgeDraft(data) });
+    res.json({
+      preview: knowledgeFor(product, data),
+      problems: [...checkKnowledgeDraft(data), ...goesWithProblems(product, data)],
+    });
   }),
 );
 
@@ -233,7 +288,7 @@ adminProductsRouter.put(
   asyncHandler(async (req, res) => {
     const product = productOr404(req);
     const data = normaliseKnowledgeDraft(req.body);
-    const problems = checkKnowledgeDraft(data);
+    const problems = [...checkKnowledgeDraft(data), ...goesWithProblems(product, data)];
     if (problems.length)
       throw fail(422, 'VALIDATION', problems[0].message, {
         problems,
