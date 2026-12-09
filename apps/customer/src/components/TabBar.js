@@ -31,6 +31,9 @@ import { selectPlannerTab } from '../features/role/roleSlice';
 import { useBagTarget } from './FlyToBag';
 import { measureTabBar } from '../lib/tabBarLayout';
 import { badgeLabel, badgeWidth } from '../lib/countBadge';
+import { voiceSupported } from '../lib/voice';
+import { openVoice, useVoiceOpen } from '../lib/voice/listen';
+import { VoiceMark } from './VoiceOrb';
 
 const ICONS = {
   index: Home,
@@ -41,6 +44,9 @@ const ICONS = {
   bag: ShoppingBag,
   account: User,
 };
+
+/** The smallest tab still comfortable to hit. */
+const MIN_TAB = 40;
 
 const IDLE = 'rgba(243,245,239,0.72)';
 /**
@@ -80,7 +86,14 @@ export function TabBar({ state, descriptors, navigation }) {
   );
   const tabs = shown.filter((r) => r.name !== 'plan');
   const plan = aiVisible ? shown.find((r) => r.name === 'plan') : null;
-  const m = measureTabBar(screenW, tabs.length, !!plan);
+  // The voice assistant, for a signed-in shopper on a build with the recogniser: a round button
+  // beside the bar, like the planner, because it is not a place but a way to use every place.
+  // On a phone too narrow for both round buttons (staff on a 320-point screen) the tabs keep their
+  // size and the voice button steps out; the one beside the home search field is still there.
+  const voiceOpen = useVoiceOpen();
+  const withVoice = measureTabBar(screenW, tabs.length, (plan ? 1 : 0) + 1);
+  const voice = signedIn && voiceSupported && withVoice.tabW >= MIN_TAB;
+  const m = voice ? withVoice : measureTabBar(screenW, tabs.length, plan ? 1 : 0);
 
   const bagScale = useSharedValue(1);
   useEffect(() => {
@@ -194,8 +207,33 @@ export function TabBar({ state, descriptors, navigation }) {
         </View>
       </Glass>
 
+      {voice ? <VoiceButton size={m.aiSize} active={voiceOpen} /> : null}
       {plan ? <AiButton size={m.aiSize} focused={isFocused(plan)} onPress={press(plan)} /> : null}
     </View>
+  );
+}
+
+/** Talk to the whole app: opens the voice panel. Its bars move while the panel is listening. */
+function VoiceButton({ size, active }) {
+  return (
+    <Animated.View layout={REFLOW}>
+      <Pressy
+        onPress={openVoice}
+        haptics="tap"
+        accessibilityRole="button"
+        accessibilityLabel="Talk to Fooducia: fill your basket by voice"
+        scale={0.92}
+      >
+        <Glass
+          tone="dark"
+          radius={radius.pill}
+          liquid
+          innerStyle={[styles.ai, { width: size, height: size }]}
+        >
+          <VoiceMark size={Math.round(size * 0.4)} tone="dark" active={active} />
+        </Glass>
+      </Pressy>
+    </Animated.View>
   );
 }
 

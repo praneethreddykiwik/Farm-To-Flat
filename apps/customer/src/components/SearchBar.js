@@ -38,7 +38,7 @@ function ListeningPulse() {
  * Search field with a voice button. Speaking fills the field live; the final transcript is
  * submitted. The mic is hidden when the native recogniser is unavailable (Expo Go).
  *
- * @param {{ value?: string, onChangeText?: (t: string) => void, onPress?: () => void, autoFocus?: boolean, placeholder?: string, style?: any, editable?: boolean, onSubmit?: () => void, voice?: boolean, lens?: boolean, onLensResult?: (r: any) => void }} props
+ * @param {{ value?: string, onChangeText?: (t: string) => void, onPress?: () => void, autoFocus?: boolean, placeholder?: string, style?: any, editable?: boolean, onSubmit?: () => void, voice?: boolean, onVoice?: () => void, autoListen?: boolean, lens?: boolean, onLensResult?: (r: any) => void }} props
  */
 export function SearchBar({
   value = '',
@@ -50,6 +50,8 @@ export function SearchBar({
   editable = true,
   onSubmit,
   voice = false,
+  onVoice,
+  autoListen = false,
   lens = false,
   onLensResult,
 }) {
@@ -66,7 +68,16 @@ export function SearchBar({
       onSubmit?.();
     },
   });
-  const showMic = voice && supported && editable && !value?.length;
+  // `onVoice`: a field that is only a button (home) still shows the mic; tapping it opens search
+  // already listening (`autoListen` there) rather than listening on a field you cannot see.
+  const showMic = supported && !value?.length && ((voice && editable) || !!onVoice);
+  const listenedOnce = React.useRef(false);
+  React.useEffect(() => {
+    if (autoListen && supported && !listenedOnce.current) {
+      listenedOnce.current = true;
+      start();
+    }
+  }, [autoListen, supported, start]);
   // The lens shares the mic's rule: only on an empty field, so it never competes with a clear
   // button or a half-typed query.
   // NOT gated on `editable`, unlike the mic. On the home screen the field is a button that opens
@@ -117,7 +128,7 @@ export function SearchBar({
       ) : null}
       {showMic || listening ? (
         <Pressy
-          onPress={() => (listening ? stop() : start())}
+          onPress={() => (listening ? stop() : onVoice && !editable ? onVoice() : start())}
           haptics="tap"
           accessibilityLabel={t(listening ? 'shopStopListening' : 'shopSearchByVoice', lang)}
           accessibilityRole="button"

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Keyboard, Platform } from 'react-native';
+import { Dimensions, Keyboard, Platform } from 'react-native';
 
 /**
  * The on-screen keyboard's height, or 0 when it is closed.
@@ -10,7 +10,8 @@ import { Keyboard, Platform } from 'react-native';
  * field, including the button that submits the form, simply cannot be reached. Both cases need the
  * real height so the layout can make room for it.
  *
- * iOS gets `willShow` so the lift animates with the keyboard; Android only fires `didShow`.
+ * iOS gets `willShow` (and `willChangeFrame`) so the lift animates with the keyboard; Android only
+ * fires `didShow`.
  */
 export function useKeyboardHeight() {
   const [height, setHeight] = useState(0);
@@ -23,9 +24,21 @@ export function useKeyboardHeight() {
       Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide',
       () => setHeight(0),
     );
+    // A hide that iOS starts and then cancels (the field is focused again in the same moment) sends
+    // `willHide` but never another `willShow`: the keyboard stays up while this reads 0. Where the
+    // keyboard's frame is about to end up settles it either way.
+    const frame =
+      Platform.OS === 'ios'
+        ? Keyboard.addListener('keyboardWillChangeFrame', (e) => {
+            const top = e.endCoordinates?.screenY;
+            if (typeof top !== 'number') return;
+            setHeight(Math.max(0, Dimensions.get('screen').height - top));
+          })
+        : null;
     return () => {
       show.remove();
       hide.remove();
+      frame?.remove();
     };
   }, []);
   return height;

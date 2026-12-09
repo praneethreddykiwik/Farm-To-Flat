@@ -487,6 +487,8 @@ export default function OrderDetail() {
                   status={order.status}
                   timeline={order.timeline}
                   tracker={order.tracker}
+                  hours={orderHours}
+                  cutoff={untilClock}
                 />
               </Glass>
             </Animated.View>

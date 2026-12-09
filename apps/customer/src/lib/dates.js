@@ -188,6 +188,33 @@ export function windowHours(key, w, lang) {
   return hours.replace(/\bam\b/gi, t('amShort', lang)).replace(/\bpm\b/gi, t('pmShort', lang));
 }
 
+/**
+ * The last time in a window's hours — "6:00 am – 12:00 pm" → "12:00 pm" — so the Delivered step
+ * promises what the order's own window says. A fixed "By 11 AM" sat under a 6 am – 12 pm window
+ * on the same screen. '' when the hours are unknown; the step then keeps its general hint.
+ * @param {string} [hours]
+ */
+export function windowEnd(hours) {
+  const parts = String(hours || '')
+    .split(/\s*[–—-]\s*/)
+    .map((x) => x.trim())
+    .filter(Boolean);
+  return parts.length > 1 ? parts[parts.length - 1] : '';
+}
+
+/**
+ * A clock time such as "9 PM" or "3:45 AM" in the reader's script: only the am/pm marker is a word.
+ * '' when there is no time, so callers fall back to their general text.
+ * @param {string|null|undefined} clock
+ * @param {string} [lang]
+ */
+export function clockIn(clock, lang) {
+  const c = String(clock || '').trim();
+  if (!c) return '';
+  if (!lang || lang === 'en') return c;
+  return c.replace(/\bam\b/gi, t('amShort', lang)).replace(/\bpm\b/gi, t('pmShort', lang));
+}
+
 /** An icon bucket for a window, from when it actually starts. '' falls back to the key. */
 export function windowIsEarly(key, w) {
   const start = w?.start ? Number(String(w.start).slice(0, 2)) : WINDOWS[key]?.start;
