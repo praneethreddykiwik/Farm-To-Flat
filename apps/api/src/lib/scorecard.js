@@ -126,7 +126,7 @@ export function itemScorecard({ from, to }, now = Date.now()) {
     if (d.wastedCostPaise != null)
       waste.set(d.productId, (waste.get(d.productId) || 0) + Number(d.wastedCostPaise));
 
-  const list = [...rows.values()].map((r) => {
+  const scored = [...rows.values()].map((r) => {
     const wastage = Math.round(waste.get(r.id) || 0);
     const profit = r.revenue - r.cost;
     return {
@@ -148,13 +148,17 @@ export function itemScorecard({ from, to }, now = Date.now()) {
       trial: trialView(trials.get(r.id), now),
     };
   });
-  const middleOrdersPerWeek = median(list.filter((r) => r.orders > 0).map((r) => r.ordersPerWeek));
-  for (const r of list) {
-    r.group = groupOf(r, { middleOrdersPerWeek, ...settings });
-    r.revenuePaise = String(r.revenuePaise);
-    r.wastagePaise = String(r.wastagePaise);
-    r.marginPerUnitPaise = r.marginPerUnitPaise == null ? null : String(r.marginPerUnitPaise);
-  }
+  const middleOrdersPerWeek = median(
+    scored.filter((r) => r.orders > 0).map((r) => r.ordersPerWeek),
+  );
+  // Money goes out as strings, like every other report.
+  const list = scored.map((r) => ({
+    ...r,
+    group: groupOf(r, { middleOrdersPerWeek, ...settings }),
+    revenuePaise: String(r.revenuePaise),
+    wastagePaise: String(r.wastagePaise),
+    marginPerUnitPaise: r.marginPerUnitPaise == null ? null : String(r.marginPerUnitPaise),
+  }));
   list.sort((a, b) => b.ordersPerWeek - a.ordersPerWeek || b.households - a.households);
   return {
     range: { from, to },
@@ -172,7 +176,8 @@ export function itemScorecard({ from, to }, now = Date.now()) {
 }
 
 /** Start a trial (restarts a decided one). */
-export async function startTrial(productId, { by } = {}) {
+/** @param {string} productId @param {{ by?: string|null }} [opts] */
+export async function startTrial(productId, { by = null } = {}) {
   const before = getOps('itemTrial', productId);
   if (before && !before.decision) return { trial: trialView(before), started: false };
   const t = {

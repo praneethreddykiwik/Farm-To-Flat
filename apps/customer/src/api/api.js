@@ -592,6 +592,8 @@ export const {
   useGetOrderQuery,
   useCancelOrderMutation,
   useAddItemsToOrderMutation,
+  // WP-2: take items off an order before the cut-off (used by the order screen).
+  useRemoveItemsFromOrderMutation,
   useReportOrderIssueMutation,
   useGetWalletQuery,
   useCreateTopupMutation,

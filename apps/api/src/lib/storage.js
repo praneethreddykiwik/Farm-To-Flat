@@ -325,7 +325,7 @@ export async function downloadIssuePhoto(path, width) {
  *
  * Serialisers are synchronous, so this runs in the route once the shape is built.
  *
- * @template {{ issues?: any[] }} T
+ * @template {{ issues?: any[], doorPhoto?: any, tracker?: any }} T
  * @param {T|T[]} orders
  * @param {string} baseUrl  the origin this request arrived on
  * @returns {T|T[]} the same object(s), mutated

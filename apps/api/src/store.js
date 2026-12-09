@@ -1132,7 +1132,7 @@ export function unlockDeliveryCode(oid) {
  * Both halves are checked before anything is written, so a wrong code cannot bank the money and a
  * short payment cannot mark the order delivered.
  * @param {string} oid
- * @param {{ otp?: string, collectedPaise?: number|string }} [proof]
+ * @param {{ otp?: string, collectedPaise?: number|string, doorPhoto?: string|null }} [proof]
  */
 export function completeDelivery(oid, { otp, collectedPaise, doorPhoto } = {}) {
   const o = db.orders.find((x) => x.id === oid);

@@ -41,7 +41,10 @@ const cleanDays = (d) =>
     ? [...new Set(d.map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n <= 6))].sort()
     : null;
 
-/** @returns {{ remindersMuted: boolean, tomorrowBasketOff: boolean, offerPopupSeenAt: string|null }} */
+/**
+ * @returns {{ remindersMuted: boolean, tomorrowBasketOff: boolean, offerPopupSeenAt: string|null,
+ *   days: number[]|null, usual: any[]|null, daysSetAt: string|null }}
+ */
 export function nudgeStateOf(customerId) {
   const saved = (customerId && getOps('nudgeState', customerId)) || {};
   return {
