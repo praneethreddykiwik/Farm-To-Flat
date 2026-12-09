@@ -9,6 +9,7 @@
  * so cohorts can be followed without anyone being identifiable from the file.
  */
 import { createHmac } from 'node:crypto';
+import { signupsWithoutOrder } from './signups.js';
 import { kgOfLine, loadSettings } from './capacity.js';
 import { listOrders, getCommunity, listProducts } from '../store.js';
 import { getOps, listOps, getSettings } from '../ops-store.js';
@@ -441,6 +442,8 @@ export function weeklyReport(range) {
     waitlist,
     // Build List row 2: who can be reached — every live account, as of now (not this week).
     reach: contactCounts(),
+    // Build List D8: accounts that signed in but never ordered (all of them, plus this week's).
+    signupsNoOrder: signupsWithoutOrder(range),
   };
 }
 

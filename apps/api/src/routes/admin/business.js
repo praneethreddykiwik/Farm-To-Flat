@@ -1608,6 +1608,14 @@ adminBusinessRouter.get(
         cut: `${r.referral.withReferrer}/${r.referral.firstOrders}`,
       },
       {
+        metric: 'Sign-ups without an order (D8)',
+        value: r.signupsNoOrder.total,
+        cut: `${r.signupsNoOrder.signedUpInRange} signed up this week · ${r.signupsNoOrder.byCommunity
+          .slice(0, 4)
+          .map((x) => `${x.key} ${x.n}`)
+          .join(', ')}`,
+      },
+      {
         metric: 'Waitlist votes',
         value: r.waitlist.votes,
         cut: r.waitlist.byArea.map((x) => `${x.key} ${x.n}`).join(', '),

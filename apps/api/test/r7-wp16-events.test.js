@@ -133,3 +133,14 @@ describe('WP-16 events', () => {
     expect(JSON.stringify(tp)).not.toContain('refund for');
   });
 });
+
+describe('D8 sign-ups without an order', () => {
+  it('counts an account that signed in but never ordered', async () => {
+    const before = (await request(app).get(`${A}/report/weekly`)).body.signupsNoOrder;
+    await shopper(); // signs in and saves an address, never orders
+    const after = (await request(app).get(`${A}/report/weekly`)).body.signupsNoOrder;
+    expect(after.total).toBe(before.total + 1);
+    expect(after.byAge[0].n).toBe(before.byAge[0].n + 1);
+    expect(JSON.stringify(after)).not.toMatch(/9399\d{6}/);
+  });
+});

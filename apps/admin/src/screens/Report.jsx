@@ -346,6 +346,31 @@ function WeeklyReport({ week }) {
         </Card>
       </div>
 
+      {/* Build List D8 */}
+      {r.signupsNoOrder && (
+        <div className="grid-2 grid-2--even">
+          <Card
+            title={`Sign-ups without an order · ${r.signupsNoOrder.total}`}
+            hint={`Accounts that signed in but never ordered (${r.signupsNoOrder.signedUpInRange} signed up this week). Staff and test numbers are left out.`}
+          >
+            <KeyTable rows={r.signupsNoOrder.byCommunity} label="Community" value="Accounts" />
+          </Card>
+          <Card
+            title="Sign-ups without an order, by arrival"
+            hint="How they came in, and how long ago."
+          >
+            <KeyTable rows={r.signupsNoOrder.bySource} label="Came from" value="Accounts" />
+            <div style={{ marginTop: 10 }}>
+              <KeyTable
+                rows={r.signupsNoOrder.byAge.map((x) => ({ key: x.label, n: x.n }))}
+                label="Signed up"
+                value="Accounts"
+              />
+            </div>
+          </Card>
+        </div>
+      )}
+
       <div className="stat-grid stagger">
         <Stat
           icon={<IconRupee size={20} />}
