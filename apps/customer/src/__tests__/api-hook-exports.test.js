@@ -7,8 +7,9 @@
 import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const root = path.resolve(__dirname, '../..');
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const apiSrc = fs.readFileSync(path.join(root, 'src/api/api.js'), 'utf8');
 const exported = new Set(
   [...apiSrc.matchAll(/export const \{([\s\S]*?)\}\s*=/g)]
