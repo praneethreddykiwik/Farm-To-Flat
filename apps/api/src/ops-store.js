@@ -111,6 +111,8 @@ export const OPS_KINDS = [
   // Rapture7 WP-7 (9 Dec 2026): an operator's test / not-test mark on an order or a household
   // (lib/test-data.js). Staff numbers and app-review numbers are test without a mark.
   'testMark',
+  // Rapture7 WP-6: a customer's consent to the meal planner and tracker (lib/planner-access.js).
+  'plannerConsent',
 ];
 
 /**
@@ -561,6 +563,9 @@ export const SETTINGS_DEFAULTS = {
   // share of an adult portion (lib/planner-household.js). 0.3 to 1.
   planner: {
     childPortion: 0.6,
+    // WP-6: open the meal planner and tracker to customers (each must accept the consent first).
+    // OFF until the owner has the nutritionist review and is ready — see lib/planner-access.js.
+    openToCustomers: false,
   },
 };
 

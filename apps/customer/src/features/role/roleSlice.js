@@ -19,6 +19,8 @@ const initialState = {
   roleLabel: null,
   sections: [],
   aiAccess: false,
+  // WP-6: the meal planner, from the server — allowed, or allowed once the consent is accepted.
+  planner: { allowed: false, needsConsent: false },
   devRole: null, // local preview override
 };
 
@@ -33,6 +35,14 @@ const roleSlice = createSlice({
       state.roleLabel = r.roleLabel || null;
       state.sections = r.sections || [];
       state.aiAccess = !!r.aiAccess;
+      state.planner = {
+        allowed: !!r.planner?.allowed,
+        needsConsent: !!r.planner?.needsConsent,
+      };
+    },
+    plannerUpdated(state, action) {
+      const p = action.payload || {};
+      state.planner = { allowed: !!p.allowed, needsConsent: !!p.needsConsent };
     },
     roleResolveFailed(state) {
       state.resolved = true; // treat as a normal customer if we can't resolve
@@ -52,7 +62,8 @@ const roleSlice = createSlice({
   },
 });
 
-export const { roleResolved, roleResolveFailed, setDevRole, roleCleared } = roleSlice.actions;
+export const { roleResolved, roleResolveFailed, setDevRole, roleCleared, plannerUpdated } =
+  roleSlice.actions;
 export default roleSlice.reducer;
 
 export const selectRoleState = (s) => s.role;
@@ -79,3 +90,13 @@ export const selectIsStaff = (s) => !!selectEffectiveRole(s).role;
 // AI is super-admin only. Customers never see it, and neither do admin / procurement / fulfilment —
 // the whole AI planner (Dietitian tab, profile entry, plan features) is hidden for everyone else.
 export const selectAiVisible = (s) => selectEffectiveRole(s).role === 'SUPER_ADMIN';
+/**
+ * WP-6: the meal planner and tracker. Super admin as before, plus customers the server allows
+ * (the owner opened it and they accepted the consent). The server checks the same on every call.
+ */
+export const selectPlannerAllowed = (s) => selectAiVisible(s) || !!s.role?.planner?.allowed;
+/** Asked for the consent: the tab shows, and the planner screen asks first. */
+export const selectPlannerNeedsConsent = (s) =>
+  !selectPlannerAllowed(s) && !!s.role?.planner?.needsConsent;
+/** The Plan tab is shown to anyone allowed, or anyone who could be once they accept. */
+export const selectPlannerTab = (s) => selectPlannerAllowed(s) || selectPlannerNeedsConsent(s);

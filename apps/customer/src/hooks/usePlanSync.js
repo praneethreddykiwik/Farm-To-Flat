@@ -9,7 +9,7 @@ import {
   selectProfile,
   selectScheduled,
 } from '../features/plan/planSlice';
-import { selectAiVisible } from '../features/role/roleSlice';
+import { selectPlannerAllowed } from '../features/role/roleSlice';
 
 /**
  * Keeps the diet plan, its calendar and the profile behind the daily target saved on the server.
@@ -28,7 +28,7 @@ export function usePlanSync() {
   const me = useSelector(selectAuth).customer?.id || null;
   const owner = useSelector(selectPlanOwner);
   // Only ever send a plan that belongs to the account signed in now (review #35).
-  const enabled = useSelector(selectAiVisible) && signedIn && !!me && owner === me;
+  const enabled = useSelector(selectPlannerAllowed) && signedIn && !!me && owner === me;
   const profile = useSelector(selectProfile);
   const scheduled = useSelector(selectScheduled);
   const updatedAt = useSelector(selectPlanUpdatedAt);

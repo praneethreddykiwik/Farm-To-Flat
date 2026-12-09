@@ -28,9 +28,7 @@ import {
   systemPrompt as visionPrompt,
 } from '../lib/identify.js';
 import { aiReady, chatJSON } from '../lib/ai-providers.js';
-import { getCustomer } from '../customer-store.js';
-import { findStaffByMobile } from '../access-store.js';
-import { hasAi } from '../lib/roles.js';
+import { plannerAccessFor } from '../lib/planner-access.js';
 import { productPublic } from '../serialize.js';
 import { getOps, getSettings } from '../ops-store.js';
 import { familyClause, householdForReply } from '../lib/planner-household.js';
@@ -45,9 +43,8 @@ export const aiRouter = Router();
  * the hidden tab on the client is only cosmetic.
  */
 function requireAiAccess(req, _res, next) {
-  const cust = getCustomer(req.customerId);
-  const staff = cust && findStaffByMobile(cust.mobile);
-  if (!staff || !hasAi(staff.role, staff.aiAccess))
+  // WP-6: AI staff as before, plus consenting customers once the owner opens it (planner-access.js).
+  if (!plannerAccessFor(req.customerId).allowed)
     return next(fail(403, 'FORBIDDEN', 'The AI planner is not available on this account.'));
   next();
 }

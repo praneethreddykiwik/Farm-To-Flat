@@ -12,7 +12,7 @@ import {
   setHousehold,
 } from '../features/household/householdSlice';
 import { selectLanguage } from '../features/ui/uiSlice';
-import { selectAiVisible } from '../features/role/roleSlice';
+import { selectPlannerAllowed } from '../features/role/roleSlice';
 import { useMealHouseholdQuery } from '../api/api';
 import { t } from '../lib/i18n';
 
@@ -55,7 +55,7 @@ export const HouseholdSheet = /** @type {any} */ (
 function Picker({ onSave, onSkip }) {
   const saved = useSelector(selectHousehold);
   const lang = useSelector(selectLanguage);
-  const aiVisible = useSelector(selectAiVisible);
+  const aiVisible = useSelector(selectPlannerAllowed);
   const planner = useMealHouseholdQuery(undefined, { skip: !aiVisible });
   const synced = aiVisible && planner.data?.household?.mode === 'family';
   const [adults, setAdults] = useState(saved?.adults ?? 2);

@@ -318,6 +318,23 @@ const STRINGS = {
     payNowSub: 'UPI, card or wallet',
     cashOnDelivery: 'Cash on delivery',
     cashOnDeliverySub: 'Pay at your door',
+    plannerConsentTitle: 'Before you plan your meals',
+    plannerConsentIntro:
+      'The meal planner and tracker need your OK to keep a few things on our servers.',
+    plannerConsentWhatTitle: 'What this means',
+    plannerConsentKeep:
+      'We keep your meal plans, the meals you log and your household size, linked to your account.',
+    plannerConsentPhotos:
+      'Meal photos are sent to our AI provider (Groq) to recognise the dish. The photo is deleted after 35 days; the numbers stay.',
+    plannerConsentNotAdvice:
+      'Plans and calorie estimates are a guide, not medical or dietary advice.',
+    plannerConsentWithdraw:
+      'You can stop at any time from Profile. Planning and tracking stop at once.',
+    plannerConsentAgree: 'I agree — open the planner',
+    plannerConsentWithdrawn: 'Meal planner stopped',
+    plannerConsentFailed: 'Could not save that. Please try again.',
+    plannerStop: 'Stop the meal planner',
+    plannerStopHint: 'Withdraw your consent',
     handoverTitle: 'How should we hand it over?',
     handToMe: 'Hand it to me',
     handToMeSub: 'We ring the bell',
@@ -933,6 +950,23 @@ const STRINGS = {
     payNowSub: 'UPI, कार्ड या वॉलेट',
     cashOnDelivery: 'डिलीवरी पर नकद',
     cashOnDeliverySub: 'अपने दरवाज़े पर भुगतान करें',
+    plannerConsentTitle: 'भोजन योजना से पहले',
+    plannerConsentIntro:
+      'भोजन योजना और ट्रैकर के लिए हमें आपकी अनुमति चाहिए, ताकि कुछ जानकारी हमारे सर्वर पर रखी जा सके।',
+    plannerConsentWhatTitle: 'इसका मतलब',
+    plannerConsentKeep:
+      'हम आपकी भोजन योजनाएँ, दर्ज किए गए भोजन और परिवार का आकार आपके खाते के साथ रखते हैं।',
+    plannerConsentPhotos:
+      'व्यंजन पहचानने के लिए भोजन की फ़ोटो हमारे AI प्रदाता (Groq) को भेजी जाती है। फ़ोटो 35 दिन बाद हटा दी जाती है; आँकड़े रहते हैं।',
+    plannerConsentNotAdvice:
+      'योजनाएँ और कैलोरी अनुमान केवल मार्गदर्शन हैं, चिकित्सा या आहार सलाह नहीं।',
+    plannerConsentWithdraw:
+      'आप कभी भी प्रोफ़ाइल से इसे बंद कर सकते हैं। योजना और ट्रैकिंग तुरंत रुक जाती है।',
+    plannerConsentAgree: 'मैं सहमत हूँ — योजना खोलें',
+    plannerConsentWithdrawn: 'भोजन योजना बंद की गई',
+    plannerConsentFailed: 'सहेजा नहीं जा सका। कृपया फिर से कोशिश करें।',
+    plannerStop: 'भोजन योजना बंद करें',
+    plannerStopHint: 'अपनी अनुमति वापस लें',
     handoverTitle: 'ऑर्डर कैसे दें?',
     handToMe: 'मुझे हाथ में दें',
     handToMeSub: 'हम घंटी बजाएँगे',
@@ -1541,6 +1575,23 @@ const STRINGS = {
     payNowSub: 'UPI, కార్డ్ లేదా వాలెట్',
     cashOnDelivery: 'డెలివరీ సమయంలో నగదు',
     cashOnDeliverySub: 'మీ ఇంటి వద్ద చెల్లించండి',
+    plannerConsentTitle: 'భోజన ప్రణాళికకు ముందు',
+    plannerConsentIntro:
+      'భోజన ప్రణాళిక మరియు ట్రాకర్ కోసం కొన్ని వివరాలు మా సర్వర్లలో ఉంచడానికి మీ అనుమతి కావాలి.',
+    plannerConsentWhatTitle: 'దీని అర్థం',
+    plannerConsentKeep:
+      'మీ భోజన ప్రణాళికలు, నమోదు చేసిన భోజనాలు మరియు కుటుంబ పరిమాణం మీ ఖాతాతో ఉంచుతాము.',
+    plannerConsentPhotos:
+      'వంటకాన్ని గుర్తించడానికి భోజనం ఫోటోలు మా AI ప్రొవైడర్ (Groq)కి పంపబడతాయి. ఫోటో 35 రోజుల తర్వాత తొలగించబడుతుంది; సంఖ్యలు ఉంటాయి.',
+    plannerConsentNotAdvice:
+      'ప్రణాళికలు మరియు కేలరీ అంచనాలు మార్గదర్శకం మాత్రమే, వైద్య లేదా ఆహార సలహా కాదు.',
+    plannerConsentWithdraw:
+      'మీరు ఎప్పుడైనా ప్రొఫైల్ నుండి ఆపవచ్చు. ప్రణాళిక మరియు ట్రాకింగ్ వెంటనే ఆగిపోతాయి.',
+    plannerConsentAgree: 'నేను అంగీకరిస్తున్నాను — ప్రణాళిక తెరవండి',
+    plannerConsentWithdrawn: 'భోజన ప్రణాళిక ఆపబడింది',
+    plannerConsentFailed: 'సేవ్ చేయలేకపోయాము. దయచేసి మళ్లీ ప్రయత్నించండి.',
+    plannerStop: 'భోజన ప్రణాళికను ఆపండి',
+    plannerStopHint: 'మీ అనుమతిని ఉపసంహరించండి',
     handoverTitle: 'ఆర్డర్ ఎలా ఇవ్వాలి?',
     handToMe: 'నా చేతికి ఇవ్వండి',
     handToMeSub: 'మేము బెల్ కొడతాము',

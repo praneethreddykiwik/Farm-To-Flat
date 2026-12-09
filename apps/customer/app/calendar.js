@@ -24,7 +24,7 @@ import { NutritionBars } from '../src/components/NutritionBars';
 import { ConfirmBanner } from '../src/components/ConfirmBanner';
 import { ScoreBar } from '../src/components/ScoreBar';
 import { useGetCatalogQuery, useMealRangeQuery } from '../src/api/api';
-import { selectAiVisible } from '../src/features/role/roleSlice';
+import { selectPlannerAllowed } from '../src/features/role/roleSlice';
 import { dayToggled, planUnscheduled, selectScheduled } from '../src/features/plan/planSlice';
 import { cancelReminders } from '../src/lib/reminders';
 import {
@@ -89,7 +89,7 @@ export default function Calendar() {
   const monthCells = Array.from({ length: 42 }, (_, i) => addDaysISO(monthStart, i - firstWeekday));
 
   // What was actually eaten, next to the plan — from the calorie tracker's logs on the server.
-  const tracking = useSelector(selectAiVisible);
+  const tracking = useSelector(selectPlannerAllowed);
   const { data: eatenWeek } = useMealRangeQuery(
     { from: weekStart, to: addDaysISO(weekStart, 6) },
     { skip: !tracking },

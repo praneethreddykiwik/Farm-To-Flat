@@ -1221,6 +1221,7 @@ const SETTINGS_SCHEMAS = {
       .min(CHILD_PORTION_MIN, 'A child’s portion is between 0.3 and 1 of an adult’s.')
       .max(CHILD_PORTION_MAX, 'A child’s portion is between 0.3 and 1 of an adult’s.')
       .optional(),
+    openToCustomers: z.boolean().optional(),
   }),
   // Community leaderboard (WP-17): threshold, switches and the gift for each place.
   leaderboard: z.object({

@@ -538,39 +538,75 @@ function PlannerPortions() {
     }
   };
   const example = Math.round((2 + 2 * (Number.isFinite(n) ? n : 0)) * 100) / 100;
+  const open = data?.settings?.openToCustomers === true;
+  // WP-6: the owner's switch. Off by default; customers then still have to accept the consent.
+  const toggleOpen = async () => {
+    const yes = await confirmAsk(
+      open
+        ? 'Close the meal planner and tracker to customers? Staff with AI access keep it.'
+        : 'Open the meal planner and tracker to every customer? Each customer is asked for consent first (meal history kept, photos sent to the AI provider). Do this only after the nutritionist has reviewed the dish list and wording.',
+    );
+    if (!yes) return;
+    setBusy(true);
+    try {
+      await api.put('/admin/business/settings/planner', { openToCustomers: !open });
+      toast(open ? 'Planner closed to customers' : 'Planner open to customers');
+      reload();
+    } catch (e) {
+      toast(e.message || 'Could not save.', 'err');
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
-    <Card
-      title="Family plans: a child’s portion"
-      hint="In “My family” mode each meal is planned for one adult portion, so calories stay per person. The shopping list multiplies it by adults + children × this share. A kitchen rule of thumb, not a nutrition target."
-    >
-      <label className="field">
-        <span className="field__label">A child eats this share of an adult portion</span>
-        <div className="hstack" style={{ gap: 8 }}>
-          <input
-            disabled={viewOnlyNow()}
-            type="number"
-            min="0.3"
-            max="1"
-            step="0.05"
-            className="field__input"
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-          />
-          <button
-            data-write
-            className="btn"
-            onClick={save}
-            disabled={busy || same}
-            title={same ? 'Nothing was changed' : undefined}
-          >
-            Save
+    <>
+      <Card
+        title="Meal planner for customers"
+        hint="Off: only staff with AI access use the planner and tracker. On: every customer sees the Plan tab and is asked for consent before it opens. The nutritionist review should be done first."
+      >
+        <div className="hstack" style={{ gap: 10, alignItems: 'center' }}>
+          <span className={`pill ${open ? 'pill--leaf' : ''}`}>
+            {open ? 'Open to customers' : 'Staff only'}
+          </span>
+          <button data-write className="btn" onClick={toggleOpen} disabled={busy || viewOnlyNow()}>
+            {open ? 'Close to customers' : 'Open to customers'}
           </button>
         </div>
-        <span className="field__hint">
-          From 0.3 to 1. With this value, 2 adults and 2 children shop for {example} adult portions.
-        </span>
-      </label>
-    </Card>
+      </Card>
+      <Card
+        title="Family plans: a child’s portion"
+        hint="In “My family” mode each meal is planned for one adult portion, so calories stay per person. The shopping list multiplies it by adults + children × this share. A kitchen rule of thumb, not a nutrition target."
+      >
+        <label className="field">
+          <span className="field__label">A child eats this share of an adult portion</span>
+          <div className="hstack" style={{ gap: 8 }}>
+            <input
+              disabled={viewOnlyNow()}
+              type="number"
+              min="0.3"
+              max="1"
+              step="0.05"
+              className="field__input"
+              value={value}
+              onChange={(e) => setValue(e.target.value)}
+            />
+            <button
+              data-write
+              className="btn"
+              onClick={save}
+              disabled={busy || same}
+              title={same ? 'Nothing was changed' : undefined}
+            >
+              Save
+            </button>
+          </div>
+          <span className="field__hint">
+            From 0.3 to 1. With this value, 2 adults and 2 children shop for {example} adult
+            portions.
+          </span>
+        </label>
+      </Card>
+    </>
   );
 }
 

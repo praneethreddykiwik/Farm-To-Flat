@@ -5,7 +5,7 @@ import { useSelector } from 'react-redux';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { Sparkles, X } from 'lucide-react-native';
 import { Glass, Pressy, Small, Text } from '../ui';
-import { selectAiVisible } from '../features/role/roleSlice';
+import { selectPlannerAllowed } from '../features/role/roleSlice';
 import { selectDraft, selectScheduled } from '../features/plan/planSlice';
 import { selectLanguage } from '../features/ui/uiSlice';
 import { KV_KEYS, kv } from '../lib/kv';
@@ -24,7 +24,7 @@ import { colors, radius } from '../theme';
 export function PlannerNudge({ style }) {
   const router = useRouter();
   const lang = useSelector(selectLanguage);
-  const visible = useSelector(selectAiVisible);
+  const visible = useSelector(selectPlannerAllowed);
   const draft = useSelector(selectDraft);
   const scheduled = useSelector(selectScheduled);
   const tried = hasTriedPlanner({ draft, scheduled });

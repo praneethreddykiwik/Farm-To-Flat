@@ -48,7 +48,12 @@ import {
 } from '../src/api/api';
 import { customerUpdated, selectCustomer } from '../src/features/auth/authSlice';
 import { profileUpdated, selectProfile } from '../src/features/plan/planSlice';
-import { selectAiVisible } from '../src/features/role/roleSlice';
+import {
+  selectAiVisible,
+  selectPlannerAllowed,
+  selectRoleState,
+} from '../src/features/role/roleSlice';
+import { withdrawPlannerConsent } from '../src/components/PlannerConsent';
 import { showToast, selectLanguage } from '../src/features/ui/uiSlice';
 import { HouseholdSheet } from '../src/components/HouseholdSheet';
 import { InviteCard } from '../src/components/InviteCard';
@@ -109,7 +114,13 @@ export default function Profile() {
   const dispatch = useDispatch();
   const customer = useSelector(selectCustomer);
   const dietProfile = useSelector(selectProfile);
+  // Super admin only: the operations console.
   const aiVisible = useSelector(selectAiVisible);
+  // WP-6: the meal planner rows — super admin, or a customer the server lets in.
+  const plannerOn = useSelector(selectPlannerAllowed);
+  // A customer (not staff) who agreed to the planner can withdraw that here.
+  const roleState = useSelector(selectRoleState);
+  const customerPlanner = !aiVisible && !!roleState.planner?.allowed;
   const { data } = useGetAddressesQuery();
   const { data: supportData } = useGetSupportQuery();
   const support = supportData?.support;
@@ -631,9 +642,9 @@ export default function Profile() {
                 thumbColor={colors.white}
               />
             }
-            last={!aiVisible}
+            last={!plannerOn}
           />
-          {aiVisible ? (
+          {plannerOn ? (
             <Row
               icon={<Sparkles size={18} color={colors.ink} />}
               label={t('dietitianProfile', lang)}
@@ -644,6 +655,15 @@ export default function Profile() {
               }
               hint={t('dietitianProfileHint', lang)}
               onPress={() => router.push('/(tabs)/plan')}
+              last={!customerPlanner}
+            />
+          ) : null}
+          {customerPlanner ? (
+            <Row
+              icon={<ShieldCheck size={18} color={colors.ink} />}
+              label={t('plannerStop', lang)}
+              hint={t('plannerStopHint', lang)}
+              onPress={() => withdrawPlannerConsent(dispatch, lang)}
               last
             />
           ) : null}

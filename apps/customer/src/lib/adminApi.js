@@ -48,6 +48,13 @@ export const adminApi = {
   // param, so we don't send it — keeping the customer's phone number out of the request URL (and
   // therefore out of server access logs).
   resolveRole: () => j(`${V1}/access/resolve`),
+  /** WP-6: accept (true) or withdraw (false) the meal planner consent. */
+  plannerConsent: (accept) =>
+    j(`${V1}/access/planner-consent`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ accept: !!accept }),
+    }),
   metrics: () => j(`${ADMIN}/metrics`),
   /** Everything the operators were told: refunds that failed, cancel requests, complaints. */
   alerts: (qs = '') => j(`${ADMIN}/alerts${qs}`),

@@ -26,7 +26,7 @@ import { colors, fonts, motion, radius } from '../theme';
 import { selectBagPulse } from '../features/ui/uiSlice';
 import { useGetCartQuery } from '../api/api';
 import { selectIsSignedIn } from '../features/auth/authSlice';
-import { selectAiVisible } from '../features/role/roleSlice';
+import { selectPlannerTab } from '../features/role/roleSlice';
 import { useBagTarget } from './FlyToBag';
 import { measureTabBar } from '../lib/tabBarLayout';
 import { badgeLabel, badgeWidth } from '../lib/countBadge';
@@ -71,7 +71,7 @@ export function TabBar({ state, descriptors, navigation }) {
   // AI planner (the "plan" tab) is super-admin only. expo-router consumes the screen's `href`
   // before it reaches these descriptors, so hiding via href:null doesn't take effect in a custom
   // tab bar — gate the route by name here instead, which is authoritative.
-  const aiVisible = useSelector(selectAiVisible);
+  const aiVisible = useSelector(selectPlannerTab);
   const shown = state.routes.filter(
     (r) =>
       descriptors[r.key]?.options?.tabBarButton !== null &&
