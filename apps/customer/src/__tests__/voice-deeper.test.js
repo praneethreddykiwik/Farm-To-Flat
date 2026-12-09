@@ -267,16 +267,22 @@ describe('a long session stays quick', () => {
       'add half kilo carrot and reduce onion by quarter kilo and add 2 bunches spinach and '
     ).repeat(4);
     const words = sentence.split(' ').filter(Boolean);
-    const t0 = performance.now();
+    const times = [];
     for (let n = 1; n <= words.length; n++) {
       clock.t += 200;
       // Several partials per word, as the recogniser sends.
-      for (let r = 0; r < 3; r++) s.update(words.slice(0, n).join(' '), { final: n % 9 === 0 });
+      for (let r = 0; r < 3; r++) {
+        const t0 = performance.now();
+        s.update(words.slice(0, n).join(' '), { final: n % 9 === 0 });
+        times.push(performance.now() - t0);
+      }
     }
-    const ms = performance.now() - t0;
-    // ~550 transcripts of up to 120 words. A phone is several times slower than this machine, so
-    // keep it far under what would block the screen.
-    expect(ms / (words.length * 3)).toBeLessThan(4);
+    times.sort((a, b) => a - b);
+    const median = times[Math.floor(times.length / 2)];
+    // ~550 transcripts of up to 120 words. Before the caching this was ~22–89 ms each on a laptop
+    // (and the phone froze); now ~3–5 ms. The bound is loose because CI machines are slower and run
+    // many files at once (they measured ~10 ms): it is there to catch the old slowness coming back.
+    expect(median).toBeLessThan(25);
     // Each request applied once, not once per partial: 28 requests, a correction now and then.
     expect(writes.length).toBeLessThan(28 * 3);
   });
