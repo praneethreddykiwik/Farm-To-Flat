@@ -23,6 +23,7 @@ import {
 import { OrderStatusTimeline } from '../../src/components/OrderStatusTimeline';
 import { DeliveryCode } from '../../src/components/DeliveryCode';
 import { ReportIssue } from '../../src/components/ReportIssue';
+import { YourDays } from '../../src/components/YourDays';
 import { RateOrder } from '../../src/components/RateOrder';
 import { BagsWithYou } from '../../src/components/BagsWithYou';
 import { AddItemsSheet } from '../../src/components/AddItemsSheet';
@@ -648,6 +649,11 @@ export default function OrderDetail() {
 
             {/* Reusable bags still with this household, after a delivery (Build List row 4). */}
             {order.status === 'DELIVERED' ? <BagsWithYou style={{ marginBottom: 12 }} /> : null}
+
+            {/* WP-8: "Which mornings?" — asked once, after a delivery. */}
+            {order.status === 'DELIVERED' ? (
+              <YourDays mode="ask" style={{ marginBottom: 12 }} />
+            ) : null}
 
             {/* WP-3: the photo the driver took when the bag was left at the door. */}
             {order.leftAtDoor && order.doorPhoto ? (

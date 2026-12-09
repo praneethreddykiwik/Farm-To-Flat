@@ -54,6 +54,7 @@ import {
   selectRoleState,
 } from '../src/features/role/roleSlice';
 import { withdrawPlannerConsent } from '../src/components/PlannerConsent';
+import { YourDays } from '../src/components/YourDays';
 import { showToast, selectLanguage } from '../src/features/ui/uiSlice';
 import { HouseholdSheet } from '../src/components/HouseholdSheet';
 import { InviteCard } from '../src/components/InviteCard';
@@ -668,6 +669,9 @@ export default function Profile() {
             />
           ) : null}
         </Glass>
+
+        {/* WP-8: the mornings for "Tomorrow's basket is ready" — change or clear them here. */}
+        <YourDays mode="settings" style={{ marginTop: 12 }} />
 
         {aiVisible ? (
           <>

@@ -67,6 +67,11 @@ export const EVENT_NAMES = {
   offer_reminder_shown: 'client',
   // Reusable bags (Build List row 4, 9 Dec 2026): the packer's or driver's count saved on an order.
   bag_count_recorded: 'server',
+  // Rapture7 WP-8: the mornings a household chose ("Which mornings?"), with where it was asked.
+  ordering_days_set: 'server',
+  // Rapture7 WP-6: meal planner consent given or withdrawn (server), and the app's own tap.
+  planner_consent: 'server',
+  planner_consent_given: 'client',
 };
 
 export const CLIENT_EVENTS = Object.keys(EVENT_NAMES).filter((n) => EVENT_NAMES[n] === 'client');

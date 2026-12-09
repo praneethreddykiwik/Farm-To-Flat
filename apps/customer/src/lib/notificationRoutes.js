@@ -124,7 +124,8 @@ export function routeForNotification({ actionIdentifier, data } = {}) {
   if (d.type === 'TOMORROW_BASKET') {
     if (action === ACTION.BASKET_SKIP) return { pathname: '/(tabs)' };
     if (action === ACTION.BASKET_EDIT) return { pathname: '/cart', params: { pick: '1' } };
-    const fill = d.choice === 'last_order' ? 'last_order' : 'same_weekday';
+    const fill =
+      d.choice === 'last_order' ? 'last_order' : d.choice === 'usual' ? 'usual' : 'same_weekday';
     return { pathname: '/cart', params: { fill } };
   }
 

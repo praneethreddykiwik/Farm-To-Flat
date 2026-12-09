@@ -1167,6 +1167,7 @@ const SETTINGS_SCHEMAS = {
     enabled: z.boolean().optional(),
     homeCard: z.boolean().optional(),
     pushEnabled: z.boolean().optional(),
+    pushForChosenDays: z.boolean().optional(),
     pushTime: hhmm.optional(),
   }),
   report: z.object({ capacityKgPerMorning: z.number().min(1).max(100000).optional() }),

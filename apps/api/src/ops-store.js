@@ -491,6 +491,8 @@ export const SETTINGS_DEFAULTS = {
     enabled: true,
     homeCard: true,
     pushEnabled: false,
+    // WP-8: the push for households that chose their mornings (they asked for it).
+    pushForChosenDays: true,
     pushTime: '18:30',
   },
   // Counter / capacity numbers the Friday report reads.

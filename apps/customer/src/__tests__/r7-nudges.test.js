@@ -92,6 +92,7 @@ describe('tomorrow’s basket', () => {
 
   it('records the tracking list’s actions', () => {
     expect(ACTION_OF).toEqual({
+      usual: 'confirmed',
       same_weekday: 'confirmed',
       last_order: 'confirmed',
       custom: 'edited',
@@ -137,7 +138,12 @@ describe('mock /nudges', () => {
   it('has no offer without a delivered first order, and saves the two Profile switches', async () => {
     const n = await handle('GET', '/nudges', undefined, H);
     expect(n.status).toBe(200);
-    expect(n.body.prefs).toEqual({ remindersMuted: false, tomorrowBasketOff: false });
+    expect(n.body.prefs).toEqual({
+      remindersMuted: false,
+      tomorrowBasketOff: false,
+      days: null,
+      hasUsual: false,
+    });
     const p = await handle('PUT', '/nudges/prefs', { remindersMuted: true }, H);
     expect(p.body.prefs.remindersMuted).toBe(true);
     const bad = await handle('PUT', '/nudges/prefs', { other: true }, H);
@@ -164,5 +170,16 @@ describe('mock /nudges', () => {
     const offer = await handle('GET', '/nudges', undefined, H);
     if (mockState.orders.filter((o) => o.status !== 'CANCELLED').length === 1)
       expect(offer.body.offer.pct).toBe(10);
+  });
+});
+
+describe('WP-8 usual basket', () => {
+  const bk = (total) => ({ items: [{ productId: 'p1' }], totalPaise: String(total) });
+  it('offers the usual basket first, but only on a chosen morning', () => {
+    const data = { weekday: 1, chosenDay: true, usual: bk(9000), sameWeekday: bk(8000) };
+    expect(basketOptions(data, 'en').map((o) => o.choice)).toEqual(['usual', 'same_weekday']);
+    expect(basketOptions({ ...data, chosenDay: false }, 'en').map((o) => o.choice)).toEqual([
+      'same_weekday',
+    ]);
   });
 });

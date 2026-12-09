@@ -100,6 +100,7 @@ function dayContext(now) {
   const events = listEvents({ fromMs: since, toMs: now + 60e3 });
   const pushesToday = new Map();
   const openedToday = new Set();
+  const basketPushedToday = new Set(); // WP-8: one tomorrow's-basket push per household per day
   const waWeek = new Map();
   const sentDays = new Map(); // cid → Set of IST days with a reminder
   const openDays = new Map();
@@ -117,7 +118,10 @@ function dayContext(now) {
         add(sentDays, e.customerId, day);
       }
     } else if (e.name === 'tomorrow_basket_prompt_sent' && e.props?.channel === 'push') {
-      if (day === today) bump(pushesToday, e.customerId);
+      if (day === today) {
+        bump(pushesToday, e.customerId);
+        basketPushedToday.add(e.customerId);
+      }
     } else if (e.name === 'cutoff_reminder_opened') {
       if (day === today) openedToday.add(e.customerId);
       add(openDays, e.customerId, day);
@@ -128,7 +132,17 @@ function dayContext(now) {
     if (!o.customerId || !(PLACED.has(o.status) || o.status === 'CANCELLED')) continue;
     add(orderDays, o.customerId, todayISO(Date.parse(o.createdAt)));
   }
-  return { today, tomorrow, pushesToday, openedToday, waWeek, sentDays, openDays, orderDays };
+  return {
+    today,
+    tomorrow,
+    pushesToday,
+    openedToday,
+    basketPushedToday,
+    waWeek,
+    sentDays,
+    openDays,
+    orderDays,
+  };
 }
 
 /** Were the household's last `n` reminder days (before today) all without a tap or an order? */
@@ -357,10 +371,17 @@ export async function runWhatsappLastCall(now = Date.now(), { force = false } = 
  */
 export async function runTomorrowBasketPush(now = Date.now(), { force = false } = {}) {
   const tb = getSettings('tomorrowBasket');
-  if (!force && (!tb.enabled || !tb.pushEnabled)) return 0;
+  // WP-8: households that chose their mornings asked for this push, so it goes to them whenever the
+  // feature is on (`pushForChosenDays`); everyone else only with the general `pushEnabled` switch.
+  const forChosen = tb.pushForChosenDays !== false;
+  if (!force && (!tb.enabled || (!tb.pushEnabled && !forChosen))) return 0;
   const s = reminderSettings();
   const today = todayISO(now);
-  const doneId = `basket-${today}`;
+  // Two runs a day at most: the general one (everyone, when `pushEnabled`) and the chosen-mornings
+  // one. Each has its own marker, so switching the general push on later the same day still sends;
+  // nobody gets the push twice (basketPushedToday).
+  const general = force || !!tb.pushEnabled;
+  const doneId = general ? `basket-${today}` : `basket-chosen-${today}`;
   if (getOps('reminder', doneId)) return 0;
   const time = HHMM.test(tb.pushTime || '') ? tb.pushTime : '18:30';
   if (!force && !due(time, now, s, today)) return 0;
@@ -369,22 +390,32 @@ export async function runTomorrowBasketPush(now = Date.now(), { force = false } 
   const ctx = dayContext(now);
   let sent = 0;
   for (const cid of customersWithDevices()) {
-    if (whyNot(cid, ctx, s) || nudgeStateOf(cid).tomorrowBasketOff) continue;
+    const st = nudgeStateOf(cid);
+    if (whyNot(cid, ctx, s) || st.tomorrowBasketOff || ctx.basketPushedToday.has(cid)) continue;
     const sug = suggestedBaskets(cid, ctx.tomorrow);
-    const pick = sug.sameWeekday
-      ? { choice: 'same_weekday', b: sug.sameWeekday }
-      : sug.lastOrder
-        ? { choice: 'last_order', b: sug.lastOrder }
-        : null;
+    // Chose mornings: only on those mornings, usual basket first. Never chose: the general switch.
+    if (st.days) {
+      if (!sug.chosenDay) continue;
+    } else if (!general) continue;
+    const pick =
+      sug.chosenDay && sug.usual
+        ? { choice: 'usual', b: sug.usual }
+        : sug.sameWeekday
+          ? { choice: 'same_weekday', b: sug.sameWeekday }
+          : sug.lastOrder
+            ? { choice: 'last_order', b: sug.lastOrder }
+            : null;
     if (!pick || sug.alreadyOrdered) continue;
     const rupees = `₹${Math.round(Number(pick.b.totalPaise) / 100).toLocaleString('en-IN')}`;
     emitNotification(cid, {
       type: 'TOMORROW_BASKET',
       title: `Tomorrow’s basket is ready: ${rupees}`,
       body:
-        pick.choice === 'same_weekday'
-          ? `Same as last ${sug.weekdayName}. Confirm to open it in your basket, edit it, or skip. Order by 9 PM.`
-          : 'Same as your last order. Confirm to open it in your basket, edit it, or skip. Order by 9 PM.',
+        pick.choice === 'usual'
+          ? 'Your usual basket. Confirm to open it in your basket, edit it, or skip. Order by 9 PM — nothing is charged until you check out.'
+          : pick.choice === 'same_weekday'
+            ? `Same as last ${sug.weekdayName}. Confirm to open it in your basket, edit it, or skip. Order by 9 PM.`
+            : 'Same as your last order. Confirm to open it in your basket, edit it, or skip. Order by 9 PM.',
       data: { date: ctx.tomorrow, choice: pick.choice, reminder: today },
     });
     track(

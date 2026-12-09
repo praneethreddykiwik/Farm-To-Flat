@@ -66,6 +66,15 @@ export function basketOptions(data, lang) {
   const day = Number.isInteger(data?.weekday) ? t(`wd${data.weekday}`, lang) : '';
   const line = (b) =>
     t('tbItems', lang, { count: b.items.length, total: formatPaise(b.totalPaise) });
+  // WP-8: the household's usual basket, first, on a morning it chose.
+  if (data?.chosenDay && data?.usual)
+    out.push({
+      choice: 'usual',
+      title: t('tbUsual', lang),
+      sub: line(data.usual),
+      gone: data.usual.unavailableCount || 0,
+      basket: data.usual,
+    });
   if (data?.sameWeekday)
     out.push({
       choice: 'same_weekday',
@@ -87,6 +96,7 @@ export function basketOptions(data, lang) {
 
 /** The tracking list's action for a choice (Tracking Event List row 34). */
 export const ACTION_OF = {
+  usual: 'confirmed',
   same_weekday: 'confirmed',
   last_order: 'confirmed',
   custom: 'edited',
