@@ -69,7 +69,7 @@ describe('planner usage', () => {
   it('is served with Weekly insights, with no customer in it', async () => {
     const r = await request(app).get('/api/v1/admin/insights');
     expect(r.status).toBe(200);
-    expect(r.body.planner.steps).toHaveLength(6);
+    expect(r.body.planner.steps).toHaveLength(7);
     expect(JSON.stringify(r.body.planner)).not.toMatch(/cu_/);
   });
 });

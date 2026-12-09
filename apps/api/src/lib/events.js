@@ -64,6 +64,8 @@ export const EVENT_NAMES = {
   planner_opened: 'client',
   plan_generated: 'client',
   plan_scheduled: 'client',
+  // Rapture7 row 27: "Confirm tomorrow's order" pressed on the planner's confirm screen.
+  plan_order_confirmed: 'client',
   meal_logged: 'server',
   // Rapture7 Build List rows 2 and 25 (9 Dec 2026). Tracking Event List names; the WhatsApp one
   // has no event of its own in the list (only the `whatsapp_consent` property), so it follows

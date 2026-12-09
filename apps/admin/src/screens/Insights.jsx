@@ -537,6 +537,22 @@ function Planner({ p }) {
           </p>
         </Card>
       ) : null}
+      {p.planOrders ? (
+        <Card title="Orders from the planner">
+          <p style={{ fontSize: 14, lineHeight: 1.6 }}>
+            {p.planOrders.orders === 0 ? (
+              'No orders came from the planner’s “Confirm tomorrow’s order” in this range.'
+            ) : (
+              <>
+                <b>{p.planOrders.orders}</b> {p.planOrders.orders === 1 ? 'order' : 'orders'} from{' '}
+                <b>{p.planOrders.households}</b>{' '}
+                {p.planOrders.households === 1 ? 'household' : 'households'} came from “Confirm
+                tomorrow’s order”.
+              </>
+            )}
+          </p>
+        </Card>
+      ) : null}
       <PlannerPortions />
       <Card title="Does “Have you tried it?” work?">
         <p style={{ fontSize: 14, lineHeight: 1.6 }}>

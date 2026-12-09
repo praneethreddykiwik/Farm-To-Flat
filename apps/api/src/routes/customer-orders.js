@@ -108,6 +108,8 @@ const OrderBody = z.object({
   handover: z.enum(['HAND', 'DOOR']).optional(),
   // WP-13: if an item is short at packing — something similar, or the money back.
   onShort: z.enum(['REPLACE', 'REFUND']).optional(),
+  // Rapture7 row 27: placed from the planner's "Confirm tomorrow's order" screen.
+  fromPlan: z.boolean().optional(),
   // A promoter's code (the person at a community stall) or a neighbour's invite code. Optional.
   code: z.string().trim().max(20).optional().nullable(),
   // "How did you hear about Fooducia?" — asked before the first order only.
@@ -352,6 +354,7 @@ customerOrdersRouter.post(
         handover: req.body.handover === 'DOOR' ? 'DOOR' : 'HAND',
         // An app that did not ask gets the money back: nothing is swapped that nobody chose.
         onShort: req.body.onShort === 'REPLACE' ? 'REPLACE' : 'REFUND',
+        ...(req.body.fromPlan === true ? { fromPlan: true } : {}),
       },
       deliveryDate,
       window,

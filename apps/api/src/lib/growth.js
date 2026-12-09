@@ -299,6 +299,8 @@ export function trackOrderPlaced(order) {
       handover: order.address?.handover === 'DOOR' ? 'DOOR' : 'HAND',
       on_short: order.address?.onShort === 'REPLACE' ? 'REPLACE' : 'REFUND',
       reorder: isReorder(order),
+      // Row 27: an order that came from the meal planner's confirm screen.
+      from_plan: order.address?.fromPlan === true,
       delivery_fee: Number(order.deliveryChargePaise || 0),
       fees_total: (order.chargeBreakdown?.lines || []).reduce(
         (n, l) => n + (Number(l.amountPaise) || 0),

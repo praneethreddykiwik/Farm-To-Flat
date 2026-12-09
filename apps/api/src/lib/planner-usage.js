@@ -12,6 +12,7 @@ const STEPS = [
   ['planner_opened', 'Opened the planner'],
   ['plan_generated', 'Made a plan'],
   ['plan_scheduled', 'Put a plan on the calendar'],
+  ['plan_order_confirmed', 'Pressed “Confirm tomorrow’s order”'],
   ['meal_logged', 'Logged a meal'],
 ];
 
@@ -77,6 +78,11 @@ export function plannerUsage({ from, to }) {
       family: now.events.filter((e) => e.name === 'plan_generated' && e.props?.mode === 'family')
         .length,
     },
+    // Row 27: orders that came from the planner, and the households behind them.
+    planOrders: (() => {
+      const placed = now.events.filter((e) => e.name === 'order_placed' && e.props?.from_plan);
+      return { orders: placed.length, households: people(placed).size };
+    })(),
     comparedWith: { from: addDaysISO(from, -span), to: addDaysISO(from, -1) },
   };
 }
