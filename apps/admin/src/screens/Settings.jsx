@@ -202,6 +202,71 @@ function AdminEmails() {
   );
 }
 
+/**
+ * Which WhatsApp messages actually go out (GET /admin/otp-status). Each order message needs a
+ * template approved by Meta in MSG91 and its name set on the server; one that is not set up is
+ * simply not sent (the in-app notification and push still are). Names only, never keys.
+ */
+function WhatsappMessages() {
+  const { data, error, reload } = useResource('/admin/otp-status');
+  if (error) return <ErrorNote error={error} onRetry={reload} />;
+  if (!data)
+    return (
+      <div className="glass">
+        <TableSkeleton rows={4} />
+      </div>
+    );
+  const wa = data.channels?.whatsapp || {};
+  const msgs = data.channels?.messages || [];
+  const on = msgs.filter((m) => m.template).length;
+  return (
+    <div className="glass card reveal">
+      <div className="card__head" style={{ justifyContent: 'space-between' }}>
+        <h2 className="card__title">WhatsApp messages</h2>
+        <button className="btn btn--ghost btn--sm" onClick={reload}>
+          Refresh
+        </button>
+      </div>
+      <p className="muted" style={{ fontSize: 13, marginTop: -4 }}>
+        {wa.ready
+          ? `WhatsApp is connected (sign-in codes go out). ${on} of ${msgs.length} order messages are set up.`
+          : `WhatsApp is not connected: ${(wa.missing || []).join(', ') || 'check MSG91'}.`}{' '}
+        A message that is not set up is not sent on WhatsApp; the app notification still is. To set
+        one up, get its template approved in MSG91, then add its setting on Render.
+      </p>
+      <div className="table-wrap">
+        <table className="data">
+          <thead>
+            <tr>
+              <th>Message</th>
+              <th>Status</th>
+              <th>Setting on Render</th>
+            </tr>
+          </thead>
+          <tbody>
+            {msgs.map((m) => (
+              <tr key={m.key}>
+                <td>{m.label}</td>
+                <td>
+                  <span
+                    className={`badge ${m.template && wa.ready ? 'badge--located' : 'badge--unlocated'}`}
+                  >
+                    {m.template ? (wa.ready ? 'Set up' : 'Set, not connected') : 'Not set up'}
+                  </span>
+                </td>
+                <td className="mono" style={{ fontSize: 12 }}>
+                  {m.env}
+                  {m.template ? ` = ${m.template}` : ''}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 export function Settings() {
   const { data, loading, error, reload } = useResource('/admin/support');
   const [f, setF] = useState(empty);
@@ -360,6 +425,7 @@ export function Settings() {
         </div>
       )}
 
+      {canManageAccess && <WhatsappMessages />}
       {canManageAccess && <AdminEmails />}
     </>
   );

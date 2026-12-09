@@ -90,6 +90,7 @@ import {
 } from '../../lib/store-reviews.js';
 import { funnelTotals, promoterFunnel } from '../../lib/promoter-funnel.js';
 import { exitSummary } from '../../lib/exit-reasons.js';
+import { currentSourceAnswers } from '../../lib/current-source.js';
 import { maskMobile } from '../../lib/customer-history.js';
 import { weeklyReport, weeklyExportRows, weekOf } from '../../lib/report.js';
 import { listEvents, EVENT_NAMES, track } from '../../lib/events.js';
@@ -1403,6 +1404,17 @@ const SETTINGS_SCHEMAS = {
       .optional(),
   }),
 };
+
+/**
+ * "Where do you buy vegetables today?" — every answer so far: counts, and the newest answers with
+ * what customers typed after "Somewhere else". Community and date only; no name or number.
+ */
+adminBusinessRouter.get(
+  '/business/current-source/answers',
+  asyncHandler(async (_req, res) => {
+    res.json(currentSourceAnswers((id) => getCommunity(id)?.name || null));
+  }),
+);
 
 adminBusinessRouter.get(
   '/business/settings/:name',

@@ -470,7 +470,12 @@ export const api = createApi({
     // "Where do you buy vegetables today?" — asked once after joining a community.
     getCurrentSource: b.query({ query: () => '/me/current-source', providesTags: ['Onboarding'] }),
     answerCurrentSource: b.mutation({
-      query: (answer) => ({ url: '/me/current-source', method: 'POST', body: { answer } }),
+      // A key (or null for the X), or { answer, otherText } when "Somewhere else" came with words.
+      query: (arg) => ({
+        url: '/me/current-source',
+        method: 'POST',
+        body: arg && typeof arg === 'object' ? arg : { answer: arg },
+      }),
       invalidatesTags: ['Onboarding'],
     }),
     getFirstOrder: b.query({
