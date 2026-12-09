@@ -38,7 +38,10 @@ const { addDaysISO, istInstantMs, todayISO, weekdayOf } = await import('../src/l
 const auth = (t) => ({ Authorization: `Bearer ${t}` });
 const A = '/api/v1/admin';
 let seq = 0;
-const T0 = Date.now() - 1000;
+// From the start of today (IST), not from when the file started: a reminder slot is recorded at
+// its own time (13:01 for lunch), so a run after 1 PM made the event look older than the test and
+// the check failed — it passed only when CI happened to run in the morning.
+const T0 = Math.min(Date.now() - 1000, istInstantMs(todayISO(), '00:00'));
 const evs = (name, cid) =>
   listEvents({ fromMs: T0, toMs: Infinity, name }).filter((e) => !cid || e.customerId === cid);
 
