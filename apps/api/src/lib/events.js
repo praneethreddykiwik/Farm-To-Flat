@@ -42,6 +42,10 @@ export const EVENT_NAMES = {
   product_story_viewed: 'client',
   // Rapture7 WP-12: a "Goes with" item added from a story card, one tap.
   story_goes_with_added: 'client',
+  // Rapture7 WP-13: the tracker moved on a staff tap; an item short at packing; "running late".
+  order_stage_changed: 'server',
+  item_short: 'server',
+  order_late_notice_sent: 'server',
   cart_updated: 'client',
   // Meal planner usage (strategy discussion, 22 Nov 2026)
   planner_nudge_shown: 'client',

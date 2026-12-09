@@ -10,6 +10,7 @@
  * from ROUTE handlers, to avoid an import cycle (customer-store → lib/*; routes → everything).
  */
 import { addNotification, getDevices } from '../customer-store.js';
+import { shortSentences } from './tracker.js';
 import { sendExpoPush } from './push.js';
 import { getCommunity } from '../store.js';
 import { cutoffMsFor } from './windows.js';
@@ -133,7 +134,11 @@ export const COPY = {
     const code = o.deliveryOtp ? ` Your door code is ${o.deliveryOtp}.` : '';
     return {
       title: 'Out for delivery 🛵',
-      body: `Harvested overnight, packed this morning: ${o.orderNumber} is on its way${items ? ` with ${items}.` : '.'}${code}`,
+      body: `Harvested overnight, packed this morning: ${o.orderNumber} is on its way${items ? ` with ${items}.` : '.'}${code}${shortSentences(
+        o,
+      )
+        .map((s) => ` ${s}`)
+        .join('')}`,
     };
   },
   ORDER_DELIVERED: (o) => ({

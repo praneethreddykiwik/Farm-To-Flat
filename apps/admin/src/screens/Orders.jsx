@@ -371,6 +371,32 @@ export function OrderDrawer({ id, onClose, onChanged }) {
   const [busy, setBusy] = useState(false);
   const [otp, setOtp] = useState('');
   const o = data?.order;
+  // WP-13: an item short at packing follows the customer's checkout choice.
+  const [shortFor, setShortFor] = useState(/** @type {string|null} */ (null));
+  const [replacement, setReplacement] = useState('');
+  const canShort = o && ['CONFIRMED', 'PACKING'].includes(o.status) && !viewOnlyNow();
+  async function markShort(it, { refund = false } = {}) {
+    setBusy(true);
+    try {
+      const r = await api.post(`/admin/orders/${o.id}/short`, {
+        productId: it.productId,
+        ...(refund ? { refund: true } : { replacement: replacement.trim() || null }),
+      });
+      toast(
+        Number(r.refundedPaise) > 0
+          ? `${it.name} short — ${inr(r.refundedPaise)} back to the wallet`
+          : `${it.name} marked short`,
+      );
+      setShortFor(null);
+      setReplacement('');
+      reload();
+      onChanged?.();
+    } catch (e) {
+      toast(e.message || 'Could not mark it short', 'err');
+    } finally {
+      setBusy(false);
+    }
+  }
   // What is still owed at the door. Zero on a prepaid order and zero once settled, so this is the
   // figure to ask for — never the order value.
   const due = Number(o?.codDuePaise || 0);
@@ -891,7 +917,16 @@ export function OrderDrawer({ id, onClose, onChanged }) {
             </div>
           )}
 
-          <div className="field__label">Items ({o.items.length})</div>
+          <div className="field__label">
+            Items ({o.items.length}) · if short:{' '}
+            {o.onShort === 'REPLACE' ? 'something similar' : 'refund it'}
+          </div>
+          {(o.shorts || []).map((x) => (
+            <div key={x.productId} className="muted" style={{ fontSize: 12.5 }}>
+              {x.name} short —{' '}
+              {x.outcome === 'REPLACED' ? `replaced with ${x.replacedWith}` : 'refunded'}
+            </div>
+          ))}
           <div className="vstack" style={{ gap: 0, marginBottom: 18 }}>
             {o.items.map((it) => (
               <div
@@ -899,6 +934,7 @@ export function OrderDrawer({ id, onClose, onChanged }) {
                 className="hstack"
                 style={{
                   justifyContent: 'space-between',
+                  flexWrap: 'wrap',
                   padding: '9px 0',
                   borderBottom: '1px solid var(--hairline)',
                 }}
@@ -918,7 +954,59 @@ export function OrderDrawer({ id, onClose, onChanged }) {
                   <span className="rupee" style={{ minWidth: 60, textAlign: 'right' }}>
                     {inr(it.lineTotalPaise)}
                   </span>
+                  {canShort &&
+                    !it.free &&
+                    !(o.shorts || []).some((x) => x.productId === it.productId) && (
+                      <button
+                        className="btn btn--ghost btn--sm"
+                        disabled={busy}
+                        onClick={() => setShortFor(shortFor === it.productId ? null : it.productId)}
+                      >
+                        Short
+                      </button>
+                    )}
                 </div>
+                {shortFor === it.productId && (
+                  <div
+                    className="hstack"
+                    style={{ gap: 8, marginTop: 8, flexWrap: 'wrap', width: '100%' }}
+                  >
+                    {o.onShort === 'REPLACE' ? (
+                      <>
+                        <input
+                          className="field__input"
+                          style={{ flex: 1, minWidth: 160 }}
+                          placeholder="What went in its place, e.g. Mint"
+                          value={replacement}
+                          maxLength={60}
+                          onChange={(e) => setReplacement(e.target.value)}
+                        />
+                        <button
+                          className="btn btn--primary btn--sm"
+                          disabled={busy || !replacement.trim()}
+                          onClick={() => markShort(it)}
+                        >
+                          Replaced
+                        </button>
+                        <button
+                          className="btn btn--sm"
+                          disabled={busy}
+                          onClick={() => markShort(it, { refund: true })}
+                        >
+                          Nothing similar: refund
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        className="btn btn--primary btn--sm"
+                        disabled={busy}
+                        onClick={() => markShort(it, { refund: true })}
+                      >
+                        Refund {inr(it.lineTotalPaise)}
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             ))}
           </div>

@@ -338,6 +338,11 @@ export function linkOrderIssuePhotos(orders, baseUrl) {
       const path = issuePhotoPath(o.doorPhoto);
       o.doorPhoto = path ? mediaUrl(baseUrl, path) : null;
     }
+    // WP-13: the harvest batch photo on the tracker.
+    if (o?.tracker?.harvest?.photo) {
+      const path = issuePhotoPath(o.tracker.harvest.photo);
+      o.tracker.harvest.photo = path ? mediaUrl(baseUrl, path) : null;
+    }
     for (const i of o?.issues || []) {
       if (!i?.photos?.length) continue;
       i.photos = i.photos

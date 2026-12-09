@@ -56,6 +56,7 @@ import { emitNotification, COPY } from '../../lib/notify.js';
 import { deliveredCopyWithOffer } from '../../lib/nudges.js';
 import { communityWindows } from '../../lib/windows.js';
 import { cancelOrder } from '../../lib/order-lifecycle.js';
+import { trackStage } from '../../lib/tracker.js';
 import { listActions, recordAction } from '../../lib/audit.js';
 import { redactForStaff } from '../../lib/contact-policy.js';
 import { customerKeyOf, orderNumbers } from '../../lib/customer-history.js';
@@ -948,6 +949,8 @@ function refundOf(order, was) {
  * @param {{ was?: string, reason?: string }} [from] the status it had before this change, and the refund reason picked
  */
 function notifyCustomer(order, { was, reason } = {}) {
+  // WP-13: the tracker moved on a staff tap — recorded for every status the board moves.
+  trackStage(order);
   if (!order?.customerId) return;
   const customer = getCustomer(order.customerId);
   const when = order.status === 'OUT_FOR_DELIVERY' ? whenOf(order) : undefined;

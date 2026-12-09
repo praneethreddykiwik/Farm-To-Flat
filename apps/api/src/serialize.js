@@ -7,6 +7,7 @@
  * Tharun can price. There is a test (serialize.test.js) that greps the public shape for leaks.
  */
 import { getCommunity, getProduct, rawCategories } from './store.js';
+import { shortsOf, trackerFor } from './lib/tracker.js';
 import { money } from './lib/money.js';
 import { proxyImageUrl } from './lib/public-image.js';
 import { orderBill, taxRatesOf } from './lib/charges.js';
@@ -197,6 +198,7 @@ function orderItems(items) {
     unitPricePaise: money(it.unitPricePaise),
     lineTotalPaise: money(it.lineTotalPaise),
     note: it.note || null,
+    ...(it.free ? { free: true } : {}),
   }));
 }
 
@@ -321,6 +323,8 @@ export function orderCustomer(o) {
     // the raw path is kept off the timeline that goes out.
     timeline: (o.timeline || []).map(({ doorPhoto: _p, ...t }) => t),
     ...handoverFields(o),
+    // WP-13: the farm-to-door tracker (customer only).
+    tracker: trackerFor(o, { pastCutoff: pastCutoff(o) }),
     cancelRequested: !!o.cancelRequested,
     cancelReason: o.cancelReason || null,
     paymentMethod: o.paymentMethod || 'PREPAID',
@@ -394,6 +398,9 @@ function handoverFields(o) {
     handover: o.address?.handover === 'DOOR' ? 'DOOR' : 'HAND',
     leftAtDoor: !!step,
     doorPhoto: step?.doorPhoto || null,
+    // WP-13: the checkout choice for a short item (older orders: the money back).
+    onShort: o.address?.onShort === 'REPLACE' ? 'REPLACE' : 'REFUND',
+    shorts: shortsOf(o),
   };
 }
 

@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Image, StyleSheet, View } from 'react-native';
 import Animated, { FadeInLeft } from 'react-native-reanimated';
 import { Check } from 'lucide-react-native';
 import { Small, Text } from '../ui';
@@ -18,9 +18,22 @@ const STEPS = [
   { key: 'DELIVERED', label: 'stepDelivered', hint: 'stepDeliveredHint' },
 ];
 
-/** @param {{ status: string, timeline?: {status:string, at:string}[] }} props */
-export function OrderStatusTimeline({ status, timeline = [] }) {
+// Rapture7 WP-13: the farm-to-door tracker. Stages move on a staff tap; no clock times.
+const TRACK = {
+  PLACED: ['trkPlaced', 'trkPlacedHint'],
+  LOCKED: ['trkLocked', 'trkLockedHint'],
+  HARVESTED: ['trkHarvested', 'trkHarvestedHint'],
+  PACKED: ['trkPacked', 'trkPackedHint'],
+  ON_ITS_WAY: ['trkOnWay', 'trkOnWayHint'],
+  DELIVERED: ['trkDelivered', 'trkDeliveredHint'],
+};
+
+/**
+ * @param {{ status: string, timeline?: {status:string, at:string}[], tracker?: any }} props
+ */
+export function OrderStatusTimeline({ status, timeline = [], tracker = null }) {
   const lang = useSelector(selectLanguage);
+  if (tracker?.stages?.length) return <Tracker tracker={tracker} lang={lang} />;
   if (status === 'CANCELLED' || status === 'PAYMENT_FAILED' || status === 'PENDING_PAYMENT') {
     const at = timeline.find((t) => t.status === status)?.at;
     return (
@@ -76,7 +89,81 @@ export function OrderStatusTimeline({ status, timeline = [] }) {
   );
 }
 
+function Tracker({ tracker, lang }) {
+  const n = tracker.stages.length;
+  return (
+    <View>
+      {tracker.late ? (
+        <View style={styles.late}>
+          <Small color={colors.ink}>{t('trkLate', lang)}</Small>
+        </View>
+      ) : null}
+      {tracker.stages.map((s, i) => {
+        const [label, hint] = TRACK[s.key] || [s.key, ''];
+        const harvest = s.key === 'HARVESTED' && s.done ? tracker.harvest : null;
+        return (
+          <Animated.View
+            key={s.key}
+            entering={FadeInLeft.delay(i * motion.stagger).duration(320)}
+            style={styles.row}
+          >
+            <View style={styles.rail}>
+              <View
+                style={[styles.node, s.done && styles.nodeDone, s.current && styles.nodeCurrent]}
+              >
+                {s.done ? (
+                  <Check
+                    size={12}
+                    color={s.current ? colors.ink : colors.inkOnDark}
+                    strokeWidth={3}
+                  />
+                ) : null}
+              </View>
+              {i < n - 1 ? (
+                <View style={[styles.line, s.done && !s.current && styles.lineDone]} />
+              ) : null}
+            </View>
+            <View style={styles.body}>
+              <Text variant="bodyMedium" color={s.done ? colors.ink : colors.ink3}>
+                {t(label, lang)}
+              </Text>
+              <Small muted>{harvest?.note || t(hint, lang)}</Small>
+              {harvest?.photo ? (
+                <Image
+                  source={{ uri: harvest.photo }}
+                  style={styles.harvest}
+                  resizeMode="cover"
+                  accessibilityLabel={t('trkHarvestPhoto', lang)}
+                />
+              ) : null}
+            </View>
+          </Animated.View>
+        );
+      })}
+      {(tracker.shorts || []).map((x) => (
+        <Small key={x.productId} color={colors.ink2} style={{ marginTop: 4 }}>
+          {x.outcome === 'REPLACED'
+            ? t('trkShortReplaced', lang, { name: x.name, with: x.replacedWith })
+            : x.refundedPaise > 0
+              ? t('trkShortRefunded', lang, {
+                  name: x.name,
+                  amount: Math.round(Number(x.refundedPaise) / 100),
+                })
+              : t('trkShortOffBill', lang, { name: x.name })}
+        </Small>
+      ))}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  late: {
+    backgroundColor: 'rgba(242,180,65,0.18)',
+    borderRadius: 10,
+    padding: 10,
+    marginBottom: 12,
+  },
+  harvest: { width: '100%', height: 160, borderRadius: 12, marginTop: 8 },
   row: { flexDirection: 'row', gap: 14 },
   rail: { alignItems: 'center', width: 24 },
   node: {

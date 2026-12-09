@@ -48,6 +48,7 @@ import { isLeader } from './leader.js';
 import { secondOfferSentence, secondOfferStatus } from './launch-offer.js';
 import { nudgeStateOf, suggestedBaskets } from './nudges.js';
 import { whatsappAllowed } from './contact-prefs.js';
+import { notifyAdmins } from './staff-notify.js';
 
 const HAS_ORDER = new Set(['PENDING_PAYMENT', 'CONFIRMED', 'PACKING', 'OUT_FOR_DELIVERY']);
 const PLACED = new Set(['CONFIRMED', 'PACKING', 'OUT_FOR_DELIVERY', 'DELIVERED']);
@@ -603,6 +604,39 @@ export async function runWinBack(now = Date.now(), { force = false } = {}) {
   return pushed + whatsapp;
 }
 
+/**
+ * WP-13: at 10:30 on a delivery morning, if bags are still out, staff are reminded that the promise
+ * is 11 AM and that the "running late" message can go from the Orders page. Staff only; the
+ * customer message is always a staff decision.
+ */
+export async function runLateCheck(now = Date.now()) {
+  const s = reminderSettings();
+  const today = todayISO(now);
+  const doneId = `late-check-${today}`;
+  if (getOps('reminder', doneId)) return 0;
+  if (!due('10:30', now, { ...s, quietFrom: '23:59', quietTo: '00:00' }, today)) return 0;
+  if (
+    !(await claim(doneId, {
+      at: new Date(now).toISOString(),
+      channel: 'STAFF',
+      slot: 'late_check',
+      note: 'checked',
+    }))
+  )
+    return 0;
+  const waiting = listOrders().filter(
+    (o) => o.deliveryDate === today && HAS_ORDER.has(o.status) && o.status !== 'PENDING_PAYMENT',
+  );
+  if (!waiting.length) return 0;
+  notifyAdmins({
+    key: `late-${today}`,
+    title: `${waiting.length} order(s) not delivered yet`,
+    body: 'The promise is 11 AM. If bags will be later, send the “running late” message from Orders.',
+    data: { kind: 'LATE_CHECK', date: today },
+  });
+  return 1;
+}
+
 /** Everything due this minute, in time order. */
 export async function runDueReminders(now = Date.now()) {
   let n = 0;
@@ -617,6 +651,7 @@ export async function runDueReminders(now = Date.now()) {
     },
     { time: reminderSettings().whatsappTime || '20:30', run: () => runWhatsappLastCall(now) },
     { time: getSettings('winBack').time || '11:00', run: () => runWinBack(now) },
+    { time: '10:30', run: () => runLateCheck(now) },
   ].sort((a, b) => (a.time < b.time ? -1 : 1));
   for (const j of jobs) n += await j.run();
   return n;

@@ -105,6 +105,8 @@ const OrderBody = z.object({
   // Rapture7 WP-3: hand it to me, or leave it at the door. Leaving it needs a paid order (no cash
   // to collect) and the door photo becomes the proof of delivery.
   handover: z.enum(['HAND', 'DOOR']).optional(),
+  // WP-13: if an item is short at packing — something similar, or the money back.
+  onShort: z.enum(['REPLACE', 'REFUND']).optional(),
   // A promoter's code (the person at a community stall) or a neighbour's invite code. Optional.
   code: z.string().trim().max(20).optional().nullable(),
   // "How did you hear about Fooducia?" — asked before the first order only.
@@ -347,6 +349,8 @@ customerOrdersRouter.post(
         landmark: address.landmark || null,
         // Kept on the address snapshot (a saved JSON column) so no database change is needed.
         handover: req.body.handover === 'DOOR' ? 'DOOR' : 'HAND',
+        // An app that did not ask gets the money back: nothing is swapped that nobody chose.
+        onShort: req.body.onShort === 'REPLACE' ? 'REPLACE' : 'REFUND',
       },
       deliveryDate,
       window,

@@ -117,6 +117,9 @@ export const OPS_KINDS = [
   'reminderDesign',
   // Rapture7 WP-9: which win-back steps a lapsed household has had, for its last delivery.
   'winBack',
+  // Rapture7 WP-13: a farm batch tapped "Harvested" for a morning; a running-late message sent.
+  'harvestBatch',
+  'lateNotice',
 ];
 
 /**

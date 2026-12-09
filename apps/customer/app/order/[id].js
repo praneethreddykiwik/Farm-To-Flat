@@ -478,7 +478,11 @@ export default function OrderDetail() {
             >
               <Label style={{ marginBottom: 8 }}>Status</Label>
               <Glass radius={radius.lg} innerStyle={{ padding: 18, paddingBottom: 4 }}>
-                <OrderStatusTimeline status={order.status} timeline={order.timeline} />
+                <OrderStatusTimeline
+                  status={order.status}
+                  timeline={order.timeline}
+                  tracker={order.tracker}
+                />
               </Glass>
             </Animated.View>
 
