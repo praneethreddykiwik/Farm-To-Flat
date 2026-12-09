@@ -22,18 +22,21 @@ afterEach(() => vi.useRealTimers());
 const auth = (t) => ({ Authorization: `Bearer ${t}` });
 const A = '/api/v1/admin';
 let seq = 0;
-async function shopper() {
-  const mobile = `93772${String(++seq).padStart(5, '0')}`;
+async function signIn(mobile) {
   await request(app).post('/api/v1/auth/otp/request').send({ mobile });
   const v = await request(app).post('/api/v1/auth/otp/verify').send({ mobile, otp: '123456' });
-  const token = v.body.accessToken;
+  return v.body.accessToken;
+}
+async function shopper() {
+  const mobile = `93772${String(++seq).padStart(5, '0')}`;
+  const token = await signIn(mobile);
   const { body: c } = await request(app).get('/api/v1/communities');
   const com = c.communities[0];
   const a = await request(app)
     .post('/api/v1/addresses')
     .set(auth(token))
     .send({ communityId: com.id, block: com.blocks[0], flat: `${900 + seq}`, floor: '9' });
-  return { token, addressId: a.body.address.id };
+  return { token, mobile, addressId: a.body.address.id };
 }
 /** A COD order comfortably above the minimum, with at least two different products. */
 async function bigOrder(s) {
@@ -63,11 +66,16 @@ async function bigOrder(s) {
   if (!o.body.order) throw new Error(`order not placed: ${JSON.stringify(o.body)}`);
   return o.body.order;
 }
-const pastCutoff = (o) => {
+/**
+ * Move the clock to a minute past the order's cut-off. Late at night the first open slot can be
+ * two days out, past the life of the sign-in, so the shopper signs in again at the new time.
+ */
+const pastCutoff = async (o, s) => {
   const full = getOrder(o.id);
   const ms = cutoffMsFor(getCommunity(full.address.communityId), full.deliveryDate, full.window);
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(ms + 60_000);
+  s.token = await signIn(s.mobile);
 };
 
 describe('WP-2 cut-off edits', () => {
@@ -122,7 +130,7 @@ describe('WP-2 cut-off edits', () => {
   it('after the cut-off nothing can be removed and cancelling becomes a request', async () => {
     const s = await shopper();
     const o = await bigOrder(s);
-    pastCutoff(o);
+    await pastCutoff(o, s);
     const view = await request(app).get(`/api/v1/orders/${o.id}`).set(auth(s.token));
     expect(view.body.order).toMatchObject({
       canCancel: false,
