@@ -42,3 +42,26 @@ describe('tab bar layout', () => {
     expect(m.activeW).toBeGreaterThan(m.tabW);
   });
 });
+
+// Signed-in shoppers have the voice button beside the bar; staff with the planner have both.
+describe('tab bar layout with two round buttons', () => {
+  const line2 = (m) => m.rowW + m.barPad * 2 + 2 * (m.aiGap + m.aiSize);
+  it('is too tight at 320 points, so the bar shows one button there', () => {
+    expect(measureTabBar(320, 5, 2).tabW).toBeLessThan(40);
+  });
+  it('fits on one line on every phone width', () => {
+    for (const w of WIDTHS)
+      expect(line2(measureTabBar(w, 5, 2)), `${w}pt`).toBeLessThanOrEqual(w - GUTTER * 2);
+  });
+  it('never makes a tab or round button too small to hit where both are shown', () => {
+    // TabBar drops the voice button below this; staff phones under 360 points get the planner alone.
+    for (const w of WIDTHS.filter((x) => x >= 360)) {
+      const m = measureTabBar(w, 5, 2);
+      expect(m.tabW, `${w}pt`).toBeGreaterThanOrEqual(40);
+      expect(m.aiSize, `${w}pt`).toBeGreaterThanOrEqual(44);
+    }
+  });
+  it('treats true as one button, as before', () => {
+    expect(measureTabBar(393, 5, true)).toEqual(measureTabBar(393, 5, 1));
+  });
+});

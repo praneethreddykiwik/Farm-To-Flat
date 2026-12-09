@@ -15,18 +15,21 @@ const LABEL_W = 52;
  * narrower still, the word goes and the current tab is marked by its pill alone.
  * @param {number} screenW
  * @param {number} tabs   how many tabs sit in the bar
- * @param {boolean} ai    whether the separate AI button is showing
+ * @param {boolean | number} ai  how many separate round buttons stand beside the bar (voice, and the
+ *   staff planner); `true` is one
  */
 export function measureTabBar(screenW, tabs, ai) {
+  const sides = Number(ai) || 0;
   const gutter = 10;
   const compact = screenW < 390;
-  const aiSize = compact ? 56 : 60;
+  // Two round buttons on a narrow phone: both a little smaller, so the shop's tabs keep their room.
+  const aiSize = sides > 1 ? (compact ? 48 : 52) : compact ? 56 : 60;
   const aiGap = compact ? 8 : 10;
   const barPad = compact ? 5 : 6;
   const padH = compact ? 13 : 16;
   const gap = compact ? 6 : 8;
   const icon = compact ? 21 : 22;
-  const room = screenW - gutter * 2 - (ai ? aiSize + aiGap : 0) - barPad * 2;
+  const room = screenW - gutter * 2 - sides * (aiSize + aiGap) - barPad * 2;
   const labelled = padH * 2 + icon + gap + LABEL_W;
   const each = Math.floor((room - labelled) / Math.max(1, tabs - 1));
   const showLabel = each >= 40;
