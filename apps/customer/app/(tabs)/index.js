@@ -16,6 +16,8 @@ import { useSelector } from 'react-redux';
 import { Ambient, Glass, Skeleton, Small } from '../../src/ui';
 import { HomeHeader } from '../../src/components/HomeHeader';
 import { SearchBar } from '../../src/components/SearchBar';
+import { VoiceOrb } from '../../src/components/VoiceOrb';
+import { voiceSupported } from '../../src/lib/voice';
 import { CategoryChips } from '../../src/components/CategoryChips';
 import { HarvestBanner } from '../../src/components/HarvestBanner';
 import { ConfirmBanner } from '../../src/components/ConfirmBanner';
@@ -140,14 +142,18 @@ export default function Home() {
     <View>
       <Animated.View style={headerStyle}>
         <HomeHeader name={customer?.name} address={me.data?.defaultAddress} />
-        <SearchBar
-          onPress={() => router.push('/search')}
-          editable={false}
-          assistant
-          lens
-          onLensResult={setLens}
-          style={styles.search}
-        />
+        {/* The field searches (camera, mic); the round button beside it talks to the whole app. */}
+        <View style={[styles.search, styles.searchRow]}>
+          <SearchBar
+            onPress={() => router.push('/search')}
+            editable={false}
+            onVoice={() => router.push('/search?listen=1')}
+            lens
+            onLensResult={setLens}
+            style={styles.searchField}
+          />
+          {voiceSupported ? <VoiceOrb size={52} /> : null}
+        </View>
       </Animated.View>
       {/* The three languages we serve, drifting past. It is the cue that a Telugu or Hindi reader
           can switch — sitting where they are already looking rather than buried in a setting. */}
@@ -245,15 +251,18 @@ export default function Home() {
         pointerEvents={stickyVisible ? 'box-none' : 'none'}
         style={[styles.sticky, { top: insets.top + 6 }, stickyStyle]}
       >
-        <Glass radius={radius.pill} innerStyle={{ padding: 0 }}>
-          <SearchBar
-            onPress={() => router.push('/search')}
-            editable={false}
-            assistant
-            lens
-            onLensResult={setLens}
-          />
-        </Glass>
+        <View style={styles.searchRow}>
+          <Glass radius={radius.pill} innerStyle={{ padding: 0 }} style={styles.searchField}>
+            <SearchBar
+              onPress={() => router.push('/search')}
+              editable={false}
+              onVoice={() => router.push('/search?listen=1')}
+              lens
+              onLensResult={setLens}
+            />
+          </Glass>
+          {voiceSupported ? <VoiceOrb size={52} /> : null}
+        </View>
       </Animated.View>
       <CartBar />
       <HouseholdPrompt />
@@ -273,6 +282,8 @@ export default function Home() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.canvas },
   search: { marginHorizontal: GUTTER, marginTop: 18, marginBottom: 16 },
+  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  searchField: { flex: 1 },
   dietRow: { paddingHorizontal: GUTTER, paddingBottom: 12 },
   sticky: { position: 'absolute', left: GUTTER, right: GUTTER },
   skeleton: { paddingHorizontal: GUTTER },
