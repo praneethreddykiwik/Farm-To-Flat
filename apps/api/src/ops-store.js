@@ -113,6 +113,10 @@ export const OPS_KINDS = [
   'testMark',
   // Rapture7 WP-6: a customer's consent to the meal planner and tracker (lib/planner-access.js).
   'plannerConsent',
+  // Rapture7 WP-9: the reminder design (A/B) a household was placed on.
+  'reminderDesign',
+  // Rapture7 WP-9: which win-back steps a lapsed household has had, for its last delivery.
+  'winBack',
 ];
 
 /**
@@ -484,6 +488,21 @@ export const SETTINGS_DEFAULTS = {
     // Minutes after a slot's time it may still go out (a restart at 1:20 PM still sends lunch; at
     // 6 PM it does not).
     graceMinutes: 45,
+    // Reminder test A/B (row 11, WP-9) — see lib/reminders.js reminderTest().
+    abTestEnabled: false,
+    abTestStartedAt: null,
+    abWinner: null,
+    designBLastCall: true,
+  },
+  // Rapture7 WP-9 win-back: day 7 in-app, day 14 WhatsApp (template needed), nothing after day 30.
+  winBack: {
+    enabled: true,
+    time: '11:00',
+    day7Push: true,
+    day7Title: 'Fresh vegetables tomorrow?',
+    day7Body:
+      'It’s been a week. Order by 9 PM and it’s at your door by 11 AM tomorrow, harvested overnight.',
+    day14WhatsApp: true,
   },
   // "Your days" — tomorrow's basket (Build List row 9). The in-app sheet is on; the evening push is
   // off until the owner switches it on.

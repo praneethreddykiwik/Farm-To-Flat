@@ -14,6 +14,7 @@
  *                    D4 (households that used the second-order offer ÷ households shown it).
  */
 import { getProduct, listOrders, listOrdersForCustomer } from '../store.js';
+import { defaultAddress } from '../customer-store.js';
 import { getOps, getSettings, listOps, putOpsSoft } from '../ops-store.js';
 import { addDaysISO, todayISO, weekdayOf } from './dates.js';
 import { listEvents, track } from './events.js';
@@ -241,8 +242,27 @@ export function tomorrowBasketConversion({ from, to }) {
   const orders = reportOrders().filter((o) => COUNTS.has(o.status) || o.status === 'CANCELLED');
   let converted = 0;
   const byChoice = {};
+  // WP-8/9: the same share by community, tower and reminder design.
+  const cuts = { byCommunity: {}, byTower: {}, byDesign: {} };
+  const bump = (table, key, hit) => {
+    const t = (table[key] = table[key] || { prompts: 0, converted: 0 });
+    t.prompts += 1;
+    if (hit) t.converted += 1;
+  };
   for (const [k, at] of prompts) {
     const [cid, day] = k.split('|');
+    const addr = defaultAddress(cid);
+    const design = getOps('reminderDesign', cid)?.design === 'B' ? 'B' : 'A';
+    const hit = orders.some(
+      (o) =>
+        o.customerId === cid &&
+        o.deliveryDate === day &&
+        Date.parse(o.createdAt) >= at &&
+        (o.status !== 'CANCELLED' || (o.timeline || []).some((t) => COUNTS.has(t.status))),
+    );
+    bump(cuts.byCommunity, addr?.communityId || 'unknown', hit);
+    bump(cuts.byTower, `${addr?.communityId || 'unknown'}|${addr?.block || '?'}`, hit);
+    bump(cuts.byDesign, design, hit);
     if (
       orders.some(
         (o) =>
@@ -259,7 +279,19 @@ export function tomorrowBasketConversion({ from, to }) {
     const c = String(e.props?.choice || e.props?.action || 'unknown');
     byChoice[c] = (byChoice[c] || 0) + 1;
   }
-  return { prompts: prompts.size, converted, pct: pct(converted, prompts.size), byChoice };
+  const withPct = (table) =>
+    Object.fromEntries(
+      Object.entries(table).map(([k, t]) => [k, { ...t, pct: pct(t.converted, t.prompts) }]),
+    );
+  return {
+    prompts: prompts.size,
+    converted,
+    pct: pct(converted, prompts.size),
+    byChoice,
+    byCommunity: withPct(cuts.byCommunity),
+    byTower: withPct(cuts.byTower),
+    byDesign: withPct(cuts.byDesign),
+  };
 }
 
 /**

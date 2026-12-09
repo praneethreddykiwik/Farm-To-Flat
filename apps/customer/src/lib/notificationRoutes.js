@@ -117,7 +117,7 @@ export function routeForNotification({ actionIdentifier, data } = {}) {
   if (d.type === 'AREA_LAUNCHED' || d.areaKey) return { pathname: '/address/new' };
 
   // a cut-off reminder (1, 5 or 8 PM) → the shop
-  if (d.type === 'CUTOFF_REMINDER') return { pathname: '/(tabs)' };
+  if (d.type === 'CUTOFF_REMINDER' || d.type === 'WIN_BACK') return { pathname: '/(tabs)' };
 
   // "Tomorrow's basket is ready: ₹X" — Confirm (or a plain tap) opens the basket filled with the
   // suggested list; Edit opens the basket with the choices; Skip goes to the shop. Never an order.

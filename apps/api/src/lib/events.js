@@ -69,6 +69,10 @@ export const EVENT_NAMES = {
   bag_count_recorded: 'server',
   // Rapture7 WP-8: the mornings a household chose ("Which mornings?"), with where it was asked.
   ordering_days_set: 'server',
+  // Rapture7 WP-9: a household placed on reminder design A or B.
+  reminder_design_assigned: 'server',
+  // Rapture7 WP-9: a lapsed household was nudged (day 7 in-app, day 14 WhatsApp).
+  win_back_sent: 'server',
   // Rapture7 WP-6: meal planner consent given or withdrawn (server), and the app's own tap.
   planner_consent: 'server',
   planner_consent_given: 'client',

@@ -96,9 +96,11 @@ import {
   SLOT_KEYS,
   reminderAudience,
   reminderSettings,
+  reminderTest,
   runReminderSlot,
 } from '../../lib/reminders.js';
 import { secondOfferConversion, tomorrowBasketConversion } from '../../lib/nudges.js';
+import { reminderTestReport } from '../../lib/reminder-test.js';
 
 import { BAG_MAX } from '../../lib/bags.js';
 import { REASON_KEY, reasonLabel, usedReasonKeys } from '../../lib/refund-reasons.js';
@@ -454,6 +456,8 @@ adminBusinessRouter.get(
       habit: {
         tomorrowBasket: tomorrowBasketConversion(range),
         secondOffer: secondOfferConversion(range),
+        // D5 (WP-9): reminder design A against B.
+        reminderTest: { ...reminderTest(), ...reminderTestReport(range) },
       },
       delayReasons: DELAY_REASONS,
       generatedAt: new Date().toISOString(),
@@ -1161,6 +1165,19 @@ const SETTINGS_SCHEMAS = {
     whatsappTime: hhmm.optional(),
     whatsappMaxPerWeek: z.number().int().min(0).max(7).optional(),
     graceMinutes: z.number().int().min(5).max(180).optional(),
+    // WP-9 reminder test A/B. The start time is set by the server when the test is switched on.
+    abTestEnabled: z.boolean().optional(),
+    abWinner: z.enum(['A', 'B']).nullable().optional(),
+    designBLastCall: z.boolean().optional(),
+  }),
+  // WP-9 win-back.
+  winBack: z.object({
+    enabled: z.boolean().optional(),
+    time: hhmm.optional(),
+    day7Push: z.boolean().optional(),
+    day7Title: z.string().trim().min(3).max(60).optional(),
+    day7Body: z.string().trim().min(3).max(200).optional(),
+    day14WhatsApp: z.boolean().optional(),
   }),
   // "Your days" — tomorrow's basket (Build List row 9).
   tomorrowBasket: z.object({
@@ -1305,6 +1322,12 @@ adminBusinessRouter.put(
       if (!p)
         throw fail(422, 'VALIDATION', 'Choose the product to give free with the first order.');
     }
+    if (
+      req.params.name === 'cutoffReminders' &&
+      r.data.abTestEnabled === true &&
+      !current.abTestEnabled
+    )
+      /** @type {any} */ (r.data).abTestStartedAt = new Date().toISOString();
     if (req.params.name === 'cutoffReminders' && r.data.slots) {
       const keys = r.data.slots.map((x) => x.key);
       if (new Set(keys).size !== keys.length)

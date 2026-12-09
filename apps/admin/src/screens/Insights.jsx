@@ -930,8 +930,54 @@ function HabitMeasures({ h }) {
               : 'nobody shown it yet'}
           </b>
         </div>
+        {tb.byDesign && Object.keys(tb.byDesign).length > 1 && (
+          <div>
+            By reminder design:{' '}
+            {Object.entries(tb.byDesign)
+              .sort()
+              .map(([k, t]) => `${k} ${t.pct ?? 0}% of ${num(t.prompts)}`)
+              .join(' · ')}
+          </div>
+        )}
       </div>
+      <ReminderTestTable rt={h.reminderTest} />
     </Card>
+  );
+}
+
+/** D5 (WP-9): reminder design A against design B, among the households in the test. */
+function ReminderTestTable({ rt }) {
+  if (!rt || (!rt.enabled && !rt.A?.households && !rt.B?.households)) return null;
+  const row = (k) => {
+    const t = rt[k] || {};
+    return (
+      <tr key={k}>
+        <td className="data__name">
+          Design {k}
+          {rt.winner === k ? ' (everyone now)' : ''}
+        </td>
+        <td>{num(t.households || 0)}</td>
+        <td>{t.ordersPerHouseholdWeek ?? '—'}</td>
+        <td>{t.notificationsOffPct ?? '—'}%</td>
+        <td>{t.mutedPct ?? '—'}%</td>
+      </tr>
+    );
+  };
+  return (
+    <div className="table-wrap" style={{ marginTop: 12 }}>
+      <table className="data">
+        <thead>
+          <tr>
+            <th>Reminder test</th>
+            <th>Households</th>
+            <th>Orders / household / week</th>
+            <th>Notifications off</th>
+            <th>Reminders muted</th>
+          </tr>
+        </thead>
+        <tbody>{['A', 'B'].map(row)}</tbody>
+      </table>
+    </div>
   );
 }
 
