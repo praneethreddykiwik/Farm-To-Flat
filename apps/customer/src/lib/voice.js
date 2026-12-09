@@ -54,12 +54,17 @@ export function useVoiceSearch({ onResult, onFinal, lang = 'en-IN' } = {}) {
   const [listening, setListening] = useState(false);
   const [error, setError] = useState(null);
   const latest = useRef('');
+  // The phone has one recogniser and its events reach every screen listening for them. Only the
+  // listening this search started is ours: the voice assistant's, ended or cancelled, used to show
+  // "Could not hear that" under the home search (and push the voice button below the field).
+  const mine = useRef(false);
   const cbs = useRef({ onResult, onFinal });
   useEffect(() => {
     cbs.current = { onResult, onFinal };
   }, [onResult, onFinal]);
 
   useEvent('result', (e) => {
+    if (!mine.current) return;
     const text = e?.results?.[0]?.transcript ?? '';
     if (!text) return;
     latest.current = text;
@@ -78,12 +83,16 @@ export function useVoiceSearch({ onResult, onFinal, lang = 'en-IN' } = {}) {
   });
 
   useEvent('error', (e) => {
-    // "no-speech" just means silence; not worth showing as a failure.
-    if (e?.error && e.error !== 'no-speech') setError(friendlyVoiceError(e.message || e.error));
+    if (!mine.current) return;
+    // "no-speech" just means silence, "aborted" that it was stopped: neither is a failure to show.
+    if (e?.error && e.error !== 'no-speech' && e.error !== 'aborted')
+      setError(friendlyVoiceError(e.message || e.error));
     setListening(false);
   });
 
   useEvent('end', () => {
+    if (!mine.current) return;
+    mine.current = false;
     setListening(false);
     if (latest.current) cbs.current.onFinal?.(latest.current);
   });
@@ -98,9 +107,11 @@ export function useVoiceSearch({ onResult, onFinal, lang = 'en-IN' } = {}) {
     }
     setError(null);
     latest.current = '';
+    mine.current = true;
     try {
       const perm = await Module.requestPermissionsAsync();
       if (!perm.granted) {
+        mine.current = false;
         setError('Microphone access is off. Turn it on in Settings to search by voice.');
         return;
       }
@@ -124,6 +135,7 @@ export function useVoiceSearch({ onResult, onFinal, lang = 'en-IN' } = {}) {
       });
       setListening(true);
     } catch (e) {
+      mine.current = false;
       setError(friendlyVoiceError(e?.message));
       setListening(false);
     }

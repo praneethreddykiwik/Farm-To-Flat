@@ -76,6 +76,8 @@ export function useListener({ lang, words = [], onHeard, onLevel, onEnd }) {
   /** The shopper wants the mic on (true between start() and stop()). */
   const wanted = useRef(false);
   const quietRuns = useRef(0);
+  /** A run of the recogniser this hook started is going (the search mic shares the recogniser). */
+  const running = useRef(false);
   const heardThisRun = useRef(false);
   const restartTimer = useRef(/** @type {any} */ (null));
   const startRef = useRef(/** @type {() => void} */ (() => {}));
@@ -87,6 +89,7 @@ export function useListener({ lang, words = [], onHeard, onLevel, onEnd }) {
 
   // The recogniser reports -2 (nothing) to 10 (loud); below 0 is inaudible.
   useEvent('volumechange', (e) => {
+    if (!running.current) return;
     const v = Number(e?.value);
     if (Number.isFinite(v)) levelCb.current?.(Math.max(0, Math.min(1, v / 10)));
   });
@@ -94,12 +97,14 @@ export function useListener({ lang, words = [], onHeard, onLevel, onEnd }) {
   useEvent('result', (e) => {
     // iOS puts a space before the text after its first pause; it is the same sentence.
     const text = String(e?.results?.[0]?.transcript ?? '').trim();
-    if (!text || !wanted.current) return;
+    // After a tap on the mic (stop) the last words still come, and count; after cancel they don't.
+    if (!text || !running.current) return;
     heardThisRun.current = true;
     quietRuns.current = 0;
     cb.current?.(text, !!e.isFinal);
   });
   useEvent('error', (e) => {
+    if (!running.current) return;
     const quiet = !e?.error || e.error === 'no-speech' || e.error === 'aborted';
     if (!quiet) {
       // Mic refused, no network for the recogniser…: say so, and do not try again on our own.
@@ -109,6 +114,8 @@ export function useListener({ lang, words = [], onHeard, onLevel, onEnd }) {
     setListening(false);
   });
   useEvent('end', () => {
+    if (!running.current) return;
+    running.current = false;
     setListening(false);
     levelCb.current?.(0);
     endCb.current?.();
@@ -149,6 +156,7 @@ export function useListener({ lang, words = [], onHeard, onLevel, onEnd }) {
     // Tapped off (or the panel closed) while permission was being asked.
     if (!wanted.current) return;
     heardThisRun.current = false;
+    running.current = true;
     try {
       Module.start({
         lang: RECOGNISER_LANG[lang] || 'en-IN',
@@ -164,6 +172,7 @@ export function useListener({ lang, words = [], onHeard, onLevel, onEnd }) {
         contextualStrings: words.slice(0, 100),
       });
     } catch {
+      running.current = false;
       setError('start');
       wanted.current = false;
       return;
@@ -197,6 +206,7 @@ export function useListener({ lang, words = [], onHeard, onLevel, onEnd }) {
   /** The panel is closing: stop at once, and send nothing more. */
   const cancel = useCallback(() => {
     wanted.current = false;
+    running.current = false;
     clearTimeout(restartTimer.current);
     try {
       (Module?.abort ?? Module?.stop)?.call(Module);
