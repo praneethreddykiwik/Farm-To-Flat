@@ -140,7 +140,7 @@ function ProductCardBase({ product, index = 0, width }) {
           <View style={styles.stepperRow}>
             {soldOut ? (
               <View style={styles.soldOutNote}>
-                <Small muted>Back when it&rsquo;s picked</Small>
+                <Small muted>Back with the next harvest</Small>
               </View>
             ) : (
               <Stepper

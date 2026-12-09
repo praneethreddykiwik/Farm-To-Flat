@@ -81,8 +81,7 @@ export function Join() {
           </>
         ) : (
           <p className="join__how">
-            Vegetables harvested after you order, delivered to your door the next morning. Install
-            the app to order.
+            Vegetables harvested overnight, at your door the next morning. Install the app to order.
           </p>
         )}
         {code && !leaving && (

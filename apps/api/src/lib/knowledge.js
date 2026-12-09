@@ -155,8 +155,15 @@ export function compositionFor(product) {
   return resolve(product).food;
 }
 
+/**
+ * Nutrient lines ("Naturally high in folate") are OFF until the product story card (Rapture7 WP-12)
+ * replaces them with lines from the approved phrase list; the positioning bans nutrient claims in
+ * the meantime (WP-5). Set KNOWLEDGE_NUTRIENT_CLAIMS=1 to bring them back without a code change.
+ */
+const nutrientClaimsOn = () => process.env.KNOWLEDGE_NUTRIENT_CLAIMS === '1';
+
 /** Claims for a food — none at all for things eaten a spoonful at a time (see `small`). */
-const claimsOf = (r) => (r.small || !r.food ? [] : claimsFor(r.food));
+const claimsOf = (r) => (!nutrientClaimsOn() || r.small || !r.food ? [] : claimsFor(r.food));
 
 /**
  * Two short badges for a catalog tile or the seasonal rail ("Naturally high in vitamin C").

@@ -199,7 +199,19 @@ describe('product knowledge content', () => {
     }
   });
 
+  it('nutrient lines are off unless KNOWLEDGE_NUTRIENT_CLAIMS=1 (WP-5, until the story card)', () => {
+    const was = process.env.KNOWLEDGE_NUTRIENT_CLAIMS;
+    delete process.env.KNOWLEDGE_NUTRIENT_CLAIMS;
+    try {
+      expect(knowledgeFor({ id: 'p_guava' }).goodToKnow).toEqual([]);
+      expect(badgesFor({ id: 'p_guava' })).toEqual([]);
+    } finally {
+      if (was !== undefined) process.env.KNOWLEDGE_NUTRIENT_CLAIMS = was;
+    }
+  });
+
   it('guava: high in vitamin C, with the amount, the role and the footnote', () => {
+    process.env.KNOWLEDGE_NUTRIENT_CLAIMS = '1';
     const k = knowledgeFor({ id: 'p_guava' });
     expect(k.goodToKnow[0]).toMatchObject({
       text: 'Naturally high in vitamin C',
@@ -214,6 +226,7 @@ describe('product knowledge content', () => {
       'Naturally high in vitamin C',
       'A natural source of fibre',
     ]);
+    delete process.env.KNOWLEDGE_NUTRIENT_CLAIMS;
   });
 
   it('unknown product → null card, no badges', () => {

@@ -524,15 +524,15 @@ const STEPS = [
   },
   {
     t: "Shop today's harvest",
-    p: 'The catalog is what is being picked, not a warehouse list. Every item carries the name people actually use — palakura, gongura, menthikura — beside the English one, and where it was grown.',
-    chips: ['English · हिन्दी · తెలుగు', 'Sourced per item', 'Veg / non-veg filter'],
+    p: 'The catalog is what partner farms harvest overnight, not a warehouse list. Every item carries the name people actually use — palakura, gongura, menthikura — beside the English one, and where it was grown.',
+    chips: ['English · हिन्दी · తెలుగు', 'Sourced per item', 'Vegetables and greens first'],
     shot: SHOT.grid,
     alt: 'The catalog grid showing produce with Telugu names and sourcing',
   },
   {
     t: 'Watch the basket do the arithmetic',
-    p: 'Quantities in grams and pieces, not vague "units". The basket follows you as you browse and tells you exactly how far you are from free coriander, from a coupon, or from the ₹500 minimum.',
-    chips: ['₹500 minimum', 'Free delivery', 'Notes per item'],
+    p: 'Quantities in grams and pieces, not vague "units". The basket follows you as you browse and tells you exactly how far you are from free coriander or from a coupon.',
+    chips: ['Free delivery', 'Notes per item'],
     shot: SHOT.basketMin,
     alt: 'The basket with the minimum-basket prompt',
   },
@@ -581,7 +581,7 @@ const DOCS = [
   {
     h: 'Baskets & pricing',
     rows: [
-      ['Minimum', '₹500 per order'],
+      ['Delivery', '7 to 11 AM, every day'],
       ['Quantities', 'Grams, pieces and bunches'],
       ['Prices', 'Fixed at checkout, not at browse'],
       ['Coupons', 'From a brochure or a packet sticker'],
@@ -610,7 +610,7 @@ const DOCS = [
 const FAQ = [
   [
     'How is this different from a quick-commerce app?',
-    'Quick commerce ships what is already sitting in a dark store. Fooducia takes orders through the evening, hands the combined list to the market and the farm in the morning, and delivers on the same run. That is why there is a cutoff and a delivery window instead of a ten-minute promise — and why what arrives was picked after you asked for it.',
+    'Quick commerce ships what is already sitting in a dark store. Fooducia takes orders through the evening, hands the combined list to partner farms at the 9 PM cut-off, and delivers the next morning. That is why there is a cut-off and a delivery window instead of a ten-minute promise — and why what arrives was harvested overnight.',
   ],
   [
     'Which areas do you deliver to?',
@@ -632,9 +632,9 @@ const FAQ = [
 
 /** The stat band. Numbers count up when the row scrolls in; the first cell is plain text. */
 const BAND = [
-  { text: 'Same morning', label: 'Cut at dawn, delivered before breakfast' },
+  { text: 'Overnight', label: 'Harvested overnight, packed at dawn' },
   { num: 3, suf: ' languages', label: 'The whole app, not just the labels' },
-  { pre: '₹', num: 500, label: 'Minimum basket · delivery free above it' },
+  { text: '7–11 AM', label: 'At your door, every morning' },
   { num: 4, suf: ' digits', label: 'The door code that proves it was handed over' },
 ];
 
@@ -943,17 +943,16 @@ export function Landing() {
           <div className="lp-wrap lp-hero__grid">
             <div className="lp-hero__copy">
               <span className="lp-eyebrow" style={{ '--i': 0 }}>
-                Hyderabad · harvested to order
+                Hyderabad · harvested overnight
               </span>
               <h1 style={{ '--i': 1 }}>
-                Order tonight.
+                Harvested overnight.
                 <br />
-                It is <em>picked in the morning</em>.
+                At your door <em>in the morning</em>.
               </h1>
               <p className="lp-lede" style={{ '--i': 2 }}>
-                Most vegetables reach your kitchen four days after they left the soil. Fooducia was
-                built to close that gap: your order goes to the farm overnight, it is cut at dawn,
-                and it is at your door before breakfast.
+                Order by 9 PM. Your list goes to our partner farms, it is harvested overnight and
+                packed at dawn, and it is at your door between 7 and 11 the next morning.
               </p>
               {/* Glide-style prompt box: a real-feeling search that cycles produce the app sells. */}
               <div className="lp-search" style={{ '--i': 3 }}>
@@ -998,17 +997,14 @@ export function Landing() {
               </div>
               {/* Twin-style social proof row. */}
               <div className="lp-social" style={{ '--i': 5 }}>
-                <span className="lp-social__stars" aria-hidden="true">
-                  ★★★★★
-                </span>
                 <span>
-                  <b>3 farms</b> · Chevella, Shamshabad, Araku
+                  <b>Partner farms</b> · Hyderabad
                 </span>
                 <span className="lp-social__dot" aria-hidden="true">
                   ·
                 </span>
                 <span>
-                  <b>Same-morning</b> delivery
+                  <b>7–11 AM</b> delivery
                 </span>
               </div>
               <div className="lp-hero__proof" style={{ '--i': 6 }}>
@@ -1270,21 +1266,21 @@ export function Landing() {
               <h2>A short morning between the field and your floor.</h2>
               <p className="lp-lede">
                 Orders close in the evening. The combined list goes out overnight, and what comes
-                back is cut that morning at Chevella, Shamshabad and Araku — then packed per flat,
-                not per warehouse shelf.
+                back is harvested overnight on partner farms — then packed at dawn per flat, not per
+                warehouse shelf.
               </p>
             </div>
             <div className="lp-field lp-rv">
               <Field />
               <div className="lp-field__cap">
                 <span>
-                  <i /> Chevella — leafy greens
+                  <i /> Leafy greens
                 </span>
                 <span>
-                  <i /> Shamshabad — tomato, spring onion
+                  <i /> Tomato, spring onion
                 </span>
                 <span>
-                  <i /> Araku — ginger and hill produce
+                  <i /> Ginger and hill produce
                 </span>
               </div>
             </div>
@@ -1430,7 +1426,7 @@ export function Landing() {
               </div>
               <div className="lp-end__panel">
                 <span className="lp-eyebrow">Hyderabad</span>
-                <h2>Harvested after you order.</h2>
+                <h2>Harvested overnight.</h2>
                 <p>
                   Install Fooducia, add your community, and put in your first basket before
                   tonight&apos;s cutoff. It arrives with the morning.
@@ -1450,8 +1446,8 @@ export function Landing() {
                   <img src={logoFullLight} alt="Fooducia" />
                 </span>
                 <p className="lp-foot__blurb">
-                  Vegetables harvested after you order them, delivered to Hyderabad apartments the
-                  same morning.
+                  Vegetables harvested overnight on partner farms, at Hyderabad apartment doors the
+                  next morning.
                 </p>
               </div>
               <div className="lp-foot__cols">

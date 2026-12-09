@@ -41,7 +41,7 @@ export async function scheduleOrderReminders(plan) {
     const id = await Notifications.scheduleNotificationAsync({
       content: {
         title: `Confirm tomorrow’s order?`,
-        body: `${plan.title}: ${items} ingredients for ${formatDateShort(day.date)}. Confirm by 8 pm and we harvest tonight — or skip the day.`,
+        body: `${plan.title}: ${items} ingredients for ${formatDateShort(day.date)}. Confirm by 9 PM and it is harvested overnight — or skip the day.`,
         categoryIdentifier: CATEGORY.PLAN,
         data: {
           type: 'plan-confirm',

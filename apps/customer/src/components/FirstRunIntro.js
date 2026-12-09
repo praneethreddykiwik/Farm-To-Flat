@@ -312,7 +312,9 @@ function ClockStep({ lang, onDone }) {
             strokeLinecap="round"
           />
           <Path
-            d={arc(4, 6, r, c)}
+            // Harvest runs overnight, 10 PM to 5 AM (hours past 24 wrap), not at dawn: "harvested at
+            // dawn" is off the copy list (Rapture7 positioning, WP-5). Packing fills 5 to 7.
+            d={arc(22, 29, r, c)}
             fill="none"
             stroke={DAWN}
             strokeWidth={stroke}

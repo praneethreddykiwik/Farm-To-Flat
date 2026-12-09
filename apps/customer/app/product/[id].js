@@ -280,10 +280,11 @@ export default function ProductDetail() {
             <Label>How it reaches you</Label>
             <Text variant="body" color={colors.ink2} style={{ marginTop: 6 }}>
               {product.variableWeight
-                ? 'Cut on the morning of delivery. The packer records the actual weight and your bill adjusts to it, within ±10%.'
+                ? 'Weighed when it is packed. The packer records the actual weight and your bill adjusts to it, within ±10%.'
                 : product.farm
-                  ? `Picked at ${farmShort(product.farm)} after the evening cut-off, and at your door the next morning.`
-                  : 'Picked after the evening cut-off, and at your door the next morning.'}
+                  ? // Not "harvested overnight": a source like Ooty cannot be, for Hyderabad. Say only what holds.
+                    `From ${farmShort(product.farm)}. Packed at dawn, and at your door the next morning.`
+                  : 'Harvested overnight on partner farms, packed at dawn, and at your door the next morning.'}
             </Text>
             {product.variableWeight ? (
               <View style={{ marginTop: 6 }}>

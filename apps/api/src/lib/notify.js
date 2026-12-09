@@ -102,7 +102,7 @@ export function itemsSummary(order, max = 5) {
 export const COPY = {
   ORDER_PLACED: (o) => ({
     title: 'Order placed 🌱',
-    body: `${o.orderNumber} is confirmed — we'll harvest it fresh. Tap to track your order.`,
+    body: `${o.orderNumber} is confirmed. Tap to track your order.`,
   }),
   ORDER_PACKED: (o) => ({
     title: 'Packed & ready 📦',

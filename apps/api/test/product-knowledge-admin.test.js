@@ -83,12 +83,18 @@ describe('saving', () => {
   });
 
   it('leaves the nutrient statements alone — nobody types those', async () => {
-    const before = await inApp(GUAVA);
-    await admin('put', `/products/${GUAVA}/knowledge`).send({ story: 'A different story.' });
-    const after = await inApp(GUAVA);
-    expect(after.goodToKnow).toEqual(before.goodToKnow);
-    expect(after.goodToKnow.map((c) => c.text)).toContain('Naturally high in vitamin C');
-    expect(after.nutrition).toEqual(before.nutrition);
+    // Nutrient lines are off by default (WP-5); switched on here to check an edit keeps them.
+    process.env.KNOWLEDGE_NUTRIENT_CLAIMS = '1';
+    try {
+      const before = await inApp(GUAVA);
+      await admin('put', `/products/${GUAVA}/knowledge`).send({ story: 'A different story.' });
+      const after = await inApp(GUAVA);
+      expect(after.goodToKnow).toEqual(before.goodToKnow);
+      expect(after.goodToKnow.map((c) => c.text)).toContain('Naturally high in vitamin C');
+      expect(after.nutrition).toEqual(before.nutrition);
+    } finally {
+      delete process.env.KNOWLEDGE_NUTRIENT_CLAIMS;
+    }
   });
 
   it('records who changed what', async () => {
