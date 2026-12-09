@@ -54,6 +54,7 @@ import {
   saveProductKnowledge,
 } from '../../persistence.js';
 import { recordAction } from '../../lib/audit.js';
+import { findProduct, parseStorySheet } from '../../lib/story-import.js';
 
 export const adminProductsRouter = Router();
 
@@ -255,6 +256,122 @@ const DB_DOWN =
 const isMissingTable = (e) =>
   e?.code === 'P2021' || /table\b.*\bdoes not exist/i.test(String(e?.message || ''));
 
+/**
+ * Save one product's words: the database first, memory second (if the write fails, the app must
+ * not start showing text that will be gone at the next restart), then the audit log. Returns false
+ * when the text is what it already has — nothing stored, nothing recorded.
+ */
+async function storeKnowledge(product, data, staff, via) {
+  const before = getKnowledgeOverride(product.id)?.data || null;
+  if (before && JSON.stringify(before) === JSON.stringify(data)) return false;
+  const by = staff?.email || staff?.name || null;
+  try {
+    await saveProductKnowledge(product.id, data, by);
+  } catch (e) {
+    if (isMissingTable(e)) {
+      setKnowledgeTableReady(false);
+      throw fail(503, 'NOT_READY', TABLE_MISSING);
+    }
+    if (e?.code === 'DB_UNAVAILABLE') throw fail(503, 'NOT_READY', DB_DOWN);
+    throw e;
+  }
+  setKnowledgeTableReady(true);
+  setKnowledgeOverride(product.id, data, by);
+  await recordAction({
+    staff,
+    action: 'PRODUCT_KNOWLEDGE_UPDATED',
+    target: product.id,
+    details: { product: product.name, before, after: data, ...(via ? { via } : {}) },
+  });
+  return true;
+}
+
+// ─────────────── Rapture7 row 39b: story cards from the Product Story Sheet ───────────────
+
+const StoryImport = z.object({
+  // The "Stories" tab, copied with its header row: tab-separated, as a spreadsheet copies it.
+  text: z.string().min(1).max(200_000),
+  // false (the default): check every row and say what would happen. true: save the ready rows.
+  apply: z.boolean().optional(),
+});
+
+adminProductsRouter.post(
+  '/products/knowledge/import',
+  validateBody(StoryImport),
+  asyncHandler(async (req, res) => {
+    const parsed = parseStorySheet(req.body.text);
+    if (parsed.error) throw fail(422, 'VALIDATION', parsed.error);
+    if (parsed.rows.length > 200) throw fail(422, 'VALIDATION', 'At most 200 rows at a time.');
+    const products = listProducts().filter((p) => p.isActive !== false);
+    const seen = new Set();
+    const results = [];
+    for (const row of parsed.rows) {
+      const out = { line: row.line, item: row.item, status: 'ready', problems: [] };
+      results.push(out);
+      if (!row.approved) {
+        out.status = 'skipped';
+        out.problems.push('Not approved yet: “Approved by” is empty.');
+        continue;
+      }
+      const hit = findProduct(row.item, products);
+      if (!hit.product) {
+        out.status = 'problem';
+        out.problems.push(hit.problem);
+        continue;
+      }
+      const product = hit.product;
+      out.productId = product.id;
+      out.productName = product.name;
+      if (seen.has(product.id)) {
+        out.status = 'problem';
+        out.problems.push(`${product.name} is on an earlier row too.`);
+        continue;
+      }
+      seen.add(product.id);
+      const goesWith = [];
+      for (const name of row.goesWithNames) {
+        const g = findProduct(name, products);
+        if (g.product) goesWith.push(g.product.id);
+        else out.problems.push(`Goes with: ${g.problem}`);
+      }
+      // What the editor would start from, with the sheet's filled cells on top.
+      const base = getKnowledgeOverride(product.id)?.data || builtInKnowledgeFor(product) || {};
+      const data = normaliseKnowledgeDraft({
+        ...BLANK,
+        ...base,
+        ...row.fields,
+        ...(row.goesWithNames.length ? { goesWith } : {}),
+      });
+      out.problems.push(
+        ...[...checkKnowledgeDraft(data), ...goesWithProblems(product, data)].map(
+          (p) => `${p.label}: ${p.message}`,
+        ),
+      );
+      if (out.problems.length) {
+        out.status = 'problem';
+        continue;
+      }
+      out.preview = knowledgeFor(product, data);
+      if (!req.body.apply) continue;
+      out.status = (await storeKnowledge(product, data, req.staff, 'story sheet'))
+        ? 'saved'
+        : 'unchanged';
+    }
+    const count = (s) => results.filter((r) => r.status === s).length;
+    res.json({
+      applied: !!req.body.apply,
+      counts: {
+        ready: count('ready'),
+        saved: count('saved'),
+        unchanged: count('unchanged'),
+        problem: count('problem'),
+        skipped: count('skipped'),
+      },
+      rows: results,
+    });
+  }),
+);
+
 adminProductsRouter.get(
   '/products/:id/knowledge',
   asyncHandler(async (req, res) => {
@@ -294,31 +411,8 @@ adminProductsRouter.put(
         problems,
       });
 
-    const before = getKnowledgeOverride(product.id)?.data || null;
-    // The text it already has, saved again: nothing to store and nothing to record.
-    if (before && JSON.stringify(before) === JSON.stringify(data))
+    if (!(await storeKnowledge(product, data, req.staff)))
       return res.json({ ...editorView(product), unchanged: true });
-    const by = req.staff?.email || req.staff?.name || null;
-    // The database first, memory second: if the write fails, the app must not start showing text
-    // that will be gone at the next restart.
-    try {
-      await saveProductKnowledge(product.id, data, by);
-    } catch (e) {
-      if (isMissingTable(e)) {
-        setKnowledgeTableReady(false);
-        throw fail(503, 'NOT_READY', TABLE_MISSING);
-      }
-      if (e?.code === 'DB_UNAVAILABLE') throw fail(503, 'NOT_READY', DB_DOWN);
-      throw e;
-    }
-    setKnowledgeTableReady(true);
-    setKnowledgeOverride(product.id, data, by);
-    await recordAction({
-      staff: req.staff,
-      action: 'PRODUCT_KNOWLEDGE_UPDATED',
-      target: product.id,
-      details: { product: product.name, before, after: data },
-    });
     res.json(editorView(product));
   }),
 );
