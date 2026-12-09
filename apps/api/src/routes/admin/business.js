@@ -1322,6 +1322,9 @@ adminBusinessRouter.put(
       if (!p)
         throw fail(422, 'VALIDATION', 'Choose the product to give free with the first order.');
     }
+    // WP-11: the admin has now seen the list with the ad answer in it; what they save stands.
+    if (req.params.name === 'sourceQuestion' && r.data.options)
+      /** @type {any} */ (r.data).socialAdOffered = true;
     if (
       req.params.name === 'cutoffReminders' &&
       r.data.abTestEnabled === true &&

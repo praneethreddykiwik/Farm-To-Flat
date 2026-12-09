@@ -274,7 +274,18 @@ function FirstOrders({ a }) {
                       </td>
                       <td className="data__name">{p.stall || <span className="muted">—</span>}</td>
                       <td className="num">{p.orders}</td>
-                      <td className="num">{p.firstOrders}</td>
+                      <td className="num">
+                        {p.firstOrders}
+                        {p.unverifiedFirstOrders > 0 && (
+                          <div
+                            className="muted"
+                            style={{ fontSize: 11, whiteSpace: 'nowrap' }}
+                            title="Not on that promoter’s counter day, in that community"
+                          >
+                            {p.unverifiedFirstOrders} unverified
+                          </div>
+                        )}
+                      </td>
                       <td className="num">{inr(p.revenuePaise)}</td>
                     </tr>
                   ))}
@@ -306,7 +317,18 @@ function FirstOrders({ a }) {
                       </td>
                       <td className="num">{s.promoters}</td>
                       <td className="num">{s.orders}</td>
-                      <td className="num">{s.firstOrders}</td>
+                      <td className="num">
+                        {s.firstOrders}
+                        {s.unverifiedFirstOrders > 0 && (
+                          <div
+                            className="muted"
+                            style={{ fontSize: 11, whiteSpace: 'nowrap' }}
+                            title="Not on that promoter’s counter day, in that community"
+                          >
+                            {s.unverifiedFirstOrders} unverified
+                          </div>
+                        )}
+                      </td>
                       <td className="num">{inr(s.revenuePaise)}</td>
                     </tr>
                   ))}
@@ -359,6 +381,27 @@ function Repeat({ r }) {
           label="Median days to a second order"
         />
       </div>
+      {r.founding && r.founding.households > 0 && (
+        <Card
+          title={`Founding households (cohort 0) — ${r.founding.households} of ${r.founding.size}`}
+          hint="The first 50 households to order, all time (test orders left out). Back within 7 or 30 days counts from their first delivery."
+        >
+          <div className="hstack" style={{ gap: 24, flexWrap: 'wrap', fontSize: 14 }}>
+            <div>
+              Back within 7 days: <b>{pctText(r.founding.secondOrderWithin7Pct)}</b>
+            </div>
+            <div>
+              Back within 30 days: <b>{pctText(r.founding.secondOrderWithin30Pct)}</b>
+            </div>
+            <div>
+              Ordered in the last 7 days: <b>{r.founding.orderedLast7Days}</b>
+            </div>
+            <div>
+              Orders a household a week: <b>{r.founding.ordersPerHouseholdWeek ?? '—'}</b>
+            </div>
+          </div>
+        </Card>
+      )}
       <Card
         title="Week by week"
         hint="Each week is the customers whose FIRST order fell in it, and how many of them came back. A customer counts against 7 or 30 days only once that long has passed since their first order."

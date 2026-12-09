@@ -22,6 +22,7 @@ import { secondOfferSentence, secondOfferStatus } from './launch-offer.js';
 import { productName } from './i18n.js';
 import { proxyImageUrl } from './public-image.js';
 import { reportOrders } from './test-data.js';
+import { foundingHouseholds } from './founding.js';
 
 // ── nudge state ──────────────────────────────────────────────────────────────
 
@@ -243,7 +244,8 @@ export function tomorrowBasketConversion({ from, to }) {
   let converted = 0;
   const byChoice = {};
   // WP-8/9: the same share by community, tower and reminder design.
-  const cuts = { byCommunity: {}, byTower: {}, byDesign: {} };
+  const cuts = { byCommunity: {}, byTower: {}, byDesign: {}, byCohort: {} };
+  const founding = foundingHouseholds();
   const bump = (table, key, hit) => {
     const t = (table[key] = table[key] || { prompts: 0, converted: 0 });
     t.prompts += 1;
@@ -263,6 +265,7 @@ export function tomorrowBasketConversion({ from, to }) {
     bump(cuts.byCommunity, addr?.communityId || 'unknown', hit);
     bump(cuts.byTower, `${addr?.communityId || 'unknown'}|${addr?.block || '?'}`, hit);
     bump(cuts.byDesign, design, hit);
+    bump(cuts.byCohort, founding.has(cid) ? 'founding' : 'later', hit);
     if (
       orders.some(
         (o) =>
@@ -291,6 +294,7 @@ export function tomorrowBasketConversion({ from, to }) {
     byCommunity: withPct(cuts.byCommunity),
     byTower: withPct(cuts.byTower),
     byDesign: withPct(cuts.byDesign),
+    byCohort: withPct(cuts.byCohort),
   };
 }
 

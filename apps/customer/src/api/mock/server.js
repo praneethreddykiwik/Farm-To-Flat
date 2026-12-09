@@ -1405,7 +1405,7 @@ const HEARD = [
   ['WHATSAPP', 'The Fooducia WhatsApp channel'],
   ['NEIGHBOUR', 'A neighbour or friend'],
   ['RESIDENT_GROUP', 'My residents’ group'],
-  ['SOCIAL', 'Instagram / Facebook / YouTube'],
+  ['SOCIAL_AD', 'An Instagram or Facebook ad'],
   ['OTHER', 'Somewhere else'],
 ];
 const REVIEW_TAGS = [

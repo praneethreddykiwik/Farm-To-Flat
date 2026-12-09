@@ -33,14 +33,22 @@ export const HEARD_FROM = {
   NEIGHBOUR: 'A neighbour or friend',
   RESIDENT_GROUP: 'My residents’ group',
   SOCIAL: 'Instagram / Facebook / YouTube',
+  SOCIAL_AD: 'An Instagram or Facebook ad',
   OTHER: 'Somewhere else',
 };
 
 /**
- * The five answers the app offers (Rapture7 brief, 19 Nov 2026). SOCIAL stays a valid stored value
- * so answers given before then still read correctly in the reports.
+ * The answers the app offers (Rapture7 brief, 19 Nov 2026, plus the ad answer from the 9 Dec
+ * handover). SOCIAL stays a valid stored value so answers given before then still read correctly.
  */
-export const HEARD_FROM_ASKED = ['COUNTER', 'WHATSAPP', 'NEIGHBOUR', 'RESIDENT_GROUP', 'OTHER'];
+export const HEARD_FROM_ASKED = [
+  'COUNTER',
+  'WHATSAPP',
+  'NEIGHBOUR',
+  'RESIDENT_GROUP',
+  'SOCIAL_AD',
+  'OTHER',
+];
 
 /** Every answer key ever offered → its label (built-in keys plus the admin's own answers). */
 export function heardFromLabels() {

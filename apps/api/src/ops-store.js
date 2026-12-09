@@ -381,6 +381,8 @@ export const SETTINGS_DEFAULTS = {
       { key: 'WHATSAPP', label: 'The Fooducia WhatsApp channel', enabled: true },
       { key: 'NEIGHBOUR', label: 'A neighbour or friend', enabled: true },
       { key: 'RESIDENT_GROUP', label: 'My residents’ group', enabled: true },
+      // Rapture7 WP-11 (item 18).
+      { key: 'SOCIAL_AD', label: 'An Instagram or Facebook ad', enabled: true },
       { key: 'OTHER', label: 'Somewhere else', enabled: true },
     ],
   },
@@ -594,7 +596,20 @@ export function getSettings(name) {
   const base = SETTINGS_DEFAULTS[name] || {};
   const saved = getOps('settings', name) || {};
   const { id: _id, ...rest } = saved;
-  return { ...base, ...rest };
+  const out = { ...base, ...rest };
+  // WP-11: a source answer list saved before "An Instagram or Facebook ad" existed gets it added
+  // (before "Somewhere else"). Once the admin saves the list again (`socialAdOffered`), their list
+  // stands as saved, with or without it.
+  if (name === 'sourceQuestion' && Array.isArray(rest.options) && !rest.socialAdOffered) {
+    const add = base.options.find((o) => o.key === 'SOCIAL_AD');
+    if (add && !rest.options.some((o) => o?.key === 'SOCIAL_AD')) {
+      const i = rest.options.findIndex((o) => o?.key === 'OTHER');
+      const list = [...rest.options];
+      list.splice(i < 0 ? list.length : i, 0, { ...add });
+      out.options = list;
+    }
+  }
+  return out;
 }
 
 export async function saveSettings(name, patch) {

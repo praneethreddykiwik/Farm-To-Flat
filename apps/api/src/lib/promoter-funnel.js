@@ -43,6 +43,7 @@ export function promoterFunnel({ from, to }) {
       typed: credited.filter((a) => normaliseCode(getOps('installSource', a.id)?.p) !== code)
         .length,
       firstOrders: s?.firstOrders || 0,
+      unverifiedFirstOrders: s?.unverifiedFirstOrders || 0,
       orders: s?.orders || 0,
       revenuePaise: s?.revenuePaise || '0',
       lastScanDay: mine.reduce((d, k) => (k.day > d ? k.day : d), '') || null,
