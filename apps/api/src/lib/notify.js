@@ -11,6 +11,22 @@
  */
 import { addNotification, getDevices } from '../customer-store.js';
 import { sendExpoPush } from './push.js';
+import { getCommunity } from '../store.js';
+import { cutoffMsFor } from './windows.js';
+
+/** "9 PM" — the order's own cut-off as a clock reads it, or null. */
+export function cutoffClockOf(o) {
+  try {
+    const ms = cutoffMsFor(getCommunity(o?.address?.communityId), o?.deliveryDate, o?.window);
+    if (ms == null) return null;
+    return new Date(ms)
+      .toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' })
+      .replace(':00', '')
+      .replace(/\s?(am|pm)$/i, (m) => ` ${m.trim().toUpperCase()}`);
+  } catch {
+    return null;
+  }
+}
 
 /**
  * The four moments of an order that arrives. Their pushes share one replace-key, so the customer's
@@ -102,24 +118,27 @@ export function itemsSummary(order, max = 5) {
 export const COPY = {
   ORDER_PLACED: (o) => ({
     title: 'Order placed 🌱',
-    body: `${o.orderNumber} is confirmed. Tap to track your order.`,
+    // WP-2 / row 24: say when it can still be changed — the order's own cut-off.
+    body: cutoffClockOf(o)
+      ? `${o.orderNumber} is confirmed. You can change it until ${cutoffClockOf(o)}.`
+      : `${o.orderNumber} is confirmed. Tap to track your order.`,
   }),
   ORDER_PACKED: (o) => ({
     title: 'Packed & ready 📦',
     body: `${o.orderNumber} has been packed this morning and is ready for delivery.`,
   }),
-  ORDER_OUT: (o, when) => {
+  // Row 24: no clock times in alerts (positioning rules) — the window's hours are not repeated here.
+  ORDER_OUT: (o) => {
     const items = itemsSummary(o);
     const code = o.deliveryOtp ? ` Your door code is ${o.deliveryOtp}.` : '';
-    const win = when ? ` (${when})` : '';
     return {
       title: 'Out for delivery 🛵',
-      body: `${o.orderNumber} is on its way${win}${items ? `: ${items}.` : '.'}${code}`,
+      body: `Harvested overnight, packed this morning: ${o.orderNumber} is on its way${items ? ` with ${items}.` : '.'}${code}`,
     };
   },
   ORDER_DELIVERED: (o) => ({
     title: 'Delivered ✅',
-    body: `${o.orderNumber} has been delivered. Please check the bag — anything wrong? Report it from your order screen.`,
+    body: `${o.orderNumber} has been delivered. Please check the bag — anything wrong? Report it from your order screen. Want the same tomorrow? Order again before the cut-off.`,
   }),
   ORDER_CANCELLED: (o) => ({
     title: 'Order cancelled',

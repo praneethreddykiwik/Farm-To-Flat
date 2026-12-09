@@ -173,6 +173,20 @@ export function communityWindows(community) {
  *   count for the admin schedule view — never gates ordering.
  * @param {number} [now]  ms since epoch; injectable for tests, defaults to the real clock.
  */
+/**
+ * The cut-off instant (ms) for one delivery date and window of a community — the same rule as
+ * generateWindows. Null when the community no longer has that window. Rapture7 WP-2: this one instant
+ * closes new orders, adding, removing and free cancellation.
+ */
+export function cutoffMsFor(community, date, windowKey) {
+  const def = community ? communityWindows(community).find((w) => w.key === windowKey) : null;
+  if (!def || !date) return null;
+  return istInstantMs(
+    minutesOfClock(def.cutoff) < minutesOfClock(def.start) ? date : addDaysISO(date, -1),
+    def.cutoff,
+  );
+}
+
 export function generateWindows(community, fromDate, bookedFor, now = Date.now()) {
   const out = [];
   const defs = communityWindows(community);

@@ -12,7 +12,7 @@ import { proxyImageUrl } from './lib/public-image.js';
 import { orderBill, taxRatesOf } from './lib/charges.js';
 import { categoryName, productName } from './lib/i18n.js';
 import { badgesFor } from './lib/knowledge.js';
-import { communityWindows } from './lib/windows.js';
+import { communityWindows, cutoffMsFor } from './lib/windows.js';
 import { DEFAULT_RADIUS_M, communityGeo } from './lib/geo.js';
 import { geoTableReady } from './demand-store.js';
 import { todayISO } from './lib/dates.js';
@@ -336,21 +336,40 @@ export function orderCustomer(o) {
     })),
     // Mirrors the cancel route exactly: free until the packing bench, refused after. Kept in step
     // with it so the app never offers a button the server will reject.
+    // WP-2 (row 13): free cancellation closes at the cut-off (9 PM by default), not at packing.
     canCancel:
       // A failed payment is already dead and already refunded: there is nothing left to cancel.
       !['DELIVERED', 'CANCELLED', 'PACKING', 'OUT_FOR_DELIVERY', 'PAYMENT_FAILED'].includes(
         o.status,
-      ) && !o.cancelRequested,
-    // From the packing bench onwards the customer can still ASK. Separate flag so the app can word
-    // the button honestly — "Request cancellation", not "Cancel" — and stop offering it once asked.
-    canRequestCancel: ['PACKING', 'OUT_FOR_DELIVERY'].includes(o.status) && !o.cancelRequested,
+      ) &&
+      !o.cancelRequested &&
+      !(o.status === 'CONFIRMED' && pastCutoff(o)),
+    // After the cut-off or from the packing bench the customer can still ASK. Separate flag so the
+    // app can word the button honestly — "Request cancellation" — and stop offering it once asked.
+    canRequestCancel:
+      (['PACKING', 'OUT_FOR_DELIVERY'].includes(o.status) ||
+        (o.status === 'CONFIRMED' && pastCutoff(o))) &&
+      !o.cancelRequested,
+    // The instant orders for this window were fixed; the app says "change until 9 PM".
+    editableUntil: (() => {
+      const ms = cutoffOf(o);
+      return ms == null ? null : new Date(ms).toISOString();
+    })(),
+    canRemoveItems: o.status === 'CONFIRMED' && !pastCutoff(o),
     // Items can be ADDED only while the order sits CONFIRMED (before the packing bench). This is the
     // status half of the gate; the edit window's cut-off is re-checked authoritatively on submit, so
     // the app may still get an ORDER_CUTOFF_PASSED if the slot closed since the screen last loaded —
     // same contract as canCancel, where the server is the final word.
-    canAddItems: o.status === 'CONFIRMED',
+    canAddItems: o.status === 'CONFIRMED' && !pastCutoff(o),
   };
 }
+
+const cutoffOf = (o) => cutoffMsFor(getCommunity(o.address?.communityId), o.deliveryDate, o.window);
+/** True once the order's window has passed its cut-off. Unknown window → not past (server decides). */
+const pastCutoff = (o) => {
+  const ms = cutoffOf(o);
+  return ms != null && Date.now() >= ms;
+};
 
 /**
  * Cash still owed at the door. Zero on a prepaid order, and zero again once a cash order has been

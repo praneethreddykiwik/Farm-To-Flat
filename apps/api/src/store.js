@@ -470,6 +470,90 @@ export function applyOrderAddition(orderId, lineInputs, { gatewayPaid = 0 } = {}
   });
 }
 
+/**
+ * Price taking items OFF an order before the cut-off (Rapture7 WP-2, row 13), without mutating it.
+ * `changes` is [{ productId, quantity }] where quantity is the NEW total for that product (0 = remove).
+ * Lines keep the unit price they were bought at; a reduced line is scaled, never re-priced. The coupon
+ * discount stays as it was, capped at the new subtotal.
+ */
+export function projectOrderRemoval(order, changes) {
+  const want = new Map((changes || []).map((c) => [c.productId, Math.max(0, Number(c.quantity))]));
+  const removed = [];
+  const items = [];
+  // Oldest lines are kept first, so a reduction comes off the most recently added quantity.
+  const remaining = new Map(want);
+  for (const l of order.items) {
+    if (!want.has(l.productId) || l.free) {
+      items.push(l);
+      continue;
+    }
+    const qty = Number(l.quantity);
+    const keep = Math.max(0, Math.min(qty, remaining.get(l.productId)));
+    remaining.set(l.productId, remaining.get(l.productId) - keep);
+    if (keep >= qty - 1e-9) {
+      items.push(l);
+      continue;
+    }
+    const unit = qty > 0 ? l.lineTotalPaise / qty : 0;
+    const unitCost = qty > 0 ? (l.lineCostPaise || 0) / qty : 0;
+    const keptPaise = Math.round(unit * keep);
+    removed.push({
+      productId: l.productId,
+      name: l.name,
+      quantity: (qty - keep).toFixed(3),
+      lineTotalPaise: l.lineTotalPaise - keptPaise,
+    });
+    if (keep > 1e-9)
+      items.push({
+        ...l,
+        quantity: keep.toFixed(3),
+        lineTotalPaise: keptPaise,
+        lineCostPaise: Math.round(unitCost * keep),
+      });
+  }
+  const subtotal = items.reduce((s, l) => s + l.lineTotalPaise, 0);
+  const cost = items.reduce((s, l) => s + (l.lineCostPaise || 0), 0);
+  const bill = priceBreakdown({
+    subtotalPaise: subtotal,
+    discountPaise: Math.min(order.couponDiscountPaise || 0, subtotal),
+    deliveryChargePaise: order.deliveryChargePaise ?? db.constants.deliveryChargePaise,
+    charges: db.constants.charges,
+    tax: db.constants.tax,
+  });
+  return {
+    removed,
+    items,
+    subtotalPaise: subtotal,
+    costPaise: cost,
+    bill,
+    deltaPaise: order.totalPaise - bill.totalPaise,
+  };
+}
+
+/** Commit a removal: move the order to the projected lines and totals, and record it. */
+export function applyOrderRemoval(orderId, changes, { refundedPaise = 0 } = {}) {
+  const base = db.orders.find((x) => x.id === orderId);
+  if (!base) return null;
+  const proj = projectOrderRemoval(base, changes);
+  if (!proj.removed.length) return clone(base);
+  return patchOrder(orderId, (ord) => {
+    ord.items = proj.items;
+    ord.subtotalPaise = proj.subtotalPaise;
+    ord.costPaise = proj.costPaise;
+    ord.couponDiscountPaise = Math.min(ord.couponDiscountPaise || 0, proj.subtotalPaise);
+    ord.chargeBreakdown = breakdownSnapshot(proj.bill);
+    ord.taxPaise = proj.bill.taxPaise;
+    ord.totalPaise = proj.bill.totalPaise;
+    (ord.removals ||= []).push({
+      at: new Date().toISOString(),
+      removedPaise: proj.deltaPaise,
+      refundedPaise,
+      lines: proj.removed,
+    });
+    ord.timeline.push({ status: ord.status, at: new Date().toISOString(), note: 'items removed' });
+  });
+}
+
 export const constants = () => clone(db.constants);
 export const rawProducts = () => db.products;
 

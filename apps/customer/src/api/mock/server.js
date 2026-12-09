@@ -589,6 +589,8 @@ function serialiseOrder(o) {
       ) && !o.cancelRequested,
     canRequestCancel: ['PACKING', 'OUT_FOR_DELIVERY'].includes(o.status) && !o.cancelRequested,
     canAddItems: o.status === 'CONFIRMED',
+    canRemoveItems: o.status === 'CONFIRMED',
+    editableUntil: null,
   };
 }
 
@@ -627,7 +629,7 @@ function notifyPlaced(o) {
   notify(
     'ORDER_PLACED',
     'Order placed 🌱',
-    `${o.orderNumber} is confirmed — we'll harvest it fresh. Tap to track your order.`,
+    `${o.orderNumber} is confirmed. Tap to track your order.`,
     { orderId: o.id, orderNumber: o.orderNumber, action: 'track' },
   );
 }
@@ -1179,6 +1181,34 @@ async function route(method, path, body, headers = {}) {
         description: `Add to ${o.orderNumber}`,
       },
     });
+  }
+  // WP-2: take items off before the cut-off (apps/api routes/customer-orders.js /remove-items).
+  // The mock keeps it to cash orders; the server also refunds wallet-paid ones.
+  if (method === 'POST' && /^\/orders\/[^/]+\/remove-items$/.test(p)) {
+    const o = state.orders.find((x) => x.id === p.split('/')[2]);
+    if (!o) return err(404, 'NOT_FOUND', 'Order not found');
+    if (o.status !== 'CONFIRMED')
+      return err(409, 'NOT_EDITABLE', 'This order is already being prepared and can’t be changed.');
+    const drop = new Set(
+      (body?.items || []).filter((l) => !(Number(l.quantity) > 0)).map((l) => l.productId),
+    );
+    const keep = o.items.filter((l) => !drop.has(l.productId));
+    if (!keep.length)
+      return err(422, 'WOULD_EMPTY', 'That would leave nothing in the order — cancel it instead.');
+    const delta = o.items
+      .filter((l) => drop.has(l.productId))
+      .reduce((sum, l) => sum + Number(l.lineTotalPaise), 0);
+    if (delta <= 0) return err(422, 'NOTHING_TO_REMOVE', 'Choose an item to remove.');
+    if (o.paymentMethod !== 'COD')
+      return err(
+        409,
+        'CANCEL_AND_REORDER',
+        'This order was paid online, so items can’t be taken off it. Cancel it and order again — both are free until the cut-off.',
+      );
+    o.items = keep;
+    o.subtotal -= delta;
+    o.total -= delta;
+    return ok({ order: serialiseOrder(o), removedPaise: money(delta), refundedPaise: '0' });
   }
   if (method === 'POST' && /^\/orders\/[^/]+\/cancel$/.test(p)) {
     const o = state.orders.find((x) => x.id === p.split('/')[2]);

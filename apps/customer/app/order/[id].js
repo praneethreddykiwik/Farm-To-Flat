@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, Image, ScrollView, Share, StyleSheet, View } from 'react-native';
+import { Alert, Image, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDispatch } from 'react-redux';
@@ -30,6 +30,7 @@ import { PaymentSimulator } from '../../src/components/PaymentSimulator';
 import {
   useCancelOrderMutation,
   useAddItemsToOrderMutation,
+  useRemoveItemsFromOrderMutation,
   useReportOrderIssueMutation,
   useGetOrderQuery,
   useGetCatalogQuery,
@@ -81,6 +82,7 @@ export default function OrderDetail() {
   const [reportIssue, { isLoading: reporting }] = useReportOrderIssueMutation();
   const [setCartItem] = useSetCartItemMutation();
   const [addItems, { isLoading: addingItems }] = useAddItemsToOrderMutation();
+  const [removeItems, { isLoading: removing }] = useRemoveItemsFromOrderMutation();
   const [verifyPayment] = useVerifyPaymentMutation();
   const catalog = useGetCatalogQuery();
   const customer = useSelector(selectCustomer);
@@ -307,6 +309,54 @@ export default function OrderDetail() {
     }
   };
 
+  // WP-2: "change until 9 PM" — the order's own cut-off, as the clock reads it.
+  const untilClock = order?.editableUntil
+    ? new Date(order.editableUntil)
+        .toLocaleTimeString('en-IN', {
+          hour: 'numeric',
+          minute: '2-digit',
+          timeZone: 'Asia/Kolkata',
+        })
+        .replace(':00', '')
+        .toUpperCase()
+    : null;
+
+  const confirmRemove = (it) => {
+    Alert.alert(
+      `Remove ${productLabel(it, lang)}?`,
+      'It comes off this order and the total goes down.',
+      [
+        { text: 'Keep it', style: 'cancel' },
+        {
+          text: 'Remove',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              const res = await removeItems({
+                id,
+                items: [{ productId: it.productId, quantity: 0 }],
+              }).unwrap();
+              const back = Number(res?.refundedPaise || 0);
+              dispatch(
+                showToast({
+                  title: 'Item removed',
+                  message:
+                    back > 0
+                      ? `₹${Math.round(back / 100)} is back in your Fooducia wallet.`
+                      : undefined,
+                  tone: 'success',
+                }),
+              );
+              refetch();
+            } catch (e) {
+              dispatch(showToast({ title: e?.message || 'Could not remove it', tone: 'error' }));
+            }
+          },
+        },
+      ],
+    );
+  };
+
   const confirmCancel = () => {
     // Two different things, split at the packing bench. Before it, cancelling is immediate. After
     // it the goods are already bagged, so this becomes a REQUEST someone answers — and the wording
@@ -315,7 +365,9 @@ export default function OrderDetail() {
     Alert.alert(
       isRequest ? 'Ask us to cancel this order?' : 'Cancel this order?',
       isRequest
-        ? 'Your order is already being packed, so our team has to approve this. Nothing is charged or refunded until they do — we’ll message you either way.'
+        ? order?.status === 'CONFIRMED'
+          ? 'Orders are fixed at the cut-off and the list has gone to the farms, so our team has to approve this. Nothing is charged or refunded until they do — we’ll message you either way.'
+          : 'Your order is already being packed, so our team has to approve this. Nothing is charged or refunded until they do — we’ll message you either way.'
         : 'Anything paid from your wallet is returned instantly. Gateway payments are refunded to the original method.',
       [
         { text: 'Keep order', style: 'cancel' },
@@ -460,7 +512,22 @@ export default function OrderDetail() {
                         </Small>
                       ) : null}
                     </View>
-                    <Money paise={it.lineTotalPaise} variant="bodyMedium" />
+                    <View style={{ alignItems: 'flex-end' }}>
+                      <Money paise={it.lineTotalPaise} variant="bodyMedium" />
+                      {order.canRemoveItems && order.items.length > 1 && !it.free ? (
+                        <Pressable
+                          onPress={() => confirmRemove(it)}
+                          disabled={removing}
+                          hitSlop={10}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Remove ${productLabel(it, lang)}`}
+                        >
+                          <Small color={colors.tomato} style={{ marginTop: 4 }}>
+                            Remove
+                          </Small>
+                        </Pressable>
+                      ) : null}
+                    </View>
                   </View>
                 ))}
                 <View style={{ paddingVertical: 12, gap: 6 }}>
@@ -527,7 +594,9 @@ export default function OrderDetail() {
                   icon={<Plus size={18} color={colors.ink} />}
                 />
                 <Small muted center style={{ marginTop: 8 }}>
-                  You can keep adding until this delivery window closes.
+                  {untilClock
+                    ? `You can add or remove items until ${untilClock} tonight.`
+                    : 'You can keep adding until this delivery window closes.'}
                 </Small>
               </Animated.View>
             ) : null}
@@ -545,8 +614,12 @@ export default function OrderDetail() {
                 />
                 <Small muted center style={{ marginTop: 8 }}>
                   {order.canCancel
-                    ? 'Free to cancel until we start packing your order.'
-                    : 'Already being packed — our team will review your request.'}
+                    ? untilClock
+                      ? `Free to cancel until ${untilClock}.`
+                      : 'Free to cancel until the cut-off.'
+                    : order.status === 'CONFIRMED'
+                      ? 'Past the cut-off — our team will review your request.'
+                      : 'Already being packed — our team will review your request.'}
                 </Small>
               </Animated.View>
             ) : order.cancelRequested && !['CANCELLED', 'DELIVERED'].includes(order.status) ? (

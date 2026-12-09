@@ -201,6 +201,13 @@ export default function Checkout() {
       ) || null,
     [windows.data, chosenSlot],
   );
+  // Rapture7 WP-2 (row 1): one window a day ("order by 9 PM, at your door 7 to 11 the next
+  // morning") means there is nothing to choose — the order goes to the next open morning, and the
+  // row is shown without a picker. A community given a second window gets the picker back.
+  const singleWindow = useMemo(
+    () => new Set((windows.data?.windows || []).map((w) => w.window)).size === 1,
+    [windows.data],
+  );
   // How many days a week this community actually delivers (distinct weekdays in the 14-day schedule)
   // — the sheet used to hard-code "three days a week", which was wrong for 4-day communities.
   const deliveryDayCount = useMemo(() => {
@@ -542,8 +549,12 @@ export default function Checkout() {
               ? windowHours(chosenSlot.window, chosenWindow, lang)
               : t('chooseDeliveryWindowSub', lang)
           }
-          onPress={() => windowSheet.current?.present()}
-          right={<Small color={colors.leafDeep}>{t('change', lang)}</Small>}
+          onPress={singleWindow && chosenSlot ? undefined : () => windowSheet.current?.present()}
+          right={
+            singleWindow && chosenSlot ? null : (
+              <Small color={colors.leafDeep}>{t('change', lang)}</Small>
+            )
+          }
           delay={60}
         />
 

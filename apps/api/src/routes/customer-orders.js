@@ -27,6 +27,8 @@ import {
   patchOrder,
   projectOrderAddition,
   applyOrderAddition,
+  applyOrderRemoval,
+  projectOrderRemoval,
 } from '../store.js';
 import {
   clearCart,
@@ -45,8 +47,8 @@ import {
   flushWallet,
   refundablePaymentsForOrder,
 } from '../customer-store.js';
-import { generateWindows } from '../lib/windows.js';
-import { cancelOrder, failUnpaidOrder } from '../lib/order-lifecycle.js';
+import { cutoffMsFor, generateWindows } from '../lib/windows.js';
+import { cancelOrder, failUnpaidOrder, refundedForOrder } from '../lib/order-lifecycle.js';
 import { notifyAdmins } from '../lib/staff-notify.js';
 import { emitNotification, COPY } from '../lib/notify.js';
 import { buildInvoicePdf, invoiceNumberOf } from '../lib/invoice.js';
@@ -629,6 +631,127 @@ customerOrdersRouter.post(
 );
 
 /**
+ * Is this order's window still before its cut-off (9 PM by default)? The same instant governs new
+ * orders, adding items, removing items and free cancellation (Rapture7 WP-2, rows 1 and 13).
+ */
+function beforeCutoff(order) {
+  const ms = cutoffMsFor(
+    getCommunity(order.address?.communityId),
+    order.deliveryDate,
+    order.window,
+  );
+  // A window the operator has since removed has no cut-off to hold the customer to: same as the app.
+  return ms == null || Date.now() < ms;
+}
+
+/**
+ * Take items OFF an order, or lower a quantity, before the cut-off (Rapture7 WP-2, row 13).
+ * Body: { items: [{ productId, quantity }] } where quantity is the NEW amount (0 = remove the item).
+ *
+ * Money, kept deliberately simple so nothing is paid back twice:
+ *   - Cash on delivery: the amount due at the door goes down. Nothing moves.
+ *   - Paid from the Fooducia wallet: the difference goes back to the wallet at once, as a REFUND
+ *     entry against the order — the same entry a later cancellation counts, so it is never repaid.
+ *   - Paid online (card / UPI): a part-refund to the card is not done here. If the wallet portion
+ *     cannot cover the difference the customer is told to cancel and order again — both free
+ *     until the cut-off.
+ * The basket must still meet the minimum; below it, cancelling is the way.
+ */
+const RemoveItemsBody = z.object({
+  items: z
+    .array(
+      z.object({
+        productId: z.string().min(1).max(60),
+        quantity: z.number().min(0).max(100000),
+      }),
+    )
+    .min(1)
+    .max(30),
+});
+customerOrdersRouter.post(
+  '/:id/remove-items',
+  validateBody(RemoveItemsBody),
+  asyncHandler(async (req, res) => {
+    const cid = req.customerId;
+    const order = getOrderForCustomer(req.params.id, cid);
+    if (!order) throw fail(404, 'NOT_FOUND', 'Order not found');
+    if (order.status !== 'CONFIRMED')
+      throw fail(409, 'NOT_EDITABLE', 'This order is already being prepared and can’t be changed.');
+    if (!beforeCutoff(order))
+      throw fail(
+        409,
+        'ORDER_CUTOFF_PASSED',
+        'Orders are fixed at the cut-off — items can’t be removed now.',
+      );
+    const proj = projectOrderRemoval(order, req.body.items);
+    if (proj.removed.length === 0 || proj.deltaPaise <= 0)
+      throw fail(422, 'NOTHING_TO_REMOVE', 'Choose an item to remove or a smaller amount.');
+    if (proj.items.filter((l) => !l.free).length === 0)
+      throw fail(
+        422,
+        'WOULD_EMPTY',
+        'That would leave nothing in the order — cancel it instead. It’s free until the cut-off.',
+      );
+    const min = Number(constants().minOrderValuePaise || 0);
+    if (min > 0 && proj.subtotalPaise < min)
+      throw fail(
+        422,
+        'BELOW_MINIMUM',
+        `That takes the order below the ₹${Math.round(min / 100)} minimum. Cancel it instead — it’s free until the cut-off.`,
+        { minOrderValuePaise: String(min) },
+      );
+
+    let refundedPaise = 0;
+    if (order.paymentMethod !== 'COD') {
+      const walletLeft = Math.max(
+        0,
+        Number(order.walletAppliedPaise || 0) - refundedForOrder(cid, order.orderNumber),
+      );
+      if (proj.deltaPaise > walletLeft)
+        throw fail(
+          409,
+          'CANCEL_AND_REORDER',
+          'This order was paid online, so items can’t be taken off it. Cancel it and order again — both are free until the cut-off.',
+        );
+      refundedPaise = proj.deltaPaise;
+    }
+    const updated = applyOrderRemoval(order.id, req.body.items, { refundedPaise });
+    if (refundedPaise > 0) {
+      ledgerPush(
+        cid,
+        'CREDIT',
+        refundedPaise,
+        'REFUND',
+        order.orderNumber,
+        `Items removed from ${order.orderNumber}`,
+        { idempotencyKey: `remove:${order.id}:${(updated.removals || []).length}` },
+      );
+      recordRefundReason({
+        order: updated,
+        kind: 'CUSTOMER_CANCEL',
+        reason: 'CUSTOMER_CANCELLED',
+        amountPaise: refundedPaise,
+        soft: true,
+      }).catch(() => {});
+    }
+    emitNotification(cid, {
+      type: 'ORDER_UPDATED',
+      title: 'Order changed',
+      body:
+        refundedPaise > 0
+          ? `${order.orderNumber}: ₹${Math.round(refundedPaise / 100)} back in your Fooducia wallet.`
+          : `${order.orderNumber}: new total ₹${Math.round(updated.totalPaise / 100)}.`,
+      data: { orderId: order.id, orderNumber: order.orderNumber, action: 'track' },
+    });
+    res.json({
+      order: linkOrderIssuePhotos(orderCustomer(updated), baseUrlOf(req)),
+      removedPaise: String(proj.deltaPaise),
+      refundedPaise: String(refundedPaise),
+    });
+  }),
+);
+
+/**
  * The order's invoice as a PDF (base64), built from the order's own stored snapshot. Available once
  * the order is confirmed (an order still awaiting payment has nothing to invoice yet). The app saves
  * the bytes to a file and shares / downloads them.
@@ -683,7 +806,10 @@ customerOrdersRouter.post(
       );
     // Packed or on the road: the goods exist and are allocated, so this becomes a request rather
     // than a cancellation. Idempotent — asking twice is the same as asking once.
-    if (existing.status === 'PACKING' || existing.status === 'OUT_FOR_DELIVERY') {
+    // WP-2 (row 13): free cancellation closes at the cut-off — after 9 PM the list has gone to the
+    // farms, so from then on, as once packing starts, it is a request an operator answers.
+    const afterCutoff = existing.status === 'CONFIRMED' && !beforeCutoff(existing);
+    if (existing.status === 'PACKING' || existing.status === 'OUT_FOR_DELIVERY' || afterCutoff) {
       if (existing.cancelRequested)
         return res.json({
           order: linkOrderIssuePhotos(orderCustomer(existing), baseUrlOf(req)),

@@ -241,6 +241,47 @@ adminCommunitiesRouter.patch(
   }),
 );
 
+/**
+ * Rapture7 WP-2 (row 1): the one delivery promise, applied to every community in one go —
+ * "order by 9 PM, at your door 7 to 11 the next morning, every day". Each community keeps its own
+ * name, towers and pin; only the schedule changes. The values can be adjusted (body), and each
+ * community can still be edited on its own afterwards.
+ */
+const StandardBody = z.object({
+  cutoff: clockTime.default('21:00'),
+  start: clockTime.default('07:00'),
+  end: clockTime.default('11:00'),
+  label: z.string().trim().min(1).max(30).default('Morning'),
+});
+adminCommunitiesRouter.post(
+  '/communities/apply-standard',
+  validateBody(StandardBody),
+  asyncHandler(async (req, res) => {
+    if (!(await recheckWindowsColumn()))
+      throw fail(
+        503,
+        'WINDOWS_NOT_PERSISTABLE',
+        'Delivery windows cannot be saved yet: the database is missing the windows column. Add it ' +
+          'with `ALTER TABLE "Community" ADD COLUMN IF NOT EXISTS "windows" JSONB NOT NULL ' +
+          "DEFAULT '[]'::jsonb`, then try again.",
+      );
+    const { cutoff, start, end, label } = req.body;
+    const windows = [{ key: 'MORNING', label, cutoff, start, end }];
+    const changed = [];
+    for (const c of listCommunities()) {
+      updateCommunity(c.id, { windows, deliveryDays: [0, 1, 2, 3, 4, 5, 6], orderLeadDays: 1 });
+      changed.push(c.id);
+    }
+    await recordAction({
+      staff: req.staff,
+      action: 'COMMUNITIES_STANDARD_SCHEDULE',
+      target: 'all',
+      details: { cutoff, start, end, communities: changed.length },
+    });
+    res.json({ changed: changed.length, communities: listCommunities().map(communityAdmin) });
+  }),
+);
+
 adminCommunitiesRouter.get(
   '/communities/:id/windows',
   asyncHandler(async (req, res) => {
