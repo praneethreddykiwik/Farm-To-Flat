@@ -712,6 +712,8 @@ export function MoreSettings() {
       </div>
       <div className="grid-2 grid-2--even">
         <CurrentSourceQuestion s={cur.data.settings} onSaved={cur.reload} />
+        {/* Customers' own words: kept from the View only login, like support tickets. */}
+        {viewOnlyNow() ? null : <CurrentSourceAnswers />}
       </div>
       {/* Build List row 5: the reasons asked whenever money or a replacement goes back. */}
       <RefundReasonsCard />
@@ -904,6 +906,72 @@ function SourceQuestion({ s, onSaved }) {
       flagOff={['Make it required', 'Optional']}
       note="The five built-in answers are translated into Hindi and Telugu in the app; a new answer shows as typed here."
     />
+  );
+}
+
+/**
+ * Every answer to "Where do you buy vegetables today?" so far: counts by answer, then the newest
+ * answers with what customers typed after "Somewhere else". Community and date only, no name or
+ * number; a customer's own answer is on their page in Customers.
+ */
+function CurrentSourceAnswers() {
+  const r = useResource('/admin/business/current-source/answers');
+  if (r.error) return <ErrorNote error={r.error} onRetry={r.reload} />;
+  if (!r.data) return <TableSkeleton rows={4} />;
+  const { total, counts, recent } = r.data;
+  return (
+    <Card
+      title={`Answers so far (${total})`}
+      hint="Newest first. “Somewhere else” shows what the customer typed, if they did. Their words are erased when they delete their account; the count stays."
+      action={
+        <button className="btn btn--ghost btn--sm" onClick={r.reload}>
+          Refresh
+        </button>
+      }
+    >
+      {!total ? (
+        <Empty>Nobody has answered yet.</Empty>
+      ) : (
+        <>
+          <div className="hstack" style={{ gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
+            {counts.map((c) => (
+              <span key={c.key} className="badge">
+                {c.key} · <span className="mono">{c.n}</span>
+              </span>
+            ))}
+          </div>
+          <div className="table-wrap" style={{ maxHeight: 360, overflow: 'auto' }}>
+            <table className="data">
+              <thead>
+                <tr>
+                  <th>When</th>
+                  <th>Community</th>
+                  <th>Answer</th>
+                </tr>
+              </thead>
+              <tbody>
+                {recent.map((x, i) => (
+                  <tr key={`${x.at}-${i}`}>
+                    <td className="mono" style={{ whiteSpace: 'nowrap' }}>
+                      {dateTime(x.at)}
+                    </td>
+                    <td>{x.community || '—'}</td>
+                    <td>
+                      {x.label}
+                      {x.otherText ? (
+                        <div className="muted" style={{ fontSize: 13 }}>
+                          “{x.otherText}”
+                        </div>
+                      ) : null}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </Card>
   );
 }
 

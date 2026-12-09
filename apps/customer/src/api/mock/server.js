@@ -862,6 +862,7 @@ async function route(method, path, body, headers = {}) {
     if (a !== null && !MOCK_CURRENT_SOURCE.some((o) => o.key === a))
       return err(422, 'VALIDATION', 'Please pick one of the answers shown.');
     if (!(state.onboarding.currentSource && a === null)) state.onboarding.currentSource = a;
+    if (a === 'OTHER') state.onboarding.currentSourceText = body?.otherText || null;
     return ok({ ok: true, ask: false, answer: state.onboarding.currentSource || null });
   }
   // Reusable bags with this household (Build List row 4; mirrors routes/me.js GET /me/bags). The

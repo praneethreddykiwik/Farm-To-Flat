@@ -1,13 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import {
-  Keyboard,
-  KeyboardAvoidingView,
-  Platform,
-  StyleSheet,
-  TextInput,
-  View,
-} from 'react-native';
+import { Keyboard, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDispatch, useSelector } from 'react-redux';
 import Animated, {
   FadeInDown,
@@ -21,6 +15,7 @@ import { ArrowLeft } from 'lucide-react-native';
 import { Body, Button, Display, Glass, Pressy, Screen, Small, Text } from '../../src/ui';
 import { colors, fonts, radius } from '../../src/theme';
 import { useRequestOtpMutation, useVerifyOtpMutation } from '../../src/api/api';
+import { useKeyboardHeight } from '../../src/hooks/useKeyboardHeight';
 import { signupConsent } from '../../src/lib/consent';
 import { selectAuth, signedIn } from '../../src/features/auth/authSlice';
 import { saveRefreshToken } from '../../src/features/auth/secure';
@@ -136,11 +131,19 @@ export default function OtpScreen() {
 
   const digits = Array.from({ length: LEN }, (_, i) => code[i] || '');
 
+  // Lift the content above the keypad ourselves. React Native's KeyboardAvoidingView measured
+  // this screen while the keypad was already opening (autoFocus) and on iPhones left the bottom
+  // line under it. A tap on any empty space puts the number pad away (it has no key for that).
+  const kb = useKeyboardHeight();
+  const insets = useSafeAreaInsets();
+  const lift = Platform.OS === 'ios' && kb > 0 ? Math.max(0, kb - insets.bottom) + 12 : 0;
+
   return (
     <Screen edges={['top', 'bottom']}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={{ flex: 1 }}
+      <Pressable
+        onPress={Keyboard.dismiss}
+        accessible={false}
+        style={{ flex: 1, paddingBottom: lift }}
       >
         <Pressy
           onPress={() => router.back()}
@@ -179,16 +182,15 @@ export default function OtpScreen() {
               {digits.map((d, i) => {
                 const active = i === code.length;
                 return (
-                  <Glass
+                  // Solid white, not glass: see-through boxes took on the colour of whatever
+                  // blob sat behind each one, so the row looked uneven on an iPhone.
+                  <View
                     key={i}
-                    radius={radius.md}
-                    elevated={active}
-                    style={styles.boxWrap}
-                    innerStyle={[styles.box, active && styles.boxActive, error && styles.boxError]}
+                    style={[styles.box, active && styles.boxActive, error && styles.boxError]}
                   >
                     {d ? <Text style={styles.digit}>{d}</Text> : null}
                     {active && !d ? <Animated.View style={[styles.caret, blinkStyle]} /> : null}
-                  </Glass>
+                  </View>
                 );
               })}
             </Animated.View>
@@ -241,7 +243,7 @@ export default function OtpScreen() {
             )}
           </View>
         </Animated.View>
-      </KeyboardAvoidingView>
+      </Pressable>
     </Screen>
   );
 }
@@ -251,10 +253,23 @@ const styles = StyleSheet.create({
   backInner: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   boxRow: { position: 'relative' },
   boxes: { flexDirection: 'row', gap: 8 },
-  boxWrap: { flex: 1 },
-  box: { height: 60, alignItems: 'center', justifyContent: 'center' },
-  boxActive: { borderWidth: 1.5, borderColor: colors.leaf },
-  boxError: { borderWidth: 1.5, borderColor: colors.tomato },
+  box: {
+    flex: 1,
+    height: 60,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radius.md,
+    backgroundColor: '#fff',
+    borderWidth: 1.5,
+    borderColor: colors.hairline,
+    shadowColor: '#0B1510',
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 1,
+  },
+  boxActive: { borderColor: colors.leaf },
+  boxError: { borderColor: colors.tomato },
   digit: { fontFamily: fonts.mono, fontSize: 24, color: colors.ink },
   // Absolutely centered so it lines up exactly regardless of sibling text — the box's own
   // alignItems/justifyContent only centers a single child reliably, not a conditional pair.

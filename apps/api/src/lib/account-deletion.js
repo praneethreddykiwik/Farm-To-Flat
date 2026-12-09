@@ -18,6 +18,7 @@
  * honoured IMMEDIATELY instead — the stricter outcome, never the weaker one.
  */
 import { forgetExitNotes } from './exit-reasons.js';
+import { forgetCurrentSourceText } from './current-source.js';
 import { listOrdersForCustomer } from '../store.js';
 import { deleteCustomerAccount, getCustomer, logout } from '../customer-store.js';
 import { getOps, listOps, putOps, putOpsSoft, removeOps, opsReady } from '../ops-store.js';
@@ -119,6 +120,8 @@ export async function eraseAccountNow(cid) {
     if (getOps('mealPlan', cid)) await removeOps('mealPlan', cid);
     // Why they left stays as a count; what they wrote about it does not outlive the account.
     forgetExitNotes(cid);
+    // Same for where they buy vegetables: the answer stays as a count, their own words go.
+    await forgetCurrentSourceText(cid);
     for (const e of listOps('event').filter((x) => x.customerId === cid))
       putOpsSoft('event', e.id, { ...e, customerId: null });
   } catch (e) {

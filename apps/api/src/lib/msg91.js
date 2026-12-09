@@ -87,6 +87,77 @@ export function channelStatus() {
       delivery: WA_TEMPLATE_DELIVERY || null,
       complaint: WA_TEMPLATE_COMPLAINT || null,
     },
+    // Every WhatsApp message to customers, in the order a customer meets them: the template name
+    // each one is sent with, or null when that message is not set up (then it simply is not sent;
+    // the in-app notification and push still are). Names only, never the auth key.
+    messages: [
+      {
+        key: 'placed',
+        label: 'Order placed',
+        env: 'MSG91_WA_TEMPLATE_PLACED',
+        template: placedTemplate,
+      },
+      {
+        key: 'packed',
+        label: 'Order packed',
+        env: 'MSG91_WA_TEMPLATE_PACKED',
+        template: packedTemplate,
+      },
+      {
+        key: 'delivery',
+        label: 'Out for delivery',
+        env: 'MSG91_WA_TEMPLATE_DELIVERY',
+        template: WA_TEMPLATE_DELIVERY || null,
+      },
+      {
+        key: 'delivered',
+        label: 'Delivered',
+        env: 'MSG91_WA_TEMPLATE_DELIVERED',
+        template: deliveredTemplate,
+      },
+      {
+        key: 'cancelRequested',
+        label: 'Cancellation requested',
+        env: 'MSG91_WA_TEMPLATE_CANCEL_REQUESTED',
+        template: cancelRequestedTemplate,
+      },
+      {
+        key: 'cancelled',
+        label: 'Order cancelled',
+        env: 'MSG91_WA_TEMPLATE_CANCELLED',
+        template: cancelledTemplate,
+      },
+      {
+        key: 'refund',
+        label: 'Refund on its way',
+        env: 'MSG91_WA_TEMPLATE_REFUND',
+        template: refundTemplate,
+      },
+      {
+        key: 'complaint',
+        label: 'Reply to a complaint',
+        env: 'MSG91_WA_TEMPLATE_COMPLAINT',
+        template: WA_TEMPLATE_COMPLAINT || null,
+      },
+      {
+        key: 'feedback',
+        label: 'How was your order?',
+        env: 'MSG91_WA_TEMPLATE_FEEDBACK',
+        template: feedbackTemplate,
+      },
+      {
+        key: 'cutoffReminder',
+        label: 'Cut-off reminder (opted-in only)',
+        env: 'MSG91_WA_TEMPLATE_CUTOFF_REMINDER',
+        template: cutoffReminderTemplate,
+      },
+      {
+        key: 'winBack',
+        label: 'Win-back, day 14 (opted-in only)',
+        env: 'MSG91_WA_TEMPLATE_WIN_BACK',
+        template: winBackTemplate,
+      },
+    ],
     // Off in the test env on purpose, so the suite never reaches the network.
     suppressedByTestEnv: IS_TEST,
   };
