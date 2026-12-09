@@ -61,6 +61,9 @@ export function toProductQty(product, amount) {
 export function defaultQty(product, household) {
   const forFamily = household ? mealQuantity(product, household) : null;
   if (forFamily) return forFamily;
+  // Herbs and aromatics (ginger, garlic, chillies, coriander…): a little, whatever the family size.
+  if ((product?.categoryId || product?.category) === 'cat_herb')
+    return roundToStep(product, stepOf(product));
   if (product?.unit === 'KG') return roundToStep(product, 0.5);
   return roundToStep(product, stepOf(product));
 }

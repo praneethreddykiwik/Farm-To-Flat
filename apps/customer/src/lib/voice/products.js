@@ -106,7 +106,27 @@ export function buildProductIndex(products) {
  * @param {number} start
  * @returns {{ product: any, len: number, score: number } | null}
  */
+/**
+ * Results per index for a window of heard words. The recogniser resends the whole sentence many
+ * times a second, so the same windows come back again and again; matching each one once keeps a
+ * long sentence as quick to read as a short one (on a phone the uncached search took most of a
+ * second per partial sentence once it ran to forty words, and the app stopped responding).
+ * @type {WeakMap<object, Map<string, any>>}
+ */
+const SEEN = new WeakMap();
+
 export function productAt(index, words, start) {
+  let cache = SEEN.get(index);
+  if (!cache) SEEN.set(index, (cache = new Map()));
+  const window = words.slice(start, start + MAX_WORDS).join(' ');
+  if (cache.has(window)) return cache.get(window);
+  const found = findProductAt(index, words, start);
+  if (cache.size > 5000) cache.clear();
+  cache.set(window, found);
+  return found;
+}
+
+function findProductAt(index, words, start) {
   let best = null;
   for (let len = Math.min(MAX_WORDS, words.length - start); len >= 1; len--) {
     const span = words.slice(start, start + len);

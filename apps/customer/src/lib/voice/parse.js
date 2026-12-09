@@ -87,8 +87,23 @@ function sameWord(heardKey, key) {
   return key.length >= 5 && likeness(heardKey, key) >= 0.75;
 }
 
+/** Longest phrase in the table, in words. */
+const MAX_PHRASE = () => phraseTable()[0]?.words.length || 1;
+/** Same idea as the product cache: each window of heard sounds is looked up once. */
+const PHRASES_SEEN = new Map();
+
 /** The phrases (all of them that fit, longest first) starting at `i`. */
 function phrasesAt(words, keys, i) {
+  const window = keys.slice(i, i + MAX_PHRASE()).join(' ');
+  const hit = PHRASES_SEEN.get(window);
+  if (hit) return hit;
+  const found = findPhrasesAt(words, keys, i);
+  if (PHRASES_SEEN.size > 5000) PHRASES_SEEN.clear();
+  PHRASES_SEEN.set(window, found);
+  return found;
+}
+
+function findPhrasesAt(words, keys, i) {
   const out = [];
   for (const p of phraseTable()) {
     if (i + p.words.length > words.length) continue;
@@ -138,6 +153,13 @@ export function tag(transcript, index) {
       i += long.words.length;
       continue;
     }
+    // The recogniser often writes "add" as "at" or "ad" ("at 2 kg of tomato"). Decided below,
+    // once the next word is known; it is never the Hindi "aath" (eight), which sounds alike.
+    if (AT_WORDS.has(w)) {
+      tags.push({ t: 'AT', words: [w] });
+      i += 1;
+      continue;
+    }
     if (/^\d+(\.\d+)?$/.test(w)) {
       tags.push({ t: 'NUM', v: Number(w), words: [w] });
       i += 1;
@@ -171,16 +193,30 @@ export function tag(transcript, index) {
     if (!FILLERS.has(w)) tags.push({ t: 'WORD', words: [w] });
     i += 1;
   }
+  // "at"/"ad": "add" when an amount or a product follows, else nothing.
+  for (let k = 0; k < tags.length; k++) {
+    if (tags[k].t !== 'AT') continue;
+    const next = tags[k + 1]?.t;
+    tags[k] = ['NUM', 'AMB', 'UNIT', 'FRACTION', 'PRODUCT', 'SAWA'].includes(next)
+      ? { t: 'VERB', v: 'ADD', words: tags[k].words }
+      : { t: 'FILLER', words: tags[k].words };
+  }
   // Ambiguous number words: a number before an amount word or a product, else what they also mean.
   for (let k = 0; k < tags.length; k++) {
     if (tags[k].t !== 'AMB') continue;
     const next = tags[k + 1]?.t;
     const w = tags[k].words[0];
+    const isTo = TO_WORDS.has(w);
     if (
-      ['UNIT', 'PRODUCT', 'FRACTION', 'PEOPLE'].includes(next) ||
-      (next === 'NUM' && tags[k + 1].hundred)
+      ['UNIT', 'PRODUCT', 'PEOPLE'].includes(next) ||
+      // "to half kilo" is "to ½ kg", not 2½; "a half" and "one and a half" are numbers.
+      (next === 'FRACTION' && !isTo) ||
+      (next === 'NUM' && tags[k + 1].hundred && !isTo)
     ) {
       tags[k] = { t: 'NUM', v: tags[k].v, words: tags[k].words };
+    } else if (isTo) {
+      // "decrease tomato to 2 kg": the amount is where it should end up, not how much to change.
+      tags[k] = { t: 'TO', words: tags[k].words };
     } else if (w === 'do' && k > 0) {
       tags[k] = { t: 'VERB', v: 'ADD', words: tags[k].words }; // Hindi "tamatar do" = give tomatoes
     } else {
@@ -254,6 +290,22 @@ export function joinAmounts(tags) {
  * @typedef {{ type: string, [key: string]: any }} Intent
  */
 
+const AT_WORDS = new Set(['at', 'ad']);
+const TO_WORDS = new Set(['to', 'too']);
+/** "make IT 2 kg", "increase THAT by 1 kg": the product last spoken about. */
+const REF_WORDS = new Set([
+  'it',
+  'that',
+  'this',
+  'them',
+  'same',
+  'those',
+  'usko',
+  'isko',
+  'adi',
+  'danni',
+]);
+
 /** Telugu "inka" (and "inko") is "more" — but also "and then", between two finished requests. */
 const ALSO_KEYS = new Set(['inka', 'inko'].map(soundKey));
 /** Joiners that also mean "more" when nothing comes before them. */
@@ -277,6 +329,14 @@ function alsoAsJoiner(tags) {
       MORE_JOINERS.has(soundKey(x.words[0]))
     )
       return { t: 'VERB', v: 'MORE', words: x.words };
+    // "tomato plus 2 kg": "plus" before an amount, with no product after it, is "more".
+    if (x.t === 'JOIN' && x.words.length === 1 && x.words[0] === 'plus' && seenProduct) {
+      let productAfter = false;
+      for (let k = i + 1; k < tags.length && tags[k].t !== 'JOIN'; k++)
+        if (tags[k].t === 'PRODUCT') productAfter = true;
+      if (tags[i + 1]?.t === 'AMOUNT' && !productAfter)
+        return { t: 'VERB', v: 'MORE', words: x.words };
+    }
     if (x.t !== 'VERB' || x.v !== 'MORE' || x.words.length !== 1) return x;
     if (!ALSO_KEYS.has(soundKey(x.words[0]))) return x;
     const prev = tags[i - 1];
@@ -387,6 +447,28 @@ function requestOf(part) {
 
   if (!product) {
     const words = part.filter((x) => x.t === 'WORD').flatMap((x) => x.words);
+    const verbTag = first(part, 'VERB');
+    const amount = first(part, 'AMOUNT')?.v || null;
+    const named = words.filter((w) => !REF_WORDS.has(w));
+    const refers = words.length > named.length;
+    // "make it 3 kg", "increase by 1 kg", "reduce that", "double it": the product last spoken about
+    // (the session knows which). A bare "add 2 kg" still waits for its product.
+    if (
+      !named.length &&
+      verbTag &&
+      (refers ||
+        (['MORE', 'LESS', 'SET', 'DOUBLE'].includes(verbTag.v) &&
+          (amount || refers || verbTag.v !== 'SET')))
+    ) {
+      let op = verbTag.v;
+      if (amount && has(part, 'TO') && op !== 'SET') op = 'SET';
+      return {
+        intent: { type: 'cart', op, product: null, ref: true, amount, people: null },
+        verb: op,
+        verbFirst: true,
+        bare: false,
+      };
+    }
     return {
       intent: { type: 'unknown', words },
       verb: first(part, 'VERB')?.v || null,
@@ -401,6 +483,11 @@ function requestOf(part) {
   const amount = first(part, 'AMOUNT')?.v || null;
   const people = first(part, 'PEOPLE_N')?.v ?? null;
   let op = verb || (amount || people ? 'SET' : 'ENSURE');
+  // "decrease tomato to 2 kg", "increase onion to 3 kg": a target, not a change.
+  if (amount && verb && verb !== 'SET') {
+    const to = part.findIndex((x) => x.t === 'TO');
+    if (to >= 0 && to < part.indexOf(first(part, 'AMOUNT'))) op = 'SET';
+  }
   // "make it 2 kg" without a number is just "have some".
   if (op === 'SET' && !amount && !people) op = 'ENSURE';
   return {
@@ -476,7 +563,7 @@ export function signature(intent) {
   if (!intent) return '';
   if (intent.type === 'cart') {
     const a = intent.amount ? `${intent.amount.value}${intent.amount.unit || ''}` : '';
-    return `cart:${intent.op}:${intent.product.id}:${a}:${intent.people ?? ''}`;
+    return `cart:${intent.op}:${intent.product ? intent.product.id : 'it'}:${a}:${intent.people ?? ''}`;
   }
   if (intent.type === 'command') return `cmd:${intent.command}`;
   if (intent.type === 'navigate') return `nav:${intent.screen}`;

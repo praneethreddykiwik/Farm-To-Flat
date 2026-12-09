@@ -20,6 +20,15 @@
  *
  * "Undo" takes back the last basket change, even one from an earlier sentence.
  *
+ * A "final" sentence is not trusted to be over. Since iOS 18 the phone's recogniser marks a result
+ * final at every short pause yet goes on sending the same sentence, longer. Forgetting the sentence
+ * at each of those (as this once did) made every later partial do the whole sentence again: "10 kg
+ * of okra" became 20, 30… 80 kg, and the flood of basket writes froze the app. So a sentence stays
+ * open while what is heard still starts the same way, and is closed only when a new one begins,
+ * when listening ends, or when the panel says so (commit).
+ *
+ * "it" ("make it 2 kg", "increase that by 1 kg", "double it") is the product last spoken about.
+ *
  * Pure apart from what `exec` does; the screen supplies `exec`.
  */
 import { actionable, parse, signature } from './parse';
@@ -48,12 +57,56 @@ import { defaultQty, peopleQty, roundToStep, stepOf, toProductQty } from './quan
 
 const EARLY = (intent) => intent.type === 'cart';
 
+/** Words of a transcript, for telling one sentence from the next. */
+const wordsOf = (text) =>
+  String(text || '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .split(/\s+/)
+    .filter(Boolean);
+
 /**
- * @param {{ index: any, exec: Exec, household?: any, searchUnknown?: boolean }} opts
+ * Is `next` the same sentence as `prev`, heard again (longer, or with a word or two rewritten)?
+ * A new sentence starts differently.
+ */
+export function sameSentence(prev, next) {
+  if (!prev.length || !next.length) return false;
+  const n = Math.min(prev.length, next.length);
+  // A much shorter transcript is a new sentence, even if it happens to start the same way.
+  if (next.length < prev.length - 2) return false;
+  let differ = 0;
+  for (let k = 0; k < n; k++) if (prev[k] !== next[k]) differ += 1;
+  if (prev[0] !== next[0] && n <= 3) return false;
+  return differ <= Math.max(0, Math.floor(n / 4));
+}
+
+/**
+ * @param {{ index: any, exec: Exec, household?: any, searchUnknown?: boolean, now?: () => number }} opts
+ *   index, exec and household may each be given as a function returning the current one, so the
+ *   panel can keep one session while the catalogue or the family/just-me choice changes; a new
+ *   session in mid-sentence would do the whole sentence again.
  *   searchUnknown: a word on its own that is not in the shop opens search (default). The voice panel
  *   turns it off and lists such words apart instead.
  */
-export function createVoiceSession({ index, exec, household = null, searchUnknown = true }) {
+/** A rewrite this soon after a final is the recogniser correcting itself. */
+const ECHO_MS = 1500;
+
+export function createVoiceSession({
+  index: indexOf,
+  exec: execOf,
+  household: householdOf = null,
+  searchUnknown = true,
+  now = () => Date.now(),
+}) {
+  const current = (x) => (typeof x === 'function' ? x() : x);
+  const exec = /** @type {Exec} */ (new Proxy({}, { get: (_t, key) => current(execOf)?.[key] }));
+  const getHousehold = () => current(householdOf);
+  /** The words of the sentence `live` belongs to. */
+  let liveWords = /** @type {string[]} */ ([]);
+  /** Words of sentences already finished, in case they are sent again ahead of a new one. */
+  let doneWords = /** @type {string[]} */ ([]);
+  /** When the sentence in hand was last reported final (0: not since it began). */
+  let finalAt = 0;
   /** Basket changes from earlier sentences, oldest first, for "undo". @type {Effect[]} */
   let history = [];
   /** What this sentence has done so far, one per request. @type {Effect[]} */
@@ -87,8 +140,18 @@ export function createVoiceSession({ index, exec, household = null, searchUnknow
   };
 
   /** @returns {Effect} */
+  /** The product last spoken about: earlier in this sentence, else the last change before it. */
+  function lastProduct() {
+    for (let k = live.length - 1; k >= 0; k--) if (live[k].product) return live[k].product;
+    for (let k = history.length - 1; k >= 0; k--) if (history[k].product) return history[k].product;
+    for (let k = shown.length - 1; k >= 0; k--) if (shown[k].product) return shown[k].product;
+    return null;
+  }
+
   function cartEffect(intent, sig) {
-    const { product, op } = intent;
+    const { op } = intent;
+    const product = intent.product || lastProduct();
+    if (!product) return { sig, kind: 'notUnderstood', words: [], at: ++seq };
     const cur = exec.getQty(product.id) || 0;
     // Not harvested today: nothing can be added, so say so rather than try and fail.
     const soldOut = !!product.availability && product.availability !== 'AVAILABLE';
@@ -102,17 +165,23 @@ export function createVoiceSession({ index, exec, household = null, searchUnknow
         : 0;
     switch (op) {
       case 'SET':
-        return setTo(product, said || defaultQty(product, household), sig);
+        return setTo(product, said || defaultQty(product, getHousehold()), sig);
       case 'ADD':
         return setTo(
           product,
-          roundToStep(product, cur + (said || (cur > 0 ? step : defaultQty(product, household)))),
+          roundToStep(
+            product,
+            cur + (said || (cur > 0 ? step : defaultQty(product, getHousehold()))),
+          ),
           sig,
         );
       case 'MORE':
         return setTo(
           product,
-          roundToStep(product, cur + (said || (cur > 0 ? step : defaultQty(product, household)))),
+          roundToStep(
+            product,
+            cur + (said || (cur > 0 ? step : defaultQty(product, getHousehold()))),
+          ),
           sig,
         );
       case 'LESS':
@@ -123,11 +192,17 @@ export function createVoiceSession({ index, exec, household = null, searchUnknow
         );
       case 'REMOVE':
         return setTo(product, said && said < cur ? roundToStep(product, cur - said) : 0, sig);
+      case 'DOUBLE':
+        return setTo(
+          product,
+          roundToStep(product, cur > 0 ? cur * 2 : defaultQty(product, getHousehold()) * 2),
+          sig,
+        );
       case 'ENSURE':
       default:
         return cur > 0
           ? { sig, kind: 'unchanged', product, before: cur, after: cur, at: ++seq }
-          : setTo(product, defaultQty(product, household), sig);
+          : setTo(product, defaultQty(product, getHousehold()), sig);
     }
   }
 
@@ -213,9 +288,25 @@ export function createVoiceSession({ index, exec, household = null, searchUnknow
    */
   function update(transcript, { final = false, settled = false } = {}) {
     const all = final || settled;
+    transcript = afterDone(transcript);
+    const words = wordsOf(transcript);
+    // Until a final, every transcript is the same sentence, however it was rewritten. After one, it
+    // is the same sentence only if it goes on from it (more words), or repeats it straight away.
+    if (finalAt && liveWords.length) {
+      const identical = words.join(' ') === liveWords.join(' ');
+      const longer = words.length > liveWords.length;
+      const soon = now() - finalAt < ECHO_MS;
+      // Word for word the same: the phone repeating itself (it re-sends the last sentence when it
+      // stops listening, seconds later). Longer: the sentence went on. A rewrite of the same length:
+      // a correction if it comes straight away, else a new request that sounds alike.
+      const same = identical || (sameSentence(liveWords, words) && (longer || soon));
+      if (!same) commit();
+    }
+    liveWords = words;
+    if (final) finalAt = now();
     // While talking, a half-said request ("…and 2") holds its place so the one before it counts as
     // finished; once the sentence is over, it is dropped.
-    const parsed = parse(transcript, index);
+    const parsed = parse(transcript, current(indexOf));
     const intents = all ? actionable(parsed) : parsed;
     if (intents.length === 1 && intents[0].type === 'unknown')
       intents[0] = { ...intents[0], alone: true };
@@ -238,14 +329,66 @@ export function createVoiceSession({ index, exec, household = null, searchUnknow
       live.push(effect);
       shown.push(effect);
     }
-    if (final) commit();
     return snapshot(intents);
   }
 
+  /**
+   * What is left of a transcript once the words already finished with are taken off its front.
+   * A recogniser that keeps going after a pause, or a text field that was not cleared, sends the
+   * finished sentence again with the new one after it; only the new one is to be done.
+   */
+  function afterDone(transcript) {
+    if (!doneWords.length) return transcript;
+    const tokens = String(transcript || '')
+      .trim()
+      .split(/\s+/);
+    const keys = tokens.map((t) => wordsOf(t).join(' '));
+    let i = 0; // token index
+    let k = 0; // done-word index
+    while (k < doneWords.length && i < keys.length) {
+      if (!keys[i]) {
+        i += 1;
+        continue;
+      }
+      // One token may hold several finished words run together ("Ladyfingerincrease").
+      for (const part of keys[i].split(' ')) {
+        let left = part;
+        while (left && k < doneWords.length && left.startsWith(doneWords[k])) {
+          left = left.slice(doneWords[k].length);
+          k += 1;
+        }
+        if (!left) continue;
+        if (k < doneWords.length) {
+          // Not the finished sentence after all: a new one. Forget the old one.
+          doneWords = [];
+          return transcript;
+        }
+        // The finished words end inside this token; what follows them is new.
+        const tail = tokens[i].slice(Math.max(0, tokens[i].length - left.length));
+        return [tail, ...tokens.slice(i + 1)].join(' ').trim();
+      }
+      i += 1;
+    }
+    const rest = tokens.slice(i).join(' ').trim();
+    if (k < doneWords.length || !rest) {
+      // The finished sentence again with nothing after it, or less of it: said again, on purpose.
+      doneWords = [];
+      return transcript;
+    }
+    return rest;
+  }
+
   /** The sentence is over: what it did becomes history (for undo), and the next starts fresh. */
-  function commit() {
+  /**
+   * @param {{ fresh?: boolean }} [opts] fresh: what comes next is a new transcript from scratch (the
+   *   recogniser started a new run), so nothing finished will be sent again ahead of it.
+   */
+  function commit({ fresh = false } = {}) {
+    doneWords = fresh ? [] : [...doneWords, ...liveWords];
     history = [...history, ...live.filter((e) => e.undo)].slice(-50);
     live = [];
+    liveWords = [];
+    finalAt = 0;
   }
 
   /** Undo by tapping a line on screen. */
