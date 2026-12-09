@@ -25,23 +25,27 @@ import { openVoice, useVoiceOpen } from '../lib/voice/listen';
 /** Bar heights as a share of the mark, left to right. */
 const BARS = [0.42, 0.74, 1, 0.86, 0.66];
 
+/**
+ * Each bar breathes on its own slow rhythm, always — the mark is alive even at rest. While the
+ * panel listens the same bars move quicker and deeper. With "reduce motion" on they stand still.
+ */
 function Bar({ height, width, color, active, index }) {
   const s = useSharedValue(1);
   const still = useReducedMotion();
   useEffect(() => {
-    if (active && !still) {
-      s.value = withDelay(
-        index * 90,
-        withRepeat(
-          withTiming(0.45, { duration: 380, easing: Easing.inOut(Easing.quad) }),
-          -1,
-          true,
-        ),
-      );
-    } else {
-      cancelAnimation(s);
+    cancelAnimation(s);
+    if (still) {
       s.value = withTiming(1, { duration: 160 });
+      return;
     }
+    // Idle: 1.4–2.1 s a breath, never all in step. Listening: about 0.4 s, deeper.
+    const duration = active ? 360 + index * 40 : 1400 + ((index * 170) % 700);
+    const low = active ? 0.4 : 0.62 + (index % 2) * 0.08;
+    s.value = withDelay(
+      index * (active ? 70 : 220),
+      withRepeat(withTiming(low, { duration, easing: Easing.inOut(Easing.sin) }), -1, true),
+    );
+    return () => cancelAnimation(s);
   }, [active, still, index, s]);
   const style = useAnimatedStyle(() => ({ transform: [{ scaleY: s.value }] }));
   return (

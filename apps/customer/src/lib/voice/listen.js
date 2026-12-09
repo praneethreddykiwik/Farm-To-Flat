@@ -54,16 +54,25 @@ export function useVoiceOpen() {
 // ---------------------------------------------------------------- listening
 
 /**
- * @param {{ lang: string, words?: string[], onHeard: (text: string, final: boolean) => void }} opts
+ * @param {{ lang: string, words?: string[], onHeard: (text: string, final: boolean) => void, onLevel?: (level: number) => void }} opts
  *   words: names the recogniser should expect (product names and aliases)
+ *   onLevel: how loud the voice is, 0 (silence) to 1, about ten times a second while listening
  */
-export function useListener({ lang, words = [], onHeard }) {
+export function useListener({ lang, words = [], onHeard, onLevel }) {
   const [listening, setListening] = useState(false);
   const [error, setError] = useState(/** @type {string|null} */ (null));
   const cb = useRef(onHeard);
+  const levelCb = useRef(onLevel);
   useEffect(() => {
     cb.current = onHeard;
-  }, [onHeard]);
+    levelCb.current = onLevel;
+  }, [onHeard, onLevel]);
+
+  // The recogniser reports -2 (nothing) to 10 (loud); below 0 is inaudible.
+  useEvent('volumechange', (e) => {
+    const v = Number(e?.value);
+    if (Number.isFinite(v)) levelCb.current?.(Math.max(0, Math.min(1, v / 10)));
+  });
 
   useEvent('result', (e) => {
     const text = e?.results?.[0]?.transcript ?? '';
@@ -73,7 +82,10 @@ export function useListener({ lang, words = [], onHeard }) {
     if (e?.error && e.error !== 'no-speech' && e.error !== 'aborted') setError(e.error);
     setListening(false);
   });
-  useEvent('end', () => setListening(false));
+  useEvent('end', () => {
+    setListening(false);
+    levelCb.current?.(0);
+  });
   useEvent('start', () => setListening(true));
 
   const start = useCallback(async () => {
@@ -91,8 +103,11 @@ export function useListener({ lang, words = [], onHeard }) {
       lang: RECOGNISER_LANG[lang] || 'en-IN',
       interimResults: true,
       continuous: true,
-      // On the phone where it can, so what is said stays on the phone.
+      // Not forced on-device: Telugu and Hindi are not on-device on most phones, so the phone may
+      // send the audio to Apple or Google to transcribe — the same as the voice search already live.
       requiresOnDeviceRecognition: false,
+      // The voice level, for the moving rings on the mic.
+      volumeChangeEventOptions: { enabled: true, intervalMillis: 100 },
       addsPunctuation: false,
       // iOS takes up to 100 hints; the produce names it would otherwise mishear.
       contextualStrings: words.slice(0, 100),

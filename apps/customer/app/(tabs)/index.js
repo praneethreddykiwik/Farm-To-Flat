@@ -152,7 +152,7 @@ export default function Home() {
             onLensResult={setLens}
             style={styles.searchField}
           />
-          {voiceSupported ? <VoiceOrb size={52} /> : null}
+          {voiceSupported ? <VoiceOrb size={50} /> : null}
         </View>
       </Animated.View>
       {/* The three languages we serve, drifting past. It is the cue that a Telugu or Hindi reader
@@ -261,7 +261,7 @@ export default function Home() {
               onLensResult={setLens}
             />
           </Glass>
-          {voiceSupported ? <VoiceOrb size={52} /> : null}
+          {voiceSupported ? <VoiceOrb size={50} /> : null}
         </View>
       </Animated.View>
       <CartBar />
@@ -281,10 +281,12 @@ export default function Home() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.canvas },
-  search: { marginHorizontal: GUTTER, marginTop: 18, marginBottom: 16 },
-  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  // The field reaches a little further left than the page text, so with the voice button beside
+  // it the field itself stays wide.
+  search: { marginLeft: GUTTER - 8, marginRight: GUTTER, marginTop: 18, marginBottom: 16 },
+  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   searchField: { flex: 1 },
   dietRow: { paddingHorizontal: GUTTER, paddingBottom: 12 },
-  sticky: { position: 'absolute', left: GUTTER, right: GUTTER },
+  sticky: { position: 'absolute', left: GUTTER - 8, right: GUTTER },
   skeleton: { paddingHorizontal: GUTTER },
 });

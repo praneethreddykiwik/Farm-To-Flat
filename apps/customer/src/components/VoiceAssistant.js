@@ -14,24 +14,41 @@
  * typed words, a letter at a time, exactly as it takes speech.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, {
+  Easing,
   FadeIn,
   FadeInDown,
   FadeOut,
+  LinearTransition,
   SlideInDown,
   SlideOutDown,
+  cancelAnimation,
   useAnimatedStyle,
+  useReducedMotion,
   useSharedValue,
   withRepeat,
   withTiming,
 } from 'react-native-reanimated';
-import { Mic, Square, Undo2, X } from 'lucide-react-native';
+import {
+  ArrowUpRight,
+  Check,
+  CircleHelp,
+  Keyboard as KeyboardIcon,
+  Languages,
+  Mic,
+  Plus,
+  RefreshCw,
+  Search,
+  Trash2,
+  Undo2,
+  X,
+} from 'lucide-react-native';
 import { useDispatch, useSelector } from 'react-redux';
 import { useRouter } from 'expo-router';
 import { Pressy, Small, Text } from '../ui';
-import { colors, radius } from '../theme';
+import { colors } from '../theme';
 import { api, useGetCartQuery, useGetCatalogQuery, useGetOrdersQuery } from '../api/api';
 import { selectIsSignedIn } from '../features/auth/authSlice';
 import { selectLanguage, setLanguage, showToast } from '../features/ui/uiSlice';
@@ -46,6 +63,7 @@ import { buildProductIndex } from '../lib/voice/products';
 import { createVoiceSession } from '../lib/voice/session';
 import { formatQty } from '../lib/voice/quantity';
 import { canHear, closeVoice, useListener, useVoiceOpen } from '../lib/voice/listen';
+import { VoiceMark } from './VoiceOrb';
 
 /** Where each spoken screen name goes. */
 export const SCREEN_ROUTES = {
@@ -165,16 +183,133 @@ export function describeEffect(e, lang) {
 }
 
 /** Pulsing ring behind the mic while it listens. */
-function Pulse({ on }) {
-  const s = useSharedValue(1);
+/** Smooth, not springy: the panel glides up and settles, it does not bounce. */
+const EASE_OUT = Easing.bezier(0.22, 1, 0.36, 1);
+const GLIDE = LinearTransition.duration(260).easing(EASE_OUT);
+
+/** The examples inside the hint text ("…"), as chips. */
+const examplesOf = (hint) => (hint.match(/“([^”]+)”/g) || []).map((x) => x.slice(1, -1));
+
+const ICON_OF = {
+  added: Plus,
+  changed: RefreshCw,
+  removed: Trash2,
+  cleared: Trash2,
+  undid: Undo2,
+  navigated: ArrowUpRight,
+  openedProduct: ArrowUpRight,
+  searched: Search,
+  language: Languages,
+  command: Check,
+};
+
+/**
+ * The mic. While listening it is lit, and two rings around it grow and fade with how loud the
+ * voice is (`level`, 0–1), over a slow breath so it never looks frozen between words.
+ */
+function MicOrb({ listening, level, onPress, label }) {
+  const breath = useSharedValue(0);
+  const still = useReducedMotion();
   useEffect(() => {
-    s.value = on ? withRepeat(withTiming(1.35, { duration: 700 }), -1, true) : withTiming(1);
-  }, [on, s]);
-  const style = useAnimatedStyle(() => ({
-    transform: [{ scale: s.value }],
-    opacity: on ? 0.35 : 0,
+    cancelAnimation(breath);
+    breath.value =
+      listening && !still
+        ? withRepeat(withTiming(1, { duration: 1600, easing: Easing.inOut(Easing.sin) }), -1, true)
+        : withTiming(0, { duration: 200 });
+  }, [listening, still, breath]);
+  const inner = useAnimatedStyle(() => ({
+    opacity: listening ? 0.42 + level.value * 0.3 : 0,
+    transform: [{ scale: 1.08 + breath.value * 0.06 + level.value * 0.42 }],
   }));
-  return <Animated.View pointerEvents="none" style={[styles.pulse, style]} />;
+  const outer = useAnimatedStyle(() => ({
+    opacity: listening ? 0.18 + level.value * 0.22 : 0,
+    transform: [{ scale: 1.2 + breath.value * 0.1 + level.value * 0.85 }],
+  }));
+  const core = useAnimatedStyle(() => ({
+    transform: [{ scale: 1 + level.value * 0.06 }],
+  }));
+  return (
+    <Pressy
+      onPress={onPress}
+      haptics="tap"
+      scale={0.94}
+      style={styles.micWrap}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+    >
+      <Animated.View pointerEvents="none" style={[styles.ring, outer]} />
+      <Animated.View pointerEvents="none" style={[styles.ring, inner]} />
+      <Animated.View style={[styles.mic, listening && styles.micOn, core]}>
+        <Mic size={30} color={listening ? colors.ink : colors.inkOnDark} strokeWidth={2.2} />
+      </Animated.View>
+    </Pressy>
+  );
+}
+
+const WAVE = 29;
+/** A bell: taller bars in the middle of the wave, shorter at its ends. */
+const BELL = Array.from({ length: WAVE }, (_, i) => {
+  const x = (i - (WAVE - 1) / 2) / ((WAVE - 1) / 2);
+  return 0.25 + 0.75 * Math.exp(-2.2 * x * x);
+});
+
+function WaveBar({ i, level, clock, listening }) {
+  const style = useAnimatedStyle(() => {
+    const wobble =
+      0.55 + 0.45 * Math.sin(clock.value * Math.PI * 2 * (1 + (i % 3) * 0.35) + i * 1.7);
+    const amount = listening ? 0.12 + level.value * 0.88 : 0.08;
+    return { height: 4 + 34 * BELL[i] * amount * wobble };
+  });
+  return <Animated.View style={[styles.waveBar, listening && styles.waveBarOn, style]} />;
+}
+
+/** The voice, drawn: bars that rise with how loud it is, centred, calm when nobody speaks. */
+function VoiceWave({ level, listening }) {
+  const clock = useSharedValue(0);
+  const still = useReducedMotion();
+  useEffect(() => {
+    if (still) return undefined;
+    clock.value = withRepeat(withTiming(1, { duration: 2400, easing: Easing.linear }), -1, false);
+    return () => cancelAnimation(clock);
+  }, [still, clock]);
+  return (
+    <View style={styles.wave} pointerEvents="none">
+      {BELL.map((_, i) => (
+        <WaveBar key={i} i={i} level={level} clock={clock} listening={listening} />
+      ))}
+    </View>
+  );
+}
+
+function EffectRow({ e, lang, onUndo }) {
+  const Icon = ICON_OF[e.kind] || CircleHelp;
+  const quiet = !ICON_OF[e.kind];
+  return (
+    <Animated.View
+      entering={FadeInDown.duration(260).easing(EASE_OUT)}
+      layout={GLIDE}
+      style={[styles.row, e.undone && styles.rowUndone]}
+    >
+      <View style={[styles.rowIcon, quiet && styles.rowIconQuiet]}>
+        <Icon size={15} color={quiet ? colors.ink3 : colors.leafDeep} strokeWidth={2.4} />
+      </View>
+      <Small style={[styles.rowText, e.undone && styles.struck]} numberOfLines={2}>
+        {describeEffect(e, lang)}
+      </Small>
+      {e.undo && !e.undone ? (
+        <Pressy
+          onPress={() => onUndo(e)}
+          style={styles.undo}
+          hitSlop={6}
+          accessibilityRole="button"
+          accessibilityLabel={t('voiceUndoTap', lang)}
+        >
+          <Undo2 size={13} color={colors.leafDeep} strokeWidth={2.4} />
+          <Small style={styles.undoText}>{t('voiceUndoTap', lang)}</Small>
+        </Pressy>
+      ) : null}
+    </Animated.View>
+  );
 }
 
 export function VoiceAssistant() {
@@ -355,7 +490,30 @@ function Panel() {
     [lang, show],
   );
 
-  const { listening, error, start, stop } = useListener({ lang, words: hints, onHeard });
+  const level = useSharedValue(0);
+  const onLevel = useCallback(
+    (l) => {
+      level.value = withTiming(l, { duration: 110 });
+    },
+    [level],
+  );
+  const { listening, error, start, stop } = useListener({ lang, words: hints, onHeard, onLevel });
+  useEffect(() => {
+    if (!listening) level.value = withTiming(0, { duration: 200 });
+  }, [listening, level]);
+  // Without a microphone (simulator, or permission refused) the panel opens ready to type.
+  const [typing, setTyping] = useState(!canHear);
+  const inputRef = useRef(/** @type {any} */ (null));
+  // The keyboard lifts the panel with an eased glide rather than a jump.
+  const lift = useSharedValue(0);
+  useEffect(() => {
+    const pad = Math.max(insets.bottom, 16);
+    lift.value = withTiming(keyboard > 0 ? keyboard - pad + 10 : 0, {
+      duration: 260,
+      easing: EASE_OUT,
+    });
+  }, [keyboard, insets.bottom, lift]);
+  const liftStyle = useAnimatedStyle(() => ({ transform: [{ translateY: -lift.value }] }));
   useEffect(() => {
     stopRef.current = stop;
   }, [stop]);
@@ -387,109 +545,157 @@ function Panel() {
           ? t('voiceCouldNot', lang)
           : null;
   const recent = effects.slice(-6);
+  const examples = examplesOf(t('voiceHint', lang));
+  const status = listening
+    ? t('voiceListening', lang)
+    : canHear
+      ? t('voiceTapToTalk', lang)
+      : t('voiceTypeInstead', lang);
 
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
       <Animated.View
-        entering={FadeIn}
-        exiting={FadeOut}
+        entering={FadeIn.duration(260)}
+        exiting={FadeOut.duration(200)}
         style={styles.scrim}
-        pointerEvents="none"
-      />
+      >
+        {/* Tapping outside the panel closes it. A plain Pressable: no press-scale on the screen. */}
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={close}
+          accessibilityRole="button"
+          accessibilityLabel={t('voiceDone', lang)}
+        />
+      </Animated.View>
       <Animated.View
-        entering={SlideInDown.springify().damping(20)}
-        exiting={SlideOutDown}
-        style={[
-          styles.panel,
-          keyboard > 0
-            ? { bottom: keyboard, paddingBottom: 16 }
-            : { paddingBottom: Math.max(insets.bottom, 16) },
-        ]}
+        entering={SlideInDown.duration(380).easing(EASE_OUT)}
+        exiting={SlideOutDown.duration(240).easing(Easing.in(Easing.cubic))}
+        layout={GLIDE}
+        style={[styles.panel, { paddingBottom: Math.max(insets.bottom, 16) }, liftStyle]}
         accessibilityViewIsModal
       >
+        <View style={styles.handle} />
+
         <View style={styles.head}>
-          <Text variant="bodyMedium" style={{ flex: 1 }}>
-            {t('voiceTitle', lang)}
-          </Text>
+          <View style={styles.badge}>
+            <VoiceMark size={16} tone="dark" active={listening} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text variant="bodyMedium" style={styles.title}>
+              {t('voiceTitle', lang)}
+            </Text>
+            <View style={styles.statusRow}>
+              <View style={[styles.dot, listening && styles.dotOn]} />
+              <Small style={[styles.status, listening && styles.statusOn]}>{status}</Small>
+            </View>
+          </View>
           <Pressy
             onPress={close}
+            style={styles.close}
+            haptics="select"
             accessibilityRole="button"
             accessibilityLabel={t('voiceDone', lang)}
-            hitSlop={12}
+            hitSlop={8}
           >
-            <X size={22} color={colors.ink2} />
+            <X size={18} color={colors.ink2} strokeWidth={2.4} />
           </Pressy>
         </View>
 
-        <Text variant="h3" style={styles.heard} numberOfLines={3}>
-          {heard || (listening ? t('voiceListening', lang) : t('voiceTapToTalk', lang))}
-        </Text>
+        {heard ? (
+          <Animated.View entering={FadeIn.duration(200)} layout={GLIDE} style={styles.heardCard}>
+            <Text variant="h3" style={styles.heard} numberOfLines={3}>
+              {heard}
+            </Text>
+          </Animated.View>
+        ) : (
+          <Animated.View entering={FadeIn.duration(200)} layout={GLIDE}>
+            <Small style={styles.tryLabel}>{t('voiceTry', lang)}</Small>
+            <View style={styles.chips}>
+              {examples.map((x) => (
+                <Pressy
+                  key={x}
+                  haptics="select"
+                  onPress={() => {
+                    setTyping(true);
+                    setTyped(x);
+                    requestAnimationFrame(() => inputRef.current?.focus());
+                  }}
+                  style={styles.chip}
+                  accessibilityRole="button"
+                  accessibilityLabel={x}
+                >
+                  <Small style={styles.chipText}>{x}</Small>
+                </Pressy>
+              ))}
+            </View>
+          </Animated.View>
+        )}
 
         {recent.length ? (
-          <ScrollView style={styles.list} contentContainerStyle={{ gap: 6 }}>
+          <ScrollView style={styles.list} contentContainerStyle={{ gap: 8 }}>
             {recent.map((e) => (
-              <Animated.View
-                key={e.at}
-                entering={FadeInDown.duration(220)}
-                style={[styles.row, e.undone && styles.rowUndone]}
-              >
-                <Small style={[styles.rowText, e.undone && styles.struck]} numberOfLines={2}>
-                  {describeEffect(e, lang)}
-                </Small>
-                {e.undo && !e.undone ? (
-                  <Pressy
-                    onPress={() => undo(e)}
-                    style={styles.undo}
-                    accessibilityRole="button"
-                    accessibilityLabel={t('voiceUndoTap', lang)}
-                  >
-                    <Undo2 size={14} color={colors.leafDeep} />
-                    <Small style={{ color: colors.leafDeep }}>{t('voiceUndoTap', lang)}</Small>
-                  </Pressy>
-                ) : null}
-              </Animated.View>
+              <EffectRow key={e.at} e={e} lang={lang} onUndo={undo} />
             ))}
           </ScrollView>
-        ) : (
-          <Small style={styles.hint}>{t('voiceHint', lang)}</Small>
-        )}
+        ) : null}
 
         {errorText ? <Small style={styles.error}>{errorText}</Small> : null}
 
-        <View style={styles.foot}>
-          <TextInput
-            value={typed}
-            onChangeText={(v) => {
-              setTyped(v);
-              onHeard(v, false);
+        {typing ? (
+          <Animated.View entering={FadeIn.duration(200)} layout={GLIDE} style={styles.typeRow}>
+            <TextInput
+              ref={inputRef}
+              value={typed}
+              onChangeText={(v) => {
+                setTyped(v);
+                onHeard(v, false);
+              }}
+              onSubmitEditing={(e) => {
+                // The native event carries the field's text as it is now; `typed` can lag a fast
+                // typist by a keystroke or two.
+                onHeard(e.nativeEvent.text ?? typed, true);
+                setTyped('');
+              }}
+              placeholder={t('voiceTypeInstead', lang)}
+              placeholderTextColor={colors.ink3}
+              style={styles.input}
+              returnKeyType="done"
+              autoCorrect={false}
+              accessibilityLabel={t('voiceTypeInstead', lang)}
+            />
+          </Animated.View>
+        ) : (
+          <VoiceWave level={level} listening={listening} />
+        )}
+
+        <View style={styles.controls}>
+          <Pressy
+            onPress={() => {
+              const next = !typing;
+              setTyping(next);
+              if (next) requestAnimationFrame(() => inputRef.current?.focus());
             }}
-            onSubmitEditing={(e) => {
-              // The native event carries the field's text as it is now; `typed` can lag a fast
-              // typist by a keystroke or two.
-              onHeard(e.nativeEvent.text ?? typed, true);
-              setTyped('');
-            }}
-            placeholder={t('voiceTypeInstead', lang)}
-            placeholderTextColor={colors.ink3}
-            style={styles.input}
-            returnKeyType="done"
-            autoCorrect={false}
+            haptics="select"
+            style={[styles.side, typing && styles.sideOn]}
+            accessibilityRole="button"
             accessibilityLabel={t('voiceTypeInstead', lang)}
+          >
+            <KeyboardIcon size={20} color={typing ? colors.ink : colors.ink2} strokeWidth={2.2} />
+          </Pressy>
+          <MicOrb
+            listening={listening}
+            level={level}
+            onPress={() => (listening ? stop() : start())}
+            label={listening ? t('voiceDone', lang) : t('voiceTapToTalk', lang)}
           />
           <Pressy
-            onPress={() => (listening ? stop() : start())}
-            style={styles.micWrap}
+            onPress={close}
+            haptics="tap"
+            style={styles.side}
             accessibilityRole="button"
-            accessibilityLabel={listening ? t('voiceDone', lang) : t('voiceTapToTalk', lang)}
+            accessibilityLabel={t('voiceDone', lang)}
           >
-            <Pulse on={listening} />
-            <View style={[styles.mic, listening && styles.micOn]}>
-              {listening ? (
-                <Square size={20} color={colors.ink} fill={colors.ink} />
-              ) : (
-                <Mic size={24} color={colors.inkOnDark} />
-              )}
-            </View>
+            <Check size={20} color={colors.ink2} strokeWidth={2.4} />
           </Pressy>
         </View>
       </Animated.View>
@@ -504,41 +710,104 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: 'rgba(14,27,20,0.18)',
+    backgroundColor: 'rgba(11,21,16,0.28)',
   },
   panel: {
     position: 'absolute',
-    left: 0,
-    right: 0,
+    left: 8,
+    right: 8,
     bottom: 0,
     backgroundColor: colors.canvas,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
+    borderTopLeftRadius: 32,
+    borderTopRightRadius: 32,
     paddingHorizontal: 20,
-    paddingTop: 16,
-    gap: 12,
-    shadowColor: '#000',
-    shadowOpacity: 0.15,
-    shadowRadius: 20,
-    shadowOffset: { width: 0, height: -6 },
-    elevation: 12,
-    maxHeight: '62%',
+    paddingTop: 10,
+    gap: 14,
+    shadowColor: '#0B1510',
+    shadowOpacity: 0.18,
+    shadowRadius: 28,
+    shadowOffset: { width: 0, height: -8 },
+    elevation: 16,
+    maxHeight: '72%',
   },
-  head: { flexDirection: 'row', alignItems: 'center' },
-  heard: { color: colors.ink, minHeight: 28 },
-  hint: { color: colors.ink2, lineHeight: 20 },
-  list: { maxHeight: 220 },
+  handle: {
+    alignSelf: 'center',
+    width: 40,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: 'rgba(14,27,20,0.14)',
+  },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  badge: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: colors.night,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  title: { color: colors.ink, fontSize: 17 },
+  statusRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 },
+  dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.ink3 },
+  dotOn: { backgroundColor: colors.leaf },
+  status: { color: colors.ink3 },
+  statusOn: { color: colors.leaf },
+  close: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(14,27,20,0.06)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heardCard: {
+    backgroundColor: colors.white,
+    borderRadius: 20,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    borderLeftWidth: 3,
+    borderLeftColor: colors.sproutDeep,
+  },
+  heard: { color: colors.ink, lineHeight: 28 },
+  tryLabel: {
+    color: colors.ink3,
+    letterSpacing: 1.2,
+    textTransform: 'uppercase',
+    fontSize: 11,
+    marginBottom: 8,
+  },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chip: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 999,
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: 'rgba(14,27,20,0.07)',
+  },
+  chipText: { color: colors.ink },
+  list: { maxHeight: 240 },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
     backgroundColor: colors.white,
-    borderRadius: radius?.md ?? 14,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    borderRadius: 18,
+    paddingLeft: 10,
+    paddingRight: 8,
+    paddingVertical: 8,
   },
-  rowUndone: { opacity: 0.55 },
-  rowText: { flex: 1, color: colors.ink },
+  rowIcon: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: colors.leafSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  rowIconQuiet: { backgroundColor: 'rgba(14,27,20,0.05)' },
+  rowUndone: { opacity: 0.5 },
+  rowText: { flex: 1, color: colors.ink, fontSize: 15 },
   struck: { textDecorationLine: 'line-through' },
   undo: {
     flexDirection: 'row',
@@ -549,32 +818,66 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     backgroundColor: colors.leafSoft,
   },
+  undoText: { color: colors.leafDeep },
   error: { color: colors.tomato },
-  foot: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  typeRow: { flexDirection: 'row' },
   input: {
     flex: 1,
-    height: 48,
-    borderRadius: 24,
-    paddingHorizontal: 16,
+    height: 50,
+    borderRadius: 25,
+    paddingHorizontal: 18,
     backgroundColor: colors.white,
     color: colors.ink,
-    fontSize: 15,
+    fontSize: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(14,27,20,0.08)',
   },
-  micWrap: { width: 64, height: 64, alignItems: 'center', justifyContent: 'center' },
-  pulse: {
+  wave: {
+    height: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+  },
+  waveBar: { width: 4, borderRadius: 2, backgroundColor: 'rgba(14,27,20,0.16)' },
+  waveBarOn: { backgroundColor: colors.leaf },
+  controls: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 12,
+  },
+  side: {
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    backgroundColor: colors.white,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(14,27,20,0.07)',
+  },
+  sideOn: { backgroundColor: colors.sprout, borderColor: colors.sprout },
+  micWrap: { width: 112, height: 112, alignItems: 'center', justifyContent: 'center' },
+  ring: {
     position: 'absolute',
-    width: 64,
-    height: 64,
-    borderRadius: 32,
+    width: 76,
+    height: 76,
+    borderRadius: 38,
     backgroundColor: colors.sprout,
   },
   mic: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
+    width: 76,
+    height: 76,
+    borderRadius: 38,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.leafDeep,
+    shadowColor: colors.leafDeep,
+    shadowOpacity: 0.35,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 6,
   },
-  micOn: { backgroundColor: colors.sprout },
+  micOn: { backgroundColor: colors.sprout, shadowColor: colors.sproutDeep },
 });
