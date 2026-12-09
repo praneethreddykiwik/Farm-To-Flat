@@ -254,14 +254,14 @@ export default function Welcome() {
 
         <Animated.View entering={FadeInUp.delay(120).duration(560).springify().damping(18)}>
           <Text style={styles.hero}>
-            Picked tonight.{'\n'}At your door{'\n'}by breakfast.
+            Harvested overnight.{'\n'}At your door{'\n'}in the morning.
           </Text>
           <Small
             color="rgba(243,245,239,0.72)"
             style={{ marginTop: 14, maxWidth: 300, lineHeight: 20 }}
           >
-            Vegetables and greens harvested after you order, meat cut that morning, delivered to
-            your flat the next morning.
+            Vegetables and greens from partner farms, harvested overnight and packed at dawn for
+            your flat.
           </Small>
         </Animated.View>
 

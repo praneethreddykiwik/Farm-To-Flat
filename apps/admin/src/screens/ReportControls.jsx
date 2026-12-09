@@ -684,11 +684,12 @@ export function MoreSettings() {
   const nud = useResource('/admin/business/settings/appNudges');
   const gro = useResource('/admin/growth/settings');
   const cur = useResource('/admin/business/settings/currentSource');
+  const wb = useResource('/admin/business/settings/winBack');
   // A settings document that failed to load used to leave this half of the page a skeleton for ever.
-  const failed = [sq, rem, tb, nud, gro, cur].filter((r) => r.error);
+  const failed = [sq, rem, tb, nud, gro, cur, wb].filter((r) => r.error);
   if (failed.length)
     return <ErrorNote error={failed[0].error} onRetry={() => failed.forEach((r) => r.reload())} />;
-  if (!sq.data || !rem.data || !tb.data || !nud.data || !gro.data || !cur.data)
+  if (!sq.data || !rem.data || !tb.data || !nud.data || !gro.data || !cur.data || !wb.data)
     return <TableSkeleton rows={6} />;
   return (
     <>
@@ -697,6 +698,10 @@ export function MoreSettings() {
         s={rem.data.settings}
         onSaved={rem.reload}
       />
+      <div className="grid-2 grid-2--even">
+        <ReminderTest s={rem.data.settings} onSaved={rem.reload} />
+        <WinBack s={wb.data.settings} onSaved={wb.reload} />
+      </div>
       <div className="grid-2 grid-2--even">
         <SourceQuestion s={sq.data.settings} onSaved={sq.reload} />
         <TomorrowBasket s={tb.data.settings} onSaved={tb.reload} />
@@ -716,6 +721,175 @@ export function MoreSettings() {
 
 const putSettings = (name, body, done) =>
   call(() => api.put(`/admin/business/settings/${name}`, body), 'Saved', done);
+
+/**
+ * WP-9: the reminder test. A = the 1, 5 and 8 PM reminders and the 8:30 PM WhatsApp; B = one
+ * reminder the evening before each chosen morning, plus the 8:30 PM WhatsApp only if the basket
+ * is not confirmed. New households alternate A, B once it starts; one switch moves all to a winner.
+ */
+function ReminderTest({ s, onSaved }) {
+  const [saving, run] = useBusy();
+  const set = async (body, ask) =>
+    (!ask || (await confirmAsk(ask))) && run(() => putSettings('cutoffReminders', body, onSaved));
+  const started = s.abTestStartedAt
+    ? new Date(s.abTestStartedAt).toLocaleDateString('en-IN', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      })
+    : null;
+  return (
+    <Card
+      title="Reminder test (A / B)"
+      hint="A: reminders at 1, 5 and 8 PM, and WhatsApp at 8:30 PM if nothing was ordered or opened. B: one reminder the evening before each chosen morning, and WhatsApp at 8:30 PM only if the basket is not confirmed. Only households that join after the start take part; they alternate A, B. Results: Insights → Routine."
+    >
+      <div className="vstack" style={{ gap: 10, fontSize: 14 }}>
+        <div>
+          {s.abWinner ? (
+            <b>Everyone is on design {s.abWinner}.</b>
+          ) : s.abTestEnabled ? (
+            <b>Running since {started}.</b>
+          ) : (
+            <b>Not running — everyone gets design A.</b>
+          )}
+        </div>
+        <div className="hstack" style={{ gap: 8, flexWrap: 'wrap' }}>
+          {!s.abWinner && (
+            <button
+              className={`btn ${s.abTestEnabled ? '' : 'btn--primary'}`}
+              disabled={viewOnlyNow() || saving}
+              onClick={() =>
+                s.abTestEnabled
+                  ? set({ abTestEnabled: false }, 'Stop the test? Everyone goes back to design A.')
+                  : set(
+                      { abTestEnabled: true },
+                      'Start the reminder test? Households that join from now on alternate between design A and design B.',
+                    )
+              }
+            >
+              {s.abTestEnabled ? 'Stop the test' : 'Start the test'}
+            </button>
+          )}
+          {['A', 'B'].map((k) =>
+            s.abWinner === k ? null : (
+              <button
+                key={k}
+                className="btn"
+                disabled={viewOnlyNow() || saving}
+                onClick={() =>
+                  set({ abWinner: k }, `Move every household to design ${k}? This ends the test.`)
+                }
+              >
+                Everyone on {k}
+              </button>
+            ),
+          )}
+          {s.abWinner && (
+            <button
+              className="btn"
+              disabled={viewOnlyNow() || saving}
+              onClick={() =>
+                set({ abWinner: null }, 'Undo the winner? The test settings come back.')
+              }
+            >
+              Undo
+            </button>
+          )}
+        </div>
+        <label className="hstack" style={{ gap: 8 }}>
+          <input
+            type="checkbox"
+            checked={s.designBLastCall !== false}
+            disabled={viewOnlyNow() || saving}
+            onChange={(e) => set({ designBLastCall: e.target.checked })}
+          />
+          <span>Design B includes the 8:30 PM WhatsApp last call</span>
+        </label>
+      </div>
+    </Card>
+  );
+}
+
+/** WP-9: win-back — day 7 in-app, day 14 WhatsApp (template needed), nothing after day 30. */
+function WinBack({ s, onSaved }) {
+  const [saving, run] = useBusy();
+  const [title, setTitle] = useState(s.day7Title || '');
+  const [body, setBody] = useState(s.day7Body || '');
+  const save = (patch) => run(() => putSettings('winBack', patch, onSaved));
+  const edited = title.trim() !== s.day7Title || body.trim() !== s.day7Body;
+  return (
+    <Card
+      title="Win-back"
+      hint="For households whose last delivery was a while ago and who have nothing ordered. Day 7: one app notification. Day 14: one WhatsApp with their last basket — only with the approved template and their WhatsApp opt-in. Nothing after day 30. Muted households are left alone."
+    >
+      <div className="vstack" style={{ gap: 10, fontSize: 14 }}>
+        <label className="hstack" style={{ gap: 8 }}>
+          <input
+            type="checkbox"
+            checked={s.enabled !== false}
+            disabled={viewOnlyNow() || saving}
+            onChange={(e) => save({ enabled: e.target.checked })}
+          />
+          <span>Win-back on (sends at {s.time || '11:00'})</span>
+        </label>
+        <label className="hstack" style={{ gap: 8 }}>
+          <input
+            type="checkbox"
+            checked={s.day7Push !== false}
+            disabled={viewOnlyNow() || saving}
+            onChange={(e) => save({ day7Push: e.target.checked })}
+          />
+          <span>Day 7 app notification</span>
+        </label>
+        <label className="hstack" style={{ gap: 8 }}>
+          <input
+            type="checkbox"
+            checked={s.day14WhatsApp !== false}
+            disabled={viewOnlyNow() || saving}
+            onChange={(e) => save({ day14WhatsApp: e.target.checked })}
+          />
+          <span>Day 14 WhatsApp</span>
+        </label>
+        <label className="field">
+          <span className="field__label">Day 7 title</span>
+          <input
+            className="field__input"
+            value={title}
+            maxLength={60}
+            disabled={viewOnlyNow()}
+            onChange={(e) => setTitle(e.target.value)}
+          />
+        </label>
+        <label className="field">
+          <span className="field__label">Day 7 message</span>
+          <textarea
+            className="field__input"
+            rows={2}
+            value={body}
+            maxLength={200}
+            disabled={viewOnlyNow()}
+            onChange={(e) => setBody(e.target.value)}
+          />
+        </label>
+        <div className="hstack" style={{ justifyContent: 'flex-end' }}>
+          <button
+            className="btn btn--primary"
+            disabled={
+              viewOnlyNow() ||
+              saving ||
+              !edited ||
+              title.trim().length < 3 ||
+              body.trim().length < 3
+            }
+            onClick={() => save({ day7Title: title.trim(), day7Body: body.trim() })}
+          >
+            {saving ? 'Saving…' : 'Save wording'}
+          </button>
+        </div>
+      </div>
+    </Card>
+  );
+}
 
 function SourceQuestion({ s, onSaved }) {
   return (

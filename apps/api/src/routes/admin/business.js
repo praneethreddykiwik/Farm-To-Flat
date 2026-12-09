@@ -40,6 +40,8 @@ import { asyncHandler, changesNothing, fail } from '../../http.js';
 import { validateBody } from '../../validate.js';
 import { todayISO } from '../../lib/dates.js';
 import { recordAction } from '../../lib/audit.js';
+import { habitReport } from '../../lib/habit.js';
+import { DECISIONS, GROUPS, decideTrial, itemScorecard, startTrial } from '../../lib/scorecard.js';
 import { id as newId } from '../../lib/ids.js';
 import { listCommunities, getCommunity, getOrder, getProduct } from '../../store.js';
 import { getCustomer } from '../../customer-store.js';
@@ -90,15 +92,17 @@ import { funnelTotals, promoterFunnel } from '../../lib/promoter-funnel.js';
 import { exitSummary } from '../../lib/exit-reasons.js';
 import { maskMobile } from '../../lib/customer-history.js';
 import { weeklyReport, weeklyExportRows, weekOf } from '../../lib/report.js';
-import { listEvents, EVENT_NAMES } from '../../lib/events.js';
+import { listEvents, EVENT_NAMES, track } from '../../lib/events.js';
 import { buildWorkbook, sendWorkbook } from '../../lib/xlsx.js';
 import {
   SLOT_KEYS,
   reminderAudience,
   reminderSettings,
+  reminderTest,
   runReminderSlot,
 } from '../../lib/reminders.js';
 import { secondOfferConversion, tomorrowBasketConversion } from '../../lib/nudges.js';
+import { reminderTestReport } from '../../lib/reminder-test.js';
 
 import { BAG_MAX } from '../../lib/bags.js';
 import { REASON_KEY, reasonLabel, usedReasonKeys } from '../../lib/refund-reasons.js';
@@ -454,6 +458,8 @@ adminBusinessRouter.get(
       habit: {
         tomorrowBasket: tomorrowBasketConversion(range),
         secondOffer: secondOfferConversion(range),
+        // D5 (WP-9): reminder design A against B.
+        reminderTest: { ...reminderTest(), ...reminderTestReport(range) },
       },
       delayReasons: DELAY_REASONS,
       generatedAt: new Date().toISOString(),
@@ -475,6 +481,49 @@ adminBusinessRouter.get(
   asyncHandler(async (req, res) => {
     const range = rangeOf(req.query);
     res.json({ range, ...products(range) });
+  }),
+);
+
+// Rapture7 WP-14: the item scorecard, and trials with a recorded decision.
+adminBusinessRouter.get(
+  '/insights/scorecard',
+  asyncHandler(async (req, res) => res.json(itemScorecard(rangeOf(req.query)))),
+);
+adminBusinessRouter.post(
+  '/products/:id/trial',
+  validateBody(
+    z.object({
+      decision: z.enum(/** @type {[string, ...string[]]} */ (DECISIONS)).optional(),
+      note: z.string().trim().max(200).optional().nullable(),
+    }),
+  ),
+  asyncHandler(async (req, res) => {
+    if (!getProduct(req.params.id)) throw fail(404, 'NOT_FOUND', 'Product not found');
+    const by = req.staff?.email || null;
+    if (!req.body.decision) {
+      const r = await startTrial(req.params.id, { by });
+      if (r.started)
+        await recordAction({
+          staff: req.staff,
+          action: 'ITEM_TRIAL_STARTED',
+          target: req.params.id,
+          details: { weeks: r.trial.weeks },
+        });
+      return res.status(r.started ? 201 : 200).json(r);
+    }
+    const trial = await decideTrial(req.params.id, {
+      decision: req.body.decision,
+      note: req.body.note,
+      by,
+    });
+    if (!trial) throw fail(409, 'NO_TRIAL', 'Start a trial for this item first.');
+    await recordAction({
+      staff: req.staff,
+      action: 'ITEM_TRIAL_DECIDED',
+      target: req.params.id,
+      details: { decision: req.body.decision },
+    });
+    res.json({ trial });
   }),
 );
 
@@ -509,6 +558,53 @@ adminBusinessRouter.delete(
     if (!getOps('reminder', req.params.id)) throw fail(404, 'NOT_FOUND', 'No such reminder.');
     await removeOps('reminder', req.params.id);
     res.json({ ok: true });
+  }),
+);
+
+// Rapture7 WP-15: the habit report, and flats per community and tower (for share of flats).
+adminBusinessRouter.get(
+  '/insights/habit',
+  asyncHandler(async (req, res) =>
+    res.json(
+      habitReport(rangeOf(req.query), {
+        communityId: req.query.communityId ? String(req.query.communityId) : undefined,
+        noOrderDays: Number(req.query.noOrderDays) || undefined,
+        filter: ['firstNoSecond', 'quiet'].includes(String(req.query.filter))
+          ? /** @type {any} */ (String(req.query.filter))
+          : '',
+      }),
+    ),
+  ),
+);
+adminBusinessRouter.put(
+  '/insights/flats/:communityId',
+  validateBody(
+    z.object({
+      flats: z.number().int().min(0).max(100000).nullable().optional(),
+      towers: z
+        .record(z.string().trim().min(1).max(40), z.number().int().min(0).max(10000))
+        .optional(),
+    }),
+  ),
+  asyncHandler(async (req, res) => {
+    const c = getCommunity(req.params.communityId);
+    if (!c) throw fail(404, 'NOT_FOUND', 'No such community.');
+    const cur = getOps('communityMeta', c.id) || {};
+    const next = { ...cur };
+    if (req.body.flats !== undefined) next.flats = req.body.flats;
+    if (req.body.towers) {
+      if (Object.keys(req.body.towers).length > 200)
+        throw fail(422, 'VALIDATION', 'At most 200 towers.');
+      next.towers = req.body.towers;
+    }
+    const saved = await putOps('communityMeta', c.id, next);
+    await recordAction({
+      staff: req.staff,
+      action: 'FLATS_SET',
+      target: c.id,
+      details: { flats: saved.flats ?? null, towers: Object.keys(saved.towers || {}).length },
+    });
+    res.json({ communityId: c.id, flats: saved.flats ?? null, towers: saved.towers || {} });
   }),
 );
 
@@ -845,6 +941,12 @@ adminBusinessRouter.put(
       by: req.staff?.email || req.staff?.name || 'staff',
       at: new Date().toISOString(),
     });
+    track('wastage_recorded', {
+      date,
+      product_id: productId,
+      used_qty: req.body.usedQty,
+      wasted_qty: req.body.wastedQty,
+    });
     res.json({ wastage: saved });
   }),
 );
@@ -1033,6 +1135,8 @@ const SessionBody = z.object({
   end: z.string().regex(/^\d{2}:\d{2}$/, 'Use a time like 20:00.'),
   promoterCodes: z.array(z.string().trim().max(12)).max(10).optional(),
   note: z.string().trim().max(200).optional().nullable(),
+  // WP-15: what the session cost (stall, promoters' pay, printing), in paise.
+  costPaise: z.number().int().min(0).max(10_000_000).optional().nullable(),
 });
 
 const sessionView = (s) => ({
@@ -1044,6 +1148,7 @@ const sessionView = (s) => ({
   end: s.end,
   promoterCodes: s.promoterCodes || [],
   note: s.note || null,
+  costPaise: s.costPaise == null ? null : String(s.costPaise),
 });
 
 adminBusinessRouter.get(
@@ -1161,15 +1266,46 @@ const SETTINGS_SCHEMAS = {
     whatsappTime: hhmm.optional(),
     whatsappMaxPerWeek: z.number().int().min(0).max(7).optional(),
     graceMinutes: z.number().int().min(5).max(180).optional(),
+    // WP-9 reminder test A/B. The start time is set by the server when the test is switched on.
+    abTestEnabled: z.boolean().optional(),
+    abWinner: z.enum(['A', 'B']).nullable().optional(),
+    designBLastCall: z.boolean().optional(),
+  }),
+  // WP-9 win-back.
+  itemScorecard: z.object({
+    targetMarginPct: z.number().min(0).max(90).optional(),
+    repeatSharePct: z.number().min(0).max(100).optional(),
+    trialWeeks: z.number().int().min(1).max(12).optional(),
+  }),
+  winBack: z.object({
+    enabled: z.boolean().optional(),
+    time: hhmm.optional(),
+    day7Push: z.boolean().optional(),
+    day7Title: z.string().trim().min(3).max(60).optional(),
+    day7Body: z.string().trim().min(3).max(200).optional(),
+    day14WhatsApp: z.boolean().optional(),
   }),
   // "Your days" — tomorrow's basket (Build List row 9).
   tomorrowBasket: z.object({
     enabled: z.boolean().optional(),
     homeCard: z.boolean().optional(),
     pushEnabled: z.boolean().optional(),
+    pushForChosenDays: z.boolean().optional(),
     pushTime: hhmm.optional(),
   }),
-  report: z.object({ capacityKgPerMorning: z.number().min(1).max(100000).optional() }),
+  report: z.object({
+    capacityKgPerMorning: z.number().min(1).max(100000).optional(),
+    capacityFlagPct: z.number().int().min(50).max(100).optional(),
+    ordersAlertPerMorning: z.number().int().min(0).max(10000).optional(),
+    unitKg: z
+      .object({
+        BUNCH: z.number().min(0).max(20).optional(),
+        PIECE: z.number().min(0).max(20).optional(),
+        DOZEN: z.number().min(0).max(20).optional(),
+        PACK: z.number().min(0).max(20).optional(),
+      })
+      .optional(),
+  }),
   sourceQuestion: z.object({
     required: z.boolean().optional(),
     options: z
@@ -1221,6 +1357,7 @@ const SETTINGS_SCHEMAS = {
       .min(CHILD_PORTION_MIN, 'A child’s portion is between 0.3 and 1 of an adult’s.')
       .max(CHILD_PORTION_MAX, 'A child’s portion is between 0.3 and 1 of an adult’s.')
       .optional(),
+    openToCustomers: z.boolean().optional(),
   }),
   // Community leaderboard (WP-17): threshold, switches and the gift for each place.
   leaderboard: z.object({
@@ -1235,6 +1372,15 @@ const SETTINGS_SCHEMAS = {
     giftFirst: z.string().trim().max(60).optional(),
     giftSecond: z.string().trim().max(60).optional(),
     giftThird: z.string().trim().max(60).optional(),
+  }),
+  // WP-3: the complaint window (hours from delivery) and the photo rule.
+  complaints: z.object({
+    windowHours: z.number().min(1).max(168).optional(),
+    photoRequired: z.boolean().optional(),
+  }),
+  // WP-3: whether customers may choose "Leave at the door".
+  handover: z.object({
+    doorEnabled: z.boolean().optional(),
   }),
   // Build List row 4: reusable bags on/off, and how many bags the stepper starts at.
   bags: z.object({
@@ -1294,6 +1440,15 @@ adminBusinessRouter.put(
       if (!p)
         throw fail(422, 'VALIDATION', 'Choose the product to give free with the first order.');
     }
+    // WP-11: the admin has now seen the list with the ad answer in it; what they save stands.
+    if (req.params.name === 'sourceQuestion' && r.data.options)
+      /** @type {any} */ (r.data).socialAdOffered = true;
+    if (
+      req.params.name === 'cutoffReminders' &&
+      r.data.abTestEnabled === true &&
+      !current.abTestEnabled
+    )
+      /** @type {any} */ (r.data).abTestStartedAt = new Date().toISOString();
     if (req.params.name === 'cutoffReminders' && r.data.slots) {
       const keys = r.data.slots.map((x) => x.key);
       if (new Set(keys).size !== keys.length)
@@ -1453,6 +1608,14 @@ adminBusinessRouter.get(
         cut: `${r.referral.withReferrer}/${r.referral.firstOrders}`,
       },
       {
+        metric: 'Sign-ups without an order (D8)',
+        value: r.signupsNoOrder.total,
+        cut: `${r.signupsNoOrder.signedUpInRange} signed up this week · ${r.signupsNoOrder.byCommunity
+          .slice(0, 4)
+          .map((x) => `${x.key} ${x.n}`)
+          .join(', ')}`,
+      },
+      {
         metric: 'Waitlist votes',
         value: r.waitlist.votes,
         cut: r.waitlist.byArea.map((x) => `${x.key} ${x.n}`).join(', '),
@@ -1489,6 +1652,29 @@ adminBusinessRouter.get(
             { header: 'amount (₹)', key: 'amount', width: 14 },
           ],
           rows: r.refunds.reasons.byReason.map((x) => ({ ...x, amount: x.amountPaise / 100 })),
+        },
+        // Rapture7 WP-14: the item scorecard for the week, from week 1.
+        {
+          name: 'Item scorecard',
+          columns: [
+            { header: 'item', key: 'name', width: 26 },
+            { header: 'group', key: 'groupLabel', width: 22 },
+            { header: 'orders/week', key: 'ordersPerWeek', width: 12 },
+            { header: 'households', key: 'households', width: 12 },
+            { header: 'repeat buyers', key: 'repeatBuyers', width: 14 },
+            { header: 'margin per unit (₹)', key: 'marginPerUnit', width: 18 },
+            { header: 'margin after wastage %', key: 'marginAfterWastagePct', width: 22 },
+            { header: 'wastage (₹)', key: 'wastage', width: 12 },
+            { header: 'trial', key: 'trialState', width: 14 },
+          ],
+          rows: itemScorecard(week).items.map((x) => ({
+            ...x,
+            groupLabel: GROUPS[x.group],
+            marginPerUnit: x.marginPerUnitPaise == null ? '' : Number(x.marginPerUnitPaise) / 100,
+            wastage: Number(x.wastagePaise) / 100,
+            trialState: x.trial ? x.trial.decision || x.trial.state : '',
+          })),
+          filter: true,
         },
         {
           name: 'Customers',

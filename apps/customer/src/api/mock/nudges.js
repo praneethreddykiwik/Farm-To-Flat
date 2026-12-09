@@ -10,7 +10,18 @@ const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Frida
 const COUNTS = new Set(['CONFIRMED', 'PACKING', 'OUT_FOR_DELIVERY', 'DELIVERED']);
 const OPEN = new Set(['PENDING_PAYMENT', 'CONFIRMED', 'PACKING', 'OUT_FOR_DELIVERY']);
 
-const prefs = { remindersMuted: false, tomorrowBasketOff: false, offerPopupSeenAt: null };
+const prefs = {
+  remindersMuted: false,
+  tomorrowBasketOff: false,
+  offerPopupSeenAt: null,
+  /** @type {number[]|null} */ days: null,
+};
+const prefsView = () => ({
+  remindersMuted: prefs.remindersMuted,
+  tomorrowBasketOff: prefs.tomorrowBasketOff,
+  days: prefs.days,
+  hasUsual: !!prefs.days?.length,
+});
 
 export function resetMockNudges() {
   prefs.remindersMuted = false;
@@ -93,7 +104,7 @@ export function handleNudges(method, p, query, body, state) {
   if (method === 'GET' && p === '/nudges')
     return ok({
       offer: offerFor(state.orders),
-      prefs: { remindersMuted: prefs.remindersMuted, tomorrowBasketOff: prefs.tomorrowBasketOff },
+      prefs: prefsView(),
       tomorrowBasket: { enabled: true, homeCard: true },
       serverTime: new Date().toISOString(),
     });
@@ -103,14 +114,23 @@ export function handleNudges(method, p, query, body, state) {
   }
   if (method === 'PUT' && p === '/nudges/prefs') {
     const keys = Object.keys(body || {});
-    if (keys.some((k) => !['remindersMuted', 'tomorrowBasketOff'].includes(k)))
+    if (
+      keys.some((k) => !['remindersMuted', 'tomorrowBasketOff', 'days', 'daysSource'].includes(k))
+    )
       return bad('Invalid request.');
     for (const k of keys) {
+      if (k === 'daysSource') continue;
+      if (k === 'days') {
+        if (!Array.isArray(body.days) || body.days.some((d) => !(d >= 0 && d <= 6)))
+          return bad('Invalid request.');
+        prefs.days = [...new Set(body.days)].sort();
+        continue;
+      }
       if (typeof body[k] !== 'boolean') return bad('Invalid request.');
       prefs[k] = body[k];
     }
     return ok({
-      prefs: { remindersMuted: prefs.remindersMuted, tomorrowBasketOff: prefs.tomorrowBasketOff },
+      prefs: prefsView(),
     });
   }
   if (method === 'GET' && p === '/nudges/tomorrow-basket') {

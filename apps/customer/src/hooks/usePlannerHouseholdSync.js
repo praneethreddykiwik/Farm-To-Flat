@@ -3,7 +3,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { useMealHouseholdQuery, useMealHouseholdSaveMutation } from '../api/api';
 import { selectAuth } from '../features/auth/authSlice';
 import { selectHousehold, setHousehold } from '../features/household/householdSlice';
-import { selectAiVisible } from '../features/role/roleSlice';
+import { selectPlannerAllowed } from '../features/role/roleSlice';
 
 const same = (a, b) => !!a && !!b && a.adults === b.adults && a.children === b.children;
 
@@ -21,7 +21,7 @@ const same = (a, b) => !!a && !!b && a.adults === b.adults && a.children === b.c
 export function usePlannerHouseholdSync() {
   const dispatch = useDispatch();
   const signedIn = useSelector(selectAuth).status === 'signedIn';
-  const enabled = useSelector(selectAiVisible) && signedIn;
+  const enabled = useSelector(selectPlannerAllowed) && signedIn;
   const phone = useSelector(selectHousehold);
   const { data } = useMealHouseholdQuery(undefined, { skip: !enabled });
   const [save] = useMealHouseholdSaveMutation();

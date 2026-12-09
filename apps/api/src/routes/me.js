@@ -228,6 +228,8 @@ meRouter.post(
       via: 'APP_WITH_CODE',
     });
     logSecurityEvent('DELETION_REQUESTED', { req, customerId: req.customerId });
+    // WP-16: the reason category only (never the note), and no customer id: the account is going.
+    track('account_exit', { reason: req.body.exit?.reason || null, scheduled: !!r.scheduled });
     res.json({
       ok: true,
       graceDays: GRACE_DAYS,

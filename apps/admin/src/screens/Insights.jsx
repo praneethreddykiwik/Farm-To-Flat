@@ -31,6 +31,8 @@ import { confirmAsk, toast, useResource } from '../lib/useApi.js';
 import { api } from '../lib/api.js';
 import { viewOnlyNow } from '../lib/nav-access.js';
 import { BasketBreakers } from './BasketBreakers.jsx';
+import { ItemScorecard } from '../components/ItemScorecard.jsx';
+import { HabitReport } from '../components/HabitReport.jsx';
 import { Drawer as UiDrawer, ErrorNote, Stat, TableSkeleton } from '../components/ui.jsx';
 import {
   IconClock,
@@ -60,6 +62,7 @@ const TABS = [
   { key: 'first', label: 'First orders' },
   { key: 'repeat', label: 'Repeat' },
   { key: 'routine', label: 'Routine' },
+  { key: 'habit', label: 'Habit' },
   { key: 'promise', label: 'Promise' },
   { key: 'offers', label: 'Offers' },
   { key: 'planner', label: 'Meal planner' },
@@ -96,6 +99,8 @@ export function Insights() {
         <Products qs={dr.qs} />
       ) : tab === 'baskets' ? (
         <BasketBreakers qs={dr.qs} />
+      ) : tab === 'habit' ? (
+        <HabitReport qs={dr.qs} />
       ) : error ? (
         <ErrorNote error={error} onRetry={reload} />
       ) : !data ? (
@@ -274,7 +279,18 @@ function FirstOrders({ a }) {
                       </td>
                       <td className="data__name">{p.stall || <span className="muted">—</span>}</td>
                       <td className="num">{p.orders}</td>
-                      <td className="num">{p.firstOrders}</td>
+                      <td className="num">
+                        {p.firstOrders}
+                        {p.unverifiedFirstOrders > 0 && (
+                          <div
+                            className="muted"
+                            style={{ fontSize: 11, whiteSpace: 'nowrap' }}
+                            title="Not on that promoter’s counter day, in that community"
+                          >
+                            {p.unverifiedFirstOrders} unverified
+                          </div>
+                        )}
+                      </td>
                       <td className="num">{inr(p.revenuePaise)}</td>
                     </tr>
                   ))}
@@ -306,7 +322,18 @@ function FirstOrders({ a }) {
                       </td>
                       <td className="num">{s.promoters}</td>
                       <td className="num">{s.orders}</td>
-                      <td className="num">{s.firstOrders}</td>
+                      <td className="num">
+                        {s.firstOrders}
+                        {s.unverifiedFirstOrders > 0 && (
+                          <div
+                            className="muted"
+                            style={{ fontSize: 11, whiteSpace: 'nowrap' }}
+                            title="Not on that promoter’s counter day, in that community"
+                          >
+                            {s.unverifiedFirstOrders} unverified
+                          </div>
+                        )}
+                      </td>
                       <td className="num">{inr(s.revenuePaise)}</td>
                     </tr>
                   ))}
@@ -359,6 +386,27 @@ function Repeat({ r }) {
           label="Median days to a second order"
         />
       </div>
+      {r.founding && r.founding.households > 0 && (
+        <Card
+          title={`Founding households (cohort 0) — ${r.founding.households} of ${r.founding.size}`}
+          hint="The first 50 households to order, all time (test orders left out). Back within 7 or 30 days counts from their first delivery."
+        >
+          <div className="hstack" style={{ gap: 24, flexWrap: 'wrap', fontSize: 14 }}>
+            <div>
+              Back within 7 days: <b>{pctText(r.founding.secondOrderWithin7Pct)}</b>
+            </div>
+            <div>
+              Back within 30 days: <b>{pctText(r.founding.secondOrderWithin30Pct)}</b>
+            </div>
+            <div>
+              Ordered in the last 7 days: <b>{r.founding.orderedLast7Days}</b>
+            </div>
+            <div>
+              Orders a household a week: <b>{r.founding.ordersPerHouseholdWeek ?? '—'}</b>
+            </div>
+          </div>
+        </Card>
+      )}
       <Card
         title="Week by week"
         hint="Each week is the customers whose FIRST order fell in it, and how many of them came back. A customer counts against 7 or 30 days only once that long has passed since their first order."
@@ -489,6 +537,22 @@ function Planner({ p }) {
           </p>
         </Card>
       ) : null}
+      {p.planOrders ? (
+        <Card title="Orders from the planner">
+          <p style={{ fontSize: 14, lineHeight: 1.6 }}>
+            {p.planOrders.orders === 0 ? (
+              'No orders came from the planner’s “Confirm tomorrow’s order” in this range.'
+            ) : (
+              <>
+                <b>{p.planOrders.orders}</b> {p.planOrders.orders === 1 ? 'order' : 'orders'} from{' '}
+                <b>{p.planOrders.households}</b>{' '}
+                {p.planOrders.households === 1 ? 'household' : 'households'} came from “Confirm
+                tomorrow’s order”.
+              </>
+            )}
+          </p>
+        </Card>
+      ) : null}
       <PlannerPortions />
       <Card title="Does “Have you tried it?” work?">
         <p style={{ fontSize: 14, lineHeight: 1.6 }}>
@@ -538,39 +602,75 @@ function PlannerPortions() {
     }
   };
   const example = Math.round((2 + 2 * (Number.isFinite(n) ? n : 0)) * 100) / 100;
+  const open = data?.settings?.openToCustomers === true;
+  // WP-6: the owner's switch. Off by default; customers then still have to accept the consent.
+  const toggleOpen = async () => {
+    const yes = await confirmAsk(
+      open
+        ? 'Close the meal planner and tracker to customers? Staff with AI access keep it.'
+        : 'Open the meal planner and tracker to every customer? Each customer is asked for consent first (meal history kept, photos sent to the AI provider). Do this only after the nutritionist has reviewed the dish list and wording.',
+    );
+    if (!yes) return;
+    setBusy(true);
+    try {
+      await api.put('/admin/business/settings/planner', { openToCustomers: !open });
+      toast(open ? 'Planner closed to customers' : 'Planner open to customers');
+      reload();
+    } catch (e) {
+      toast(e.message || 'Could not save.', 'err');
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
-    <Card
-      title="Family plans: a child’s portion"
-      hint="In “My family” mode each meal is planned for one adult portion, so calories stay per person. The shopping list multiplies it by adults + children × this share. A kitchen rule of thumb, not a nutrition target."
-    >
-      <label className="field">
-        <span className="field__label">A child eats this share of an adult portion</span>
-        <div className="hstack" style={{ gap: 8 }}>
-          <input
-            disabled={viewOnlyNow()}
-            type="number"
-            min="0.3"
-            max="1"
-            step="0.05"
-            className="field__input"
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-          />
-          <button
-            data-write
-            className="btn"
-            onClick={save}
-            disabled={busy || same}
-            title={same ? 'Nothing was changed' : undefined}
-          >
-            Save
+    <>
+      <Card
+        title="Meal planner for customers"
+        hint="Off: only staff with AI access use the planner and tracker. On: every customer sees the Plan tab and is asked for consent before it opens. The nutritionist review should be done first."
+      >
+        <div className="hstack" style={{ gap: 10, alignItems: 'center' }}>
+          <span className={`pill ${open ? 'pill--leaf' : ''}`}>
+            {open ? 'Open to customers' : 'Staff only'}
+          </span>
+          <button data-write className="btn" onClick={toggleOpen} disabled={busy || viewOnlyNow()}>
+            {open ? 'Close to customers' : 'Open to customers'}
           </button>
         </div>
-        <span className="field__hint">
-          From 0.3 to 1. With this value, 2 adults and 2 children shop for {example} adult portions.
-        </span>
-      </label>
-    </Card>
+      </Card>
+      <Card
+        title="Family plans: a child’s portion"
+        hint="In “My family” mode each meal is planned for one adult portion, so calories stay per person. The shopping list multiplies it by adults + children × this share. A kitchen rule of thumb, not a nutrition target."
+      >
+        <label className="field">
+          <span className="field__label">A child eats this share of an adult portion</span>
+          <div className="hstack" style={{ gap: 8 }}>
+            <input
+              disabled={viewOnlyNow()}
+              type="number"
+              min="0.3"
+              max="1"
+              step="0.05"
+              className="field__input"
+              value={value}
+              onChange={(e) => setValue(e.target.value)}
+            />
+            <button
+              data-write
+              className="btn"
+              onClick={save}
+              disabled={busy || same}
+              title={same ? 'Nothing was changed' : undefined}
+            >
+              Save
+            </button>
+          </div>
+          <span className="field__hint">
+            From 0.3 to 1. With this value, 2 adults and 2 children shop for {example} adult
+            portions.
+          </span>
+        </label>
+      </Card>
+    </>
   );
 }
 
@@ -894,8 +994,54 @@ function HabitMeasures({ h }) {
               : 'nobody shown it yet'}
           </b>
         </div>
+        {tb.byDesign && Object.keys(tb.byDesign).length > 1 && (
+          <div>
+            By reminder design:{' '}
+            {Object.entries(tb.byDesign)
+              .sort()
+              .map(([k, t]) => `${k} ${t.pct ?? 0}% of ${num(t.prompts)}`)
+              .join(' · ')}
+          </div>
+        )}
       </div>
+      <ReminderTestTable rt={h.reminderTest} />
     </Card>
+  );
+}
+
+/** D5 (WP-9): reminder design A against design B, among the households in the test. */
+function ReminderTestTable({ rt }) {
+  if (!rt || (!rt.enabled && !rt.A?.households && !rt.B?.households)) return null;
+  const row = (k) => {
+    const t = rt[k] || {};
+    return (
+      <tr key={k}>
+        <td className="data__name">
+          Design {k}
+          {rt.winner === k ? ' (everyone now)' : ''}
+        </td>
+        <td>{num(t.households || 0)}</td>
+        <td>{t.ordersPerHouseholdWeek ?? '—'}</td>
+        <td>{t.notificationsOffPct ?? '—'}%</td>
+        <td>{t.mutedPct ?? '—'}%</td>
+      </tr>
+    );
+  };
+  return (
+    <div className="table-wrap" style={{ marginTop: 12 }}>
+      <table className="data">
+        <thead>
+          <tr>
+            <th>Reminder test</th>
+            <th>Households</th>
+            <th>Orders / household / week</th>
+            <th>Notifications off</th>
+            <th>Reminders muted</th>
+          </tr>
+        </thead>
+        <tbody>{['A', 'B'].map(row)}</tbody>
+      </table>
+    </div>
   );
 }
 
@@ -1599,6 +1745,8 @@ function Products({ qs }) {
 
   return (
     <div className="vstack" style={{ gap: 16, opacity: loading ? 0.6 : 1 }}>
+      {/* Rapture7 WP-14 */}
+      <ItemScorecard qs={qs} />
       <div className="grid-2 grid-2--even">
         <Card title="Most profitable products">
           {data.winners.length === 0 ? (

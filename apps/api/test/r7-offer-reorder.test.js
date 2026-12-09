@@ -177,7 +177,12 @@ describe('launch offer (rows 10 and 17)', () => {
     const none = await request(app).get('/api/v1/nudges').set(auth(s.token));
     expect(none.status).toBe(200);
     expect(none.body.offer).toBeNull();
-    expect(none.body.prefs).toEqual({ remindersMuted: false, tomorrowBasketOff: false });
+    expect(none.body.prefs).toEqual({
+      remindersMuted: false,
+      tomorrowBasketOff: false,
+      days: null,
+      hasUsual: false,
+    });
 
     await offerOn();
     const o = await placeOrder(s);

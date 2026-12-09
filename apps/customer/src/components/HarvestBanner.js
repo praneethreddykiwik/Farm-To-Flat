@@ -37,14 +37,15 @@ export function HarvestBanner({ nextWindow, onPress }) {
               <Glass tone="dark" radius={radius.pill} elevated={false} innerStyle={styles.pill}>
                 <Sprout size={14} color={colors.sprout} />
                 <Small color={colors.sprout} style={{ fontFamily: fonts.bodyMedium }}>
-                  Picked tonight
+                  Harvested overnight
                 </Small>
               </Glass>
             </View>
             <Text style={styles.title}>Farm-fresh, delivered {when}.</Text>
             <Small color="rgba(243,245,239,0.78)" style={{ marginTop: 6, maxWidth: 240 }}>
-              {/* Says what we do. "Never from a cold room" said what others do, by implication. */}
-              Nothing is picked until you order it.
+              {/* Says what we do. "Never from a cold room" said what others do, by implication.
+                  "Picked" and "cut" are off the copy list (Rapture7 positioning, WP-5). */}
+              On partner farms, then packed at dawn for your flat.
             </Small>
             <View style={[styles.row, { marginTop: 14 }]}>
               <View style={styles.cta}>

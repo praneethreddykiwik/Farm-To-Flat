@@ -8,6 +8,7 @@
  * row locks + idempotency; the shape and rules are identical.
  */
 import { Router } from 'express';
+import { checkMorningLoad } from '../lib/capacity.js';
 import { z } from 'zod';
 import { asyncHandler, fail } from '../http.js';
 import { validateBody } from '../validate.js';
@@ -27,6 +28,8 @@ import {
   patchOrder,
   projectOrderAddition,
   applyOrderAddition,
+  applyOrderRemoval,
+  projectOrderRemoval,
 } from '../store.js';
 import {
   clearCart,
@@ -45,8 +48,8 @@ import {
   flushWallet,
   refundablePaymentsForOrder,
 } from '../customer-store.js';
-import { generateWindows } from '../lib/windows.js';
-import { cancelOrder, failUnpaidOrder } from '../lib/order-lifecycle.js';
+import { cutoffMsFor, generateWindows } from '../lib/windows.js';
+import { cancelOrder, failUnpaidOrder, refundedForOrder } from '../lib/order-lifecycle.js';
 import { notifyAdmins } from '../lib/staff-notify.js';
 import { emitNotification, COPY } from '../lib/notify.js';
 import { buildInvoicePdf, invoiceNumberOf } from '../lib/invoice.js';
@@ -74,7 +77,7 @@ import { firstOrderFreeItem, launchOfferFor } from '../lib/launch-offer.js';
 import { track } from '../lib/events.js';
 import { recordRefundReason } from '../lib/refund-reasons.js';
 import { wasPlaced } from '../lib/customer-history.js';
-import { getOps, putOps } from '../ops-store.js';
+import { getOps, getSettings, putOps } from '../ops-store.js';
 import {
   idempotencyAbort,
   idempotencyBegin,
@@ -100,6 +103,13 @@ const OrderBody = z.object({
   useWallet: z.boolean().optional(),
   deliveryNote: z.string().trim().max(200).optional(), // "leave with the guard", gate code, etc.
   paymentMethod: z.enum(['PREPAID', 'COD']).optional(),
+  // Rapture7 WP-3: hand it to me, or leave it at the door. Leaving it needs a paid order (no cash
+  // to collect) and the door photo becomes the proof of delivery.
+  handover: z.enum(['HAND', 'DOOR']).optional(),
+  // WP-13: if an item is short at packing — something similar, or the money back.
+  onShort: z.enum(['REPLACE', 'REFUND']).optional(),
+  // Rapture7 row 27: placed from the planner's "Confirm tomorrow's order" screen.
+  fromPlan: z.boolean().optional(),
   // A promoter's code (the person at a community stall) or a neighbour's invite code. Optional.
   code: z.string().trim().max(20).optional().nullable(),
   // "How did you hear about Fooducia?" — asked before the first order only.
@@ -120,6 +130,15 @@ customerOrdersRouter.post(
     const { addressId, deliveryDate, window, couponCode, useWallet, deliveryNote } = req.body;
     const idempotencyKey = idempotencyKeyOf(req);
     const cod = req.body.paymentMethod === 'COD';
+    // WP-3: nobody can take cash from a closed door. Checked before anything is reserved.
+    if (cod && req.body.handover === 'DOOR')
+      throw fail(
+        422,
+        'DOOR_NEEDS_PAYMENT',
+        'To have it left at the door, pay online or from your wallet. Cash orders are handed over.',
+      );
+    if (req.body.handover === 'DOOR' && getSettings('handover').doorEnabled === false)
+      throw fail(422, 'DOOR_OFF', 'Leaving orders at the door is not available right now.');
     const replay = idempotencyGet(cid, idempotencyKey);
     if (replay) return res.status(replay.status).json(replay.body);
     if (!idempotencyBegin(cid, idempotencyKey))
@@ -331,6 +350,11 @@ customerOrdersRouter.post(
         recipientName: address.recipientName || null,
         contactNumber: address.contactNumber || null,
         landmark: address.landmark || null,
+        // Kept on the address snapshot (a saved JSON column) so no database change is needed.
+        handover: req.body.handover === 'DOOR' ? 'DOOR' : 'HAND',
+        // An app that did not ask gets the money back: nothing is swapped that nobody chose.
+        onShort: req.body.onShort === 'REPLACE' ? 'REPLACE' : 'REFUND',
+        ...(req.body.fromPlan === true ? { fromPlan: true } : {}),
       },
       deliveryDate,
       window,
@@ -456,6 +480,8 @@ customerOrdersRouter.post(
     };
     idempotencyPut(cid, idempotencyKey, 201, body);
     res.status(201).json(body);
+    // WP-15: one staff alert when this morning reaches the order threshold. Never blocks the order.
+    checkMorningLoad(order.deliveryDate).catch(() => {});
   }),
 );
 
@@ -582,6 +608,16 @@ customerOrdersRouter.post(
           maxOrderPaise: String(codCfg.maxOrderPaise),
         });
       const updated = applyOrderAddition(order.id, lineInputs, { gatewayPaid: 0 });
+      track(
+        'order_edited',
+        {
+          order_id: order.id,
+          change: 'ADD',
+          items: lineInputs.length,
+          delta: Number(proj.deltaPaise),
+        },
+        { customerId: cid },
+      );
       emitNotification(cid, {
         type: 'ORDER_UPDATED',
         title: 'Items added',
@@ -624,6 +660,140 @@ customerOrdersRouter.post(
         amountPaise: String(proj.deltaPaise),
         description: `Add to ${order.orderNumber}`,
       },
+    });
+  }),
+);
+
+/**
+ * Is this order's window still before its cut-off (9 PM by default)? The same instant governs new
+ * orders, adding items, removing items and free cancellation (Rapture7 WP-2, rows 1 and 13).
+ */
+function beforeCutoff(order) {
+  const ms = cutoffMsFor(
+    getCommunity(order.address?.communityId),
+    order.deliveryDate,
+    order.window,
+  );
+  // A window the operator has since removed has no cut-off to hold the customer to: same as the app.
+  return ms == null || Date.now() < ms;
+}
+
+/**
+ * Take items OFF an order, or lower a quantity, before the cut-off (Rapture7 WP-2, row 13).
+ * Body: { items: [{ productId, quantity }] } where quantity is the NEW amount (0 = remove the item).
+ *
+ * Money, kept deliberately simple so nothing is paid back twice:
+ *   - Cash on delivery: the amount due at the door goes down. Nothing moves.
+ *   - Paid from the Fooducia wallet: the difference goes back to the wallet at once, as a REFUND
+ *     entry against the order — the same entry a later cancellation counts, so it is never repaid.
+ *   - Paid online (card / UPI): a part-refund to the card is not done here. If the wallet portion
+ *     cannot cover the difference the customer is told to cancel and order again — both free
+ *     until the cut-off.
+ * The basket must still meet the minimum; below it, cancelling is the way.
+ */
+const RemoveItemsBody = z.object({
+  items: z
+    .array(
+      z.object({
+        productId: z.string().min(1).max(60),
+        quantity: z.number().min(0).max(100000),
+      }),
+    )
+    .min(1)
+    .max(30),
+});
+customerOrdersRouter.post(
+  '/:id/remove-items',
+  validateBody(RemoveItemsBody),
+  asyncHandler(async (req, res) => {
+    const cid = req.customerId;
+    const order = getOrderForCustomer(req.params.id, cid);
+    if (!order) throw fail(404, 'NOT_FOUND', 'Order not found');
+    if (order.status !== 'CONFIRMED')
+      throw fail(409, 'NOT_EDITABLE', 'This order is already being prepared and can’t be changed.');
+    if (!beforeCutoff(order))
+      throw fail(
+        409,
+        'ORDER_CUTOFF_PASSED',
+        'Orders are fixed at the cut-off — items can’t be removed now.',
+      );
+    const proj = projectOrderRemoval(order, req.body.items);
+    if (proj.removed.length === 0 || proj.deltaPaise <= 0)
+      throw fail(422, 'NOTHING_TO_REMOVE', 'Choose an item to remove or a smaller amount.');
+    if (proj.items.filter((l) => !l.free).length === 0)
+      throw fail(
+        422,
+        'WOULD_EMPTY',
+        'That would leave nothing in the order — cancel it instead. It’s free until the cut-off.',
+      );
+    const min = Number(constants().minOrderValuePaise || 0);
+    if (min > 0 && proj.subtotalPaise < min)
+      throw fail(
+        422,
+        'BELOW_MINIMUM',
+        `That takes the order below the ₹${Math.round(min / 100)} minimum. Cancel it instead — it’s free until the cut-off.`,
+        { minOrderValuePaise: String(min) },
+      );
+
+    let refundedPaise = 0;
+    if (order.paymentMethod !== 'COD') {
+      const walletLeft = Math.max(
+        0,
+        Number(order.walletAppliedPaise || 0) - refundedForOrder(cid, order.orderNumber),
+      );
+      if (proj.deltaPaise > walletLeft)
+        throw fail(
+          409,
+          'CANCEL_AND_REORDER',
+          'This order was paid online, so items can’t be taken off it. Cancel it and order again — both are free until the cut-off.',
+        );
+      refundedPaise = proj.deltaPaise;
+    }
+    const updated = applyOrderRemoval(order.id, req.body.items, { refundedPaise });
+    if (refundedPaise > 0) {
+      ledgerPush(
+        cid,
+        'CREDIT',
+        refundedPaise,
+        'REFUND',
+        order.orderNumber,
+        `Items removed from ${order.orderNumber}`,
+        // The timeline is saved with the order and grows with every removal, so the key never repeats
+        // after a restart (the `removals` list is memory-only).
+        { idempotencyKey: `remove:${order.id}:${(updated.timeline || []).length}` },
+      );
+      recordRefundReason({
+        order: updated,
+        kind: 'CUSTOMER_CANCEL',
+        reason: 'CUSTOMER_CANCELLED',
+        amountPaise: refundedPaise,
+        soft: true,
+      }).catch(() => {});
+    }
+    emitNotification(cid, {
+      type: 'ORDER_UPDATED',
+      title: 'Order changed',
+      body:
+        refundedPaise > 0
+          ? `${order.orderNumber}: ₹${Math.round(refundedPaise / 100)} back in your Fooducia wallet.`
+          : `${order.orderNumber}: new total ₹${Math.round(updated.totalPaise / 100)}.`,
+      data: { orderId: order.id, orderNumber: order.orderNumber, action: 'track' },
+    });
+    track(
+      'order_edited',
+      {
+        order_id: order.id,
+        change: 'REMOVE',
+        items: proj.removed.length,
+        delta: -Number(proj.deltaPaise),
+        refunded: Number(refundedPaise) || 0,
+      },
+      { customerId: cid },
+    );
+    res.json({
+      order: linkOrderIssuePhotos(orderCustomer(updated), baseUrlOf(req)),
+      removedPaise: String(proj.deltaPaise),
+      refundedPaise: String(refundedPaise),
     });
   }),
 );
@@ -683,7 +853,10 @@ customerOrdersRouter.post(
       );
     // Packed or on the road: the goods exist and are allocated, so this becomes a request rather
     // than a cancellation. Idempotent — asking twice is the same as asking once.
-    if (existing.status === 'PACKING' || existing.status === 'OUT_FOR_DELIVERY') {
+    // WP-2 (row 13): free cancellation closes at the cut-off — after 9 PM the list has gone to the
+    // farms, so from then on, as once packing starts, it is a request an operator answers.
+    const afterCutoff = existing.status === 'CONFIRMED' && !beforeCutoff(existing);
+    if (existing.status === 'PACKING' || existing.status === 'OUT_FOR_DELIVERY' || afterCutoff) {
       if (existing.cancelRequested)
         return res.json({
           order: linkOrderIssuePhotos(orderCustomer(existing), baseUrlOf(req)),
@@ -804,7 +977,16 @@ customerOrdersRouter.post(
  * an unbounded upload endpoint pointed at a public bucket is how that bucket becomes someone else's
  * file host.
  */
-const ISSUE_WINDOW_HOURS = 48;
+// Rapture7 WP-3: the window and the photo rule are settings (Admin → Settings → Complaints).
+// Default 3 hours from delivery, photo required — what the Terms say.
+const complaintRules = () => {
+  const s = getSettings('complaints');
+  const h = Number(s.windowHours);
+  return {
+    windowHours: Number.isFinite(h) && h > 0 ? h : 3,
+    photoRequired: s.photoRequired !== false,
+  };
+};
 /**
  * The words staff read in the alert and the push — never the stored code ("WRONG_ITEM"). The same
  * words the customer tapped in the app (apps/customer/src/components/ReportIssue.js).
@@ -843,10 +1025,23 @@ customerOrdersRouter.post(
         'You can report a problem once the order has been delivered.',
       );
     const deliveredAt = Date.parse(order.deliveredAt || order.createdAt);
-    if (Number.isFinite(deliveredAt) && Date.now() - deliveredAt > ISSUE_WINDOW_HOURS * 3600 * 1000)
-      throw fail(409, 'ISSUE_WINDOW_CLOSED', 'This order is too old to report a problem against.', {
-        windowHours: String(ISSUE_WINDOW_HOURS),
-      });
+    const rules = complaintRules();
+    if (Number.isFinite(deliveredAt) && Date.now() - deliveredAt > rules.windowHours * 3600 * 1000)
+      throw fail(
+        409,
+        'ISSUE_WINDOW_CLOSED',
+        `Problems can be reported within ${rules.windowHours} hours of delivery. Please contact support.`,
+        { windowHours: String(rules.windowHours) },
+      );
+    // The photo is asked for before anything is uploaded. Without storage there is nowhere to put
+    // one, so the rule cannot apply and a note is enough (STORAGE_OFF below says the same).
+    const sentPhoto = (req.body.photos || []).some((p) => p.dataBase64);
+    if (rules.photoRequired && storageEnabled && !sentPhoto)
+      throw fail(
+        422,
+        'PHOTO_REQUIRED',
+        'Add a photo of the problem — it helps us put it right fast.',
+      );
 
     const photos = [];
     for (const p of req.body.photos || []) {
@@ -876,6 +1071,18 @@ customerOrdersRouter.post(
       body: `${order.orderNumber} · ${order.customerName} · ${ISSUE_REASON_LABEL[issue.reason] || 'Something else'}`,
       data: { type: 'ORDER_ISSUE', orderId: order.id, issueId: issue.id },
     });
+    track(
+      'complaint_raised',
+      {
+        order_id: order.id,
+        reason: issue.reason || 'OTHER',
+        photos: (photos || []).length,
+        hours_after_delivery: order.deliveredAt
+          ? Math.round(((Date.now() - Date.parse(order.deliveredAt)) / 36e5) * 10) / 10
+          : null,
+      },
+      { customerId: cid },
+    );
     res.status(201).json({
       issue,
       order: linkOrderIssuePhotos(
@@ -956,6 +1163,17 @@ customerOrdersRouter.put(
         at: cur?.at || new Date().toISOString(),
         editedAt: cur ? new Date().toISOString() : null,
       });
+      track(
+        'feedback_given',
+        {
+          order_id: o.id,
+          rating: req.body.rating,
+          tags: req.body.tags || [],
+          has_comment: !!req.body.comment,
+          edited: !!cur,
+        },
+        { customerId: req.customerId },
+      );
       res.json({ review: reviewOut(saved) });
     } catch (e) {
       if (e?.code === 'SETUP_NEEDED')

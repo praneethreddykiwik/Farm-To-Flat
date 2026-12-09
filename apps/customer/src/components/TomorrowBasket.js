@@ -72,7 +72,7 @@ export function useFillBasket() {
 function recordShown(data) {
   if (!data?.forDate || kv.getString(K_SHOWN) === data.forDate) return;
   kv.setString(K_SHOWN, data.forDate);
-  const b = data.sameWeekday || data.lastOrder;
+  const b = (data.chosenDay && data.usual) || data.sameWeekday || data.lastOrder;
   track('tomorrow_basket_prompt_sent', {
     day: data.forDate,
     basket_value: Number(b?.totalPaise) || 0,
@@ -220,8 +220,13 @@ export function TomorrowBasketPrompt() {
 
   useEffect(() => {
     if (handled.current || !data || !cart.data) return undefined;
-    if (fillParam === 'same_weekday' || fillParam === 'last_order') {
-      const b = fillParam === 'same_weekday' ? data.sameWeekday : data.lastOrder;
+    if (fillParam === 'usual' || fillParam === 'same_weekday' || fillParam === 'last_order') {
+      const b =
+        fillParam === 'usual'
+          ? data.usual
+          : fillParam === 'same_weekday'
+            ? data.sameWeekday
+            : data.lastOrder;
       handled.current = true;
       if (b) fill(b, { choice: fillParam, from: 'push', day: data.forDate });
       return undefined;
@@ -234,7 +239,7 @@ export function TomorrowBasketPrompt() {
         dismissedOn: kv.getString(K_DISMISSED),
         today: todayISO(),
       });
-    if (!auto || (!data.sameWeekday && !data.lastOrder)) return undefined;
+    if (!auto || (!data.usual && !data.sameWeekday && !data.lastOrder)) return undefined;
     handled.current = true;
     const id = setTimeout(() => {
       recordShown(data);
@@ -263,7 +268,8 @@ export function TomorrowBasketCard({ style }) {
   const sheet = useRef(/** @type {any} */ (null));
   const cartCount = cart.data?.cart?.items?.length ?? 0;
   if (!on || !data || data.enabled === false || data.off || data.alreadyOrdered) return null;
-  const b = data.sameWeekday || data.lastOrder;
+  const usual = data.chosenDay && data.usual;
+  const b = usual || data.sameWeekday || data.lastOrder;
   if (!b || cartCount > 1) return null;
   const day = Number.isInteger(data.weekday) ? t(`wd${data.weekday}`, lang) : '';
   return (
@@ -281,7 +287,11 @@ export function TomorrowBasketCard({ style }) {
           <ListChecks size={18} color={colors.leafDeep} />
           <View style={{ flex: 1 }}>
             <Text variant="smallMedium" numberOfLines={1}>
-              {data.sameWeekday ? t('tbHomeCard', lang, { day }) : t('tbHomeCardLast', lang)}
+              {usual
+                ? t('tbHomeCardUsual', lang)
+                : data.sameWeekday
+                  ? t('tbHomeCard', lang, { day })
+                  : t('tbHomeCardLast', lang)}
             </Text>
             <Small muted numberOfLines={1}>
               {t('tbHomeCardSub', lang, {

@@ -30,9 +30,16 @@
  */
 import { listOrders, listOrdersForCustomer } from '../store.js';
 import { customersWithDevices, defaultAddress, getCustomer } from '../customer-store.js';
-import { SETTINGS_DEFAULTS, getOps, getSettings, putOps, putOpsSoft } from '../ops-store.js';
+import {
+  SETTINGS_DEFAULTS,
+  getOps,
+  getSettings,
+  listOps,
+  putOps,
+  putOpsSoft,
+} from '../ops-store.js';
 import { emitNotification } from './notify.js';
-import { sendTemplate, whatsappEnabled, cutoffReminderTemplate } from './msg91.js';
+import { sendTemplate, whatsappEnabled, cutoffReminderTemplate, winBackTemplate } from './msg91.js';
 import { addDaysISO, istInstantMs, todayISO } from './dates.js';
 import { listEvents, track } from './events.js';
 import { isErased } from './customer-history.js';
@@ -41,6 +48,7 @@ import { isLeader } from './leader.js';
 import { secondOfferSentence, secondOfferStatus } from './launch-offer.js';
 import { nudgeStateOf, suggestedBaskets } from './nudges.js';
 import { whatsappAllowed } from './contact-prefs.js';
+import { notifyAdmins } from './staff-notify.js';
 
 const HAS_ORDER = new Set(['PENDING_PAYMENT', 'CONFIRMED', 'PACKING', 'OUT_FOR_DELIVERY']);
 const PLACED = new Set(['CONFIRMED', 'PACKING', 'OUT_FOR_DELIVERY', 'DELIVERED']);
@@ -48,12 +56,50 @@ export const SLOT_KEYS = ['lunch', 'tea', 'evening'];
 const HHMM = /^\d{2}:\d{2}$/;
 
 /**
- * Row 11 (reminder test A/B) is not in scope yet. When it is, this decides a household's design and
- * the slots below read it; every reminder already records the design it went out under.
- * @param {string} _customerId
+ * Reminder test A/B (Build List row 11, Rapture7 WP-9).
+ *   Design A: the approved reminders — in-app at 1, 5 and 8 PM, and the WhatsApp last call at 8:30
+ *             PM only if nothing was ordered and no reminder was opened.
+ *   Design B: one reminder the evening before each chosen morning ("Tomorrow's basket is ready",
+ *             WP-8); a household that has not chosen mornings gets only the 8 PM reminder. Plus the
+ *             8:30 PM WhatsApp last call only if the basket is not confirmed (no order for
+ *             tomorrow) — `designBLastCall`, ON by default: the Build List and the newer Tracking
+ *             Event List rows include it, the older event row does not; the owner can switch it.
+ * Settings (cutoffReminders): `abTestEnabled` (OFF until the owner starts the test),
+ * `abTestStartedAt` (set when it is switched on), `abWinner` ('A'|'B'|null — one switch moves
+ * every household to the winner).
+ * Households that signed up after the test started alternate A, B, A… in the order they are first
+ * reached; the design is stored on the household (OpsRecord kind `reminderDesign`) with event
+ * `reminder_design_assigned`, and every reminder records the design it went out under.
+ */
+export function reminderTest() {
+  const s = getSettings('cutoffReminders');
+  return {
+    enabled: s.abTestEnabled === true,
+    startedAt: s.abTestStartedAt || null,
+    winner: s.abWinner === 'A' || s.abWinner === 'B' ? s.abWinner : null,
+    bLastCall: s.designBLastCall !== false,
+  };
+}
+
+/**
+ * @param {string} customerId
  * @returns {'A'|'B'}
  */
-export const reminderDesignFor = (_customerId) => 'A';
+export function reminderDesignFor(customerId) {
+  const t = reminderTest();
+  if (t.winner) return t.winner;
+  const saved = customerId ? getOps('reminderDesign', customerId) : null;
+  if (!t.enabled) return 'A';
+  if (saved?.design === 'A' || saved?.design === 'B') return saved.design;
+  const c = getCustomer(customerId);
+  // Only households that arrived during the test take part; everyone earlier stays on A.
+  if (!c || !t.startedAt || String(c.createdAt || '') < t.startedAt) return 'A';
+  const design = listOps('reminderDesign').length % 2 === 0 ? 'A' : 'B';
+  const assignedAt = new Date().toISOString();
+  putOpsSoft('reminderDesign', customerId, { design, assignedAt });
+  track('reminder_design_assigned', { design, assigned_at: assignedAt }, { customerId });
+  return design;
+}
 
 /** The settings with every slot present and sane, whatever an older saved document holds. */
 export function reminderSettings() {
@@ -100,6 +146,7 @@ function dayContext(now) {
   const events = listEvents({ fromMs: since, toMs: now + 60e3 });
   const pushesToday = new Map();
   const openedToday = new Set();
+  const basketPushedToday = new Set(); // WP-8: one tomorrow's-basket push per household per day
   const waWeek = new Map();
   const sentDays = new Map(); // cid → Set of IST days with a reminder
   const openDays = new Map();
@@ -117,7 +164,10 @@ function dayContext(now) {
         add(sentDays, e.customerId, day);
       }
     } else if (e.name === 'tomorrow_basket_prompt_sent' && e.props?.channel === 'push') {
-      if (day === today) bump(pushesToday, e.customerId);
+      if (day === today) {
+        bump(pushesToday, e.customerId);
+        basketPushedToday.add(e.customerId);
+      }
     } else if (e.name === 'cutoff_reminder_opened') {
       if (day === today) openedToday.add(e.customerId);
       add(openDays, e.customerId, day);
@@ -128,7 +178,17 @@ function dayContext(now) {
     if (!o.customerId || !(PLACED.has(o.status) || o.status === 'CANCELLED')) continue;
     add(orderDays, o.customerId, todayISO(Date.parse(o.createdAt)));
   }
-  return { today, tomorrow, pushesToday, openedToday, waWeek, sentDays, openDays, orderDays };
+  return {
+    today,
+    tomorrow,
+    pushesToday,
+    openedToday,
+    basketPushedToday,
+    waWeek,
+    sentDays,
+    openDays,
+    orderDays,
+  };
 }
 
 /** Were the household's last `n` reminder days (before today) all without a tap or an order? */
@@ -239,6 +299,15 @@ export async function runReminderSlot(slotKey, now = Date.now(), { force = false
       skipped += 1;
       continue;
     }
+    // Design B: its one reminder is the evening-before basket push; without chosen mornings, the
+    // 8 PM reminder only.
+    if (
+      reminderDesignFor(cid) === 'B' &&
+      (nudgeStateOf(cid).days?.length || slot.key !== 'evening')
+    ) {
+      skipped += 1;
+      continue;
+    }
     const offer = s.includeOffer !== false ? secondOfferStatus(cid, now) : null;
     emitNotification(cid, {
       type: 'CUTOFF_REMINDER',
@@ -311,7 +380,11 @@ export async function runWhatsappLastCall(now = Date.now(), { force = false } = 
     const c = getCustomer(cid);
     if (!c?.mobile || isErased(c) || getOps('deletion', cid)) continue;
     if (nudgeStateOf(cid).remindersMuted || hasOrderFor(cid, ctx.tomorrow)) continue;
-    if (ctx.openedToday.has(cid) || (ctx.waWeek.get(cid) || 0) >= perWeek) continue;
+    const design = reminderDesignFor(cid);
+    if (design === 'B' && !reminderTest().bLastCall) continue;
+    // A: only if no reminder was opened. B: only if the basket is not confirmed (checked above).
+    if (design === 'A' && ctx.openedToday.has(cid)) continue;
+    if ((ctx.waWeek.get(cid) || 0) >= perWeek) continue;
     if (!whatsappAllowedFor(cid)) continue;
     // `kind` lets the sender refuse it again without opt-in; a skipped or failed send is not
     // recorded as sent.
@@ -357,10 +430,17 @@ export async function runWhatsappLastCall(now = Date.now(), { force = false } = 
  */
 export async function runTomorrowBasketPush(now = Date.now(), { force = false } = {}) {
   const tb = getSettings('tomorrowBasket');
-  if (!force && (!tb.enabled || !tb.pushEnabled)) return 0;
+  // WP-8: households that chose their mornings asked for this push, so it goes to them whenever the
+  // feature is on (`pushForChosenDays`); everyone else only with the general `pushEnabled` switch.
+  const forChosen = tb.pushForChosenDays !== false;
+  if (!force && (!tb.enabled || (!tb.pushEnabled && !forChosen))) return 0;
   const s = reminderSettings();
   const today = todayISO(now);
-  const doneId = `basket-${today}`;
+  // Two runs a day at most: the general one (everyone, when `pushEnabled`) and the chosen-mornings
+  // one. Each has its own marker, so switching the general push on later the same day still sends;
+  // nobody gets the push twice (basketPushedToday).
+  const general = force || !!tb.pushEnabled;
+  const doneId = general ? `basket-${today}` : `basket-chosen-${today}`;
   if (getOps('reminder', doneId)) return 0;
   const time = HHMM.test(tb.pushTime || '') ? tb.pushTime : '18:30';
   if (!force && !due(time, now, s, today)) return 0;
@@ -369,22 +449,32 @@ export async function runTomorrowBasketPush(now = Date.now(), { force = false } 
   const ctx = dayContext(now);
   let sent = 0;
   for (const cid of customersWithDevices()) {
-    if (whyNot(cid, ctx, s) || nudgeStateOf(cid).tomorrowBasketOff) continue;
+    const st = nudgeStateOf(cid);
+    if (whyNot(cid, ctx, s) || st.tomorrowBasketOff || ctx.basketPushedToday.has(cid)) continue;
     const sug = suggestedBaskets(cid, ctx.tomorrow);
-    const pick = sug.sameWeekday
-      ? { choice: 'same_weekday', b: sug.sameWeekday }
-      : sug.lastOrder
-        ? { choice: 'last_order', b: sug.lastOrder }
-        : null;
+    // Chose mornings: only on those mornings, usual basket first. Never chose: the general switch.
+    if (st.days) {
+      if (!sug.chosenDay) continue;
+    } else if (!general) continue;
+    const pick =
+      sug.chosenDay && sug.usual
+        ? { choice: 'usual', b: sug.usual }
+        : sug.sameWeekday
+          ? { choice: 'same_weekday', b: sug.sameWeekday }
+          : sug.lastOrder
+            ? { choice: 'last_order', b: sug.lastOrder }
+            : null;
     if (!pick || sug.alreadyOrdered) continue;
     const rupees = `₹${Math.round(Number(pick.b.totalPaise) / 100).toLocaleString('en-IN')}`;
     emitNotification(cid, {
       type: 'TOMORROW_BASKET',
       title: `Tomorrow’s basket is ready: ${rupees}`,
       body:
-        pick.choice === 'same_weekday'
-          ? `Same as last ${sug.weekdayName}. Confirm to open it in your basket, edit it, or skip. Order by 9 PM.`
-          : 'Same as your last order. Confirm to open it in your basket, edit it, or skip. Order by 9 PM.',
+        pick.choice === 'usual'
+          ? 'Your usual basket. Confirm to open it in your basket, edit it, or skip. Order by 9 PM — nothing is charged until you check out.'
+          : pick.choice === 'same_weekday'
+            ? `Same as last ${sug.weekdayName}. Confirm to open it in your basket, edit it, or skip. Order by 9 PM.`
+            : 'Same as your last order. Confirm to open it in your basket, edit it, or skip. Order by 9 PM.',
       data: { date: ctx.tomorrow, choice: pick.choice, reminder: today },
     });
     track(
@@ -394,6 +484,7 @@ export async function runTomorrowBasketPush(now = Date.now(), { force = false } 
         basket_value: Number(pick.b.totalPaise),
         channel: 'push',
         choice: pick.choice,
+        design: reminderDesignFor(cid),
         sent_at: new Date(now).toISOString(),
       },
       { customerId: cid, at: new Date(now).toISOString() },
@@ -410,6 +501,142 @@ export async function runTomorrowBasketPush(now = Date.now(), { force = false } 
   return sent;
 }
 
+/**
+ * Win-back (Rapture7 WP-9; P-47): a household whose last delivery was 7 days ago gets one in-app
+ * nudge; at 14 days one WhatsApp with their last basket (only with the approved template, their
+ * WhatsApp opt-in and the 2-a-week cap). Nothing after day 30 — the rule after that is waiting on
+ * Rapture7. Muted reminders, erased accounts and anyone with an order coming are left alone. Each
+ * step goes once per lapse (OpsRecord `winBack`, keyed by household, remembers the last delivery it
+ * was for). Setting `winBack` (on by default; time 11:00).
+ * @param {number} [now]
+ * @param {{ force?: boolean }} [opts]
+ */
+export async function runWinBack(now = Date.now(), { force = false } = {}) {
+  const wb = getSettings('winBack');
+  if (!force && !wb.enabled) return 0;
+  const s = reminderSettings();
+  const today = todayISO(now);
+  const doneId = `winback-${today}`;
+  if (getOps('reminder', doneId)) return 0;
+  const time = HHMM.test(wb.time || '') ? wb.time : '11:00';
+  if (!force && !due(time, now, s, today)) return 0;
+  const marker = { at: new Date(now).toISOString(), channel: 'PUSH', communityId: null };
+  if (!(await claim(doneId, { ...marker, slot: 'win_back', note: 'sending' }))) return 0;
+  const ctx = dayContext(now);
+  const perWeek = Number(s.whatsappMaxPerWeek) || 2;
+  const at = new Date(now).toISOString();
+  let pushed = 0;
+  let whatsapp = 0;
+  for (const cid of new Set(
+    listOrders()
+      .map((o) => o.customerId)
+      .filter(Boolean),
+  )) {
+    const mine = listOrdersForCustomer(cid);
+    if (mine.some((o) => o.deliveryDate >= today && HAS_ORDER.has(o.status))) continue;
+    const last = mine
+      .filter((o) => o.status === 'DELIVERED')
+      .map((o) => o.deliveryDate)
+      .sort()
+      .pop();
+    if (!last) continue;
+    const days = Math.round(
+      (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${last}T00:00:00Z`)) / 864e5,
+    );
+    if (days < 7 || days > 30) continue;
+    const c = getCustomer(cid);
+    if (!c || isErased(c) || getOps('deletion', cid) || nudgeStateOf(cid).remindersMuted) continue;
+    const rec = getOps('winBack', cid);
+    const sentFor = rec?.lastDelivery === last ? rec : { lastDelivery: last };
+    if (days < 14 && wb.day7Push !== false && !sentFor.day7At) {
+      if ((ctx.pushesToday.get(cid) || 0) >= (Number(s.maxPerDay) || 3)) continue;
+      emitNotification(cid, {
+        type: 'WIN_BACK',
+        title: String(wb.day7Title || 'Fresh vegetables tomorrow?'),
+        body: String(
+          wb.day7Body ||
+            'It’s been a week. Order by 9 PM and it’s at your door by 11 AM tomorrow, harvested overnight.',
+        ),
+        data: { action: 'shop', winBack: 7 },
+      });
+      putOpsSoft('winBack', cid, { ...sentFor, day7At: at });
+      track(
+        'win_back_sent',
+        { day: 7, channel: 'push', design: reminderDesignFor(cid) },
+        { customerId: cid, at },
+      );
+      ctx.pushesToday.set(cid, (ctx.pushesToday.get(cid) || 0) + 1);
+      pushed += 1;
+    } else if (days >= 14 && wb.day14WhatsApp !== false && !sentFor.day14At) {
+      if (!whatsappEnabled || !winBackTemplate || !c.mobile || !whatsappAllowedFor(cid)) continue;
+      if ((ctx.waWeek.get(cid) || 0) >= perWeek) continue;
+      const sug = suggestedBaskets(cid, addDaysISO(today, 1));
+      const b = sug.lastOrder;
+      const rupees = b ? `₹${Math.round(Number(b.totalPaise) / 100).toLocaleString('en-IN')}` : '';
+      const r = await sendTemplate(
+        /** @type {any} */ ({
+          mobile: c.mobile,
+          template: winBackTemplate,
+          params: [String(c.name || 'there').split(/\s+/)[0], rupees],
+          kind: 'reminder',
+        }),
+      ).catch((e) => {
+        reportError(e, { scope: 'win-back', what: 'whatsapp' });
+        return { skipped: 'SEND_FAILED' };
+      });
+      if (/** @type {any} */ (r)?.skipped) continue;
+      putOpsSoft('winBack', cid, { ...sentFor, day14At: at });
+      track(
+        'win_back_sent',
+        { day: 14, channel: 'whatsapp', design: reminderDesignFor(cid) },
+        { customerId: cid, at },
+      );
+      ctx.waWeek.set(cid, (ctx.waWeek.get(cid) || 0) + 1);
+      whatsapp += 1;
+    }
+  }
+  putOpsSoft('reminder', doneId, {
+    ...marker,
+    slot: 'win_back',
+    by: force ? 'admin' : 'system',
+    note: `Win-back · day 7 in-app ${pushed}, day 14 WhatsApp ${whatsapp}`,
+  });
+  return pushed + whatsapp;
+}
+
+/**
+ * WP-13: at 10:30 on a delivery morning, if bags are still out, staff are reminded that the promise
+ * is 11 AM and that the "running late" message can go from the Orders page. Staff only; the
+ * customer message is always a staff decision.
+ */
+export async function runLateCheck(now = Date.now()) {
+  const s = reminderSettings();
+  const today = todayISO(now);
+  const doneId = `late-check-${today}`;
+  if (getOps('reminder', doneId)) return 0;
+  if (!due('10:30', now, { ...s, quietFrom: '23:59', quietTo: '00:00' }, today)) return 0;
+  if (
+    !(await claim(doneId, {
+      at: new Date(now).toISOString(),
+      channel: 'STAFF',
+      slot: 'late_check',
+      note: 'checked',
+    }))
+  )
+    return 0;
+  const waiting = listOrders().filter(
+    (o) => o.deliveryDate === today && HAS_ORDER.has(o.status) && o.status !== 'PENDING_PAYMENT',
+  );
+  if (!waiting.length) return 0;
+  notifyAdmins({
+    key: `late-${today}`,
+    title: `${waiting.length} order(s) not delivered yet`,
+    body: 'The promise is 11 AM. If bags will be later, send the “running late” message from Orders.',
+    data: { kind: 'LATE_CHECK', date: today },
+  });
+  return 1;
+}
+
 /** Everything due this minute, in time order. */
 export async function runDueReminders(now = Date.now()) {
   let n = 0;
@@ -423,6 +650,8 @@ export async function runDueReminders(now = Date.now()) {
       run: () => runTomorrowBasketPush(now),
     },
     { time: reminderSettings().whatsappTime || '20:30', run: () => runWhatsappLastCall(now) },
+    { time: getSettings('winBack').time || '11:00', run: () => runWinBack(now) },
+    { time: '10:30', run: () => runLateCheck(now) },
   ].sort((a, b) => (a.time < b.time ? -1 : 1));
   for (const j of jobs) n += await j.run();
   return n;

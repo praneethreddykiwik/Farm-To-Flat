@@ -470,6 +470,90 @@ export function applyOrderAddition(orderId, lineInputs, { gatewayPaid = 0 } = {}
   });
 }
 
+/**
+ * Price taking items OFF an order before the cut-off (Rapture7 WP-2, row 13), without mutating it.
+ * `changes` is [{ productId, quantity }] where quantity is the NEW total for that product (0 = remove).
+ * Lines keep the unit price they were bought at; a reduced line is scaled, never re-priced. The coupon
+ * discount stays as it was, capped at the new subtotal.
+ */
+export function projectOrderRemoval(order, changes) {
+  const want = new Map((changes || []).map((c) => [c.productId, Math.max(0, Number(c.quantity))]));
+  const removed = [];
+  const items = [];
+  // Oldest lines are kept first, so a reduction comes off the most recently added quantity.
+  const remaining = new Map(want);
+  for (const l of order.items) {
+    if (!want.has(l.productId) || l.free) {
+      items.push(l);
+      continue;
+    }
+    const qty = Number(l.quantity);
+    const keep = Math.max(0, Math.min(qty, remaining.get(l.productId)));
+    remaining.set(l.productId, remaining.get(l.productId) - keep);
+    if (keep >= qty - 1e-9) {
+      items.push(l);
+      continue;
+    }
+    const unit = qty > 0 ? l.lineTotalPaise / qty : 0;
+    const unitCost = qty > 0 ? (l.lineCostPaise || 0) / qty : 0;
+    const keptPaise = Math.round(unit * keep);
+    removed.push({
+      productId: l.productId,
+      name: l.name,
+      quantity: (qty - keep).toFixed(3),
+      lineTotalPaise: l.lineTotalPaise - keptPaise,
+    });
+    if (keep > 1e-9)
+      items.push({
+        ...l,
+        quantity: keep.toFixed(3),
+        lineTotalPaise: keptPaise,
+        lineCostPaise: Math.round(unitCost * keep),
+      });
+  }
+  const subtotal = items.reduce((s, l) => s + l.lineTotalPaise, 0);
+  const cost = items.reduce((s, l) => s + (l.lineCostPaise || 0), 0);
+  const bill = priceBreakdown({
+    subtotalPaise: subtotal,
+    discountPaise: Math.min(order.couponDiscountPaise || 0, subtotal),
+    deliveryChargePaise: order.deliveryChargePaise ?? db.constants.deliveryChargePaise,
+    charges: db.constants.charges,
+    tax: db.constants.tax,
+  });
+  return {
+    removed,
+    items,
+    subtotalPaise: subtotal,
+    costPaise: cost,
+    bill,
+    deltaPaise: order.totalPaise - bill.totalPaise,
+  };
+}
+
+/** Commit a removal: move the order to the projected lines and totals, and record it. */
+export function applyOrderRemoval(orderId, changes, { refundedPaise = 0 } = {}) {
+  const base = db.orders.find((x) => x.id === orderId);
+  if (!base) return null;
+  const proj = projectOrderRemoval(base, changes);
+  if (!proj.removed.length) return clone(base);
+  return patchOrder(orderId, (ord) => {
+    ord.items = proj.items;
+    ord.subtotalPaise = proj.subtotalPaise;
+    ord.costPaise = proj.costPaise;
+    ord.couponDiscountPaise = Math.min(ord.couponDiscountPaise || 0, proj.subtotalPaise);
+    ord.chargeBreakdown = breakdownSnapshot(proj.bill);
+    ord.taxPaise = proj.bill.taxPaise;
+    ord.totalPaise = proj.bill.totalPaise;
+    (ord.removals ||= []).push({
+      at: new Date().toISOString(),
+      removedPaise: proj.deltaPaise,
+      refundedPaise,
+      lines: proj.removed,
+    });
+    ord.timeline.push({ status: ord.status, at: new Date().toISOString(), note: 'items removed' });
+  });
+}
+
 export const constants = () => clone(db.constants);
 export const rawProducts = () => db.products;
 
@@ -1048,9 +1132,9 @@ export function unlockDeliveryCode(oid) {
  * Both halves are checked before anything is written, so a wrong code cannot bank the money and a
  * short payment cannot mark the order delivered.
  * @param {string} oid
- * @param {{ otp?: string, collectedPaise?: number|string }} [proof]
+ * @param {{ otp?: string, collectedPaise?: number|string, doorPhoto?: string|null }} [proof]
  */
-export function completeDelivery(oid, { otp, collectedPaise } = {}) {
+export function completeDelivery(oid, { otp, collectedPaise, doorPhoto } = {}) {
   const o = db.orders.find((x) => x.id === oid);
   if (!o) return { error: { status: 404, code: 'NOT_FOUND', message: 'Order not found' } };
   if (o.status === 'DELIVERED')
@@ -1075,9 +1159,14 @@ export function completeDelivery(oid, { otp, collectedPaise } = {}) {
   //
   // A locked order refuses every code, the right one included — otherwise the lock would only slow
   // a guesser down rather than stop them (review #30).
-  if (o.deliveryOtp && o.deliveryOtpLockedAt) return { error: deliveryCodeLocked() };
-  if (o.deliveryOtp && String(otp || '').trim() !== o.deliveryOtp) return wrongDeliveryCode(o);
-  if (doorCodeRequired(o)) {
+  // Rapture7 WP-3: the customer asked for it to be left at the door, so nobody is there to read a
+  // code out. The photo of the bag at the door is the proof instead. Only when the driver sends a
+  // photo and no code — a driver who did hand it over can still type the code as usual.
+  const leftAtDoor = o.address?.handover === 'DOOR' && !!doorPhoto && !String(otp || '').trim();
+  if (!leftAtDoor && o.deliveryOtp && o.deliveryOtpLockedAt) return { error: deliveryCodeLocked() };
+  if (!leftAtDoor && o.deliveryOtp && String(otp || '').trim() !== o.deliveryOtp)
+    return wrongDeliveryCode(o);
+  if (!leftAtDoor && doorCodeRequired(o)) {
     // No code on the order means it was dispatched while codes were switched OFF, and the setting
     // has been turned on since. The old guard was `enabled && o.deliveryOtp`, so that order sailed
     // through with no proof at all — the one case where proof is demanded is exactly the case where
@@ -1135,7 +1224,13 @@ export function completeDelivery(oid, { otp, collectedPaise } = {}) {
   o.status = 'DELIVERED';
   o.deliveredAt = at;
   o.deliveryOtp = null; // spent
-  o.timeline.push({ status: 'DELIVERED', at });
+  // The door photo rides on the DELIVERED step: the timeline is saved with the order, so no new
+  // database column is needed.
+  o.timeline.push({
+    status: 'DELIVERED',
+    at,
+    ...(leftAtDoor ? { leftAtDoor: true, doorPhoto: String(doorPhoto) } : {}),
+  });
   if (orderPersist) persist.orderUpsert(o);
   return { order: clone(o) };
 }

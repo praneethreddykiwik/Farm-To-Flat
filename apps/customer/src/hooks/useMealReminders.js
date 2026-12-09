@@ -4,7 +4,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { useMealDayQuery } from '../api/api';
 import { selectAuth } from '../features/auth/authSlice';
 import { selectProfile, selectScheduled } from '../features/plan/planSlice';
-import { selectAiVisible, selectEffectiveRole } from '../features/role/roleSlice';
+import { selectPlannerAllowed, selectEffectiveRole } from '../features/role/roleSlice';
 import { showToast } from '../features/ui/uiSlice';
 import { addDaysISO, todayISO } from '../lib/dates';
 import { cardToShowNow, mealIslandRoleOk } from '../lib/mealIsland';
@@ -35,7 +35,7 @@ export function useMealReminders() {
   const dispatch = useDispatch();
   const status = useSelector(selectAuth).status;
   const signedIn = status === 'signedIn';
-  const enabledFor = useSelector(selectAiVisible) && signedIn; // same audience as the tracker
+  const enabledFor = useSelector(selectPlannerAllowed) && signedIn; // same audience as the tracker
   const { role, resolved: roleKnown } = useSelector(selectEffectiveRole);
   const profile = useSelector(selectProfile);
   // A card's "I had it" is recorded in the tracker, so the tracker must have been agreed to.

@@ -325,7 +325,7 @@ export async function downloadIssuePhoto(path, width) {
  *
  * Serialisers are synchronous, so this runs in the route once the shape is built.
  *
- * @template {{ issues?: any[] }} T
+ * @template {{ issues?: any[], doorPhoto?: any, tracker?: any }} T
  * @param {T|T[]} orders
  * @param {string} baseUrl  the origin this request arrived on
  * @returns {T|T[]} the same object(s), mutated
@@ -333,6 +333,16 @@ export async function downloadIssuePhoto(path, width) {
 export function linkOrderIssuePhotos(orders, baseUrl) {
   const list = Array.isArray(orders) ? orders : [orders];
   for (const o of list) {
+    // WP-3: the photo of a bag left at the door, readable by the same two people.
+    if (o && typeof o.doorPhoto === 'string' && o.doorPhoto) {
+      const path = issuePhotoPath(o.doorPhoto);
+      o.doorPhoto = path ? mediaUrl(baseUrl, path) : null;
+    }
+    // WP-13: the harvest batch photo on the tracker.
+    if (o?.tracker?.harvest?.photo) {
+      const path = issuePhotoPath(o.tracker.harvest.photo);
+      o.tracker.harvest.photo = path ? mediaUrl(baseUrl, path) : null;
+    }
     for (const i of o?.issues || []) {
       if (!i?.photos?.length) continue;
       i.photos = i.photos

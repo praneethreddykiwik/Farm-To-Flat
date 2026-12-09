@@ -16,7 +16,7 @@ export const EXPO_PUSH_TIMEOUT_MS = 8000;
 const MESSAGES = {
   CONFIRMED: (o) => ({
     title: 'Order confirmed 🌱',
-    body: `${o.orderNumber} is in — we'll harvest it fresh.`,
+    body: `${o.orderNumber} is in. Tap to track it.`,
   }),
   PACKING: () => ({ title: 'Packing your order 📦', body: 'Weighed and bagged this morning.' }),
   // The code goes in the notification itself: the customer is usually holding the door open when

@@ -15,7 +15,13 @@ import { z } from 'zod';
 import { asyncHandler, fail } from '../../http.js';
 import { validateBody } from '../../validate.js';
 import { codDuePaise, issueAdmin, orderAdmin, orderIsStale } from '../../serialize.js';
-import { linkOrderIssuePhotos } from '../../lib/storage.js';
+import {
+  allowedImageTypes,
+  assertRealImage,
+  linkOrderIssuePhotos,
+  storageEnabled,
+  uploadIssuePhoto,
+} from '../../lib/storage.js';
 import { baseUrlOf } from '../../lib/media.js';
 import {
   createOrder,
@@ -50,6 +56,7 @@ import { emitNotification, COPY } from '../../lib/notify.js';
 import { deliveredCopyWithOffer } from '../../lib/nudges.js';
 import { communityWindows } from '../../lib/windows.js';
 import { cancelOrder } from '../../lib/order-lifecycle.js';
+import { trackStage } from '../../lib/tracker.js';
 import { listActions, recordAction } from '../../lib/audit.js';
 import { redactForStaff } from '../../lib/contact-policy.js';
 import { customerKeyOf, orderNumbers } from '../../lib/customer-history.js';
@@ -81,8 +88,57 @@ import { formatINR } from '../../lib/money.js';
 import { csvEscape } from '../../lib/csv.js';
 import { unitLabel } from '../../lib/i18n.js';
 import { buildWorkbook, rupees, sendWorkbook } from '../../lib/xlsx.js';
+import { setTestMark, testStatus, testSummary } from '../../lib/test-data.js';
 
 export const adminOrdersRouter = Router();
+
+// ── WP-7 clean numbers: test orders and households ────────────────────────────────────────────
+adminOrdersRouter.get(
+  '/test-data',
+  asyncHandler(async (_req, res) => res.json(testSummary())),
+);
+
+const TestBody = z.object({ test: z.boolean(), note: z.string().trim().max(200).optional() });
+
+adminOrdersRouter.post(
+  '/orders/:id/test',
+  validateBody(TestBody),
+  asyncHandler(async (req, res) => {
+    const order = getOrder(String(req.params.id));
+    if (!order) throw fail(404, 'NOT_FOUND', 'No such order.');
+    const mark = await setTestMark('order', order.id, req.body.test, {
+      by: req.staff?.email || 'admin',
+      note: req.body.note || '',
+    });
+    await recordAction({
+      staff: req.staff,
+      action: 'ORDER_TEST_MARKED',
+      target: order.id,
+      details: { test: mark.test },
+    });
+    res.json({ id: order.id, ...testStatus(order) });
+  }),
+);
+
+adminOrdersRouter.post(
+  '/households/:key/test',
+  validateBody(TestBody),
+  asyncHandler(async (req, res) => {
+    const key = String(req.params.key || '').slice(0, 80);
+    if (!key) throw fail(400, 'BAD_KEY', 'Which household?');
+    const mark = await setTestMark('household', key, req.body.test, {
+      by: req.staff?.email || 'admin',
+      note: req.body.note || '',
+    });
+    await recordAction({
+      staff: req.staff,
+      action: 'HOUSEHOLD_TEST_MARKED',
+      target: key,
+      details: { test: mark.test },
+    });
+    res.json({ key, test: mark.test });
+  }),
+);
 
 /** @type {[string, ...string[]]} */
 const STATUSES = [
@@ -182,6 +238,8 @@ function keepRefundReason(req, order, picked, { kind = 'CANCEL', amountPaise = n
 function orderDetail(req, o) {
   return {
     ...orderAdmin(viewFor(req)(o)),
+    test: testStatus(o).test,
+    testWhy: testStatus(o).why,
     bags: bagsForOrder(o.id),
     householdBagsHeld: bagBalances().get(customerKeyOf(o))?.held ?? 0,
     refundReasons: refundReasonsForOrder(o.id),
@@ -195,6 +253,9 @@ function applyFilters(orders, q) {
     if (q.communityId && o.address?.communityId !== q.communityId) return false;
     if (q.date && o.deliveryDate !== q.date) return false;
     if (q.window && o.window !== q.window) return false;
+    // WP-7: test=hide leaves test orders out, test=only shows nothing else.
+    if (q.test === 'hide' && testStatus(o).test) return false;
+    if (q.test === 'only' && !testStatus(o).test) return false;
     if (q.q) {
       const hay =
         `${o.orderNumber} ${o.customerName} ${o.mobile} ${o.address?.block || ''} ${o.address?.flat || ''}`.toLowerCase();
@@ -240,8 +301,12 @@ adminOrdersRouter.get(
       orders: linkOrderIssuePhotos(
         filtered.map((o) => {
           const no = nos.get(o.id);
+          const t = testStatus(o);
           return {
             ...orderAdmin(view(o)),
+            // WP-7: a test order is packed like any other, but carries a badge and stays out of reports
+            test: t.test,
+            testWhy: t.why,
             firstOrder: no?.n === 1,
             customerOrderNo: no?.n ?? null,
             customerOrders: no?.of ?? null,
@@ -611,10 +676,37 @@ adminOrdersRouter.post(
       // Build List row 4: optional, never blocks the hand-over.
       bagsOut: z.number().int().min(0).max(BAG_MAX).optional(),
       bagsReturned: z.number().int().min(0).max(BAG_MAX).optional(),
+      // WP-3: a photo of the bag at the door, for an order the customer asked to be left there.
+      doorPhoto: z
+        .object({
+          contentType: z.enum(/** @type {any} */ (allowedImageTypes)),
+          dataBase64: z.string().min(1).max(9_000_000),
+        })
+        .optional(),
     }),
   ),
   asyncHandler(async (req, res) => {
-    const r = completeDelivery(req.params.id, req.body);
+    let doorPhoto = null;
+    if (req.body.doorPhoto) {
+      const before = getOrder(req.params.id);
+      if (!before) throw fail(404, 'NOT_FOUND', 'Order not found');
+      if (before.address?.handover !== 'DOOR')
+        throw fail(422, 'NOT_DOOR', 'This customer asked for the order to be handed over.');
+      if (before.status !== 'OUT_FOR_DELIVERY')
+        throw fail(409, 'NOT_OUT_FOR_DELIVERY', 'Send the order out for delivery first.');
+      if (!storageEnabled) throw fail(501, 'STORAGE_OFF', 'Photo storage is not configured yet.');
+      const buffer = Buffer.from(req.body.doorPhoto.dataBase64, 'base64');
+      if (!buffer.length) throw fail(422, 'VALIDATION', 'The photo is empty.');
+      if (buffer.length > 6 * 1024 * 1024)
+        throw fail(413, 'TOO_LARGE', 'The photo must be under 6 MB.');
+      assertRealImage(buffer, req.body.doorPhoto.contentType);
+      doorPhoto = await uploadIssuePhoto({
+        buffer,
+        contentType: req.body.doorPhoto.contentType,
+        orderId: before.id,
+      });
+    }
+    const r = completeDelivery(req.params.id, { ...req.body, doorPhoto });
     // The bags counted at the door, saved before the delivered event goes out so it carries
     // bags_returned. Soft: the order IS delivered whatever happens to this record.
     if (
@@ -857,6 +949,8 @@ function refundOf(order, was) {
  * @param {{ was?: string, reason?: string }} [from] the status it had before this change, and the refund reason picked
  */
 function notifyCustomer(order, { was, reason } = {}) {
+  // WP-13: the tracker moved on a staff tap — recorded for every status the board moves.
+  trackStage(order);
   if (!order?.customerId) return;
   const customer = getCustomer(order.customerId);
   const when = order.status === 'OUT_FOR_DELIVERY' ? whenOf(order) : undefined;
@@ -868,7 +962,7 @@ function notifyCustomer(order, { was, reason } = {}) {
   // In-app feed + push for each lifecycle status (order placed is handled at creation / payment).
   const builders = {
     PACKING: ['ORDER_PACKED', () => COPY.ORDER_PACKED(order)],
-    OUT_FOR_DELIVERY: ['ORDER_OUT', () => COPY.ORDER_OUT(order, when)],
+    OUT_FOR_DELIVERY: ['ORDER_OUT', () => COPY.ORDER_OUT(order)],
     // A first delivery also carries the second-order offer, when it applies (row 10).
     DELIVERED: [
       'ORDER_DELIVERED',

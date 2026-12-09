@@ -347,7 +347,7 @@ export function AddressForm({ onSaved, defaultName, mobile, address = null }) {
           : 'Use my location';
   const gpsLine =
     gps?.state === 'ok'
-      ? 'Picked for you below. Change it if we got it wrong.'
+      ? 'Chosen for you below. Change it if we got it wrong.'
       : gps?.state === 'out'
         ? gps.nearest
           ? `The nearest we serve is ${gps.nearest.community.name}, ${distanceLabel(gps.nearest.distanceM)} away. If you live in one of ours, pick it below.`

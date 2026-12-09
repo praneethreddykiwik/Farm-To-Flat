@@ -76,6 +76,7 @@ import { adminCommunitiesRouter } from './routes/admin/communities.js';
 import { adminDemandRouter } from './routes/admin/demand.js';
 import { adminCustomersRouter } from './routes/admin/customers.js';
 import { adminOrdersRouter } from './routes/admin/orders.js';
+import { adminTrackerRouter } from './routes/admin/tracker.js';
 import { adminMetricsRouter } from './routes/admin/metrics.js';
 import { adminAnalyticsRouter } from './routes/admin/analytics.js';
 import { adminPaymentsRouter } from './routes/admin/payments.js';
@@ -395,11 +396,15 @@ admin.use(viewerMask);
 // Bodies are read only once the operator is known (review #26): 8 MB for a product photograph,
 // 1 MB for everything else in the console.
 admin.use('/products/upload-image', json8mb);
+// WP-3: the driver's photo of the bag left at the door.
+admin.use('/orders/:id/deliver', json8mb);
+admin.use('/orders/harvest', json8mb); // WP-13: the harvest batch photo
 admin.use(json1mb);
 admin.use(adminProductsRouter);
 admin.use(adminCommunitiesRouter);
 admin.use(adminDemandRouter);
 admin.use(adminCustomersRouter);
+admin.use(adminTrackerRouter); // before the orders router: /orders/harvest is not an order id
 admin.use(adminOrdersRouter);
 admin.use(adminMetricsRouter);
 admin.use(adminAnalyticsRouter);

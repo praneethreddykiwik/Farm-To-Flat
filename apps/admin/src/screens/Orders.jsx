@@ -288,6 +288,15 @@ export function Orders() {
                           )}
                           {/* Which of their orders this is, for everyone past the first. The first
                               keeps its own louder badge, because it is the one to act on. */}
+                          {o.test && (
+                            <span
+                              className="order-no"
+                              title={`Test order (${o.testWhy}) — packed as normal, left out of every report`}
+                              style={{ color: 'var(--tomato)', borderColor: 'var(--tomato)' }}
+                            >
+                              Test
+                            </span>
+                          )}
                           {!o.firstOrder && o.customerOrderNo ? (
                             <span
                               className="order-no"
@@ -362,11 +371,60 @@ export function OrderDrawer({ id, onClose, onChanged }) {
   const [busy, setBusy] = useState(false);
   const [otp, setOtp] = useState('');
   const o = data?.order;
+  // WP-13: an item short at packing follows the customer's checkout choice.
+  const [shortFor, setShortFor] = useState(/** @type {string|null} */ (null));
+  const [replacement, setReplacement] = useState('');
+  const canShort = o && ['CONFIRMED', 'PACKING'].includes(o.status) && !viewOnlyNow();
+  async function markShort(it, { refund = false } = {}) {
+    setBusy(true);
+    try {
+      const r = await api.post(`/admin/orders/${o.id}/short`, {
+        productId: it.productId,
+        ...(refund ? { refund: true } : { replacement: replacement.trim() || null }),
+      });
+      toast(
+        Number(r.refundedPaise) > 0
+          ? `${it.name} short — ${inr(r.refundedPaise)} back to the wallet`
+          : `${it.name} marked short`,
+      );
+      setShortFor(null);
+      setReplacement('');
+      reload();
+      onChanged?.();
+    } catch (e) {
+      toast(e.message || 'Could not mark it short', 'err');
+    } finally {
+      setBusy(false);
+    }
+  }
   // What is still owed at the door. Zero on a prepaid order and zero once settled, so this is the
   // figure to ask for — never the order value.
   const due = Number(o?.codDuePaise || 0);
   const atTheDoor = o?.status === 'OUT_FOR_DELIVERY';
-  const needsCode = !!o?.deliveryOtpPending;
+  // WP-3: the customer asked for it to be left at the door. The photo is then the proof; a driver
+  // who hands it over after all can still type the code.
+  const door = o?.handover === 'DOOR';
+  const [doorShot, setDoorShot] = useState(
+    /** @type {{contentType:string,dataBase64:string,preview:string}|null} */ (null),
+  );
+  const needsCode = !!o?.deliveryOtpPending && !(door && doorShot);
+  function pickDoorPhoto(file) {
+    if (!file) return;
+    if (file.size > 6 * 1024 * 1024) {
+      toast('The photo must be under 6 MB', 'err');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const url = String(reader.result || '');
+      setDoorShot({
+        contentType: file.type || 'image/jpeg',
+        dataBase64: url.split(',')[1] || '',
+        preview: url,
+      });
+    };
+    reader.readAsDataURL(file);
+  }
   // Reusable bags (Build List row 4): optional, never in the way of the hand-over.
   const opts = useDeliveryOptions();
   const bagsOn = !!opts?.bags?.enabled;
@@ -438,7 +496,11 @@ export function OrderDrawer({ id, onClose, onChanged }) {
         ...(needsCode ? { otp: otp.trim() } : {}),
         ...(due > 0 ? { collectedPaise: due } : {}),
         ...(bagsOn ? { bagsOut: outShown, bagsReturned: bagsBack } : {}),
+        ...(door && doorShot
+          ? { doorPhoto: { contentType: doorShot.contentType, dataBase64: doorShot.dataBase64 } }
+          : {}),
       });
+      setDoorShot(null);
       setBagsOut(null);
       setBagsBack(0);
       toast(due > 0 ? `Delivered · ${inr(due)} collected` : 'Delivered');
@@ -510,6 +572,27 @@ export function OrderDrawer({ id, onClose, onChanged }) {
       footer={
         atTheDoor ? (
           <div style={{ width: '100%', display: 'grid', gap: 8 }}>
+            {door && (
+              <div className="vstack" style={{ gap: 6 }}>
+                <span style={{ fontSize: 13, fontWeight: 600 }}>
+                  Leave at the door — take a photo of the bag there
+                </span>
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  capture="environment"
+                  aria-label="Photo of the bag at the door"
+                  onChange={(e) => pickDoorPhoto(e.target.files?.[0])}
+                />
+                {doorShot && (
+                  <img
+                    src={doorShot.preview}
+                    alt="The bag at the door"
+                    style={{ maxHeight: 140, borderRadius: 8, objectFit: 'cover' }}
+                  />
+                )}
+              </div>
+            )}
             {due > 0 && (
               <div
                 className="hstack"
@@ -572,13 +655,17 @@ export function OrderDrawer({ id, onClose, onChanged }) {
               </button>
             </div>
             <span className="muted" style={{ fontSize: 12 }}>
-              {needsCode
-                ? 'Ask the customer for the four-digit code in their app.'
-                : o?.paymentMethod === 'COD'
-                  ? // A cash order dispatched before codes were required has none, and cannot be
-                    // settled without one. Say what to do rather than leaving a dead field.
-                    'This cash order went out before door codes were required. Send it out for delivery again to issue one.'
-                  : 'No code required for a prepaid order — the operator turned that off.'}
+              {door && doorShot
+                ? 'The photo is the proof of delivery — no code needed.'
+                : needsCode
+                  ? door
+                    ? 'Take the door photo, or ask for the code if they open the door.'
+                    : 'Ask the customer for the four-digit code in their app.'
+                  : o?.paymentMethod === 'COD'
+                    ? // A cash order dispatched before codes were required has none, and cannot be
+                      // settled without one. Say what to do rather than leaving a dead field.
+                      'This cash order went out before door codes were required. Send it out for delivery again to issue one.'
+                    : 'No code required for a prepaid order — the operator turned that off.'}
             </span>
           </div>
         ) : nexts.length > 0 ? (
@@ -618,6 +705,49 @@ export function OrderDrawer({ id, onClose, onChanged }) {
         <div className="skeleton" style={{ height: 300 }} />
       ) : (
         <>
+          {/* WP-7 clean numbers: a test order is packed as normal but never counted in a report. */}
+          <div
+            className="hstack"
+            style={{
+              justifyContent: 'space-between',
+              gap: 12,
+              padding: '8px 12px',
+              marginBottom: 12,
+              borderRadius: 10,
+              background: o.test ? 'rgba(214,92,63,0.10)' : 'var(--surface-2, #f4f6f2)',
+            }}
+          >
+            <span style={{ fontSize: 13 }}>
+              {o.test ? (
+                <>
+                  <strong>Test order</strong> ({o.testWhy}) — left out of every report.
+                </>
+              ) : (
+                'Counted in reports.'
+              )}
+            </span>
+            {adminUp && (
+              <button
+                className="btn btn--sm"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  try {
+                    await api.post(`/admin/orders/${id}/test`, { test: !o.test });
+                    toast(o.test ? 'Counted in reports again' : 'Marked as a test order');
+                    reload();
+                    onChanged?.();
+                  } catch (e) {
+                    toast(e.message || 'Could not save', 'err');
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                {o.test ? 'Not a test' : 'Mark as test'}
+              </button>
+            )}
+          </div>
           {o.deliveryCodeLocked && (
             <div
               className="hstack"
@@ -748,6 +878,29 @@ export function OrderDrawer({ id, onClose, onChanged }) {
 
           {/* What the customer asked for when they ordered. It was captured at checkout and then
               shown to nobody — the one person who needs it is whoever packs and delivers. */}
+          {o.handover === 'DOOR' && (
+            <div
+              className="glass--flat glass"
+              style={{
+                padding: 14,
+                marginBottom: 18,
+                borderLeft: '3px solid var(--leaf, #2f7a4a)',
+              }}
+            >
+              <div className="field__label" style={{ marginBottom: 4 }}>
+                Leave at the door
+              </div>
+              {o.doorPhoto ? (
+                <img
+                  src={o.doorPhoto}
+                  alt="The bag left at the door"
+                  style={{ maxWidth: '100%', maxHeight: 220, borderRadius: 8 }}
+                />
+              ) : (
+                <div style={{ fontSize: 14 }}>The customer asked for no hand-over.</div>
+              )}
+            </div>
+          )}
           {o.deliveryNote && (
             <div
               className="glass--flat glass"
@@ -764,7 +917,16 @@ export function OrderDrawer({ id, onClose, onChanged }) {
             </div>
           )}
 
-          <div className="field__label">Items ({o.items.length})</div>
+          <div className="field__label">
+            Items ({o.items.length}) · if short:{' '}
+            {o.onShort === 'REPLACE' ? 'something similar' : 'refund it'}
+          </div>
+          {(o.shorts || []).map((x) => (
+            <div key={x.productId} className="muted" style={{ fontSize: 12.5 }}>
+              {x.name} short —{' '}
+              {x.outcome === 'REPLACED' ? `replaced with ${x.replacedWith}` : 'refunded'}
+            </div>
+          ))}
           <div className="vstack" style={{ gap: 0, marginBottom: 18 }}>
             {o.items.map((it) => (
               <div
@@ -772,6 +934,7 @@ export function OrderDrawer({ id, onClose, onChanged }) {
                 className="hstack"
                 style={{
                   justifyContent: 'space-between',
+                  flexWrap: 'wrap',
                   padding: '9px 0',
                   borderBottom: '1px solid var(--hairline)',
                 }}
@@ -791,7 +954,59 @@ export function OrderDrawer({ id, onClose, onChanged }) {
                   <span className="rupee" style={{ minWidth: 60, textAlign: 'right' }}>
                     {inr(it.lineTotalPaise)}
                   </span>
+                  {canShort &&
+                    !it.free &&
+                    !(o.shorts || []).some((x) => x.productId === it.productId) && (
+                      <button
+                        className="btn btn--ghost btn--sm"
+                        disabled={busy}
+                        onClick={() => setShortFor(shortFor === it.productId ? null : it.productId)}
+                      >
+                        Short
+                      </button>
+                    )}
                 </div>
+                {shortFor === it.productId && (
+                  <div
+                    className="hstack"
+                    style={{ gap: 8, marginTop: 8, flexWrap: 'wrap', width: '100%' }}
+                  >
+                    {o.onShort === 'REPLACE' ? (
+                      <>
+                        <input
+                          className="field__input"
+                          style={{ flex: 1, minWidth: 160 }}
+                          placeholder="What went in its place, e.g. Mint"
+                          value={replacement}
+                          maxLength={60}
+                          onChange={(e) => setReplacement(e.target.value)}
+                        />
+                        <button
+                          className="btn btn--primary btn--sm"
+                          disabled={busy || !replacement.trim()}
+                          onClick={() => markShort(it)}
+                        >
+                          Replaced
+                        </button>
+                        <button
+                          className="btn btn--sm"
+                          disabled={busy}
+                          onClick={() => markShort(it, { refund: true })}
+                        >
+                          Nothing similar: refund
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        className="btn btn--primary btn--sm"
+                        disabled={busy}
+                        onClick={() => markShort(it, { refund: true })}
+                      >
+                        Refund {inr(it.lineTotalPaise)}
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             ))}
           </div>

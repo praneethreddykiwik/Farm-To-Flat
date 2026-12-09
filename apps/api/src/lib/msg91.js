@@ -175,6 +175,8 @@ export const refundTemplate = process.env.MSG91_WA_TEMPLATE_REFUND || null;
 export const feedbackTemplate = process.env.MSG91_WA_TEMPLATE_FEEDBACK || null;
 /** The 5 PM cut-off reminder (Rapture7 brief, NEXT). Dormant until an approved template is set. */
 export const cutoffReminderTemplate = process.env.MSG91_WA_TEMPLATE_CUTOFF_REMINDER || null;
+/** Rapture7 WP-9: the day-14 "your last basket" win-back message (owner creates it in MSG91/Meta). */
+export const winBackTemplate = process.env.MSG91_WA_TEMPLATE_WIN_BACK || null;
 
 /**
  * Meta rejects a template parameter containing a newline, a tab, or more than four consecutive

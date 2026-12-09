@@ -302,6 +302,15 @@ export const api = createApi({
      * the same /payments/verify leg as a new order. We don't invalidate here — the caller refetches
      * the order once the delta (if any) is paid, so the list never flashes a half-applied total.
      */
+    /** WP-2: take items off (quantity 0) before the cut-off. The server says how much came back. */
+    removeItemsFromOrder: b.mutation({
+      query: ({ id, items }) => ({
+        url: `/orders/${id}/remove-items`,
+        method: 'POST',
+        body: { items },
+      }),
+      invalidatesTags: (r, e, { id }) => [{ type: 'Orders', id }, 'Orders', 'Wallet'],
+    }),
     addItemsToOrder: b.mutation({
       query: ({ id, items }) => ({
         url: `/orders/${id}/add-items`,
@@ -583,6 +592,8 @@ export const {
   useGetOrderQuery,
   useCancelOrderMutation,
   useAddItemsToOrderMutation,
+  // WP-2: take items off an order before the cut-off (used by the order screen).
+  useRemoveItemsFromOrderMutation,
   useReportOrderIssueMutation,
   useGetWalletQuery,
   useCreateTopupMutation,

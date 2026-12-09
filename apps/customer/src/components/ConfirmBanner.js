@@ -40,7 +40,7 @@ export function ConfirmBanner({ style }) {
               {urgent ? 'Confirm tomorrow’s order' : `Order for ${relativeDayLabel(next.date)}`}
             </Text>
             <Small color="rgba(243,245,239,0.7)">
-              {next.title} · {next.meals} meals · we harvest tonight
+              {next.title} · {next.meals} meals · harvested overnight
             </Small>
           </View>
           <ArrowRight size={18} color={colors.sprout} />

@@ -60,7 +60,8 @@ import {
   selectScheduled,
 } from '../../src/features/plan/planSlice';
 import { showToast, selectLanguage } from '../../src/features/ui/uiSlice';
-import { selectAiVisible } from '../../src/features/role/roleSlice';
+import { selectPlannerAllowed, selectPlannerNeedsConsent } from '../../src/features/role/roleSlice';
+import { PlannerConsent } from '../../src/components/PlannerConsent';
 import { generatePlan } from '../../src/lib/ai';
 import { track } from '../../src/lib/tracking';
 import { NUTRITION_SOURCE } from '../../src/lib/nutrition';
@@ -99,7 +100,10 @@ export default function Plan() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const dispatch = useDispatch();
-  const aiVisible = useSelector(selectAiVisible);
+  // WP-6: super admin, or a customer the server lets in; one who still has to say yes sees the
+  // consent card instead of the planner.
+  const aiVisible = useSelector(selectPlannerAllowed);
+  const needsConsent = useSelector(selectPlannerNeedsConsent);
   const lang = useSelector(selectLanguage);
   const profile = useSelector(selectProfile);
   const provider = useSelector(selectProvider);
@@ -279,6 +283,7 @@ export default function Plan() {
   // Hard client gate: the AI planner is super-admin only. Hiding the tab isn't enough — the route is
   // still reachable by deep link (f2f://plan) — so a normal customer who lands here is sent back to
   // the shop. The server enforces the same rule on /ai/plan, which is the real boundary.
+  if (needsConsent) return <PlannerConsent />;
   if (!aiVisible) return <Redirect href="/(tabs)" />;
 
   return (
