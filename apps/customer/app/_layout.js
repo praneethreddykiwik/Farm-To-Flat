@@ -30,6 +30,7 @@ import * as Notifications from 'expo-notifications';
 import { store } from '../src/store';
 import { colors } from '../src/theme';
 import { ToastHost } from '../src/ui';
+import { VoiceAssistant } from '../src/components/VoiceAssistant';
 import { UpdateRequired } from '../src/components/UpdateRequired';
 import { ConsentPrompt } from '../src/components/ConsentPrompt';
 import { OnboardingPrompts } from '../src/components/OnboardingPrompts';
@@ -462,6 +463,8 @@ function Root() {
       {ready && auth.status === 'reconnecting' ? <ReconnectingCover /> : null}
       {/* "Added to basket" flights. Above the screens, below the toasts. */}
       <FlyToBagHost />
+      {/* Talk to the whole app: opened by the mic in the search bar. */}
+      <VoiceAssistant />
       {/* Every scrolling screen starts its content at the top safe-area inset, so without this the
           content travels up through the transparent status bar and collides with the clock and
           battery icons. Mounted once here rather than on each screen. Skipped for (auth), whose

@@ -10,7 +10,8 @@ import Animated, {
 import { Mic, Search, Square, X } from 'lucide-react-native';
 import { Glass, Pressy, Small } from '../ui';
 import { colors, fonts, radius } from '../theme';
-import { useVoiceSearch, voiceUnavailableReason } from '../lib/voice';
+import { useVoiceSearch, voiceSupported, voiceUnavailableReason } from '../lib/voice';
+import { openVoice } from '../lib/voice/listen';
 import { haptic } from '../lib/haptics';
 import { LensButton } from './LensButton';
 
@@ -35,7 +36,7 @@ function ListeningPulse() {
  * Search field with a voice button. Speaking fills the field live; the final transcript is
  * submitted. The mic is hidden when the native recogniser is unavailable (Expo Go).
  *
- * @param {{ value?: string, onChangeText?: (t: string) => void, onPress?: () => void, autoFocus?: boolean, placeholder?: string, style?: any, editable?: boolean, onSubmit?: () => void, voice?: boolean, lens?: boolean, onLensResult?: (r: any) => void }} props
+ * @param {{ value?: string, onChangeText?: (t: string) => void, onPress?: () => void, autoFocus?: boolean, placeholder?: string, style?: any, editable?: boolean, onSubmit?: () => void, voice?: boolean, assistant?: boolean, lens?: boolean, onLensResult?: (r: any) => void }} props
  */
 export function SearchBar({
   value = '',
@@ -49,6 +50,7 @@ export function SearchBar({
   editable = true,
   onSubmit,
   voice = false,
+  assistant = false,
   lens = false,
   onLensResult,
 }) {
@@ -109,6 +111,19 @@ export function SearchBar({
           }}
           onError={setLensError}
         />
+      ) : null}
+      {assistant && voiceSupported && !value?.length ? (
+        // The voice assistant: talk to the whole app (basket, screens, orders), not just search.
+        <Pressy
+          onPress={openVoice}
+          haptics="tap"
+          accessibilityLabel="Talk to Fooducia"
+          accessibilityRole="button"
+        >
+          <View style={styles.mic}>
+            <Mic size={16} color={colors.leafDeep} strokeWidth={2.2} />
+          </View>
+        </Pressy>
       ) : null}
       {showMic || listening ? (
         <Pressy

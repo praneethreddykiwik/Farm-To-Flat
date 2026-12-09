@@ -143,6 +143,7 @@ export default function Home() {
         <SearchBar
           onPress={() => router.push('/search')}
           editable={false}
+          assistant
           lens
           onLensResult={setLens}
           style={styles.search}
@@ -248,6 +249,7 @@ export default function Home() {
           <SearchBar
             onPress={() => router.push('/search')}
             editable={false}
+            assistant
             lens
             onLensResult={setLens}
           />

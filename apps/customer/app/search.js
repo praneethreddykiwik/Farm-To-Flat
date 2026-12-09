@@ -5,6 +5,7 @@ import { FlashList } from '@shopify/flash-list';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { SearchX } from 'lucide-react-native';
 import { useSelector } from 'react-redux';
+import { useLocalSearchParams } from 'expo-router';
 import { Ambient, Chip, Display, EmptyState, Label, Small } from '../src/ui';
 import { LensResult } from '../src/components/LensResult';
 import { SearchBar } from '../src/components/SearchBar';
@@ -31,7 +32,9 @@ const SUGGESTIONS = [
 
 export default function Search() {
   const insets = useSafeAreaInsets();
-  const [q, setQ] = useState('');
+  // Voice ("search for mushrooms") opens this screen with the words already in the box.
+  const { q: spoken } = useLocalSearchParams();
+  const [q, setQ] = useState(typeof spoken === 'string' ? spoken : '');
   // What the lens last saw. Shown as a sheet over the results until dismissed.
   const [lens, setLens] = useState(null);
   const [trigger, result] = useLazySearchCatalogQuery();
