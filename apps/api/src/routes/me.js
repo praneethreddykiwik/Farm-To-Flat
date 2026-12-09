@@ -564,13 +564,19 @@ meRouter.post(
           .string()
           .regex(/^[A-Z][A-Z0-9_]{1,19}$/)
           .nullable(),
+        // "Somewhere else": where, in the customer's own words (cleaned and cut in the lib).
+        otherText: z.string().max(500).nullable().optional(),
       })
       .strict(),
   ),
   asyncHandler(async (req, res) => {
     const cid = req.customerId;
     const communityId = defaultAddress(cid)?.communityId || null;
-    const r = recordCurrentSource(cid, { answer: req.body.answer, communityId });
+    const r = recordCurrentSource(cid, {
+      answer: req.body.answer,
+      communityId,
+      otherText: req.body.otherText ?? null,
+    });
     if ('error' in r) throw fail(r.error.status, r.error.code, r.error.message);
     if (req.body.answer)
       track(

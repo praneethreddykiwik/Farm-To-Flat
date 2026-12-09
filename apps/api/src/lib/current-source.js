@@ -37,7 +37,27 @@ export const currentSourceOptions = () =>
     .filter((o) => o.enabled !== false)
     .map(({ key, label }) => ({ key, label }));
 
-/** @returns {{ customerId: string, answer: string|null, dismissed: boolean, at: string, communityId: string|null } | null} */
+/** Longest "Somewhere else" text kept: a shop's name, not an essay. */
+export const OTHER_TEXT_MAX = 120;
+
+/**
+ * What a customer typed after "Somewhere else", made safe to store and show: control characters and
+ * angle brackets out, spaces collapsed, cut to OTHER_TEXT_MAX. Empty → null.
+ * @param {unknown} v
+ */
+export function cleanOtherText(v) {
+  if (typeof v !== 'string') return null;
+  const t = v
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u001f\u007f<>]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, OTHER_TEXT_MAX)
+    .trim();
+  return t || null;
+}
+
+/** @returns {{ customerId: string, answer: string|null, dismissed: boolean, at: string, communityId: string|null, otherText?: string|null } | null} */
 export const currentSourceOf = (customerId) =>
   (customerId && getOps('currentSource', customerId)) || null;
 
@@ -49,12 +69,13 @@ export function shouldAskCurrentSource(customerId) {
 }
 
 /**
- * Record the answer, or the X (answer null = dismissed; never asked again either way).
+ * Record the answer, or the X (answer null = dismissed; never asked again either way). With
+ * "Somewhere else" (key OTHER) the customer may type where; that text is kept only with OTHER.
  * @param {string} customerId
- * @param {{ answer: string|null, communityId?: string|null }} input
+ * @param {{ answer: string|null, communityId?: string|null, otherText?: string|null }} input
  * @returns {{ ok: true, record: any } | { error: { status: number, code: string, message: string } }}
  */
-export function recordCurrentSource(customerId, { answer, communityId = null }) {
+export function recordCurrentSource(customerId, { answer, communityId = null, otherText = null }) {
   if (answer != null && !currentSourceOptions().some((o) => o.key === answer))
     return {
       error: {
@@ -72,6 +93,7 @@ export function recordCurrentSource(customerId, { answer, communityId = null }) 
     dismissed: answer == null,
     at: new Date().toISOString(),
     communityId: communityId || null,
+    otherText: answer === 'OTHER' ? cleanOtherText(otherText) : null,
   });
   return { ok: true, record };
 }
@@ -81,7 +103,8 @@ export function currentSourceLabelOf(customerId) {
   const r = currentSourceOf(customerId);
   if (!r) return 'Not asked yet';
   if (!r.answer) return 'Skipped the question';
-  return currentSourceLabels()[r.answer] || r.answer;
+  const label = currentSourceLabels()[r.answer] || r.answer;
+  return r.otherText ? `${label}: “${r.otherText}”` : label;
 }
 
 /** Answers so far, by label (counts only). */
@@ -93,4 +116,34 @@ export function currentSourceCounts() {
     m.set(k, (m.get(k) || 0) + 1);
   }
   return [...m].map(([key, n]) => ({ key, n })).sort((a, b) => b.n - a.n);
+}
+
+/**
+ * Every answer so far for the admin: counts by answer, and the newest answers with what was typed
+ * after "Somewhere else". Only the community and the date go with each row: no name or number.
+ * @param {(id: string) => string|null} communityName
+ * @param {number} [limit]
+ */
+export function currentSourceAnswers(communityName, limit = 200) {
+  const labels = currentSourceLabels();
+  const all = listOps('currentSource')
+    .slice()
+    .sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  return {
+    total: all.length,
+    counts: currentSourceCounts(),
+    recent: all.slice(0, limit).map((r) => ({
+      at: r.at,
+      answer: r.answer ?? null,
+      label: r.answer ? labels[r.answer] || r.answer : 'Skipped the question',
+      otherText: r.otherText || null,
+      community: (r.communityId && communityName(r.communityId)) || null,
+    })),
+  };
+}
+
+/** On account erasure: the typed words go, the answer itself stays as an anonymous count. */
+export async function forgetCurrentSourceText(customerId) {
+  const r = currentSourceOf(customerId);
+  if (r?.otherText) putOpsSoft('currentSource', customerId, { ...r, otherText: null });
 }

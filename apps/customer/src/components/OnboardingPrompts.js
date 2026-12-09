@@ -1,8 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Linking, Modal, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import {
+  KeyboardAvoidingView,
+  Linking,
+  Modal,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  TextInput,
+  View,
+} from 'react-native';
 import { useSegments } from 'expo-router';
 import { useDispatch, useSelector } from 'react-redux';
-import { Bell, Check, X } from 'lucide-react-native';
+import { ArrowLeft, Bell, Check, X } from 'lucide-react-native';
 import {
   useAnswerCurrentSourceMutation,
   useConsentStatusQuery,
@@ -21,6 +30,11 @@ import { contactAskedKey, nextStep, permissionSync, sourceLabel } from '../lib/o
 import { setOnboardingBusy } from '../lib/onboardingGate';
 import { colors, radius } from '../theme';
 import { Body, Button, Pressy, Small, Text, Title } from '../ui';
+
+/** The "Somewhere else" answer's key; the admin can reword its label, never its key. */
+const OTHER = 'OTHER';
+/** As much as the server keeps (lib/current-source.js OTHER_TEXT_MAX). */
+const OTHER_MAX = 120;
 
 const platform = Platform.OS === 'ios' || Platform.OS === 'android' ? Platform.OS : 'web';
 
@@ -61,6 +75,9 @@ export function OnboardingPrompts() {
   const [registerDevice] = useRegisterDeviceMutation();
 
   const [sourceDone, setSourceDone] = useState(false);
+  // "Somewhere else" opens a box to say where (optional); Done sends it with the answer.
+  const [otherOpen, setOtherOpen] = useState(false);
+  const [otherText, setOtherText] = useState('');
   const [contactDone, setContactDone] = useState(false);
   const [perm, setPerm] = useState(
     /** @type {{ status: string, canAskAgain: boolean } | null} */ (null),
@@ -106,10 +123,11 @@ export function OnboardingPrompts() {
   }, [eligible, perm, prefs.data, savePrefs]);
 
   // ── 1. Where do you buy vegetables today? ──
-  const pickSource = async (key) => {
+  const pickSource = async (key, typed = null) => {
     setSourceDone(true);
     try {
-      await answerSource(key).unwrap();
+      const words = key === OTHER && typed ? typed.trim().slice(0, OTHER_MAX) : '';
+      await answerSource(words ? { answer: key, otherText: words } : key).unwrap();
       if (key) dispatch(showToast({ title: t('csThanks', lang), tone: 'success' }));
     } catch {
       // Not saved: the server will ask again next time. Nothing to tell the customer.
@@ -156,7 +174,11 @@ export function OnboardingPrompts() {
   if (step === 'source' && source.data) {
     return (
       <Modal transparent animationType="fade" onRequestClose={() => pickSource(null)}>
-        <View style={styles.scrim}>
+        {/* The typing box sits low on the screen: lift the card above the keyboard. */}
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          style={styles.scrim}
+        >
           <View style={styles.card} accessibilityViewIsModal>
             <View style={styles.head}>
               <Title style={{ flex: 1 }}>{t('csTitle', lang)}</Title>
@@ -174,21 +196,49 @@ export function OnboardingPrompts() {
             <Small muted style={{ marginBottom: 14 }}>
               {t('csSub', lang)}
             </Small>
-            <View style={{ gap: 8 }}>
-              {(source.data.options || []).map((o) => (
+            {otherOpen ? (
+              <View style={{ gap: 12 }}>
+                <TextInput
+                  value={otherText}
+                  onChangeText={setOtherText}
+                  placeholder={t('csOtherPlaceholder', lang)}
+                  placeholderTextColor={colors.ink3}
+                  maxLength={OTHER_MAX}
+                  autoFocus
+                  returnKeyType="done"
+                  submitBehavior="blurAndSubmit"
+                  onSubmitEditing={() => pickSource(OTHER, otherText)}
+                  accessibilityLabel={t('csOtherPlaceholder', lang)}
+                  style={styles.input}
+                />
+                <Button title={t('csDone', lang)} onPress={() => pickSource(OTHER, otherText)} />
                 <Pressy
-                  key={o.key}
-                  onPress={() => pickSource(o.key)}
+                  onPress={() => setOtherOpen(false)}
                   haptics="select"
                   accessibilityRole="button"
-                  style={styles.option}
+                  style={styles.backRow}
                 >
-                  <Text variant="bodyMedium">{sourceLabel(o, lang)}</Text>
+                  <ArrowLeft size={16} color={colors.leafDeep} />
+                  <Small style={{ color: colors.leafDeep }}>{t('csOtherBack', lang)}</Small>
                 </Pressy>
-              ))}
-            </View>
+              </View>
+            ) : (
+              <View style={{ gap: 8 }}>
+                {(source.data.options || []).map((o) => (
+                  <Pressy
+                    key={o.key}
+                    onPress={() => (o.key === OTHER ? setOtherOpen(true) : pickSource(o.key))}
+                    haptics="select"
+                    accessibilityRole="button"
+                    style={styles.option}
+                  >
+                    <Text variant="bodyMedium">{sourceLabel(o, lang)}</Text>
+                  </Pressy>
+                ))}
+              </View>
+            )}
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     );
   }
@@ -318,6 +368,17 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth * 2,
     borderColor: colors.hairline,
   },
+  input: {
+    minHeight: 52,
+    paddingHorizontal: 16,
+    borderRadius: radius.md,
+    backgroundColor: '#fff',
+    borderWidth: 1.5,
+    borderColor: colors.leaf,
+    fontSize: 16,
+    color: colors.ink,
+  },
+  backRow: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'center', padding: 6 },
   tick: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   box: {
     width: 24,
