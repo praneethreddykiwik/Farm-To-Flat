@@ -543,6 +543,16 @@ export const SETTINGS_DEFAULTS = {
       { key: 'OTHER', label: 'Other', enabled: true, noteRequired: true },
     ],
   },
+  // Rapture7 WP-3: how long after delivery a problem can be reported, and whether a photo is
+  // needed. The Terms say 3 hours with a photo; change both together.
+  complaints: {
+    windowHours: 3,
+    photoRequired: true,
+  },
+  // Rapture7 WP-3: "Hand it to me / Leave at the door" at checkout.
+  handover: {
+    doorEnabled: true,
+  },
   finance: {
     // Estimated income tax on profit, for the "after tax" line. An estimate, not tax advice.
     incomeTaxPct: 25,

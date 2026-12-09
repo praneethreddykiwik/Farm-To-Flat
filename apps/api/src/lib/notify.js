@@ -138,7 +138,9 @@ export const COPY = {
   },
   ORDER_DELIVERED: (o) => ({
     title: 'Delivered ✅',
-    body: `${o.orderNumber} has been delivered. Please check the bag — anything wrong? Report it from your order screen. Want the same tomorrow? Order again before the cut-off.`,
+    body: (o.timeline || []).some((t) => t?.status === 'DELIVERED' && t.leftAtDoor)
+      ? `${o.orderNumber} was left at your door — there's a photo in the app. Anything wrong? Report it from your order screen within the complaint window.`
+      : `${o.orderNumber} has been delivered. Please check the bag — anything wrong? Report it from your order screen. Want the same tomorrow? Order again before the cut-off.`,
   }),
   ORDER_CANCELLED: (o) => ({
     title: 'Order cancelled',

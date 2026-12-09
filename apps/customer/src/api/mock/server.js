@@ -591,6 +591,13 @@ function serialiseOrder(o) {
     canAddItems: o.status === 'CONFIRMED',
     canRemoveItems: o.status === 'CONFIRMED',
     editableUntil: null,
+    handover: o.handover || 'HAND',
+    leftAtDoor: false,
+    doorPhoto: null,
+    complaintWindowHours: 3,
+    photoRequired: true,
+    reportUntil: null,
+    canReport: o.status === 'DELIVERED',
   };
 }
 
@@ -1099,6 +1106,7 @@ async function route(method, path, body, headers = {}) {
       deliveryDate,
       window,
       deliveryNote: deliveryNote || null,
+      handover: body?.handover === 'DOOR' && body?.paymentMethod !== 'COD' ? 'DOOR' : 'HAND',
       address,
       createdAt: now,
       timeline: [{ status: gatewayAmount > 0 ? 'PENDING_PAYMENT' : 'CONFIRMED', at: now }],

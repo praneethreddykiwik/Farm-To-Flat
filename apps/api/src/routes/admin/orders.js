@@ -15,7 +15,13 @@ import { z } from 'zod';
 import { asyncHandler, fail } from '../../http.js';
 import { validateBody } from '../../validate.js';
 import { codDuePaise, issueAdmin, orderAdmin, orderIsStale } from '../../serialize.js';
-import { linkOrderIssuePhotos } from '../../lib/storage.js';
+import {
+  allowedImageTypes,
+  assertRealImage,
+  linkOrderIssuePhotos,
+  storageEnabled,
+  uploadIssuePhoto,
+} from '../../lib/storage.js';
 import { baseUrlOf } from '../../lib/media.js';
 import {
   createOrder,
@@ -669,10 +675,37 @@ adminOrdersRouter.post(
       // Build List row 4: optional, never blocks the hand-over.
       bagsOut: z.number().int().min(0).max(BAG_MAX).optional(),
       bagsReturned: z.number().int().min(0).max(BAG_MAX).optional(),
+      // WP-3: a photo of the bag at the door, for an order the customer asked to be left there.
+      doorPhoto: z
+        .object({
+          contentType: z.enum(/** @type {any} */ (allowedImageTypes)),
+          dataBase64: z.string().min(1).max(9_000_000),
+        })
+        .optional(),
     }),
   ),
   asyncHandler(async (req, res) => {
-    const r = completeDelivery(req.params.id, req.body);
+    let doorPhoto = null;
+    if (req.body.doorPhoto) {
+      const before = getOrder(req.params.id);
+      if (!before) throw fail(404, 'NOT_FOUND', 'Order not found');
+      if (before.address?.handover !== 'DOOR')
+        throw fail(422, 'NOT_DOOR', 'This customer asked for the order to be handed over.');
+      if (before.status !== 'OUT_FOR_DELIVERY')
+        throw fail(409, 'NOT_OUT_FOR_DELIVERY', 'Send the order out for delivery first.');
+      if (!storageEnabled) throw fail(501, 'STORAGE_OFF', 'Photo storage is not configured yet.');
+      const buffer = Buffer.from(req.body.doorPhoto.dataBase64, 'base64');
+      if (!buffer.length) throw fail(422, 'VALIDATION', 'The photo is empty.');
+      if (buffer.length > 6 * 1024 * 1024)
+        throw fail(413, 'TOO_LARGE', 'The photo must be under 6 MB.');
+      assertRealImage(buffer, req.body.doorPhoto.contentType);
+      doorPhoto = await uploadIssuePhoto({
+        buffer,
+        contentType: req.body.doorPhoto.contentType,
+        orderId: before.id,
+      });
+    }
+    const r = completeDelivery(req.params.id, { ...req.body, doorPhoto });
     // The bags counted at the door, saved before the delivered event goes out so it carries
     // bags_returned. Soft: the order IS delivered whatever happens to this record.
     if (

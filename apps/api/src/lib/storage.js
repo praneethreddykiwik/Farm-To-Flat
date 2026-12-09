@@ -333,6 +333,11 @@ export async function downloadIssuePhoto(path, width) {
 export function linkOrderIssuePhotos(orders, baseUrl) {
   const list = Array.isArray(orders) ? orders : [orders];
   for (const o of list) {
+    // WP-3: the photo of a bag left at the door, readable by the same two people.
+    if (o && typeof o.doorPhoto === 'string' && o.doorPhoto) {
+      const path = issuePhotoPath(o.doorPhoto);
+      o.doorPhoto = path ? mediaUrl(baseUrl, path) : null;
+    }
     for (const i of o?.issues || []) {
       if (!i?.photos?.length) continue;
       i.photos = i.photos

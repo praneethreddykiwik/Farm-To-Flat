@@ -21,9 +21,9 @@ const REASONS = [
  * have, and it settles almost every dispute without an argument — so the camera is the primary
  * action and the words are optional.
  *
- * @param {{ onSubmit: (body: any) => Promise<void>, busy?: boolean }} props
+ * @param {{ onSubmit: (body: any) => Promise<void>, busy?: boolean, photoRequired?: boolean, windowHours?: number }} props
  */
-export function ReportIssue({ onSubmit, busy = false }) {
+export function ReportIssue({ onSubmit, busy = false, photoRequired = false, windowHours = 0 }) {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('QUALITY');
   const [note, setNote] = useState('');
@@ -52,7 +52,9 @@ export function ReportIssue({ onSubmit, busy = false }) {
           <View style={{ flex: 1 }}>
             <Text variant="bodyMedium">Something not right?</Text>
             <Small muted style={{ marginTop: 2 }}>
-              Send us a photo — we replace it or refund it.
+              {windowHours
+                ? `Send us a photo within ${windowHours} hours of delivery — we replace it or refund it.`
+                : 'Send us a photo — we replace it or refund it.'}
             </Small>
           </View>
         </Glass>
@@ -60,7 +62,8 @@ export function ReportIssue({ onSubmit, busy = false }) {
     );
   }
 
-  const canSend = photos.length > 0 || note.trim().length > 0;
+  // WP-3: a photo is needed when the operator says so (the Terms say it is).
+  const canSend = photoRequired ? photos.length > 0 : photos.length > 0 || note.trim().length > 0;
 
   return (
     <View style={{ marginTop: 24 }}>

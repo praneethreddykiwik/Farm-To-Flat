@@ -16,6 +16,7 @@ import { communityWindows, cutoffMsFor } from './lib/windows.js';
 import { DEFAULT_RADIUS_M, communityGeo } from './lib/geo.js';
 import { geoTableReady } from './demand-store.js';
 import { todayISO } from './lib/dates.js';
+import { getSettings } from './ops-store.js';
 
 const rupees = (paise) => `₹${Math.round(Number(paise) / 100).toLocaleString('en-IN')}`;
 
@@ -316,7 +317,10 @@ export function orderCustomer(o) {
     deliveryNote: o.deliveryNote || null,
     address: o.address,
     createdAt: o.createdAt,
-    timeline: o.timeline,
+    // The door photo's storage path is turned into a short-lived link by linkOrderIssuePhotos;
+    // the raw path is kept off the timeline that goes out.
+    timeline: (o.timeline || []).map(({ doorPhoto: _p, ...t }) => t),
+    ...handoverFields(o),
     cancelRequested: !!o.cancelRequested,
     cancelReason: o.cancelReason || null,
     paymentMethod: o.paymentMethod || 'PREPAID',
@@ -361,6 +365,35 @@ export function orderCustomer(o) {
     // the app may still get an ORDER_CUTOFF_PASSED if the slot closed since the screen last loaded —
     // same contract as canCancel, where the server is the final word.
     canAddItems: o.status === 'CONFIRMED' && !pastCutoff(o),
+    ...complaintFields(o),
+  };
+}
+
+/** WP-3: until when a problem can be reported, and whether a photo is needed (Admin settings). */
+function complaintFields(o) {
+  const s = getSettings('complaints');
+  const h = Number(s.windowHours) > 0 ? Number(s.windowHours) : 3;
+  const at = Date.parse(o.deliveredAt || '');
+  return {
+    complaintWindowHours: h,
+    photoRequired: s.photoRequired !== false,
+    reportUntil:
+      o.status === 'DELIVERED' && Number.isFinite(at)
+        ? new Date(at + h * 3600 * 1000).toISOString()
+        : null,
+    // The server decides; the app only hides the form once the window has closed.
+    canReport:
+      o.status === 'DELIVERED' && (!Number.isFinite(at) || Date.now() < at + h * 3600 * 1000),
+  };
+}
+
+/** WP-3: how the customer wanted it handed over, and the door photo if the bag was left. */
+function handoverFields(o) {
+  const step = (o.timeline || []).find((t) => t?.status === 'DELIVERED' && t.leftAtDoor);
+  return {
+    handover: o.address?.handover === 'DOOR' ? 'DOOR' : 'HAND',
+    leftAtDoor: !!step,
+    doorPhoto: step?.doorPhoto || null,
   };
 }
 
@@ -423,7 +456,10 @@ export function orderAdmin(o, today = todayISO()) {
     deliveryNote: o.deliveryNote || null,
     address: o.address,
     createdAt: o.createdAt,
-    timeline: o.timeline,
+    // The door photo's storage path is turned into a short-lived link by linkOrderIssuePhotos;
+    // the raw path is kept off the timeline that goes out.
+    timeline: (o.timeline || []).map(({ doorPhoto: _p, ...t }) => t),
+    ...handoverFields(o),
     cancelRequested: !!o.cancelRequested,
     cancelReason: o.cancelReason || null,
     cancelRequestedAt: o.cancelRequestedAt || null,

@@ -76,7 +76,7 @@ import { firstOrderFreeItem, launchOfferFor } from '../lib/launch-offer.js';
 import { track } from '../lib/events.js';
 import { recordRefundReason } from '../lib/refund-reasons.js';
 import { wasPlaced } from '../lib/customer-history.js';
-import { getOps, putOps } from '../ops-store.js';
+import { getOps, getSettings, putOps } from '../ops-store.js';
 import {
   idempotencyAbort,
   idempotencyBegin,
@@ -102,6 +102,9 @@ const OrderBody = z.object({
   useWallet: z.boolean().optional(),
   deliveryNote: z.string().trim().max(200).optional(), // "leave with the guard", gate code, etc.
   paymentMethod: z.enum(['PREPAID', 'COD']).optional(),
+  // Rapture7 WP-3: hand it to me, or leave it at the door. Leaving it needs a paid order (no cash
+  // to collect) and the door photo becomes the proof of delivery.
+  handover: z.enum(['HAND', 'DOOR']).optional(),
   // A promoter's code (the person at a community stall) or a neighbour's invite code. Optional.
   code: z.string().trim().max(20).optional().nullable(),
   // "How did you hear about Fooducia?" — asked before the first order only.
@@ -122,6 +125,15 @@ customerOrdersRouter.post(
     const { addressId, deliveryDate, window, couponCode, useWallet, deliveryNote } = req.body;
     const idempotencyKey = idempotencyKeyOf(req);
     const cod = req.body.paymentMethod === 'COD';
+    // WP-3: nobody can take cash from a closed door. Checked before anything is reserved.
+    if (cod && req.body.handover === 'DOOR')
+      throw fail(
+        422,
+        'DOOR_NEEDS_PAYMENT',
+        'To have it left at the door, pay online or from your wallet. Cash orders are handed over.',
+      );
+    if (req.body.handover === 'DOOR' && getSettings('handover').doorEnabled === false)
+      throw fail(422, 'DOOR_OFF', 'Leaving orders at the door is not available right now.');
     const replay = idempotencyGet(cid, idempotencyKey);
     if (replay) return res.status(replay.status).json(replay.body);
     if (!idempotencyBegin(cid, idempotencyKey))
@@ -333,6 +345,8 @@ customerOrdersRouter.post(
         recipientName: address.recipientName || null,
         contactNumber: address.contactNumber || null,
         landmark: address.landmark || null,
+        // Kept on the address snapshot (a saved JSON column) so no database change is needed.
+        handover: req.body.handover === 'DOOR' ? 'DOOR' : 'HAND',
       },
       deliveryDate,
       window,
@@ -724,7 +738,9 @@ customerOrdersRouter.post(
         'REFUND',
         order.orderNumber,
         `Items removed from ${order.orderNumber}`,
-        { idempotencyKey: `remove:${order.id}:${(updated.removals || []).length}` },
+        // The timeline is saved with the order and grows with every removal, so the key never repeats
+        // after a restart (the `removals` list is memory-only).
+        { idempotencyKey: `remove:${order.id}:${(updated.timeline || []).length}` },
       );
       recordRefundReason({
         order: updated,
@@ -930,7 +946,16 @@ customerOrdersRouter.post(
  * an unbounded upload endpoint pointed at a public bucket is how that bucket becomes someone else's
  * file host.
  */
-const ISSUE_WINDOW_HOURS = 48;
+// Rapture7 WP-3: the window and the photo rule are settings (Admin → Settings → Complaints).
+// Default 3 hours from delivery, photo required — what the Terms say.
+const complaintRules = () => {
+  const s = getSettings('complaints');
+  const h = Number(s.windowHours);
+  return {
+    windowHours: Number.isFinite(h) && h > 0 ? h : 3,
+    photoRequired: s.photoRequired !== false,
+  };
+};
 /**
  * The words staff read in the alert and the push — never the stored code ("WRONG_ITEM"). The same
  * words the customer tapped in the app (apps/customer/src/components/ReportIssue.js).
@@ -969,10 +994,23 @@ customerOrdersRouter.post(
         'You can report a problem once the order has been delivered.',
       );
     const deliveredAt = Date.parse(order.deliveredAt || order.createdAt);
-    if (Number.isFinite(deliveredAt) && Date.now() - deliveredAt > ISSUE_WINDOW_HOURS * 3600 * 1000)
-      throw fail(409, 'ISSUE_WINDOW_CLOSED', 'This order is too old to report a problem against.', {
-        windowHours: String(ISSUE_WINDOW_HOURS),
-      });
+    const rules = complaintRules();
+    if (Number.isFinite(deliveredAt) && Date.now() - deliveredAt > rules.windowHours * 3600 * 1000)
+      throw fail(
+        409,
+        'ISSUE_WINDOW_CLOSED',
+        `Problems can be reported within ${rules.windowHours} hours of delivery. Please contact support.`,
+        { windowHours: String(rules.windowHours) },
+      );
+    // The photo is asked for before anything is uploaded. Without storage there is nowhere to put
+    // one, so the rule cannot apply and a note is enough (STORAGE_OFF below says the same).
+    const sentPhoto = (req.body.photos || []).some((p) => p.dataBase64);
+    if (rules.photoRequired && storageEnabled && !sentPhoto)
+      throw fail(
+        422,
+        'PHOTO_REQUIRED',
+        'Add a photo of the problem — it helps us put it right fast.',
+      );
 
     const photos = [];
     for (const p of req.body.photos || []) {

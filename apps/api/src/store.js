@@ -1134,7 +1134,7 @@ export function unlockDeliveryCode(oid) {
  * @param {string} oid
  * @param {{ otp?: string, collectedPaise?: number|string }} [proof]
  */
-export function completeDelivery(oid, { otp, collectedPaise } = {}) {
+export function completeDelivery(oid, { otp, collectedPaise, doorPhoto } = {}) {
   const o = db.orders.find((x) => x.id === oid);
   if (!o) return { error: { status: 404, code: 'NOT_FOUND', message: 'Order not found' } };
   if (o.status === 'DELIVERED')
@@ -1159,9 +1159,14 @@ export function completeDelivery(oid, { otp, collectedPaise } = {}) {
   //
   // A locked order refuses every code, the right one included — otherwise the lock would only slow
   // a guesser down rather than stop them (review #30).
-  if (o.deliveryOtp && o.deliveryOtpLockedAt) return { error: deliveryCodeLocked() };
-  if (o.deliveryOtp && String(otp || '').trim() !== o.deliveryOtp) return wrongDeliveryCode(o);
-  if (doorCodeRequired(o)) {
+  // Rapture7 WP-3: the customer asked for it to be left at the door, so nobody is there to read a
+  // code out. The photo of the bag at the door is the proof instead. Only when the driver sends a
+  // photo and no code — a driver who did hand it over can still type the code as usual.
+  const leftAtDoor = o.address?.handover === 'DOOR' && !!doorPhoto && !String(otp || '').trim();
+  if (!leftAtDoor && o.deliveryOtp && o.deliveryOtpLockedAt) return { error: deliveryCodeLocked() };
+  if (!leftAtDoor && o.deliveryOtp && String(otp || '').trim() !== o.deliveryOtp)
+    return wrongDeliveryCode(o);
+  if (!leftAtDoor && doorCodeRequired(o)) {
     // No code on the order means it was dispatched while codes were switched OFF, and the setting
     // has been turned on since. The old guard was `enabled && o.deliveryOtp`, so that order sailed
     // through with no proof at all — the one case where proof is demanded is exactly the case where
@@ -1219,7 +1224,13 @@ export function completeDelivery(oid, { otp, collectedPaise } = {}) {
   o.status = 'DELIVERED';
   o.deliveredAt = at;
   o.deliveryOtp = null; // spent
-  o.timeline.push({ status: 'DELIVERED', at });
+  // The door photo rides on the DELIVERED step: the timeline is saved with the order, so no new
+  // database column is needed.
+  o.timeline.push({
+    status: 'DELIVERED',
+    at,
+    ...(leftAtDoor ? { leftAtDoor: true, doorPhoto: String(doorPhoto) } : {}),
+  });
   if (orderPersist) persist.orderUpsert(o);
   return { order: clone(o) };
 }

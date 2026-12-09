@@ -375,7 +375,30 @@ export function OrderDrawer({ id, onClose, onChanged }) {
   // figure to ask for — never the order value.
   const due = Number(o?.codDuePaise || 0);
   const atTheDoor = o?.status === 'OUT_FOR_DELIVERY';
-  const needsCode = !!o?.deliveryOtpPending;
+  // WP-3: the customer asked for it to be left at the door. The photo is then the proof; a driver
+  // who hands it over after all can still type the code.
+  const door = o?.handover === 'DOOR';
+  const [doorShot, setDoorShot] = useState(
+    /** @type {{contentType:string,dataBase64:string,preview:string}|null} */ (null),
+  );
+  const needsCode = !!o?.deliveryOtpPending && !(door && doorShot);
+  function pickDoorPhoto(file) {
+    if (!file) return;
+    if (file.size > 6 * 1024 * 1024) {
+      toast('The photo must be under 6 MB', 'err');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const url = String(reader.result || '');
+      setDoorShot({
+        contentType: file.type || 'image/jpeg',
+        dataBase64: url.split(',')[1] || '',
+        preview: url,
+      });
+    };
+    reader.readAsDataURL(file);
+  }
   // Reusable bags (Build List row 4): optional, never in the way of the hand-over.
   const opts = useDeliveryOptions();
   const bagsOn = !!opts?.bags?.enabled;
@@ -447,7 +470,11 @@ export function OrderDrawer({ id, onClose, onChanged }) {
         ...(needsCode ? { otp: otp.trim() } : {}),
         ...(due > 0 ? { collectedPaise: due } : {}),
         ...(bagsOn ? { bagsOut: outShown, bagsReturned: bagsBack } : {}),
+        ...(door && doorShot
+          ? { doorPhoto: { contentType: doorShot.contentType, dataBase64: doorShot.dataBase64 } }
+          : {}),
       });
+      setDoorShot(null);
       setBagsOut(null);
       setBagsBack(0);
       toast(due > 0 ? `Delivered · ${inr(due)} collected` : 'Delivered');
@@ -519,6 +546,27 @@ export function OrderDrawer({ id, onClose, onChanged }) {
       footer={
         atTheDoor ? (
           <div style={{ width: '100%', display: 'grid', gap: 8 }}>
+            {door && (
+              <div className="vstack" style={{ gap: 6 }}>
+                <span style={{ fontSize: 13, fontWeight: 600 }}>
+                  Leave at the door — take a photo of the bag there
+                </span>
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  capture="environment"
+                  aria-label="Photo of the bag at the door"
+                  onChange={(e) => pickDoorPhoto(e.target.files?.[0])}
+                />
+                {doorShot && (
+                  <img
+                    src={doorShot.preview}
+                    alt="The bag at the door"
+                    style={{ maxHeight: 140, borderRadius: 8, objectFit: 'cover' }}
+                  />
+                )}
+              </div>
+            )}
             {due > 0 && (
               <div
                 className="hstack"
@@ -581,13 +629,17 @@ export function OrderDrawer({ id, onClose, onChanged }) {
               </button>
             </div>
             <span className="muted" style={{ fontSize: 12 }}>
-              {needsCode
-                ? 'Ask the customer for the four-digit code in their app.'
-                : o?.paymentMethod === 'COD'
-                  ? // A cash order dispatched before codes were required has none, and cannot be
-                    // settled without one. Say what to do rather than leaving a dead field.
-                    'This cash order went out before door codes were required. Send it out for delivery again to issue one.'
-                  : 'No code required for a prepaid order — the operator turned that off.'}
+              {door && doorShot
+                ? 'The photo is the proof of delivery — no code needed.'
+                : needsCode
+                  ? door
+                    ? 'Take the door photo, or ask for the code if they open the door.'
+                    : 'Ask the customer for the four-digit code in their app.'
+                  : o?.paymentMethod === 'COD'
+                    ? // A cash order dispatched before codes were required has none, and cannot be
+                      // settled without one. Say what to do rather than leaving a dead field.
+                      'This cash order went out before door codes were required. Send it out for delivery again to issue one.'
+                    : 'No code required for a prepaid order — the operator turned that off.'}
             </span>
           </div>
         ) : nexts.length > 0 ? (
@@ -800,6 +852,29 @@ export function OrderDrawer({ id, onClose, onChanged }) {
 
           {/* What the customer asked for when they ordered. It was captured at checkout and then
               shown to nobody — the one person who needs it is whoever packs and delivers. */}
+          {o.handover === 'DOOR' && (
+            <div
+              className="glass--flat glass"
+              style={{
+                padding: 14,
+                marginBottom: 18,
+                borderLeft: '3px solid var(--leaf, #2f7a4a)',
+              }}
+            >
+              <div className="field__label" style={{ marginBottom: 4 }}>
+                Leave at the door
+              </div>
+              {o.doorPhoto ? (
+                <img
+                  src={o.doorPhoto}
+                  alt="The bag left at the door"
+                  style={{ maxWidth: '100%', maxHeight: 220, borderRadius: 8 }}
+                />
+              ) : (
+                <div style={{ fontSize: 14 }}>The customer asked for no hand-over.</div>
+              )}
+            </div>
+          )}
           {o.deliveryNote && (
             <div
               className="glass--flat glass"

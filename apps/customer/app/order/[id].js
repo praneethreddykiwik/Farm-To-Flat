@@ -649,8 +649,23 @@ export default function OrderDetail() {
             {/* Reusable bags still with this household, after a delivery (Build List row 4). */}
             {order.status === 'DELIVERED' ? <BagsWithYou style={{ marginBottom: 12 }} /> : null}
 
-            {order.status === 'DELIVERED' ? (
+            {/* WP-3: the photo the driver took when the bag was left at the door. */}
+            {order.leftAtDoor && order.doorPhoto ? (
+              <Glass radius={radius.lg} innerStyle={{ padding: 14 }} style={{ marginBottom: 12 }}>
+                <Label style={{ color: colors.leafDeep }}>Left at your door</Label>
+                <Image
+                  source={{ uri: order.doorPhoto }}
+                  style={{ width: '100%', height: 220, borderRadius: 12, marginTop: 10 }}
+                  resizeMode="cover"
+                  accessibilityLabel="Photo of your bag at the door"
+                />
+              </Glass>
+            ) : null}
+
+            {order.status === 'DELIVERED' && order.canReport !== false ? (
               <ReportIssue
+                photoRequired={!!order.photoRequired}
+                windowHours={order.complaintWindowHours || 0}
                 busy={reporting}
                 onSubmit={async (body) => {
                   await reportIssue({ id, ...body }).unwrap();

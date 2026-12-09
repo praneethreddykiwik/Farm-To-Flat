@@ -14,6 +14,7 @@ import { askRefundReason } from '../components/RefundReason.jsx';
 import { useMemo, useState, useCallback, useEffect, useRef } from 'react';
 import { promptAsk, toast, useResource } from '../lib/useApi.js';
 import { api } from '../lib/api.js';
+import { viewOnlyNow } from '../lib/nav-access.js';
 import { ErrorNote } from '../components/ui.jsx';
 import { IconAlert } from '../components/icons.jsx';
 import { inr, titleCase } from '../lib/format.js';
@@ -34,6 +35,85 @@ function when(iso) {
     hour: 'numeric',
     minute: '2-digit',
   });
+}
+
+/**
+ * Rapture7 WP-3: the rules customers see — how long after delivery a problem can be reported,
+ * whether a photo is needed, and whether "Leave at the door" is offered at checkout. The Terms say
+ * 3 hours with a photo; change the Terms page if these change.
+ */
+function ComplaintRules() {
+  const c = useResource('/admin/business/settings/complaints');
+  const h = useResource('/admin/business/settings/handover');
+  const [hours, setHours] = useState('');
+  const readOnly = viewOnlyNow();
+  const s = c.data?.settings;
+  const shownHours = hours !== '' ? hours : String(s?.windowHours ?? 3);
+  async function save(name, body, done) {
+    try {
+      await api.put(`/admin/business/settings/${name}`, body);
+      toast('Saved');
+      done?.();
+    } catch (e) {
+      toast(e.message || 'Could not save', 'err');
+    }
+  }
+  if (!s || !h.data?.settings) return null;
+  return (
+    <div
+      className="glass glass--flat hstack"
+      style={{ padding: 12, gap: 16, flexWrap: 'wrap', marginBottom: 14, fontSize: 13.5 }}
+    >
+      <label className="hstack" style={{ gap: 6 }}>
+        Report within
+        <input
+          className="field__input"
+          style={{ width: 64 }}
+          type="number"
+          min={1}
+          max={168}
+          value={shownHours}
+          disabled={readOnly}
+          onChange={(e) => setHours(e.target.value)}
+          onBlur={() => {
+            const n = Number(hours);
+            if (hours === '' || n === s.windowHours) return;
+            if (!(n >= 1 && n <= 168)) {
+              toast('Use 1 to 168 hours', 'err');
+              setHours('');
+              return;
+            }
+            save('complaints', { windowHours: n }, () => {
+              setHours('');
+              c.reload();
+            });
+          }}
+          aria-label="Hours after delivery a problem can be reported"
+        />
+        hours of delivery
+      </label>
+      <label className="hstack" style={{ gap: 6 }}>
+        <input
+          type="checkbox"
+          checked={s.photoRequired !== false}
+          disabled={readOnly}
+          onChange={(e) =>
+            save('complaints', { photoRequired: e.target.checked }, () => c.reload())
+          }
+        />
+        Photo required
+      </label>
+      <label className="hstack" style={{ gap: 6 }}>
+        <input
+          type="checkbox"
+          checked={h.data.settings.doorEnabled !== false}
+          disabled={readOnly}
+          onChange={(e) => save('handover', { doorEnabled: e.target.checked }, () => h.reload())}
+        />
+        Offer “Leave at the door” at checkout
+      </label>
+    </div>
+  );
 }
 
 /**
@@ -101,6 +181,7 @@ export function ComplaintsPanel() {
 
   return (
     <>
+      <ComplaintRules />
       <p className="muted" style={{ margin: '0 0 12px', fontSize: 13.5 }}>
         {!data
           ? '\u00a0'

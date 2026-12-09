@@ -131,6 +131,8 @@ export default function Checkout() {
   const [addressId, setAddressId] = useState(null);
   const [slot, setSlot] = useState(null);
   const [deliveryNote, setDeliveryNote] = useState('');
+  // WP-3: hand it over, or leave it at the door (paid orders only — nobody collects cash there).
+  const [atDoor, setAtDoor] = useState(false);
   // Promoter / invite code (optional) and "how did you hear" (required on the first order) — see
   // OrderSource.
   const [source, setSource] = useState(
@@ -360,6 +362,7 @@ export default function Checkout() {
         useWallet: cash ? false : useWallet,
         paymentMethod: cash ? 'COD' : 'PREPAID',
         deliveryNote: deliveryNote.trim() || undefined,
+        handover: atDoor && !cash ? 'DOOR' : 'HAND',
         code: source.code || undefined,
         heardFrom: source.heardFrom || undefined,
         // The bill total on this screen. If the server's differs (a price changed while the
@@ -698,6 +701,56 @@ export default function Checkout() {
             ) : null}
           </Animated.View>
         ) : null}
+
+        <Animated.View
+          entering={FadeInDown.delay(205).duration(360).springify().damping(18)}
+          style={{ marginTop: 20 }}
+        >
+          <Label>{t('handoverTitle', lang)}</Label>
+          <View style={{ flexDirection: 'row', gap: 10, marginTop: 8 }}>
+            {[
+              { door: false, title: t('handToMe', lang), sub: t('handToMeSub', lang) },
+              { door: true, title: t('leaveAtDoor', lang), sub: t('leaveAtDoorSub', lang) },
+            ].map((opt) => {
+              const active = (atDoor && !cash) === opt.door;
+              const blocked = opt.door && cash;
+              return (
+                <Pressy
+                  key={String(opt.door)}
+                  style={{ flex: 1 }}
+                  haptics="select"
+                  disabled={blocked}
+                  onPress={() => setAtDoor(opt.door)}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: active, disabled: blocked }}
+                  accessibilityLabel={opt.title}
+                >
+                  <Glass
+                    radius={radius.lg}
+                    innerStyle={{
+                      padding: 14,
+                      borderWidth: 1.5,
+                      borderColor: active ? colors.leaf : 'rgba(14,27,20,0.10)',
+                      opacity: blocked ? 0.45 : 1,
+                    }}
+                  >
+                    <Label style={{ color: active ? colors.leafDeep : colors.ink }}>
+                      {opt.title}
+                    </Label>
+                    <Small muted style={{ marginTop: 3 }}>
+                      {opt.sub}
+                    </Small>
+                  </Glass>
+                </Pressy>
+              );
+            })}
+          </View>
+          {cash ? (
+            <Small muted style={{ marginTop: 8 }}>
+              {t('doorNeedsPay', lang)}
+            </Small>
+          ) : null}
+        </Animated.View>
 
         <Animated.View
           entering={FadeInDown.delay(210).duration(360).springify().damping(18)}

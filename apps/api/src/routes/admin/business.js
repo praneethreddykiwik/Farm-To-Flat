@@ -1236,6 +1236,15 @@ const SETTINGS_SCHEMAS = {
     giftSecond: z.string().trim().max(60).optional(),
     giftThird: z.string().trim().max(60).optional(),
   }),
+  // WP-3: the complaint window (hours from delivery) and the photo rule.
+  complaints: z.object({
+    windowHours: z.number().min(1).max(168).optional(),
+    photoRequired: z.boolean().optional(),
+  }),
+  // WP-3: whether customers may choose "Leave at the door".
+  handover: z.object({
+    doorEnabled: z.boolean().optional(),
+  }),
   // Build List row 4: reusable bags on/off, and how many bags the stepper starts at.
   bags: z.object({
     enabled: z.boolean().optional(),

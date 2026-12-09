@@ -395,6 +395,8 @@ admin.use(viewerMask);
 // Bodies are read only once the operator is known (review #26): 8 MB for a product photograph,
 // 1 MB for everything else in the console.
 admin.use('/products/upload-image', json8mb);
+// WP-3: the driver's photo of the bag left at the door.
+admin.use('/orders/:id/deliver', json8mb);
 admin.use(json1mb);
 admin.use(adminProductsRouter);
 admin.use(adminCommunitiesRouter);

@@ -13,9 +13,9 @@
  */
 
 export const UPDATED = {
-  en: '19 November 2026',
-  hi: '19 नवंबर 2026',
-  te: '19 నవంబర్ 2026',
+  en: '9 December 2026',
+  hi: '9 दिसंबर 2026',
+  te: '9 డిసెంబర్ 2026',
 };
 
 export const CHROME = {
@@ -174,6 +174,7 @@ const EN = (CONTACT) => [
     h: 'Delivery',
     p: [
       'We deliver to the flat, block and community you select, within the delivery window you choose at checkout. Delivery windows and serviceable communities may change; we will show current options in the app before you order. Please ensure someone is available to receive the order, or provide delivery instructions for the gate/guard.',
+      'If you choose "Leave at the door" (available on orders paid in advance), the order counts as delivered once we leave it at your door and photograph it there; the photo is shown in your order.',
     ],
   },
   {
@@ -190,7 +191,7 @@ const EN = (CONTACT) => [
       ],
       [
         'Quality issues',
-        'if an item arrives damaged, spoiled or materially different from what you ordered, contact us within 24 hours of delivery with details — we will refund or credit the affected item.',
+        'if an item arrives damaged, spoiled or materially different from what you ordered, report it in the app within 3 hours of delivery, with a photo — we will replace, refund or credit the affected item.',
       ],
       [
         'How refunds are made',
@@ -318,6 +319,7 @@ const HI = (CONTACT) => [
     h: 'डिलीवरी',
     p: [
       'हम आपके चुने हुए फ्लैट, ब्लॉक और कम्युनिटी में, चेकआउट पर चुनी गई डिलीवरी अवधि के भीतर डिलीवर करते हैं। डिलीवरी अवधियाँ और सेवा-योग्य कम्युनिटी बदल सकती हैं; ऑर्डर देने से पहले हम ऐप में मौजूदा विकल्प दिखाएँगे। कृपया सुनिश्चित करें कि ऑर्डर लेने के लिए कोई उपलब्ध हो, या गेट/गार्ड के लिए डिलीवरी निर्देश दें।',
+      'यदि आप "दरवाज़े पर छोड़ दें" चुनते हैं (पहले से भुगतान किए गए ऑर्डर पर उपलब्ध), तो जब हम ऑर्डर आपके दरवाज़े पर छोड़कर उसकी फ़ोटो ले लेते हैं, तब उसे डिलीवर माना जाता है; फ़ोटो आपके ऑर्डर में दिखती है।',
     ],
   },
   {
@@ -334,7 +336,7 @@ const HI = (CONTACT) => [
       ],
       [
         'गुणवत्ता संबंधी समस्या',
-        'यदि कोई वस्तु क्षतिग्रस्त, खराब, या आपके ऑर्डर से काफ़ी अलग पहुँचती है, तो डिलीवरी के 24 घंटे के भीतर विवरण सहित हमसे संपर्क करें — हम उस वस्तु का रिफंड या क्रेडिट देंगे।',
+        'यदि कोई वस्तु क्षतिग्रस्त, खराब, या आपके ऑर्डर से काफ़ी अलग पहुँचती है, तो डिलीवरी के 3 घंटे के भीतर ऐप में फ़ोटो के साथ बताएँ — हम उस वस्तु को बदलेंगे, उसका रिफंड या क्रेडिट देंगे।',
       ],
       [
         'रिफंड कैसे होता है',
@@ -462,6 +464,7 @@ const TE = (CONTACT) => [
     h: 'డెలివరీ',
     p: [
       'మీరు ఎంచుకున్న ఫ్లాట్, బ్లాక్ మరియు కమ్యూనిటీకి, చెక్అవుట్‌లో మీరు ఎంచుకున్న డెలివరీ సమయంలోపు మేము డెలివరీ చేస్తాము. డెలివరీ సమయాలు మరియు సేవలందించే కమ్యూనిటీలు మారవచ్చు; మీరు ఆర్డర్ చేసే ముందు ప్రస్తుత ఎంపికలను యాప్‌లో చూపుతాము. ఆర్డర్ అందుకోవడానికి ఎవరైనా అందుబాటులో ఉండేలా చూసుకోండి, లేదా గేటు/సెక్యూరిటీ కోసం డెలివరీ సూచనలు ఇవ్వండి.',
+      'మీరు "తలుపు దగ్గర ఉంచండి" ఎంచుకుంటే (ముందే చెల్లించిన ఆర్డర్లకు మాత్రమే), మేము ఆర్డర్‌ను మీ తలుపు దగ్గర ఉంచి ఫోటో తీసినప్పుడు అది డెలివరీ అయినట్లు; ఆ ఫోటో మీ ఆర్డర్‌లో కనిపిస్తుంది.',
     ],
   },
   {
@@ -478,7 +481,7 @@ const TE = (CONTACT) => [
       ],
       [
         'నాణ్యత సమస్యలు',
-        'ఏదైనా వస్తువు పాడైపోయి, చెడిపోయి, లేదా మీరు ఆర్డర్ చేసిన దానికి గణనీయంగా భిన్నంగా వస్తే, డెలివరీ అయిన 24 గంటలలోపు వివరాలతో మమ్మల్ని సంప్రదించండి — ఆ వస్తువుకు రీఫండ్ లేదా క్రెడిట్ ఇస్తాము.',
+        'ఏదైనా వస్తువు పాడైపోయి, చెడిపోయి, లేదా మీరు ఆర్డర్ చేసిన దానికి గణనీయంగా భిన్నంగా వస్తే, డెలివరీ అయిన 3 గంటలలోపు ఫోటోతో యాప్‌లో తెలియజేయండి — ఆ వస్తువును మార్చి ఇస్తాము, లేదా రీఫండ్ లేదా క్రెడిట్ ఇస్తాము.',
       ],
       [
         'రీఫండ్ ఎలా జరుగుతుంది',
