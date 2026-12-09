@@ -21,7 +21,7 @@
 import { randomInt } from 'node:crypto';
 import { getOps, listOps, putOps, putOpsSoft, getSettings, opsReady } from '../ops-store.js';
 import { getCustomer, getCustomerIdByMobile, ledgerPush } from '../customer-store.js';
-import { getOrder } from '../store.js';
+import { getOrder, listOrders } from '../store.js';
 import { track } from './events.js';
 import { emitNotification } from './notify.js';
 import { isErased } from './customer-history.js';
@@ -254,6 +254,27 @@ export function recordOrderSource({
  * The brief's order_placed event — fired when an order is CONFIRMED: straight away for cash and
  * wallet orders, on payment capture for prepaid ones (an abandoned payment page is not an order).
  */
+/**
+ * WP-16: a reorder is a basket with exactly the same items as this household's previous order —
+ * worked out here, so it is true however the basket was filled (Reorder, "the usual", by hand).
+ */
+function isReorder(order) {
+  if (!order.customerId) return false;
+  const ids = (o) =>
+    [...new Set((o.items || []).filter((i) => !i.free).map((i) => i.productId))].sort().join('|');
+  const prev = listOrders()
+    .filter(
+      (o) =>
+        o.customerId === order.customerId &&
+        o.id !== order.id &&
+        o.status !== 'CANCELLED' &&
+        o.status !== 'PENDING_PAYMENT' &&
+        o.createdAt < order.createdAt,
+    )
+    .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))[0];
+  return !!prev && ids(prev) !== '' && ids(prev) === ids(order);
+}
+
 export function trackOrderPlaced(order) {
   if (!order?.id) return;
   const a = getOps('orderAttr', order.id) || {};
@@ -274,6 +295,16 @@ export function trackOrderPlaced(order) {
       referrer_id: a.referrerKey || null,
       is_first_order: !!order.isFirstOrder,
       placed_at: order.createdAt,
+      // WP-16: how it is handed over, whether it repeats the last basket, and the fees on the bill.
+      handover: order.address?.handover === 'DOOR' ? 'DOOR' : 'HAND',
+      on_short: order.address?.onShort === 'REPLACE' ? 'REPLACE' : 'REFUND',
+      reorder: isReorder(order),
+      delivery_fee: Number(order.deliveryChargePaise || 0),
+      fees_total: (order.chargeBreakdown?.lines || []).reduce(
+        (n, l) => n + (Number(l.amountPaise) || 0),
+        0,
+      ),
+      tax: Number(order.taxPaise || 0),
     },
     { customerId: order.customerId },
   );

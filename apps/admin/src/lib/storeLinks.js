@@ -3,7 +3,18 @@
  * WhatsApp post, a neighbour's invite) always point at the same listing. Empty means "not live
  * yet" and the badges say "launching shortly" instead of linking.
  */
-export const APP_STORE_URL = '';
+// WP-16: set VITE_APP_STORE_URL on Vercel once Apple approves the app; only an apps.apple.com
+// link is accepted, so a typo cannot send customers somewhere else.
+const env = /** @type {any} */ (import.meta).env || {};
+const appStore = String(env.VITE_APP_STORE_URL || '').trim();
+export const APP_STORE_URL = /^https:\/\/apps\.apple\.com\//.test(appStore) ? appStore : '';
+/**
+ * WP-16: until the iPhone app is live, an iPhone can order on WhatsApp instead. Set
+ * VITE_WHATSAPP_ORDER_NUMBER (country code first, e.g. 919876543210) on Vercel to show it; empty
+ * shows nothing.
+ */
+const wa = String(env.VITE_WHATSAPP_ORDER_NUMBER || '').replace(/\D/g, '');
+export const WHATSAPP_ORDER_NUMBER = /^\d{11,15}$/.test(wa) ? wa : '';
 export const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=in.fooducia.customer';
 
 /**
@@ -40,6 +51,20 @@ export function playUrlFor(tag) {
   for (const k of ['src', 'p', 'c', 'r']) if (tag[k]) ref.set(k, tag[k]);
   const s = ref.toString();
   return s ? `${PLAY_STORE_URL}&referrer=${encodeURIComponent(s)}` : PLAY_STORE_URL;
+}
+
+/**
+ * The WhatsApp chat an iPhone visitor can order through, with the tag written into the first
+ * message so the order is still credited to the counter, promoter or neighbour.
+ */
+export function whatsappOrderUrl(tag, number = WHATSAPP_ORDER_NUMBER) {
+  if (!number) return '';
+  const bits = [];
+  if (tag.c) bits.push(`community ${tag.c}`);
+  if (tag.p) bits.push(`code ${tag.p}`);
+  if (tag.r) bits.push(`invite ${tag.r}`);
+  const text = `Hi Fooducia, I'd like to order fresh vegetables for tomorrow morning.${bits.length ? ` (${bits.join(', ')})` : ''}`;
+  return `https://wa.me/${number}?text=${encodeURIComponent(text)}`;
 }
 
 /** The public link a counter QR or a WhatsApp post uses. */

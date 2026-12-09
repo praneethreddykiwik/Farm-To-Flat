@@ -44,10 +44,18 @@ export const EVENT_NAMES = {
   story_goes_with_added: 'client',
   // Rapture7 WP-13: the tracker moved on a staff tap; an item short at packing; "running late".
   order_stage_changed: 'server',
-  // Rapture7 WP-14: a trial started or decided on the item scorecard.
-  item_trial_set: 'server',
   item_short: 'server',
   order_late_notice_sent: 'server',
+  // Rapture7 WP-14: a trial started or decided on the item scorecard.
+  item_trial_set: 'server',
+  // Rapture7 WP-16: stored before, now also events. Categories and numbers only — never the
+  // customer's own words.
+  order_edited: 'server',
+  complaint_raised: 'server',
+  feedback_given: 'server',
+  wastage_recorded: 'server',
+  ticket_opened: 'server',
+  account_exit: 'server',
   cart_updated: 'client',
   // Meal planner usage (strategy discussion, 22 Nov 2026)
   planner_nudge_shown: 'client',
@@ -165,6 +173,8 @@ export function trackDelivered(order) {
       order_id: order.id,
       delivered_at: order.deliveredAt || new Date().toISOString(),
       on_time: onTime,
+      // WP-16: left at the door with a photo, rather than handed over.
+      left_at_door: (order.timeline || []).some((t) => t?.status === 'DELIVERED' && t.leftAtDoor),
       ...(bags && typeof bags.returned === 'number' ? { bags_returned: bags.returned } : {}),
       ...(bags && typeof bags.out === 'number' ? { bags_out: bags.out } : {}),
     },

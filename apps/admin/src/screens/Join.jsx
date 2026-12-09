@@ -13,7 +13,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import logoFull from '../assets/fooducia-logo-full.png';
-import { APP_STORE_URL, PLAY_STORE_URL, playUrlFor, readTag } from '../lib/storeLinks.js';
+import {
+  APP_STORE_URL,
+  PLAY_STORE_URL,
+  playUrlFor,
+  readTag,
+  whatsappOrderUrl,
+} from '../lib/storeLinks.js';
 
 const API = `${import.meta.env.VITE_API_URL || ''}/api/v1`;
 const isIphone = () =>
@@ -50,6 +56,8 @@ export function Join() {
   const code = tag.r || tag.p;
   const playUrl = playUrlFor(tag) || '#';
   const live = !!PLAY_STORE_URL;
+  // WP-16: an iPhone without the App Store link can order on WhatsApp (when a number is set).
+  const waUrl = whatsappOrderUrl(tag);
   const [leaving, setLeaving] = useState(false);
   const [copied, setCopied] = useState(false);
   const ios = isIphone();
@@ -106,6 +114,14 @@ export function Join() {
             </span>
           </a>
         ) : null}
+        {ios && !APP_STORE_URL && waUrl ? (
+          <a className="join__play" href={waUrl} rel="noreferrer">
+            <span>
+              <small>On an iPhone?</small>
+              <b>Order on WhatsApp</b>
+            </span>
+          </a>
+        ) : null}
         <a
           className="join__play"
           href={playUrl}
@@ -130,7 +146,9 @@ export function Join() {
             {live
               ? APP_STORE_URL
                 ? 'Keep this code for your first order.'
-                : `On an iPhone? The iPhone app is on its way${code ? ' — keep this code for your first order' : ''}.`
+                : waUrl
+                  ? `The iPhone app is on its way. Until then, iPhone orders go through WhatsApp${code ? ' — your code is already in the message' : ''}.`
+                  : `On an iPhone? The iPhone app is on its way${code ? ' — keep this code for your first order' : ''}.`
               : `Launching on Google Play shortly.${code ? ' Keep this code for your first order.' : ''}`}
           </p>
         )}

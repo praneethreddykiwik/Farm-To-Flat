@@ -605,6 +605,16 @@ customerOrdersRouter.post(
           maxOrderPaise: String(codCfg.maxOrderPaise),
         });
       const updated = applyOrderAddition(order.id, lineInputs, { gatewayPaid: 0 });
+      track(
+        'order_edited',
+        {
+          order_id: order.id,
+          change: 'ADD',
+          items: lineInputs.length,
+          delta: Number(proj.deltaPaise),
+        },
+        { customerId: cid },
+      );
       emitNotification(cid, {
         type: 'ORDER_UPDATED',
         title: 'Items added',
@@ -766,6 +776,17 @@ customerOrdersRouter.post(
           : `${order.orderNumber}: new total ₹${Math.round(updated.totalPaise / 100)}.`,
       data: { orderId: order.id, orderNumber: order.orderNumber, action: 'track' },
     });
+    track(
+      'order_edited',
+      {
+        order_id: order.id,
+        change: 'REMOVE',
+        items: proj.removed.length,
+        delta: -Number(proj.deltaPaise),
+        refunded: Number(refundedPaise) || 0,
+      },
+      { customerId: cid },
+    );
     res.json({
       order: linkOrderIssuePhotos(orderCustomer(updated), baseUrlOf(req)),
       removedPaise: String(proj.deltaPaise),
@@ -1047,6 +1068,18 @@ customerOrdersRouter.post(
       body: `${order.orderNumber} · ${order.customerName} · ${ISSUE_REASON_LABEL[issue.reason] || 'Something else'}`,
       data: { type: 'ORDER_ISSUE', orderId: order.id, issueId: issue.id },
     });
+    track(
+      'complaint_raised',
+      {
+        order_id: order.id,
+        reason: issue.reason || 'OTHER',
+        photos: (photos || []).length,
+        hours_after_delivery: order.deliveredAt
+          ? Math.round(((Date.now() - Date.parse(order.deliveredAt)) / 36e5) * 10) / 10
+          : null,
+      },
+      { customerId: cid },
+    );
     res.status(201).json({
       issue,
       order: linkOrderIssuePhotos(
@@ -1127,6 +1160,17 @@ customerOrdersRouter.put(
         at: cur?.at || new Date().toISOString(),
         editedAt: cur ? new Date().toISOString() : null,
       });
+      track(
+        'feedback_given',
+        {
+          order_id: o.id,
+          rating: req.body.rating,
+          tags: req.body.tags || [],
+          has_comment: !!req.body.comment,
+          edited: !!cur,
+        },
+        { customerId: req.customerId },
+      );
       res.json({ review: reviewOut(saved) });
     } catch (e) {
       if (e?.code === 'SETUP_NEEDED')

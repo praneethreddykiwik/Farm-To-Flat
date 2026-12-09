@@ -92,7 +92,7 @@ import { funnelTotals, promoterFunnel } from '../../lib/promoter-funnel.js';
 import { exitSummary } from '../../lib/exit-reasons.js';
 import { maskMobile } from '../../lib/customer-history.js';
 import { weeklyReport, weeklyExportRows, weekOf } from '../../lib/report.js';
-import { listEvents, EVENT_NAMES } from '../../lib/events.js';
+import { listEvents, EVENT_NAMES, track } from '../../lib/events.js';
 import { buildWorkbook, sendWorkbook } from '../../lib/xlsx.js';
 import {
   SLOT_KEYS,
@@ -940,6 +940,12 @@ adminBusinessRouter.put(
       note: req.body.note || null,
       by: req.staff?.email || req.staff?.name || 'staff',
       at: new Date().toISOString(),
+    });
+    track('wastage_recorded', {
+      date,
+      product_id: productId,
+      used_qty: req.body.usedQty,
+      wasted_qty: req.body.wastedQty,
     });
     res.json({ wastage: saved });
   }),
