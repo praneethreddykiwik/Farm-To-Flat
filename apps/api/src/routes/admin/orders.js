@@ -81,8 +81,57 @@ import { formatINR } from '../../lib/money.js';
 import { csvEscape } from '../../lib/csv.js';
 import { unitLabel } from '../../lib/i18n.js';
 import { buildWorkbook, rupees, sendWorkbook } from '../../lib/xlsx.js';
+import { setTestMark, testStatus, testSummary } from '../../lib/test-data.js';
 
 export const adminOrdersRouter = Router();
+
+// ── WP-7 clean numbers: test orders and households ────────────────────────────────────────────
+adminOrdersRouter.get(
+  '/test-data',
+  asyncHandler(async (_req, res) => res.json(testSummary())),
+);
+
+const TestBody = z.object({ test: z.boolean(), note: z.string().trim().max(200).optional() });
+
+adminOrdersRouter.post(
+  '/orders/:id/test',
+  validateBody(TestBody),
+  asyncHandler(async (req, res) => {
+    const order = getOrder(String(req.params.id));
+    if (!order) throw fail(404, 'NOT_FOUND', 'No such order.');
+    const mark = await setTestMark('order', order.id, req.body.test, {
+      by: req.staff?.email || 'admin',
+      note: req.body.note || '',
+    });
+    await recordAction({
+      staff: req.staff,
+      action: 'ORDER_TEST_MARKED',
+      target: order.id,
+      details: { test: mark.test },
+    });
+    res.json({ id: order.id, ...testStatus(order) });
+  }),
+);
+
+adminOrdersRouter.post(
+  '/households/:key/test',
+  validateBody(TestBody),
+  asyncHandler(async (req, res) => {
+    const key = String(req.params.key || '').slice(0, 80);
+    if (!key) throw fail(400, 'BAD_KEY', 'Which household?');
+    const mark = await setTestMark('household', key, req.body.test, {
+      by: req.staff?.email || 'admin',
+      note: req.body.note || '',
+    });
+    await recordAction({
+      staff: req.staff,
+      action: 'HOUSEHOLD_TEST_MARKED',
+      target: key,
+      details: { test: mark.test },
+    });
+    res.json({ key, test: mark.test });
+  }),
+);
 
 /** @type {[string, ...string[]]} */
 const STATUSES = [
@@ -182,6 +231,8 @@ function keepRefundReason(req, order, picked, { kind = 'CANCEL', amountPaise = n
 function orderDetail(req, o) {
   return {
     ...orderAdmin(viewFor(req)(o)),
+    test: testStatus(o).test,
+    testWhy: testStatus(o).why,
     bags: bagsForOrder(o.id),
     householdBagsHeld: bagBalances().get(customerKeyOf(o))?.held ?? 0,
     refundReasons: refundReasonsForOrder(o.id),
@@ -195,6 +246,9 @@ function applyFilters(orders, q) {
     if (q.communityId && o.address?.communityId !== q.communityId) return false;
     if (q.date && o.deliveryDate !== q.date) return false;
     if (q.window && o.window !== q.window) return false;
+    // WP-7: test=hide leaves test orders out, test=only shows nothing else.
+    if (q.test === 'hide' && testStatus(o).test) return false;
+    if (q.test === 'only' && !testStatus(o).test) return false;
     if (q.q) {
       const hay =
         `${o.orderNumber} ${o.customerName} ${o.mobile} ${o.address?.block || ''} ${o.address?.flat || ''}`.toLowerCase();
@@ -240,8 +294,12 @@ adminOrdersRouter.get(
       orders: linkOrderIssuePhotos(
         filtered.map((o) => {
           const no = nos.get(o.id);
+          const t = testStatus(o);
           return {
             ...orderAdmin(view(o)),
+            // WP-7: a test order is packed like any other, but carries a badge and stays out of reports
+            test: t.test,
+            testWhy: t.why,
             firstOrder: no?.n === 1,
             customerOrderNo: no?.n ?? null,
             customerOrders: no?.of ?? null,

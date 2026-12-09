@@ -14,6 +14,7 @@ import { listOps } from '../ops-store.js';
 import { wasPlaced } from './customer-history.js';
 import { addDaysISO, istInstantMs, todayISO } from './dates.js';
 import { getProduct, listOrders } from '../store.js';
+import { reportOrders } from './test-data.js';
 
 const DAY = 864e5;
 const HOUR = 36e5;
@@ -48,7 +49,7 @@ export function basketBreakers({ from, to }) {
   // Orders may land up to a day after the basket was started.
   const carts = inArrivalOrder('cart_updated', fromMs, toMs);
   const checkouts = inArrivalOrder('checkout_started', fromMs, toMs + DAY);
-  const orders = listOrders()
+  const orders = reportOrders()
     .filter(wasPlaced)
     .filter((o) => o.customerId)
     .map((o) => ({ customerId: o.customerId, at: Date.parse(o.createdAt) }))

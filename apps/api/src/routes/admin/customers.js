@@ -67,6 +67,7 @@ import {
 } from '../../lib/refund-reasons.js';
 import { bagBalances } from '../../lib/bags.js';
 import { track } from '../../lib/events.js';
+import { isTestHousehold, withoutTest } from '../../lib/test-data.js';
 
 export const adminCustomersRouter = Router();
 
@@ -82,8 +83,17 @@ const digitsOf = (s) => String(s || '').replace(/\D/g, '');
 adminCustomersRouter.get(
   '/customers',
   asyncHandler(async (req, res) => {
-    const orders = listOrders();
+    // WP-7: test households (staff, app review, marked) are left out unless asked for with
+    // ?test=show, when each row carries `test: true` so the operator can unmark it.
+    const showTest = req.query.test === 'show';
+    const allOrders = listOrders();
+    const orders = showTest ? allOrders : withoutTest(allOrders);
     const book = customerBook(orders, getCustomer);
+    if (showTest)
+      book.customers = book.customers.map((c) => ({
+        ...c,
+        test: isTestHousehold(c.key, allOrders),
+      }));
     const stage = String(req.query.stage || '').toUpperCase();
     const q = String(req.query.q || '')
       .trim()

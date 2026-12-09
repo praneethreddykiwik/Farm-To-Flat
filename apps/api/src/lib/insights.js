@@ -31,6 +31,7 @@ import { communityWindows } from './windows.js';
 import { planProcurement } from './procure.js';
 import { heardFromLabels } from './growth.js';
 import { onTimeOf } from './delivery-timing.js';
+import { reportOrders } from './test-data.js';
 
 const DAY = 864e5;
 const IN_HAND = new Set(['CONFIRMED', 'PACKING', 'OUT_FOR_DELIVERY', 'DELIVERED']);
@@ -57,7 +58,7 @@ export function rangeOf(query = {}) {
 
 /** Every placed order (not abandoned checkouts), oldest first, keyed per customer. */
 function placedBook() {
-  const placed = listOrders()
+  const placed = reportOrders()
     .filter(wasPlaced)
     .sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1));
   const byCustomer = new Map();
@@ -179,20 +180,27 @@ export function repeat({ from, to }) {
   for (const [key, list] of byCustomer) {
     const first = list[0];
     if (!between(istDate(first.createdAt), from, to)) continue;
-    const second = list[1] || null;
-    const gapDays = second
-      ? Math.round(((Date.parse(second.createdAt) - Date.parse(first.createdAt)) / DAY) * 10) / 10
+    // WP-7: "second order within 7 / 30 days" counts from the FIRST DELIVERY, the same definition
+    // as the Friday report, so the two pages agree. No delivery yet → not judged.
+    const firstDelivered = list.find((o) => o.status === 'DELIVERED' && o.deliveredAt) || null;
+    const d1 = firstDelivered ? Date.parse(firstDelivered.deliveredAt) : null;
+    const second = firstDelivered
+      ? list.slice(list.indexOf(firstDelivered) + 1).find((o) => o.status !== 'CANCELLED') || null
       : null;
-    cohort.push({ key, first, second, gapDays, orders: list.length });
+    const gapDays =
+      second && d1 != null
+        ? Math.max(0, Math.round(((Date.parse(second.createdAt) - d1) / DAY) * 10) / 10)
+        : null;
+    cohort.push({ key, first, second, gapDays, d1, orders: list.length });
   }
   const now = Date.now();
-  // Only customers who have HAD 7 (or 30) days since their first order can be judged on it —
+  // Only customers who have HAD 7 (or 30) days since their first delivery can be judged on it —
   // otherwise last night's new customer would count as "did not come back within a week".
   const judged7 = cohort.filter(
-    (c) => now - Date.parse(c.first.createdAt) >= 7 * DAY || c.gapDays != null,
+    (c) => (c.d1 != null && now - c.d1 >= 7 * DAY) || c.gapDays != null,
   );
   const judged30 = cohort.filter(
-    (c) => now - Date.parse(c.first.createdAt) >= 30 * DAY || c.gapDays != null,
+    (c) => (c.d1 != null && now - c.d1 >= 30 * DAY) || c.gapDays != null,
   );
   const in7 = cohort.filter((c) => c.gapDays != null && c.gapDays <= 7).length;
   const in30 = cohort.filter((c) => c.gapDays != null && c.gapDays <= 30).length;

@@ -14,6 +14,7 @@ import { getOps, listOps, getSettings } from '../ops-store.js';
 import { wasPlaced, customerKeyOf } from './customer-history.js';
 import { addDaysISO, istInstantMs, todayISO } from './dates.js';
 import { listEvents } from './events.js';
+import { reportOrders } from './test-data.js';
 import { onTimeOf } from './delivery-timing.js';
 import { reasonLabel, refundsByReason } from './refund-reasons.js';
 import { expenseShare } from './insights.js';
@@ -45,7 +46,8 @@ export function weekOf(query = {}) {
 }
 
 function book() {
-  const placed = listOrders()
+  // WP-7: test orders (staff, app review, marked) never reach the report.
+  const placed = reportOrders()
     .filter(wasPlaced)
     .sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1));
   const byHouse = new Map();
@@ -366,7 +368,10 @@ export function weeklyReport(range) {
   // 9. Refund rate — orders refunded or replaced ÷ orders delivered; by reason.
   const fromMs = istInstantMs(from, '00:00');
   const toMs = istInstantMs(addDaysISO(to, 1), '00:00') - 1;
-  const refundEvents = listEvents({ fromMs, toMs, name: 'order_refunded' });
+  // WP-7: a cancellation's refund is not a quality failure — it stays out of the refund rate.
+  const refundEvents = listEvents({ fromMs, toMs, name: 'order_refunded' }).filter(
+    (e) => String(e.props?.reason || '').toUpperCase() !== 'CANCELLED',
+  );
   const refunds = {
     refundedOrReplaced: new Set(refundEvents.map((e) => e.props.order_id)).size,
     delivered: deliveredWeek.length,

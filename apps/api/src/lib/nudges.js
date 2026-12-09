@@ -20,6 +20,7 @@ import { listEvents, track } from './events.js';
 import { secondOfferSentence, secondOfferStatus } from './launch-offer.js';
 import { productName } from './i18n.js';
 import { proxyImageUrl } from './public-image.js';
+import { reportOrders } from './test-data.js';
 
 // ── nudge state ──────────────────────────────────────────────────────────────
 
@@ -186,7 +187,7 @@ export function tomorrowBasketConversion({ from, to }) {
     const t = Date.parse(e.at);
     if (!prompts.has(k) || t < prompts.get(k)) prompts.set(k, t);
   }
-  const orders = listOrders().filter((o) => COUNTS.has(o.status) || o.status === 'CANCELLED');
+  const orders = reportOrders().filter((o) => COUNTS.has(o.status) || o.status === 'CANCELLED');
   let converted = 0;
   const byChoice = {};
   for (const [k, at] of prompts) {

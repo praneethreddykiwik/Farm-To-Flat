@@ -108,6 +108,9 @@ export const OPS_KINDS = [
   'bagAdjust',
   'refundReason',
   'deliveryTiming',
+  // Rapture7 WP-7 (9 Dec 2026): an operator's test / not-test mark on an order or a household
+  // (lib/test-data.js). Staff numbers and app-review numbers are test without a mark.
+  'testMark',
 ];
 
 /**

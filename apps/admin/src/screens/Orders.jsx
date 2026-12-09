@@ -288,6 +288,15 @@ export function Orders() {
                           )}
                           {/* Which of their orders this is, for everyone past the first. The first
                               keeps its own louder badge, because it is the one to act on. */}
+                          {o.test && (
+                            <span
+                              className="order-no"
+                              title={`Test order (${o.testWhy}) — packed as normal, left out of every report`}
+                              style={{ color: 'var(--tomato)', borderColor: 'var(--tomato)' }}
+                            >
+                              Test
+                            </span>
+                          )}
                           {!o.firstOrder && o.customerOrderNo ? (
                             <span
                               className="order-no"
@@ -618,6 +627,49 @@ export function OrderDrawer({ id, onClose, onChanged }) {
         <div className="skeleton" style={{ height: 300 }} />
       ) : (
         <>
+          {/* WP-7 clean numbers: a test order is packed as normal but never counted in a report. */}
+          <div
+            className="hstack"
+            style={{
+              justifyContent: 'space-between',
+              gap: 12,
+              padding: '8px 12px',
+              marginBottom: 12,
+              borderRadius: 10,
+              background: o.test ? 'rgba(214,92,63,0.10)' : 'var(--surface-2, #f4f6f2)',
+            }}
+          >
+            <span style={{ fontSize: 13 }}>
+              {o.test ? (
+                <>
+                  <strong>Test order</strong> ({o.testWhy}) — left out of every report.
+                </>
+              ) : (
+                'Counted in reports.'
+              )}
+            </span>
+            {adminUp && (
+              <button
+                className="btn btn--sm"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  try {
+                    await api.post(`/admin/orders/${id}/test`, { test: !o.test });
+                    toast(o.test ? 'Counted in reports again' : 'Marked as a test order');
+                    reload();
+                    onChanged?.();
+                  } catch (e) {
+                    toast(e.message || 'Could not save', 'err');
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                {o.test ? 'Not a test' : 'Mark as test'}
+              </button>
+            )}
+          </div>
           {o.deliveryCodeLocked && (
             <div
               className="hstack"

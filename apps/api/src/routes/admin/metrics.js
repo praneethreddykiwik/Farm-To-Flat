@@ -8,6 +8,7 @@ import { asyncHandler } from '../../http.js';
 import { listOrders, listProducts } from '../../store.js';
 import { addDaysISO, todayISO } from '../../lib/dates.js';
 import { money } from '../../lib/money.js';
+import { reportOrders } from '../../lib/test-data.js';
 
 export const adminMetricsRouter = Router();
 
@@ -17,7 +18,7 @@ const COUNTS_REVENUE = ['CONFIRMED', 'PACKING', 'OUT_FOR_DELIVERY', 'DELIVERED']
 adminMetricsRouter.get(
   '/metrics',
   asyncHandler(async (_req, res) => {
-    const orders = listOrders();
+    const orders = reportOrders();
     const products = listProducts();
     const today = todayISO();
 
