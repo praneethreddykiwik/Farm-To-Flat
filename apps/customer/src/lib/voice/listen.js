@@ -28,6 +28,100 @@ export const canHear = !!Module && Device.isDevice;
 /** Recogniser language for the app language. */
 export const RECOGNISER_LANG = { en: 'en-IN', hi: 'hi-IN', te: 'te-IN' };
 
+/**
+ * Not every phone can listen in every language: Apple's recogniser has no Telugu at all (an iPhone
+ * refuses "te-IN"), and some Android phones lack one. Then the mic listens in Indian English, which
+ * writes Telugu or Hindi speech in Latin letters ("rendu kilolu tomato", "do kilo tamatar") — and
+ * the engine reads those as well as the scripts. These words are given to the recogniser as hints
+ * so it spells them the way the engine knows them.
+ */
+const SPOKEN_HINTS = {
+  te: [
+    'okati',
+    'oka',
+    'rendu',
+    'moodu',
+    'naalugu',
+    'aidu',
+    'ara kilo',
+    'paavu kilo',
+    'kilolu',
+    'kavali',
+    'veyyi',
+    'vaddu',
+    'teeseyi',
+    'inka',
+    'inko',
+    'penchu',
+    'tagginchu',
+    'cheyyi',
+    'chaalu',
+    'katta',
+    'dozenlu',
+  ],
+  hi: [
+    'ek',
+    'do',
+    'teen',
+    'chaar',
+    'paanch',
+    'aadha',
+    'dedh',
+    'dhai',
+    'paav',
+    'kilo',
+    'chahiye',
+    'daalo',
+    'hatao',
+    'aur',
+    'badhao',
+    'kam karo',
+    'kar do',
+    'gaddi',
+    'darjan',
+  ],
+};
+/** Recogniser languages this phone has said it cannot do (for as long as the app is open). */
+const unsupported = new Set();
+/** The phone's own list, asked once; iOS answers at once, Android 12 and older say nothing. */
+let localesAsked = /** @type {Promise<void> | null} */ (null);
+function askLocales() {
+  if (localesAsked || !Module?.getSupportedLocales) return localesAsked || Promise.resolve();
+  localesAsked = Promise.resolve()
+    .then(() => Module.getSupportedLocales({}))
+    .then((r) => learnLocales(r?.locales))
+    .catch(() => {});
+  return localesAsked;
+}
+
+/** The phone's list of recogniser languages: any of ours missing from it is noted. Empty: unknown. */
+export function learnLocales(locales) {
+  const have = new Set((locales || []).map((l) => String(l).replace('_', '-').toLowerCase()));
+  if (!have.size) return;
+  for (const want of Object.values(RECOGNISER_LANG))
+    if (!have.has(want.toLowerCase())) unsupported.add(want);
+}
+
+/** The phone refused to listen in this language. */
+export function markUnsupported(lang) {
+  if (RECOGNISER_LANG[lang] && lang !== 'en') unsupported.add(RECOGNISER_LANG[lang]);
+}
+
+/**
+ * What to listen with for a voice language: its own recogniser, or Indian English (with that
+ * language's everyday words as hints) on a phone that does not have it.
+ * @returns {{ locale: string, instead: boolean, hints: string[] }}
+ */
+export function recogniserFor(lang) {
+  const want = RECOGNISER_LANG[lang] || 'en-IN';
+  const instead = unsupported.has(want);
+  return {
+    locale: instead ? 'en-IN' : want,
+    instead,
+    hints: instead ? SPOKEN_HINTS[lang] || [] : [],
+  };
+}
+
 // ---------------------------------------------------------------- panel open / closed
 
 let open = false;
@@ -70,9 +164,12 @@ const MAX_QUIET_RESTARTS = 3;
 export function useListener({ lang, words = [], onHeard, onLevel, onEnd }) {
   const [listening, setListening] = useState(false);
   const [error, setError] = useState(/** @type {string|null} */ (null));
+  /** The language asked for is not on this phone: listening in Indian English instead. */
+  const [fallback, setFallback] = useState(false);
   const cb = useRef(onHeard);
   const levelCb = useRef(onLevel);
   const endCb = useRef(onEnd);
+  const langRef = useRef(lang);
   /** The shopper wants the mic on (true between start() and stop()). */
   const wanted = useRef(false);
   const quietRuns = useRef(0);
@@ -85,7 +182,8 @@ export function useListener({ lang, words = [], onHeard, onLevel, onEnd }) {
     cb.current = onHeard;
     levelCb.current = onLevel;
     endCb.current = onEnd;
-  }, [onHeard, onLevel, onEnd]);
+    langRef.current = lang;
+  }, [onHeard, onLevel, onEnd, lang]);
 
   // The recogniser reports -2 (nothing) to 10 (loud); below 0 is inaudible.
   useEvent('volumechange', (e) => {
@@ -105,6 +203,17 @@ export function useListener({ lang, words = [], onHeard, onLevel, onEnd }) {
   });
   useEvent('error', (e) => {
     if (!running.current) return;
+    // This phone cannot listen in that language: listen in Indian English instead, straight away.
+    if (e?.error === 'language-not-supported' && langRef.current !== 'en') {
+      markUnsupported(langRef.current);
+      running.current = false;
+      setListening(false);
+      clearTimeout(restartTimer.current);
+      restartTimer.current = setTimeout(() => {
+        if (wanted.current) startRef.current();
+      }, 300);
+      return;
+    }
     const quiet = !e?.error || e.error === 'no-speech' || e.error === 'aborted';
     if (!quiet) {
       // Mic refused, no network for the recogniser…: say so, and do not try again on our own.
@@ -153,13 +262,16 @@ export function useListener({ lang, words = [], onHeard, onLevel, onEnd }) {
       wanted.current = false;
       return;
     }
+    await askLocales();
     // Tapped off (or the panel closed) while permission was being asked.
     if (!wanted.current) return;
+    const { locale, instead, hints } = recogniserFor(lang);
+    setFallback(instead);
     heardThisRun.current = false;
     running.current = true;
     try {
       Module.start({
-        lang: RECOGNISER_LANG[lang] || 'en-IN',
+        lang: locale,
         interimResults: true,
         continuous: true,
         // Not forced on-device: Telugu and Hindi are not on-device on most phones, so the phone may
@@ -168,8 +280,9 @@ export function useListener({ lang, words = [], onHeard, onLevel, onEnd }) {
         // The voice level, for the moving rings on the mic.
         volumeChangeEventOptions: { enabled: true, intervalMillis: 100 },
         addsPunctuation: false,
-        // iOS takes up to 100 hints; the produce names it would otherwise mishear.
-        contextualStrings: words.slice(0, 100),
+        // iOS takes up to 100 hints; the produce names it would otherwise mishear, and when it
+        // listens in English for Telugu or Hindi, the everyday words of that language first.
+        contextualStrings: [...hints, ...words].slice(0, 100),
       });
     } catch {
       running.current = false;
@@ -216,5 +329,5 @@ export function useListener({ lang, words = [], onHeard, onLevel, onEnd }) {
     setListening(false);
   }, []);
 
-  return { listening, error, start, stop, cancel };
+  return { listening, error, fallback, start, stop, cancel };
 }

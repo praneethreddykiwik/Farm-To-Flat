@@ -61,7 +61,8 @@ describe('reads what was meant', () => {
       'I need two kilos of tomatoes and half a kilo of onions',
       ['ADD Tomato 2KG', 'ADD Onion 0.5KG'],
     ],
-    ['add 3 more kgs of potatoes', ['ADD Potato 3KG']],
+    // "more" wins over "add": the same 3 kg on top, and "add 2 more kg" (no product) now works too.
+    ['add 3 more kgs of potatoes', ['MORE Potato 3KG']],
     ['I want onions for a family of four', ['ADD Onion 4']],
     ['clear my basket', ['command:CLEAR']],
     // Hindi and Telugu, Latin and native script
