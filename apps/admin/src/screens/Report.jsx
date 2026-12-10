@@ -94,14 +94,20 @@ export function Report() {
   );
 }
 
-function Card({ title, children, hint = null }) {
+function Card({ title, children, hint = null, action = null }) {
   return (
     <div className="glass card reveal">
-      {title && (
-        <div className="card__head">
+      {(title || action) && (
+        <div
+          className="card__head"
+          style={
+            action ? { justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' } : undefined
+          }
+        >
           <h2 className="card__title" style={{ fontSize: 15 }}>
             {title}
           </h2>
+          {action}
         </div>
       )}
       {children}
@@ -658,9 +664,9 @@ function CounterSessions({ week }) {
     <Card
       title="Counter sessions this week"
       hint="Log every counter: the report credits first orders placed at that community during the session, or tagged with a promoter who staffed it."
-    >
-      <div className="hstack" style={{ justifyContent: 'flex-end', marginBottom: 10 }}>
+      action={
         <button
+          data-write
           className="btn btn--primary"
           onClick={() =>
             setEdit({ date: istToday(), start: '17:00', end: '20:00', promoterCodes: [] })
@@ -668,7 +674,8 @@ function CounterSessions({ week }) {
         >
           <IconPlus size={17} /> Add a session
         </button>
-      </div>
+      }
+    >
       {!data ? (
         <TableSkeleton rows={3} />
       ) : list.length === 0 ? (
@@ -696,23 +703,27 @@ function CounterSessions({ week }) {
                   <td>{s.communityName}</td>
                   <td className="mono">{s.promoterCodes.join(', ') || '—'}</td>
                   <td style={{ overflowWrap: 'anywhere' }}>{s.note || '—'}</td>
-                  <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                    <button
-                      data-write
-                      className="btn btn--ghost btn--sm"
-                      aria-label="Edit session"
-                      onClick={() => setEdit(s)}
-                    >
-                      <IconEdit size={15} />
-                    </button>
-                    <button
-                      data-write
-                      className="btn btn--ghost btn--sm"
-                      aria-label="Delete session"
-                      onClick={() => remove(s)}
-                    >
-                      <IconTrash size={15} />
-                    </button>
+                  <td className="row-actions-cell">
+                    <div className="row-actions">
+                      <button
+                        data-write
+                        className="icon-btn"
+                        aria-label="Edit session"
+                        title="Edit session"
+                        onClick={() => setEdit(s)}
+                      >
+                        <IconEdit size={15} />
+                      </button>
+                      <button
+                        data-write
+                        className="icon-btn icon-btn--danger"
+                        aria-label="Delete session"
+                        title="Delete session"
+                        onClick={() => remove(s)}
+                      >
+                        <IconTrash size={15} />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -955,15 +966,18 @@ function Events({ week }) {
                         .map(([k, v]) => `${k}=${v}`)
                         .join('  ')}
                     </td>
-                    <td style={{ textAlign: 'right' }}>
-                      <button
-                        data-write
-                        className="btn btn--ghost btn--sm"
-                        aria-label="Delete event"
-                        onClick={() => deleteEvent(e, reload)}
-                      >
-                        <IconTrash size={15} />
-                      </button>
+                    <td className="row-actions-cell">
+                      <div className="row-actions">
+                        <button
+                          data-write
+                          className="icon-btn icon-btn--danger"
+                          aria-label="Delete event"
+                          title="Delete event"
+                          onClick={() => deleteEvent(e, reload)}
+                        >
+                          <IconTrash size={15} />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}

@@ -699,6 +699,60 @@ adminBusinessRouter.get(
   }),
 );
 
+/** The weekly export's "Guide" sheet: every column a reader meets, in plain words. */
+const WEEKLY_GUIDE = [
+  {
+    column: 'household',
+    meaning:
+      'A private code for one customer account, like h_778319deca4c. The same customer has the same code every week, so you can follow them from week to week (first order, repeat orders) without the file holding a name, phone number or flat. Only our server can turn a code back into a person; to look someone up, send us the code.',
+  },
+  {
+    column: 'order_nth',
+    meaning: "1 = this household's first order ever, 2 = their second, and so on.",
+  },
+  {
+    column: 'placed_at',
+    meaning: 'When the order was placed: date and time, India time.',
+  },
+  { column: 'delivery_date', meaning: 'The day the order is (or was) delivered.' },
+  {
+    column: 'delivered_at',
+    meaning: 'When it was handed over at the door, India time. Empty until delivered.',
+  },
+  {
+    column: 'order_value / total',
+    meaning:
+      'order_value is the items before any discount or fee; total is what the customer paid, in rupees.',
+  },
+  {
+    column: 'source_tag / promoter_id / referred',
+    meaning:
+      "Where the order came from: the tagged link or counter it arrived through, the promoter code used, and whether a neighbour's invite was used (yes / no).",
+  },
+  {
+    column: 'on_time',
+    meaning: 'For a delivered order: true if it arrived inside its delivery window.',
+  },
+  {
+    column: 'bags_out / bags_returned',
+    meaning: 'Reusable bags left with the household and bags they gave back, at that delivery.',
+  },
+  {
+    column: 'referrer_id',
+    meaning:
+      'Customers sheet: the household code of the neighbour who invited this household, if any.',
+  },
+  {
+    column: 'order_count',
+    meaning: "Customers sheet: how many of the household's orders have been delivered.",
+  },
+  {
+    column: 'at (Events sheet)',
+    meaning:
+      'When the event happened, India time. properties holds the details the event was recorded with.',
+  },
+];
+
 // The list as a spreadsheet — the same rows the page shows for the same range. Until this existed
 // the only download on the page was the import TEMPLATE, whose two example rows were taken for the
 // operator's own data (tracker 4 Dec 2026, #13).
@@ -1517,8 +1571,24 @@ adminBusinessRouter.get(
     const week = weekOf(req.query);
     const r = weeklyReport(week);
     const rows = weeklyExportRows(week);
+    // Times and days go in as real Excel dates in India time, with the day written out
+    // (tracker 10 Dec 2026, #4). The header names stay exactly as they were: the agency's own
+    // sheets read them.
+    const DATED = {
+      placed_at: 'datetime',
+      delivered_at: 'datetime',
+      at: 'datetime',
+      delivery_date: 'date',
+      first_order_date: 'date',
+      last_order_date: 'date',
+    };
     const col = (keys) =>
-      keys.map((k) => ({ header: k, key: k, width: Math.max(12, k.length + 2) }));
+      keys.map((k) => ({
+        header: k,
+        key: k,
+        date: DATED[k],
+        width: DATED[k] === 'datetime' ? 24 : DATED[k] ? 18 : Math.max(12, k.length + 2),
+      }));
     // The sheet said nothing about WHICH week it was: the dates were only in the file name, which
     // is the first thing lost when the file is renamed or forwarded (tracker 4 Dec 2026, #9).
     const longDay = (iso) =>
@@ -1699,6 +1769,17 @@ adminBusinessRouter.get(
           columns: col(['event', 'at', 'household', 'properties']),
           rows: rows.events,
           filter: true,
+        },
+        // What each column means, in the file itself (tracker 10 Dec 2026, #3: "what does the
+        // household column mean?").
+        {
+          name: 'Guide',
+          columns: [
+            { header: 'column', key: 'column', width: 22 },
+            { header: 'what it means', key: 'meaning', width: 110 },
+          ],
+          rows: WEEKLY_GUIDE,
+          filter: false,
         },
       ],
       {

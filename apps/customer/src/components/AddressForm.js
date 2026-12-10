@@ -8,6 +8,7 @@ import {
   ArrowRight,
   BellRing,
   Building2,
+  Gift,
   Check,
   ChevronDown,
   Clock,
@@ -21,6 +22,7 @@ import {
 import { Button, Glass, Input, Pressy, Sheet, Small, Text } from '../ui';
 import { colors, radius } from '../theme';
 import {
+  useCheckCodeMutation,
   useCheckDemandMutation,
   useCreateAddressMutation,
   useGetCommunitiesQuery,
@@ -36,6 +38,7 @@ import { showToast } from '../features/ui/uiSlice';
 import { haptic } from '../lib/haptics';
 import { distanceLabel, matchCommunity, placeFromGeocode, placeLabel } from '../lib/geo';
 import { prettyNumber } from '../lib/phone';
+import { installCode, rememberTypedCode } from '../lib/tracking';
 import {
   checkFlat,
   checkFloor,
@@ -111,9 +114,12 @@ function Picker({ label, value, placeholder, icon, onPress, disabled = false, er
  * delivery starts there is a separate, deliberate tap, and that is the only thing that attaches
  * their account to a place.
  *
- * @param {{ onSaved: (address: any) => void, defaultName?: string|null, mobile?: string, address?: any }} props
+ * `askInvite` (sign-up only): an optional "invited by a neighbour?" box. A code typed here is
+ * checked with the server, kept on the phone, and applied at the first order like an install
+ * link's code (tracker 10 Dec 2026, #1: there was nowhere to enter it while signing up).
+ * @param {{ onSaved: (address: any) => void, defaultName?: string|null, mobile?: string, address?: any, askInvite?: boolean }} props
  */
-export function AddressForm({ onSaved, defaultName, mobile, address = null }) {
+export function AddressForm({ onSaved, defaultName, mobile, address = null, askInvite = false }) {
   const editing = !!address;
   const kb = useKeyboardHeight();
   const dispatch = useDispatch();
@@ -162,6 +168,9 @@ export function AddressForm({ onSaved, defaultName, mobile, address = null }) {
   const [floor, setFloor] = useState(address?.floor ? String(address.floor) : '');
   const [landmark, setLandmark] = useState(address?.landmark || '');
   const [name, setName] = useState(address?.recipientName || defaultName || '');
+  // An Android install from an invite link already carries the code: it starts in the box.
+  const [invite, setInvite] = useState(() => (askInvite ? installCode() || '' : ''));
+  const [checkCode, { isLoading: checkingCode }] = useCheckCodeMutation();
   const [locating, setLocating] = useState(false);
   /**
    * What the location check found.
@@ -302,6 +311,21 @@ export function AddressForm({ onSaved, defaultName, mobile, address = null }) {
         animated: true,
       });
       return;
+    }
+    // The invite code first: a typo is said here, at the box, while the person is still on it.
+    const code = askInvite && !editing ? invite.trim().toUpperCase() : '';
+    if (code) {
+      try {
+        await checkCode(code).unwrap();
+        rememberTypedCode(code);
+      } catch (err) {
+        haptic.warning();
+        setErrors({
+          invite: err?.message || 'That code isn’t recognised. Check it, or leave it empty.',
+        });
+        scroll.current?.scrollToEnd({ animated: true });
+        return;
+      }
     }
     const body = {
       communityId,
@@ -521,13 +545,42 @@ export function AddressForm({ onSaved, defaultName, mobile, address = null }) {
               leading={<User size={18} color={colors.ink3} />}
             />
           </View>
+          {askInvite && !editing ? (
+            <View onLayout={(ev) => (fieldY.current.invite = ev.nativeEvent.layout.y)}>
+              <Input
+                label="Invited by a neighbour? (optional)"
+                value={invite}
+                onChangeText={(t) => {
+                  setInvite(
+                    t
+                      .replace(/[^A-Za-z0-9]/g, '')
+                      .slice(0, 12)
+                      .toUpperCase(),
+                  );
+                  clearError('invite');
+                }}
+                onFocus={() => reveal('invite')}
+                placeholder="Their invite code or mobile number"
+                autoCapitalize="characters"
+                autoCorrect={false}
+                maxLength={12}
+                error={errors.invite}
+                leading={<Gift size={18} color={colors.ink3} />}
+              />
+              {!errors.invite ? (
+                <Small muted style={{ marginTop: 6 }}>
+                  Your neighbour is thanked when your first order arrives.
+                </Small>
+              ) : null}
+            </View>
+          ) : null}
         </Animated.View>
 
         <Animated.View entering={FadeIn.delay(200)} style={{ marginTop: 28 }}>
           <Button
             title={editing ? 'Save changes' : 'Save address'}
             onPress={submit}
-            loading={saving}
+            loading={saving || checkingCode}
           />
           <Small muted center style={{ marginTop: 12 }}>
             {editing

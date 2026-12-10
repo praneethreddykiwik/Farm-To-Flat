@@ -2470,6 +2470,41 @@ table.data tbody tr.demand__row {
 table.data td.row-actions-cell {
   white-space: nowrap;
   text-align: right;
+  vertical-align: middle;
+  width: 1%; /* as narrow as its buttons, so the other columns get the room */
+}
+/* Small square icon buttons for a table row (tracker 10 Dec 2026, #5–7: the pill buttons were
+   different widths, the "QR" one was text, and the group looked cluttered). Every row action is
+   now the same 32 px square, evenly spaced, with the delete one turning red on hover. */
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 10px;
+  border: 1px solid var(--hairline);
+  background: var(--glass-strong);
+  color: var(--ink-2);
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    color 0.15s,
+    border-color 0.15s;
+}
+.icon-btn:hover {
+  background: #fff;
+  color: var(--ink);
+}
+.icon-btn--danger:hover {
+  background: var(--tomato-soft);
+  border-color: transparent;
+  color: var(--tomato);
+}
+.icon-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 table.data th.sortable {
   cursor: pointer;

@@ -20,7 +20,7 @@ import { confirmAsk, toast, useResource } from '../lib/useApi.js';
 import { api } from '../lib/api.js';
 import { viewOnlyNow } from '../lib/nav-access.js';
 import { Drawer as UiDrawer, ErrorNote, Needed, TableSkeleton } from '../components/ui.jsx';
-import { IconCopy, IconEdit, IconPlus, IconTrash } from '../components/icons.jsx';
+import { IconCopy, IconEdit, IconPlus, IconQr, IconTrash } from '../components/icons.jsx';
 import { addDays } from '../components/business.jsx';
 import { dateTime, shortDate } from '../lib/format.js';
 import { RefundReasonsCard } from '../components/DeliverySettings.jsx';
@@ -161,40 +161,50 @@ function TagLinks() {
                   <td style={{ textAlign: 'right' }} className="mono">
                     {l.installs}
                   </td>
-                  <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                    <button
-                      className="btn btn--ghost btn--sm"
-                      aria-label="Copy link"
-                      onClick={() =>
-                        navigator.clipboard?.writeText(l.url).then(() => toast('Link copied'))
-                      }
-                    >
-                      <IconCopy size={15} />
-                    </button>
-                    <button className="btn btn--ghost btn--sm" onClick={() => setQr(l)}>
-                      QR
-                    </button>
-                    <button
-                      data-write
-                      className="btn btn--ghost btn--sm"
-                      aria-label="Edit link"
-                      onClick={() => setEdit(l)}
-                    >
-                      <IconEdit size={15} />
-                    </button>
-                    <button
-                      data-write
-                      className="btn btn--ghost btn--sm"
-                      aria-label="Delete link"
-                      onClick={async () =>
-                        (await confirmAsk(
-                          `Delete “${l.name}”? Scans already counted stay in the report.`,
-                        )) &&
-                        call(() => api.del(`/admin/growth/links/${l.id}`), 'Link deleted', reload)
-                      }
-                    >
-                      <IconTrash size={15} />
-                    </button>
+                  <td className="row-actions-cell">
+                    <div className="row-actions">
+                      <button
+                        className="icon-btn"
+                        aria-label="Copy link"
+                        title="Copy link"
+                        onClick={() =>
+                          navigator.clipboard?.writeText(l.url).then(() => toast('Link copied'))
+                        }
+                      >
+                        <IconCopy size={15} />
+                      </button>
+                      <button
+                        className="icon-btn"
+                        aria-label="Show QR code"
+                        title="Show QR code"
+                        onClick={() => setQr(l)}
+                      >
+                        <IconQr size={15} />
+                      </button>
+                      <button
+                        data-write
+                        className="icon-btn"
+                        aria-label="Edit link"
+                        title="Edit link"
+                        onClick={() => setEdit(l)}
+                      >
+                        <IconEdit size={15} />
+                      </button>
+                      <button
+                        data-write
+                        className="icon-btn icon-btn--danger"
+                        aria-label="Delete link"
+                        title="Delete link"
+                        onClick={async () =>
+                          (await confirmAsk(
+                            `Delete “${l.name}”? Scans already counted stay in the report.`,
+                          )) &&
+                          call(() => api.del(`/admin/growth/links/${l.id}`), 'Link deleted', reload)
+                        }
+                      >
+                        <IconTrash size={15} />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -432,22 +442,25 @@ function LinkScans({ week }) {
                   <td style={{ textAlign: 'right' }} className="mono">
                     {k.n}
                   </td>
-                  <td style={{ textAlign: 'right' }}>
-                    <button
-                      data-write
-                      className="btn btn--ghost btn--sm"
-                      aria-label="Delete scan count"
-                      onClick={async () =>
-                        (await confirmAsk('Delete this scan count?')) &&
-                        call(
-                          () => api.del(`/admin/growth/link-scans/${encodeURIComponent(k.id)}`),
-                          'Deleted',
-                          reload,
-                        )
-                      }
-                    >
-                      <IconTrash size={15} />
-                    </button>
+                  <td className="row-actions-cell">
+                    <div className="row-actions">
+                      <button
+                        data-write
+                        className="icon-btn icon-btn--danger"
+                        aria-label="Delete scan count"
+                        title="Delete scan count"
+                        onClick={async () =>
+                          (await confirmAsk('Delete this scan count?')) &&
+                          call(
+                            () => api.del(`/admin/growth/link-scans/${encodeURIComponent(k.id)}`),
+                            'Deleted',
+                            reload,
+                          )
+                        }
+                      >
+                        <IconTrash size={15} />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -496,32 +509,36 @@ function InstallSources() {
                   <td className="mono" style={{ fontSize: 12 }}>
                     {[i.src, i.p, i.c, i.r].filter(Boolean).join(' · ')}
                   </td>
-                  <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                    <button
-                      data-write
-                      className="btn btn--ghost btn--sm"
-                      aria-label="Correct tag"
-                      onClick={() => setEdit(i)}
-                    >
-                      <IconEdit size={15} />
-                    </button>
-                    <button
-                      data-write
-                      className="btn btn--ghost btn--sm"
-                      aria-label="Delete install source"
-                      onClick={async () =>
-                        (await confirmAsk(
-                          'Remove this install source? The household stops being credited to it.',
-                        )) &&
-                        call(
-                          () => api.del(`/admin/growth/install-sources/${i.id}`),
-                          'Removed',
-                          reload,
-                        )
-                      }
-                    >
-                      <IconTrash size={15} />
-                    </button>
+                  <td className="row-actions-cell">
+                    <div className="row-actions">
+                      <button
+                        data-write
+                        className="icon-btn"
+                        aria-label="Correct tag"
+                        title="Correct tag"
+                        onClick={() => setEdit(i)}
+                      >
+                        <IconEdit size={15} />
+                      </button>
+                      <button
+                        data-write
+                        className="icon-btn icon-btn--danger"
+                        aria-label="Delete install source"
+                        title="Delete install source"
+                        onClick={async () =>
+                          (await confirmAsk(
+                            'Remove this install source? The household stops being credited to it.',
+                          )) &&
+                          call(
+                            () => api.del(`/admin/growth/install-sources/${i.id}`),
+                            'Removed',
+                            reload,
+                          )
+                        }
+                      >
+                        <IconTrash size={15} />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
