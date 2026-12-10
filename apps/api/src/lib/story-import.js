@@ -125,7 +125,8 @@ export function findProduct(name, products) {
   const tries = [
     (p) => norm(p.name) === want,
     (p) => base(p) === want,
-    (p) => new RegExp(`(^| )${want.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}( |$)`).test(norm(p.name)),
+    (p) =>
+      new RegExp(`(^| )${want.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}( |$)`).test(norm(p.name)),
   ];
   for (const t of tries) {
     const hits = products.filter(t);

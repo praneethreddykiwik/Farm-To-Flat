@@ -25,6 +25,9 @@ import {
 } from '../src/api/api';
 import { colors, fonts, motion, radius } from '../src/theme';
 import { routeForNotification } from '../src/lib/notificationRoutes';
+import { useSelector } from 'react-redux';
+import { selectLanguage } from '../src/features/ui/uiSlice';
+import { t } from '../src/lib/i18n';
 
 /** Icon + tint per notification type, so the feed scans at a glance. */
 const LOOK = {
@@ -42,23 +45,24 @@ const LOOK = {
   INFO: { Icon: CheckCircle2, tint: colors.ink2 },
 };
 
-function timeAgo(iso) {
+function timeAgo(iso, lang) {
   const then = Date.parse(iso);
   if (!Number.isFinite(then)) return '';
   const s = Math.max(0, Math.floor((Date.now() - then) / 1000));
-  if (s < 60) return 'just now';
+  if (s < 60) return t('acctJustNow', lang);
   const m = Math.floor(s / 60);
-  if (m < 60) return `${m}m ago`;
+  if (m < 60) return t('acctMinAgo', lang, { n: m });
   const h = Math.floor(m / 60);
-  if (h < 24) return `${h}h ago`;
+  if (h < 24) return t('acctHourAgo', lang, { n: h });
   const d = Math.floor(h / 24);
-  if (d < 7) return `${d}d ago`;
+  if (d < 7) return t('acctDayAgo', lang, { n: d });
   return new Date(then).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
 }
 
 export default function Notifications() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const lang = useSelector(selectLanguage);
   const { data, isLoading, isFetching, isError, refetch } = useGetNotificationsQuery(undefined, {
     pollingInterval: 20000,
     refetchOnFocus: true,
@@ -81,15 +85,21 @@ export default function Notifications() {
     <View style={styles.root}>
       <Ambient />
       <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
-        <Pressy onPress={() => router.back()} haptics="select" accessibilityLabel="Back">
+        <Pressy onPress={() => router.back()} haptics="select" accessibilityLabel={t('back', lang)}>
           <Glass radius={radius.pill} innerStyle={styles.iconBtn}>
             <ArrowLeft size={20} color={colors.ink} />
           </Glass>
         </Pressy>
-        <Title style={{ flex: 1, marginLeft: 12 }}>Notifications</Title>
+        <Title style={{ flex: 1, marginLeft: 12 }}>{t('acctNotifTitle', lang)}</Title>
         {unread > 0 && (
-          <Pressy onPress={() => markAll()} haptics="select" accessibilityLabel="Mark all as read">
-            <Small style={{ color: colors.leaf, fontWeight: '600' }}>Mark all read</Small>
+          <Pressy
+            onPress={() => markAll()}
+            haptics="select"
+            accessibilityLabel={t('acctMarkAllA11y', lang)}
+          >
+            <Small style={{ color: colors.leaf, fontWeight: '600' }}>
+              {t('acctMarkAll', lang)}
+            </Small>
           </Pressy>
         )}
       </View>
@@ -131,10 +141,9 @@ export default function Notifications() {
         ) : items.length === 0 ? (
           <View style={styles.empty}>
             <BellOff size={30} color={colors.ink3} />
-            <Title style={{ marginTop: 14 }}>Nothing yet</Title>
+            <Title style={{ marginTop: 14 }}>{t('acctNotifEmptyTitle', lang)}</Title>
             <Small muted style={{ marginTop: 6, textAlign: 'center', maxWidth: 260 }}>
-              Order updates — placed, packed, out for delivery, delivered — show up here the moment
-              they happen.
+              {t('acctNotifEmptyBody', lang)}
             </Small>
           </View>
         ) : (
@@ -168,7 +177,7 @@ export default function Notifications() {
                             {n.title}
                           </Text>
                           <Small muted style={{ flexShrink: 0 }}>
-                            {timeAgo(n.createdAt)}
+                            {timeAgo(n.createdAt, lang)}
                           </Small>
                         </View>
                         <Small muted style={{ marginTop: 3 }}>

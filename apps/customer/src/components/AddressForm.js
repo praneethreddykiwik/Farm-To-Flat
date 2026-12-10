@@ -2,7 +2,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { Keyboard, ScrollView, StyleSheet, View } from 'react-native';
 import { useKeyboardHeight } from '../hooks/useKeyboardHeight';
 import * as Location from 'expo-location';
-import { useDispatch } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 import Animated, { FadeIn, FadeInDown, LinearTransition, ZoomIn } from 'react-native-reanimated';
 import {
   ArrowRight,
@@ -32,7 +32,8 @@ import {
   useUpdateAddressMutation,
 } from '../api/api';
 import { customerUpdated } from '../features/auth/authSlice';
-import { showToast } from '../features/ui/uiSlice';
+import { selectLanguage, showToast } from '../features/ui/uiSlice';
+import { t, tMsg } from '../lib/i18n';
 import { haptic } from '../lib/haptics';
 import { distanceLabel, matchCommunity, placeFromGeocode, placeLabel } from '../lib/geo';
 import { prettyNumber } from '../lib/phone';
@@ -117,6 +118,7 @@ export function AddressForm({ onSaved, defaultName, mobile, address = null }) {
   const editing = !!address;
   const kb = useKeyboardHeight();
   const dispatch = useDispatch();
+  const lang = useSelector(selectLanguage);
   const { data, isLoading } = useGetCommunitiesQuery();
   const [createAddress, { isLoading: creating }] = useCreateAddressMutation();
   const [updateAddress, { isLoading: updating }] = useUpdateAddressMutation();
@@ -144,16 +146,14 @@ export function AddressForm({ onSaved, defaultName, mobile, address = null }) {
       if (!w.joined)
         dispatch(
           showToast({
-            title: `You're on the list for ${w.name}`,
-            message: 'Invite your neighbours — when enough of you are waiting, we open there.',
+            title: t('authOnListFor', lang, { name: w.name }),
+            message: t('authInviteNeighbours', lang),
             tone: 'success',
           }),
         );
     } catch (err) {
       haptic.error();
-      dispatch(
-        showToast({ title: err?.message || 'Could not update the waitlist', tone: 'error' }),
-      );
+      dispatch(showToast({ title: err?.message || t('authWaitlistFailed', lang), tone: 'error' }));
     }
   };
   const [communityId, setCommunityId] = useState(address?.communityId || null);
@@ -280,14 +280,14 @@ export function AddressForm({ onSaved, defaultName, mobile, address = null }) {
 
   const submit = async () => {
     const e = {};
-    if (!communityId) e.community = 'Choose your community';
-    if (!block) e.block = 'Choose your block';
+    if (!communityId) e.community = t('authChooseCommunity', lang);
+    if (!block) e.block = t('authChooseBlock', lang);
     const flatErr = checkFlat(flat);
-    if (flatErr) e.flat = flatErr;
+    if (flatErr) e.flat = tMsg(flatErr, lang);
     const floorErr = checkFloor(floor);
-    if (floorErr) e.floor = floorErr;
+    if (floorErr) e.floor = tMsg(floorErr, lang);
     const nameErr = checkName(name);
-    if (nameErr) e.name = nameErr;
+    if (nameErr) e.name = tMsg(nameErr, lang);
     setErrors(e);
     if (Object.keys(e).length) {
       haptic.warning();
@@ -331,32 +331,37 @@ export function AddressForm({ onSaved, defaultName, mobile, address = null }) {
       }
     } catch (err) {
       haptic.error();
-      dispatch(showToast({ title: err?.message || 'Could not save address', tone: 'error' }));
+      dispatch(
+        showToast({ title: err?.message || t('authSaveAddressFailed', lang), tone: 'error' }),
+      );
     }
   };
 
   const out = gps?.state === 'out' || gps?.state === 'unsure';
   const gpsTitle = locating
-    ? 'Finding your community…'
+    ? t('authGpsFinding', lang)
     : gps?.state === 'ok'
-      ? `You're in ${gps.communityName}`
+      ? t('authGpsIn', lang, { name: gps.communityName })
       : gps?.state === 'out'
-        ? `We don't deliver to ${gps.areaLabel || 'your location'} yet`
+        ? t('authGpsOut', lang, { area: gps.areaLabel || t('authYourLocation', lang) })
         : gps?.state === 'unsure'
-          ? "We couldn't place you in one of our communities"
-          : 'Use my location';
+          ? t('authGpsUnsure', lang)
+          : t('authUseMyLocation', lang);
   const gpsLine =
     gps?.state === 'ok'
-      ? 'Chosen for you below. Change it if we got it wrong.'
+      ? t('authGpsOkLine', lang)
       : gps?.state === 'out'
         ? gps.nearest
-          ? `The nearest we serve is ${gps.nearest.community.name}, ${distanceLabel(gps.nearest.distanceM)} away. If you live in one of ours, pick it below.`
-          : 'If you live in one of our communities, pick it below.'
+          ? t('authGpsNearestLine', lang, {
+              name: gps.nearest.community.name,
+              distance: distanceLabel(gps.nearest.distanceM),
+            })
+          : t('authGpsOutLine', lang)
         : gps?.state === 'unsure'
-          ? 'Pick yours from the list below — or tell us where you are.'
+          ? t('authGpsUnsureLine', lang)
           : gps?.state === 'denied'
-            ? 'Location unavailable. Pick your community below.'
-            : 'One-time check that we deliver to your gate. Not tracking.';
+            ? t('authGpsDeniedLine', lang)
+            : t('authGpsIdleLine', lang);
 
   return (
     <>
@@ -408,8 +413,7 @@ export function AddressForm({ onSaved, defaultName, mobile, address = null }) {
                         <Check size={14} color={colors.ink} strokeWidth={3} />
                       </Animated.View>
                       <Small color={colors.inkOnDark} style={{ flex: 1 }}>
-                        You&rsquo;re on the list. We&rsquo;ll message you when we reach{' '}
-                        {asked.areaLabel}.
+                        {t('authOnListReach', lang, { area: asked.areaLabel })}
                       </Small>
                     </View>
                   ) : (
@@ -418,11 +422,11 @@ export function AddressForm({ onSaved, defaultName, mobile, address = null }) {
                       haptics="soft"
                       style={styles.askBtn}
                       accessibilityRole="button"
-                      accessibilityLabel="Tell me when you deliver here"
+                      accessibilityLabel={t('authTellMeWhen', lang)}
                     >
                       <BellRing size={16} color={colors.ink} />
                       <Text variant="smallMedium" color={colors.ink} style={{ flex: 1 }}>
-                        Tell me when you deliver here
+                        {t('authTellMeWhen', lang)}
                       </Text>
                       <ArrowRight size={16} color={colors.ink} />
                     </Pressy>
@@ -439,17 +443,17 @@ export function AddressForm({ onSaved, defaultName, mobile, address = null }) {
           style={{ gap: 16, marginTop: editing ? 0 : 20 }}
         >
           <Picker
-            label="Community"
+            label={t('authCommunity', lang)}
             value={community ? `${community.name}, ${community.area}` : null}
-            placeholder={isLoading ? 'Loading…' : 'Choose your community'}
+            placeholder={isLoading ? t('authLoading', lang) : t('authChooseCommunity', lang)}
             icon={<Building2 size={18} color={colors.ink3} />}
             onPress={() => comSheet.current?.present()}
             error={errors.community}
           />
           <Picker
-            label="Block / Tower"
+            label={t('authBlockTower', lang)}
             value={block}
-            placeholder={community ? 'Choose your block' : 'Pick a community first'}
+            placeholder={community ? t('authChooseBlock', lang) : t('authPickCommunityFirst', lang)}
             icon={<Home size={18} color={colors.ink3} />}
             onPress={() => blockSheet.current?.present()}
             disabled={!community}
@@ -463,7 +467,7 @@ export function AddressForm({ onSaved, defaultName, mobile, address = null }) {
             }}
           >
             <Input
-              label="Flat number"
+              label={t('authFlatNumber', lang)}
               value={flat}
               onChangeText={(t) => {
                 setFlat(cleanFlat(t));
@@ -478,7 +482,7 @@ export function AddressForm({ onSaved, defaultName, mobile, address = null }) {
               leading={<MapPin size={18} color={colors.ink3} />}
             />
             <Input
-              label="Floor"
+              label={t('authFloor', lang)}
               value={floor}
               onChangeText={(t) => {
                 setFloor(cleanFloor(t));
@@ -490,30 +494,30 @@ export function AddressForm({ onSaved, defaultName, mobile, address = null }) {
               maxLength={3}
               error={errors.floor}
               // The one thing a ground-floor resident needs to be told. It gives way to the error.
-              hint="0 = ground"
+              hint={t('authFloorHint', lang)}
               style={{ flex: 0.8 }}
             />
           </View>
           <View onLayout={(ev) => (fieldY.current.landmark = ev.nativeEvent.layout.y)}>
             <Input
-              label="Landmark (optional)"
+              label={t('authLandmark', lang)}
               value={landmark}
               onChangeText={(t) => setLandmark(cleanText(t, 80))}
               onFocus={() => reveal('landmark')}
-              placeholder="Near the clubhouse lift"
+              placeholder={t('authLandmarkPlaceholder', lang)}
               maxLength={80}
             />
           </View>
           <View onLayout={(ev) => (fieldY.current.name = ev.nativeEvent.layout.y)}>
             <Input
-              label="Recipient name"
+              label={t('authRecipientName', lang)}
               value={name}
               onChangeText={(t) => {
                 setName(cleanName(t));
                 clearError('name');
               }}
               onFocus={() => reveal('name')}
-              placeholder="Who should we hand it to?"
+              placeholder={t('authRecipientPlaceholder', lang)}
               autoCapitalize="words"
               textContentType="name"
               maxLength={40}
@@ -525,29 +529,27 @@ export function AddressForm({ onSaved, defaultName, mobile, address = null }) {
 
         <Animated.View entering={FadeIn.delay(200)} style={{ marginTop: 28 }}>
           <Button
-            title={editing ? 'Save changes' : 'Save address'}
+            title={editing ? t('authSaveChanges', lang) : t('authSaveAddress', lang)}
             onPress={submit}
             loading={saving}
           />
           <Small muted center style={{ marginTop: 12 }}>
-            {editing
-              ? 'Orders you have already placed keep the address they were placed with.'
-              : 'Community and block come from our list so the delivery team never guesses.'}
+            {editing ? t('authEditNote', lang) : t('authNewNote', lang)}
           </Small>
         </Animated.View>
       </ScrollView>
 
       <Sheet
         ref={comSheet}
-        title="Your community"
+        title={t('authYourCommunity', lang)}
         // Counted from the list actually loaded. It used to read "three communities" while the
         // sheet below listed seven, which is the first thing a new customer sees us get wrong.
         subtitle={
           communities.length
-            ? `Currently serving ${communities.length} ${
-                communities.length === 1 ? 'community' : 'communities'
-              } in West Hyderabad`
-            : 'Loading communities…'
+            ? t(communities.length === 1 ? 'authServingOne' : 'authServingMany', lang, {
+                n: communities.length,
+              })
+            : t('authLoadingCommunities', lang)
         }
         scroll
       >
@@ -555,15 +557,15 @@ export function AddressForm({ onSaved, defaultName, mobile, address = null }) {
           {communities.length > 4 || q ? (
             <Input
               value={q}
-              onChangeText={(t) => setQ(cleanText(t, 60))}
-              placeholder="Search your community"
+              onChangeText={(text) => setQ(cleanText(text, 60))}
+              placeholder={t('authSearchCommunity', lang)}
               autoCapitalize="words"
               leading={<Search size={18} color={colors.ink3} />}
             />
           ) : null}
           {q && !shown.length ? (
             <Small muted center style={{ marginVertical: 6 }}>
-              We don&rsquo;t deliver to a community called &ldquo;{q}&rdquo; yet.
+              {t('authNoCommunityCalled', lang, { q })}
             </Small>
           ) : null}
           {shown.map((c) => (
@@ -583,7 +585,10 @@ export function AddressForm({ onSaved, defaultName, mobile, address = null }) {
                 <View style={{ flex: 1 }}>
                   <Text variant="bodyMedium">{c.name}</Text>
                   <Small muted>
-                    {c.area} · {c.blocks.length} {c.blocks.length === 1 ? 'block' : 'blocks'}
+                    {c.area} ·{' '}
+                    {t(c.blocks.length === 1 ? 'authBlockOne' : 'authBlockMany', lang, {
+                      n: c.blocks.length,
+                    })}
                   </Small>
                 </View>
                 {communityId === c.id ? <View style={styles.dot} /> : null}
@@ -593,7 +598,7 @@ export function AddressForm({ onSaved, defaultName, mobile, address = null }) {
           {!editing && waitlist.data?.waitlist?.length ? (
             <View style={{ gap: 10, marginTop: 6 }}>
               <Small muted style={{ marginLeft: 4 }}>
-                Coming soon — join the list and we&rsquo;ll tell you the day we start
+                {t('authComingSoon', lang)}
               </Small>
               {waitlist.data.waitlist.map((w) => (
                 <Glass key={w.id} radius={radius.md} elevated={false} innerStyle={styles.option}>
@@ -602,8 +607,11 @@ export function AddressForm({ onSaved, defaultName, mobile, address = null }) {
                     <Text variant="bodyMedium">{w.name}</Text>
                     <Small muted>
                       {w.status === 'REQUESTED'
-                        ? 'Your request — we’re looking into it'
-                        : `${w.waiting} of ${w.threshold} households waiting`}
+                        ? t('authYourRequest', lang)
+                        : t('authHouseholdsWaiting', lang, {
+                            waiting: w.waiting,
+                            threshold: w.threshold,
+                          })}
                     </Small>
                     {w.status !== 'REQUESTED' ? (
                       <View style={styles.wlTrack}>
@@ -623,7 +631,9 @@ export function AddressForm({ onSaved, defaultName, mobile, address = null }) {
                     haptics="select"
                     accessibilityRole="button"
                     accessibilityLabel={
-                      w.joined ? `Leave the list for ${w.name}` : `Join the list for ${w.name}`
+                      w.joined
+                        ? t('authLeaveListFor', lang, { name: w.name })
+                        : t('authJoinListFor', lang, { name: w.name })
                     }
                   >
                     <View style={[styles.wlBtn, w.joined && styles.wlBtnOn]}>
@@ -631,7 +641,7 @@ export function AddressForm({ onSaved, defaultName, mobile, address = null }) {
                         variant="smallMedium"
                         color={w.joined ? colors.inkOnDark : colors.leafDeep}
                       >
-                        {w.joined ? 'Joined ✓' : 'Join'}
+                        {w.joined ? t('authJoined', lang) : t('authJoin', lang)}
                       </Text>
                     </View>
                   </Pressy>
@@ -653,7 +663,7 @@ export function AddressForm({ onSaved, defaultName, mobile, address = null }) {
             >
               <BellRing size={16} color={colors.leafDeep} />
               <Text variant="smallMedium" color={colors.leafDeep} style={{ flex: 1 }}>
-                My community isn&rsquo;t listed
+                {t('authNotListed', lang)}
               </Text>
               <ArrowRight size={16} color={colors.leafDeep} />
             </Pressy>
@@ -663,7 +673,7 @@ export function AddressForm({ onSaved, defaultName, mobile, address = null }) {
 
       <Sheet
         ref={blockSheet}
-        title="Block or tower"
+        title={t('authBlockOrTower', lang)}
         subtitle={community?.name}
         // Sized to its contents: eight chips do not need two thirds of the screen. A community with
         // forty towers still scrolls.
@@ -712,12 +722,12 @@ export function AddressForm({ onSaved, defaultName, mobile, address = null }) {
                   .unwrap()
                   .catch(() => {});
               haptic.success();
-              setAsked({ areaLabel: res?.subscription?.areaLabel || 'your area' });
+              setAsked({ areaLabel: res?.subscription?.areaLabel || t('authYourArea', lang) });
               return res?.subscription || {};
             } catch (err) {
               haptic.error();
               dispatch(
-                showToast({ title: err?.message || 'Could not save your request', tone: 'error' }),
+                showToast({ title: err?.message || t('authRequestFailed', lang), tone: 'error' }),
               );
               return null;
             }
@@ -736,6 +746,7 @@ export function AddressForm({ onSaved, defaultName, mobile, address = null }) {
  */
 const AskSheet = /** @type {any} */ (
   React.forwardRef(function AskSheet(/** @type {any} */ { gps, mobile, busy, onAsk }, ref) {
+    const lang = useSelector(selectLanguage);
     const located = !!gps?.here;
     const [communityName, setCommunityName] = useState('');
     const [locality, setLocality] = useState('');
@@ -749,9 +760,9 @@ const AskSheet = /** @type {any} */ (
       const cn = communityName.trim();
       const loc = locality.trim();
       if (!located) {
-        if (cn.length < 2) e.communityName = 'Enter your community or apartment name';
-        if (loc.length < 2) e.locality = 'Enter your area';
-        if (pincode && !/^\d{6}$/.test(pincode)) e.pincode = 'A PIN code has six digits';
+        if (cn.length < 2) e.communityName = t('authEnterCommunityName', lang);
+        if (loc.length < 2) e.locality = t('authEnterArea', lang);
+        if (pincode && !/^\d{6}$/.test(pincode)) e.pincode = t('authPinSixDigits', lang);
       }
       setErrors(e);
       if (Object.keys(e).length) {
@@ -779,7 +790,8 @@ const AskSheet = /** @type {any} */ (
         towers: Number(towers) || null,
         area: gps?.areaLabel || null,
       });
-      if (saved) setDone({ areaLabel: saved.areaLabel || gps?.areaLabel || loc || 'your area' });
+      if (saved)
+        setDone({ areaLabel: saved.areaLabel || gps?.areaLabel || loc || t('authYourArea', lang) });
     };
 
     if (done) {
@@ -790,14 +802,13 @@ const AskSheet = /** @type {any} */ (
               <Check size={30} color={colors.ink} strokeWidth={3} />
             </Animated.View>
             <Text variant="h2" center style={{ marginTop: 16 }}>
-              You&rsquo;re on the list
+              {t('authOnListTitle', lang)}
             </Text>
             <Small muted center style={{ marginTop: 6, marginHorizontal: 12 }}>
-              We&rsquo;ll message you the day we start delivering in {done.areaLabel}. You can
-              remove this request in Profile at any time.
+              {t('authOnListBody', lang, { area: done.areaLabel })}
             </Small>
             <Button
-              title="Done"
+              title={t('authDone', lang)}
               onPress={() => /** @type {any} */ (ref)?.current?.dismiss()}
               style={{ marginTop: 22 }}
             />
@@ -809,25 +820,23 @@ const AskSheet = /** @type {any} */ (
     return (
       <Sheet
         ref={ref}
-        title="Bring Fooducia to your gate"
+        title={t('authBringTitle', lang)}
         subtitle={
           located
-            ? `We count every request from ${gps.areaLabel || 'your area'} when we choose where to go next.`
-            : 'Tell us where you live. We count every request when we choose where to go next.'
+            ? t('authBringSubLocated', lang, { area: gps.areaLabel || t('authYourArea', lang) })
+            : t('authBringSub', lang)
         }
         keyboard
       >
         <View style={{ gap: 14 }}>
           <Input
-            label={
-              located ? 'Your community or apartment (optional)' : 'Your community or apartment'
-            }
+            label={located ? t('authCommunityOrAptOptional', lang) : t('authCommunityOrApt', lang)}
             value={communityName}
-            onChangeText={(t) => {
-              setCommunityName(cleanText(t, 80));
+            onChangeText={(text) => {
+              setCommunityName(cleanText(text, 80));
               setErrors((x) => ({ ...x, communityName: undefined }));
             }}
-            placeholder="e.g. Lakeview Residency"
+            placeholder={t('authCommunityExample', lang)}
             autoCapitalize="words"
             maxLength={80}
             error={errors.communityName}
@@ -836,20 +845,20 @@ const AskSheet = /** @type {any} */ (
           {located ? null : (
             <View style={{ flexDirection: 'row', gap: 12 }}>
               <Input
-                label="Area"
+                label={t('authArea', lang)}
                 value={locality}
                 onChangeText={(t) => {
                   setLocality(cleanText(t, 80));
                   setErrors((x) => ({ ...x, locality: undefined }));
                 }}
-                placeholder="e.g. Kondapur"
+                placeholder={t('authAreaExample', lang)}
                 autoCapitalize="words"
                 maxLength={80}
                 error={errors.locality}
                 style={{ flex: 1.3 }}
               />
               <Input
-                label="PIN (optional)"
+                label={t('authPinOptional', lang)}
                 value={pincode}
                 onChangeText={(t) => {
                   setPincode(t.replace(/\D/g, '').slice(0, 6));
@@ -865,26 +874,26 @@ const AskSheet = /** @type {any} */ (
           )}
           {cleanText(communityName, 80).trim().length >= 2 ? (
             <Input
-              label="Towers in your community (if you know)"
+              label={t('authTowers', lang)}
               value={towers}
               onChangeText={(t) => setTowers(t.replace(/\D/g, '').slice(0, 3))}
-              placeholder="e.g. 12"
+              placeholder={t('authTowersExample', lang)}
               keyboardType="number-pad"
               maxLength={3}
             />
           ) : null}
           <Button
-            title="Tell me when you deliver here"
+            title={t('authTellMeWhen', lang)}
             onPress={send}
             loading={busy}
             icon={<BellRing size={18} color={colors.inkOnDark} />}
           />
           {/* Said before the button is pressed, not after: what is kept, why, and how to undo it. */}
           <Small muted center>
-            We&rsquo;ll keep your name,{' '}
-            {mobile ? `+91 ${prettyNumber(mobile)}` : 'your mobile number'}
-            {located ? ', this approximate area' : ', this area'} and the community name you give —
-            only to message you when delivery starts there. Remove it in Profile whenever you like.
+            {t('authKeepNote', lang, {
+              mobile: mobile ? `+91 ${prettyNumber(mobile)}` : t('authYourMobileNumber', lang),
+              area: located ? t('authThisApproxArea', lang) : t('authThisArea', lang),
+            })}
           </Small>
         </View>
       </Sheet>

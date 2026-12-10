@@ -4,6 +4,9 @@ import { Sparkles } from 'lucide-react-native';
 import { Body, Button, Sheet, Small, Title } from '../ui';
 import { ProductCard } from './ProductCard';
 import { colors, radius } from '../theme';
+import { useSelector } from 'react-redux';
+import { selectLanguage } from '../features/ui/uiSlice';
+import { productLabel, t } from '../lib/i18n';
 
 /**
  * What the lens saw.
@@ -22,6 +25,7 @@ import { colors, radius } from '../theme';
  */
 export function LensResult({ result, onClose, onSearch }) {
   const ref = useRef(null);
+  const lang = useSelector(selectLanguage);
   useEffect(() => {
     if (result) ref.current?.present();
     else ref.current?.dismiss();
@@ -38,13 +42,15 @@ export function LensResult({ result, onClose, onSearch }) {
         <View style={styles.badge}>
           <Sparkles size={14} color={colors.leafDeep} strokeWidth={2.4} />
         </View>
-        <Small muted>{sure ? 'Found it' : 'Best guess'}</Small>
+        <Small muted>{t(sure ? 'shopLensFound' : 'shopLensBestGuess', lang)}</Small>
       </View>
 
       {product ? (
         <>
           <Title style={styles.title}>
-            {sure ? 'That’s' : 'Looks like'} {product.name}
+            {t(sure ? 'shopLensThats' : 'shopLensLooksLike', lang, {
+              name: productLabel(product, lang),
+            })}
           </Title>
           <View style={styles.card}>
             <ProductCard product={product} width={null} />
@@ -52,7 +58,7 @@ export function LensResult({ result, onClose, onSearch }) {
           {alternatives.length ? (
             <>
               <Small muted style={styles.or}>
-                Not it? It might be
+                {t('shopLensNotIt', lang)}
               </Small>
               {alternatives.map((p) => (
                 <View key={p.id} style={styles.alt}>
@@ -64,18 +70,14 @@ export function LensResult({ result, onClose, onSearch }) {
         </>
       ) : label ? (
         <>
-          <Title style={styles.title}>That looks like {label}</Title>
-          <Body style={styles.body}>
-            We don’t have it on the list right now. Harvests change week to week, so it may turn up.
-          </Body>
-          <Button title={`Search for ${label}`} onPress={() => onSearch(label)} />
+          <Title style={styles.title}>{t('shopLensThatLooksLike', lang, { label })}</Title>
+          <Body style={styles.body}>{t('shopLensNotStocked', lang)}</Body>
+          <Button title={t('shopSearchFor', lang, { label })} onPress={() => onSearch(label)} />
         </>
       ) : (
         <>
-          <Title style={styles.title}>Couldn’t tell what that is</Title>
-          <Body style={styles.body}>
-            Try again with the vegetable filling most of the frame, in good light.
-          </Body>
+          <Title style={styles.title}>{t('shopLensCouldntTell', lang)}</Title>
+          <Body style={styles.body}>{t('shopLensTryAgain', lang)}</Body>
         </>
       )}
     </Sheet>

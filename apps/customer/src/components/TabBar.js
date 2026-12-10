@@ -23,7 +23,8 @@ import {
 } from 'lucide-react-native';
 import { Glass, Pressy, Text } from '../ui';
 import { colors, fonts, motion, radius } from '../theme';
-import { selectBagPulse } from '../features/ui/uiSlice';
+import { selectBagPulse, selectLanguage } from '../features/ui/uiSlice';
+import { t } from '../lib/i18n';
 import { useGetCartQuery } from '../api/api';
 import { selectIsSignedIn } from '../features/auth/authSlice';
 import { selectPlannerTab } from '../features/role/roleSlice';
@@ -205,6 +206,7 @@ export function TabBar({ state, descriptors, navigation }) {
  * are elsewhere; filled sprout when it is the screen you are on — the same rule the tabs follow.
  */
 function AiButton({ size, focused, onPress }) {
+  const lang = useSelector(selectLanguage);
   return (
     <Animated.View layout={REFLOW}>
       <Pressy
@@ -212,7 +214,7 @@ function AiButton({ size, focused, onPress }) {
         haptics="select"
         accessibilityRole="tab"
         accessibilityState={{ selected: focused }}
-        accessibilityLabel="Planner"
+        accessibilityLabel={t('shopTabPlanner', lang)}
         scale={0.92}
       >
         <Glass

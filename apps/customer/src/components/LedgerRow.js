@@ -10,19 +10,29 @@ import {
 import { Money, Small, Text } from '../ui';
 import { colors } from '../theme';
 import { ledgerRowText } from '../lib/ledger';
+import { useSelector } from 'react-redux';
+import { selectLanguage } from '../features/ui/uiSlice';
+import { t } from '../lib/i18n';
 
 // Icons and colours only — the words, and the guards for an entry with no date, reference or
-// running balance, are in lib/ledger.js (pure, unit-tested).
+// running balance, are in lib/ledger.js (pure, unit-tested). `label` is the same word as a
+// translation key, used when the entry carries no note of its own.
 const SOURCE = {
-  TOPUP: { Icon: ArrowDownLeft, bg: colors.leafSoft, fg: colors.leafDeep },
-  ORDER: { Icon: ArrowUpRight, bg: colors.butter, fg: '#6B4E00' },
-  REFUND: { Icon: RotateCcw, bg: colors.sky, fg: '#1E4E7A' },
-  ADJUSTMENT: { Icon: SlidersHorizontal, bg: colors.lilac, fg: '#4A3A7A' },
-  REFERRAL: { Icon: Gift, bg: colors.leafSoft, fg: colors.leafDeep },
+  TOPUP: { label: 'buyLedgerTopup', Icon: ArrowDownLeft, bg: colors.leafSoft, fg: colors.leafDeep },
+  ORDER: { label: 'buyOrderLabel', Icon: ArrowUpRight, bg: colors.butter, fg: '#6B4E00' },
+  REFUND: { label: 'buyLedgerRefund', Icon: RotateCcw, bg: colors.sky, fg: '#1E4E7A' },
+  ADJUSTMENT: {
+    label: 'buyLedgerAdjustment',
+    Icon: SlidersHorizontal,
+    bg: colors.lilac,
+    fg: '#4A3A7A',
+  },
+  REFERRAL: { label: 'walInviteReward', Icon: Gift, bg: colors.leafSoft, fg: colors.leafDeep },
 };
 
 /** @param {{ entry: any }} props */
 export function LedgerRow({ entry }) {
+  const lang = useSelector(selectLanguage);
   const row = ledgerRowText(entry);
   const s = SOURCE[row.sourceKey];
   const credit = entry.direction === 'CREDIT';
@@ -32,7 +42,7 @@ export function LedgerRow({ entry }) {
         <s.Icon size={18} color={s.fg} strokeWidth={2.2} />
       </View>
       <View style={{ flex: 1 }}>
-        <Text variant="bodyMedium">{row.title}</Text>
+        <Text variant="bodyMedium">{entry?.note || t(s.label, lang)}</Text>
         {row.meta ? <Small muted>{row.meta}</Small> : null}
       </View>
       <View style={{ alignItems: 'flex-end' }}>
@@ -46,7 +56,7 @@ export function LedgerRow({ entry }) {
             Left out altogether when the entry carries no running balance — never "bal ₹0". */}
         {row.balance ? (
           <Small muted style={{ fontSize: 11 }}>
-            bal {row.balance}
+            {t('walBal', lang, { amount: row.balance })}
           </Small>
         ) : null}
       </View>

@@ -13,6 +13,9 @@ import { colors, fonts, radius } from '../theme';
 import { useVoiceSearch, voiceUnavailableReason } from '../lib/voice';
 import { haptic } from '../lib/haptics';
 import { LensButton } from './LensButton';
+import { useSelector } from 'react-redux';
+import { selectLanguage } from '../features/ui/uiSlice';
+import { t, tMsg } from '../lib/i18n';
 
 /** Pulsing ring behind the mic while it is listening. */
 function ListeningPulse() {
@@ -42,9 +45,7 @@ export function SearchBar({
   onChangeText,
   onPress,
   autoFocus,
-  placeholder = Platform.OS === 'android'
-    ? 'Search "tamata", "palak"…'
-    : 'Search "tamata", "karela", "palak"…',
+  placeholder,
   style,
   editable = true,
   onSubmit,
@@ -54,11 +55,15 @@ export function SearchBar({
   lens = false,
   onLensResult,
 }) {
+  const lang = useSelector(selectLanguage);
+  // The default hint, in the reader's language. Shorter on Android — see the note on the field.
+  const hint =
+    placeholder ?? t(Platform.OS === 'android' ? 'shopSearchHintShort' : 'shopSearchHint', lang);
   const [lensError, setLensError] = React.useState('');
   const { supported, listening, error, start, stop } = useVoiceSearch({
-    onResult: (t) => onChangeText?.(t),
-    onFinal: (t) => {
-      onChangeText?.(t);
+    onResult: (said) => onChangeText?.(said),
+    onFinal: (said) => {
+      onChangeText?.(said);
       haptic.success();
       onSubmit?.();
     },
@@ -86,7 +91,7 @@ export function SearchBar({
       <TextInput
         value={value}
         onChangeText={onChangeText}
-        placeholder={listening ? 'Listening… say a vegetable' : placeholder}
+        placeholder={listening ? t('shopListening', lang) : hint}
         placeholderTextColor={listening ? colors.leaf : colors.ink3}
         autoFocus={autoFocus}
         editable={editable}
@@ -101,13 +106,13 @@ export function SearchBar({
         multiline={false}
         numberOfLines={1}
         style={styles.input}
-        accessibilityLabel="Search products"
+        accessibilityLabel={t('shopSearchProducts', lang)}
       />
       {value?.length ? (
         <Pressy
           onPress={() => onChangeText?.('')}
           haptics="select"
-          accessibilityLabel="Clear search"
+          accessibilityLabel={t('shopClearSearch', lang)}
         >
           <X size={16} color={colors.ink2} />
         </Pressy>
@@ -125,7 +130,7 @@ export function SearchBar({
         <Pressy
           onPress={() => (listening ? stop() : onVoice && !editable ? onVoice() : start())}
           haptics="tap"
-          accessibilityLabel={listening ? 'Stop listening' : 'Search by voice'}
+          accessibilityLabel={t(listening ? 'shopStopListening' : 'shopSearchByVoice', lang)}
           accessibilityRole="button"
         >
           <View style={[styles.mic, listening && styles.micOn]}>
@@ -152,7 +157,7 @@ export function SearchBar({
       )}
       {error || lensError ? (
         <Small color={colors.tomato} style={styles.error}>
-          {error || lensError}
+          {tMsg(error, lang) || lensError}
         </Small>
       ) : voice && !supported && __DEV__ ? (
         <Small muted style={styles.error}>

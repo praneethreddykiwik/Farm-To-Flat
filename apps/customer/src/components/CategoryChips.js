@@ -1,9 +1,13 @@
 import React from 'react';
 import { ScrollView, StyleSheet } from 'react-native';
+import { useSelector } from 'react-redux';
 import { Chip } from '../ui';
+import { selectLanguage } from '../features/ui/uiSlice';
+import { t } from '../lib/i18n';
 
 /** @param {{ categories: {id:string,name:string}[], selected: string|null, onSelect: (id: string|null) => void }} props */
 export function CategoryChips({ categories, selected, onSelect }) {
+  const lang = useSelector(selectLanguage);
   return (
     <ScrollView
       horizontal
@@ -11,7 +15,7 @@ export function CategoryChips({ categories, selected, onSelect }) {
       contentContainerStyle={styles.row}
       keyboardShouldPersistTaps="handled"
     >
-      <Chip label="All" selected={!selected} onPress={() => onSelect(null)} />
+      <Chip label={t('shopAll', lang)} selected={!selected} onPress={() => onSelect(null)} />
       {categories.map((c) => (
         <Chip
           key={c.id}

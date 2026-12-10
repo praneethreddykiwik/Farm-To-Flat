@@ -1,6 +1,9 @@
 import React, { forwardRef, useEffect, useState } from 'react';
 import { View } from 'react-native';
+import { useSelector } from 'react-redux';
 import { Button, Input, Sheet, Small } from '../ui';
+import { selectLanguage } from '../features/ui/uiSlice';
+import { t } from '../lib/i18n';
 
 /**
  * One-field editor used by the profile screen (name, email, recipient, landmark…).
@@ -10,6 +13,7 @@ import { Button, Input, Sheet, Small } from '../ui';
  */
 export const EditFieldSheet = /** @type {any} */ (
   forwardRef(function EditFieldSheet(/** @type {any} */ { field, onSave, saving }, ref) {
+    const lang = useSelector(selectLanguage);
     const [value, setValue] = useState('');
     const [error, setError] = useState(null);
     useEffect(() => {
@@ -29,13 +33,18 @@ export const EditFieldSheet = /** @type {any} */ (
     };
 
     return (
-      <Sheet ref={ref} title={field?.label || 'Edit'} subtitle={field?.hint} keyboard>
+      <Sheet
+        ref={ref}
+        title={field?.label || t('editAddress', lang)}
+        subtitle={field?.hint}
+        keyboard
+      >
         <View>
           <Input
             label={field?.label}
             value={value}
-            onChangeText={(t) => {
-              setValue(t);
+            onChangeText={(v) => {
+              setValue(v);
               setError(null);
             }}
             placeholder={field?.placeholder}
@@ -47,9 +56,14 @@ export const EditFieldSheet = /** @type {any} */ (
             onSubmitEditing={submit}
             returnKeyType="done"
           />
-          <Button title="Save" onPress={submit} loading={saving} style={{ marginTop: 18 }} />
+          <Button
+            title={t('acctSave', lang)}
+            onPress={submit}
+            loading={saving}
+            style={{ marginTop: 18 }}
+          />
           <Small muted center style={{ marginTop: 10 }}>
-            Stored against your account and used for delivery only.
+            {t('acctStoredNote', lang)}
           </Small>
         </View>
       </Sheet>

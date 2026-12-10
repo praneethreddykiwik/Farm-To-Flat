@@ -413,8 +413,8 @@ export default function Checkout() {
             haptic.warning();
             dispatch(
               showToast({
-                title: 'Checking your payment',
-                message: 'If money left your account, this order confirms in a few minutes.',
+                title: t('buyCheckingPayment', lang),
+                message: t('buyCheckingPaymentBody', lang),
                 tone: 'neutral',
               }),
             );
@@ -437,7 +437,7 @@ export default function Checkout() {
         dispatch(
           showToast({
             title: t('paymentUnavailableTitle', lang),
-            message: 'We couldn’t start the payment. Your basket is safe — try again shortly.',
+            message: t('buyPayStartFailBasketSafe', lang),
             tone: 'error',
           }),
         );
@@ -623,8 +623,8 @@ export default function Checkout() {
                 onPress={() =>
                   dispatch(
                     showToast({
-                      title: 'Your wallet is empty',
-                      message: 'Add money to your wallet to pay with it.',
+                      title: t('buyWalletEmpty', lang),
+                      message: t('buyWalletEmptyBody', lang),
                       tone: 'neutral',
                     }),
                   )
@@ -933,7 +933,10 @@ export default function Checkout() {
         subtitle={
           address
             ? deliveryDayCount > 0
-              ? `${address.communityName} delivers ${deliveryDayCount} day${deliveryDayCount > 1 ? 's' : ''} a week`
+              ? t(deliveryDayCount > 1 ? 'buyDeliversDayMany' : 'buyDeliversDayOne', lang, {
+                  community: address.communityName,
+                  n: deliveryDayCount,
+                })
               : address.communityName
             : undefined
         }

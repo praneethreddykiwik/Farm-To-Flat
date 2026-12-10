@@ -8,6 +8,8 @@ import { Glass, Pressy, Small, Text } from '../ui';
 import { selectNextUnordered } from '../features/plan/planSlice';
 import { relativeDayLabel, todayISO, addDaysISO } from '../lib/dates';
 import { colors, radius } from '../theme';
+import { selectLanguage } from '../features/ui/uiSlice';
+import { t } from '../lib/i18n';
 
 /**
  * In-app twin of the evening reminder: if a planned day is coming up and has not been ordered,
@@ -17,6 +19,7 @@ import { colors, radius } from '../theme';
 export function ConfirmBanner({ style }) {
   const router = useRouter();
   const next = useSelector(selectNextUnordered);
+  const lang = useSelector(selectLanguage);
   if (!next) return null;
   const tomorrow = addDaysISO(todayISO(), 1);
   const urgent = next.date <= tomorrow;
@@ -37,10 +40,12 @@ export function ConfirmBanner({ style }) {
           </View>
           <View style={{ flex: 1 }}>
             <Text variant="bodyMedium" color={colors.inkOnDark}>
-              {urgent ? 'Confirm tomorrow’s order' : `Order for ${relativeDayLabel(next.date)}`}
+              {urgent
+                ? t('buyConfirmTomorrow', lang)
+                : t('buyOrderForDay', lang, { day: relativeDayLabel(next.date) })}
             </Text>
             <Small color="rgba(243,245,239,0.7)">
-              {next.title} · {next.meals} meals · harvested overnight
+              {t('buyBannerSub', lang, { title: next.title, n: next.meals })}
             </Small>
           </View>
           <ArrowRight size={18} color={colors.sprout} />

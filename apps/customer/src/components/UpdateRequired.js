@@ -1,6 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSelector } from 'react-redux';
+import { selectLanguage } from '../features/ui/uiSlice';
 import { API_BASE, env } from '../lib/env';
+import { t } from '../lib/i18n';
 import { isBelow } from '../lib/version';
 import { colors } from '../theme';
 
@@ -9,12 +12,13 @@ import { colors } from '../theme';
  * (MIN_APP_VERSION on the API — review #45). Asked once per launch; offline or unset, nothing shows.
  */
 export function UpdateRequired() {
+  const lang = useSelector(selectLanguage);
   const [store, setStore] = useState(/** @type {string|null} */ (null));
   useEffect(() => {
     if (env.useMocks) return undefined;
     let alive = true;
     const ac = new AbortController();
-    const t = setTimeout(() => ac.abort(), 10000);
+    const timer = setTimeout(() => ac.abort(), 10000);
     fetch(`${API_BASE}/app/version`, { signal: ac.signal })
       .then((r) => (r.ok ? r.json() : null))
       .then((v) => {
@@ -22,7 +26,7 @@ export function UpdateRequired() {
           setStore(Platform.OS === 'ios' ? v.storeUrl?.ios : v.storeUrl?.android);
       })
       .catch(() => {})
-      .finally(() => clearTimeout(t));
+      .finally(() => clearTimeout(timer));
     return () => {
       alive = false;
       ac.abort();
@@ -31,17 +35,14 @@ export function UpdateRequired() {
   if (!store) return null;
   return (
     <View style={styles.cover} accessibilityViewIsModal>
-      <Text style={styles.title}>Update Fooducia</Text>
-      <Text style={styles.body}>
-        This version of the app is no longer supported. Update to keep ordering — your basket,
-        orders and wallet are safe.
-      </Text>
+      <Text style={styles.title}>{t('authUpdateTitle', lang)}</Text>
+      <Text style={styles.body}>{t('authUpdateBody', lang)}</Text>
       <Pressable
         accessibilityRole="button"
         onPress={() => Linking.openURL(store).catch(() => {})}
         style={styles.button}
       >
-        <Text style={styles.buttonText}>Update now</Text>
+        <Text style={styles.buttonText}>{t('authUpdateNow', lang)}</Text>
       </Pressable>
     </View>
   );

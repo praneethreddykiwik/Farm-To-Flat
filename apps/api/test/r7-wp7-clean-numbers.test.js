@@ -49,15 +49,12 @@ async function order(s) {
     .get(`/api/v1/delivery-windows?addressId=${s.addressId}`)
     .set(auth(s.token));
   const win = w.body.windows.find((x) => x.isOpen);
-  const o = await request(app)
-    .post('/api/v1/orders')
-    .set(auth(s.token))
-    .send({
-      addressId: s.addressId,
-      deliveryDate: win.date,
-      window: win.window,
-      paymentMethod: 'COD',
-    });
+  const o = await request(app).post('/api/v1/orders').set(auth(s.token)).send({
+    addressId: s.addressId,
+    deliveryDate: win.date,
+    window: win.window,
+    paymentMethod: 'COD',
+  });
   if (!o.body.order) throw new Error(`order not placed: ${JSON.stringify(o.body)}`);
   return o.body.order;
 }

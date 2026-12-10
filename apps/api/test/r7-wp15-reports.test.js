@@ -42,15 +42,12 @@ async function order(ctx) {
     .get(`/api/v1/delivery-windows?addressId=${ctx.addressId}`)
     .set(auth(ctx.token));
   const win = w.body.windows.find((x) => x.isOpen);
-  const r = await request(app)
-    .post('/api/v1/orders')
-    .set(auth(ctx.token))
-    .send({
-      addressId: ctx.addressId,
-      deliveryDate: win.date,
-      window: win.window,
-      paymentMethod: 'COD',
-    });
+  const r = await request(app).post('/api/v1/orders').set(auth(ctx.token)).send({
+    addressId: ctx.addressId,
+    deliveryDate: win.date,
+    window: win.window,
+    paymentMethod: 'COD',
+  });
   expect(r.status).toBe(201);
   return r.body.order;
 }
@@ -117,15 +114,13 @@ describe('WP-15 habit report', () => {
 describe('WP-15 counter sessions', () => {
   it('keeps a cost and reports cost per first order', async () => {
     const com = (await request(app).get('/api/v1/communities')).body.communities[0];
-    const s = await request(app)
-      .post(`${A}/growth/counter-sessions`)
-      .send({
-        communityId: com.id,
-        date: '2026-12-09',
-        start: '00:00',
-        end: '23:59',
-        costPaise: 150000,
-      });
+    const s = await request(app).post(`${A}/growth/counter-sessions`).send({
+      communityId: com.id,
+      date: '2026-12-09',
+      start: '00:00',
+      end: '23:59',
+      costPaise: 150000,
+    });
     expect(s.status).toBe(201);
     expect(s.body.session.costPaise).toBe('150000');
     const rep = await request(app).get(`${A}/report/weekly?date=2026-12-09`);

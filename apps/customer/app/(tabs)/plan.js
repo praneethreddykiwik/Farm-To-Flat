@@ -77,24 +77,15 @@ import {
 import { haptic } from '../../src/lib/haptics';
 import { colors, fonts, radius } from '../../src/theme';
 
+// Labels are KEYS into the translation table (src/lib/i18n-meal.js), read at render time.
 const HORIZONS = [
-  ['meal', 'One meal'],
-  ['day', 'Today'],
-  ['week', 'This week'],
-  ['month', 'A month'],
+  ['meal', 'mealOneMeal'],
+  ['day', 'mealHorizonToday'],
+  ['week', 'mealThisWeek'],
+  ['month', 'mealHorizonMonth'],
 ];
-const MEALS = [
-  { n: 1, label: 'One meal' },
-  { n: 2, label: '2 meals' },
-  { n: 3, label: '3 meals' },
-  { n: 4, label: '4 meals' },
-];
-const PROMPTS = [
-  'I go to the gym, keep my protein high',
-  'Light dinners, I want to lose weight',
-  'Quick South Indian meals under 20 minutes',
-  'Iron-rich greens for my mother, 55',
-];
+const MEALS = [1, 2, 3, 4];
+const PROMPTS = ['mealPrompt1', 'mealPrompt2', 'mealPrompt3', 'mealPrompt4'];
 
 export default function Plan() {
   const insets = useSafeAreaInsets();
@@ -226,7 +217,7 @@ export default function Plan() {
       setTimeout(() => scrollRef.current?.scrollTo({ y: 420, animated: true }), 250);
     } catch (e) {
       haptic.error();
-      setError(e?.message || 'The planner is unavailable right now.');
+      setError(e?.message || t('mealPlannerDown', lang));
     } finally {
       setBusy(false);
     }
@@ -266,13 +257,13 @@ export default function Plan() {
       dispatch(
         showToast({
           title: ids.length
-            ? `Reminder set for ${addDaysISO(startDate, -1)} at 6 pm`
-            : 'Plan added. Notifications are off, so no reminder.',
+            ? t('mealReminderSet', lang, { date: addDaysISO(startDate, -1) })
+            : t('mealPlanAddedNoNotif', lang),
           tone: ids.length ? 'success' : 'neutral',
         }),
       );
     } else {
-      dispatch(showToast({ title: 'Added to your calendar', tone: 'success' }));
+      dispatch(showToast({ title: t('mealAddedToCalendar', lang), tone: 'success' }));
     }
     haptic.success();
     router.push('/calendar');
@@ -314,16 +305,15 @@ export default function Plan() {
               {/* Not "Your dietitian": dietitian and nutritionist are protected professional titles
                   (National Commission for Allied and Healthcare Professions Act, 2021). This is a
                   planning tool, and it says so. */}
-              <Display>Meal planner</Display>
+              <Display>{t('mealPlannerTitle', lang)}</Display>
               <Small muted style={{ marginTop: 4 }}>
-                Plans built only from what we harvest. Every number is computed from reference
-                tables, not guessed. General guidance, not medical advice.
+                {t('mealPlannerSub', lang)}
               </Small>
             </View>
             <Pressy
               onPress={() => profileSheet.current?.present()}
               haptics="select"
-              accessibilityLabel="Your profile"
+              accessibilityLabel={t('mealYourProfile', lang)}
             >
               <Glass radius={radius.pill} innerStyle={styles.iconBtn}>
                 <UserRound size={20} color={colors.ink} />
@@ -338,7 +328,7 @@ export default function Plan() {
               haptics="soft"
               scale={0.985}
               style={{ marginTop: 16 }}
-              accessibilityLabel="Set up your profile to use the planner"
+              accessibilityLabel={t('mealSetupA11y', lang)}
             >
               <Glass tone="dark" radius={radius.lg} innerStyle={styles.calRow}>
                 <View style={styles.setupIcon}>
@@ -346,12 +336,9 @@ export default function Plan() {
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text variant="bodyMedium" color={colors.inkOnDark}>
-                    Set up your profile to start
+                    {t('mealSetupTitle', lang)}
                   </Text>
-                  <Small color="rgba(243,245,239,0.7)">
-                    Add your age and goal — the AI needs them to size portions and hit your
-                    calories.
-                  </Small>
+                  <Small color="rgba(243,245,239,0.7)">{t('mealSetupBody', lang)}</Small>
                 </View>
                 <ArrowRight size={18} color={colors.sprout} />
               </Glass>
@@ -370,11 +357,11 @@ export default function Plan() {
                   <CalendarDays size={20} color={colors.sprout} />
                   <View style={{ flex: 1 }}>
                     <Text variant="bodyMedium" color={colors.inkOnDark}>
-                      {scheduled.length} plan{scheduled.length > 1 ? 's' : ''} on your calendar
+                      {t(scheduled.length > 1 ? 'mealPlansOnCalMany' : 'mealPlansOnCalOne', lang, {
+                        n: scheduled.length,
+                      })}
                     </Text>
-                    <Small color="rgba(243,245,239,0.7)">
-                      Day, week and month views · order-before reminders
-                    </Small>
+                    <Small color="rgba(243,245,239,0.7)">{t('mealPlansOnCalSub', lang)}</Small>
                   </View>
                   <ArrowRight size={18} color={colors.sprout} />
                 </Glass>
@@ -392,8 +379,8 @@ export default function Plan() {
             <Glass radius={radius.lg} innerStyle={styles.calRow}>
               <Utensils size={20} color={colors.leafDeep} />
               <View style={{ flex: 1 }}>
-                <Text variant="bodyMedium">Calorie tracker</Text>
-                <Small muted>Log meals · photo estimate vs your plan · day and week charts</Small>
+                <Text variant="bodyMedium">{t('mealTrackerTitle', lang)}</Text>
+                <Small muted>{t('mealTrackerSub', lang)}</Small>
               </View>
               <ArrowRight size={18} color={colors.leafDeep} />
             </Glass>
@@ -453,21 +440,26 @@ export default function Plan() {
             </>
           )}
 
-          <Label style={{ marginTop: 18, marginBottom: 8 }}>Plan for</Label>
+          <Label style={{ marginTop: 18, marginBottom: 8 }}>{t('mealPlanFor', lang)}</Label>
           <View style={styles.chips}>
             {HORIZONS.map(([k, l]) => (
-              <Chip key={k} label={l} selected={horizon === k} onPress={() => setHorizon(k)} />
+              <Chip
+                key={k}
+                label={t(l, lang)}
+                selected={horizon === k}
+                onPress={() => setHorizon(k)}
+              />
             ))}
           </View>
 
           {horizon !== 'meal' ? (
             <>
-              <Label style={{ marginTop: 18, marginBottom: 8 }}>Meals a day</Label>
+              <Label style={{ marginTop: 18, marginBottom: 8 }}>{t('mealMealsADay', lang)}</Label>
               <View style={styles.chips}>
-                {MEALS.map(({ n, label }) => (
+                {MEALS.map((n) => (
                   <Chip
                     key={n}
-                    label={label}
+                    label={n === 1 ? t('mealOneMeal', lang) : t('mealNMeals', lang, { n })}
                     selected={mealsPerDay === n}
                     onPress={() => setMealsPerDay(n)}
                   />
@@ -476,15 +468,15 @@ export default function Plan() {
             </>
           ) : null}
 
-          <Label style={{ marginTop: 18, marginBottom: 8 }}>Tell the planner</Label>
+          <Label style={{ marginTop: 18, marginBottom: 8 }}>{t('mealTellPlanner', lang)}</Label>
           <Glass radius={radius.lg} innerStyle={styles.inputWrap}>
             <TextInput
               value={request}
               onChangeText={setRequest}
               placeholder={
                 profileReady
-                  ? `e.g. ${PROMPTS[0]}`
-                  : 'Add your age and goal first (tap the profile icon)'
+                  ? t('mealRequestEg', lang, { prompt: t(PROMPTS[0], lang) })
+                  : t('mealRequestNoProfile', lang)
               }
               placeholderTextColor={colors.ink3}
               multiline
@@ -494,14 +486,18 @@ export default function Plan() {
           </Glass>
           <View style={[styles.chips, { marginTop: 10 }]}>
             {PROMPTS.map((p) => (
-              <Chip key={p} label={p} onPress={() => setRequest(p)} />
+              <Chip key={p} label={t(p, lang)} onPress={() => setRequest(t(p, lang))} />
             ))}
           </View>
 
           <View style={{ marginTop: 16 }}>
             <Button
               title={
-                busy ? stage || 'Planning…' : profileReady ? 'Build my plan' : 'Set up my profile'
+                busy
+                  ? stage || t('mealPlanning', lang)
+                  : profileReady
+                    ? t('mealBuildPlan', lang)
+                    : t('mealSetupProfile', lang)
               }
               onPress={run}
               loading={busy}
@@ -510,9 +506,19 @@ export default function Plan() {
             />
             {profileReady ? (
               <Small muted center style={{ marginTop: 8 }}>
-                {profile.age} y · {profile.goal} · {profile.diet} ·{' '}
-                {horizon === 'meal' ? 'one meal' : `${mealsPerDay} meals a day`}
-                {profile.customInstructions ? ' · follows your instructions' : ''}
+                {t(
+                  profile.customInstructions ? 'mealProfileLineFollows' : 'mealProfileLine',
+                  lang,
+                  {
+                    age: profile.age,
+                    goal: profile.goal,
+                    diet: profile.diet,
+                    meals:
+                      horizon === 'meal'
+                        ? t('mealProfileOneMeal', lang)
+                        : t('mealProfileMealsADay', lang, { n: mealsPerDay }),
+                  },
+                )}
                 {isFamily && savedFamilyLabel ? ` · ${savedFamilyLabel}` : ''}
               </Small>
             ) : null}
@@ -535,7 +541,7 @@ export default function Plan() {
 
           {draft ? (
             <Animated.View entering={FadeIn.duration(300)} style={{ marginTop: 28 }}>
-              <Label>Your plan</Label>
+              <Label>{t('mealYourPlan', lang)}</Label>
               <Title style={{ marginTop: 2 }}>{draft.title}</Title>
               {draft.summary ? (
                 <Small color={colors.ink2} style={{ marginTop: 4 }}>
@@ -550,15 +556,17 @@ export default function Plan() {
                 <Glass tone="dark" radius={radius.xl} innerStyle={{ padding: 18 }}>
                   <View style={styles.coverHead}>
                     <Text variant="bodyMedium" color={colors.inkOnDark}>
-                      {draft.days.length > 1 ? 'Average day from produce' : 'From produce'}
+                      {draft.days.length > 1
+                        ? t('mealAvgDayProduce', lang)
+                        : t('mealFromProduce', lang)}
                     </Text>
-                    <Small color="rgba(243,245,239,0.6)">of your daily target</Small>
+                    <Small color="rgba(243,245,239,0.6)">{t('mealOfDailyTarget', lang)}</Small>
                   </View>
                   <NutritionBars
                     totals={draft.averageDay}
                     targets={draft.targets}
                     dark
-                    caption={`Computed from ${NUTRITION_SOURCE}. Pantry staples (rice, dal, curd, oil) add the rest.`}
+                    caption={t('mealComputedFrom', lang, { source: NUTRITION_SOURCE })}
                   />
                 </Glass>
               </Animated.View>
@@ -570,8 +578,12 @@ export default function Plan() {
                 <Glass radius={radius.lg} innerStyle={{ padding: 16 }}>
                   <ScoreBar
                     percent={draft.score}
-                    label="Goal coverage from produce"
-                    caption={`${draft.days.length}-day plan · non-veg on ${draft.nonVegDays} of ${draft.days.length} days${draft.scaled ? ` · portions scaled ${draft.scaled}× to a real day's food` : ''} · protein weighted for your goal. Reaching 100% needs the pantry staples named in the steps.`}
+                    label={t('mealGoalCoverage', lang)}
+                    caption={t(draft.scaled ? 'mealScoreCaptionScaled' : 'mealScoreCaption', lang, {
+                      days: draft.days.length,
+                      nonVeg: draft.nonVegDays,
+                      scaled: draft.scaled,
+                    })}
                   />
                 </Glass>
               </Animated.View>
@@ -593,9 +605,12 @@ export default function Plan() {
                 <View key={d.day} style={{ marginTop: 20 }}>
                   {draft.days.length > 1 ? (
                     <View style={styles.dayHead}>
-                      <Text style={styles.dayTitle}>Day {d.day}</Text>
+                      <Text style={styles.dayTitle}>{t('mealDayN', lang, { n: d.day })}</Text>
                       <Small muted>
-                        {d.totals.kcal} kcal · {d.totals.protein} g protein
+                        {t('mealDayTotals', lang, {
+                          kcal: d.totals.kcal,
+                          protein: d.totals.protein,
+                        })}
                       </Small>
                     </View>
                   ) : null}
@@ -615,8 +630,8 @@ export default function Plan() {
 
               <Label style={{ marginTop: 26, marginBottom: 8 }}>
                 {draft.days.length > 7
-                  ? 'What to order for the first week (repeats weekly)'
-                  : 'What to order'}
+                  ? t('mealWhatToOrderWeek', lang)
+                  : t('mealWhatToOrder', lang)}
               </Label>
               <PlanShoppingList
                 shopping={draft.shopping}
@@ -626,18 +641,16 @@ export default function Plan() {
               />
 
               <Small muted center style={{ marginTop: 16, fontSize: 11 }}>
-                General nutrition guidance from reference tables, not medical advice. Consult a
-                clinician for medical conditions.
+                {t('mealPlanDisclaimer', lang)}
                 {__DEV__ ? ` Engine: ${draft.provider} · ${draft.model}` : ''}
               </Small>
             </Animated.View>
           ) : (
             <Animated.View entering={FadeIn.delay(200)} style={{ marginTop: 32 }}>
               <Glass radius={radius.lg} innerStyle={{ padding: 16 }}>
-                <Text variant="bodyMedium">Coming soon</Text>
+                <Text variant="bodyMedium">{t('mealComingSoon', lang)}</Text>
                 <Small muted style={{ marginTop: 4 }}>
-                  Cold-pressed oils, millets, pulses and farm spices, so a whole recipe can be
-                  ordered from one plan.
+                  {t('mealComingSoonBody', lang)}
                 </Small>
               </Glass>
             </Animated.View>
@@ -652,8 +665,8 @@ export default function Plan() {
           sheet on Android, so "Add to calendar" appeared to do nothing. A fixed height presents reliably. */}
       <Sheet
         ref={scheduleSheet}
-        title="Start on"
-        subtitle="Ingredients arrive the morning of the first day. We remind you to order the evening before."
+        title={t('mealStartOn', lang)}
+        subtitle={t('mealStartOnSub', lang)}
         snapPoints={['58%']}
       >
         <ScrollView
@@ -699,12 +712,12 @@ export default function Plan() {
           {draft ? addDaysISO(startDate, draft.days.length - 1) : startDate}
         </Small>
         <Button
-          title="Add and remind me to order"
+          title={t('mealAddAndRemind', lang)}
           onPress={() => schedule(true)}
           style={{ marginTop: 18 }}
         />
         <Button
-          title="Add without reminder"
+          title={t('mealAddNoReminder', lang)}
           variant="glass"
           onPress={() => schedule(false)}
           style={{ marginTop: 10 }}

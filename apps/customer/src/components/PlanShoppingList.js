@@ -91,6 +91,8 @@ export function PlanShoppingList({ shopping, productsById, onSchedule, compact, 
         }),
       );
       router.push('/cart');
+    } catch (e) {
+      dispatch(showToast({ title: e?.message || t('mealShopAddError', lang), tone: 'error' }));
     } finally {
       setAdding(false);
     }
@@ -131,9 +133,12 @@ export function PlanShoppingList({ shopping, productsById, onSchedule, compact, 
                       ? t('fpLineFamily', lang, {
                           grams: l.familyGrams,
                           portions: factor,
-                          qty: formatQty(l.qty, l.p.unit),
+                          qty: formatQty(l.qty, l.p.unit, lang),
                         })
-                      : t('fpLineMe', lang, { grams: l.grams, qty: formatQty(l.qty, l.p.unit) })}
+                      : t('fpLineMe', lang, {
+                          grams: l.grams,
+                          qty: formatQty(l.qty, l.p.unit, lang),
+                        })}
                   </Small>
                   {l.capped ? (
                     <Small color={colors.amber} numberOfLines={1}>

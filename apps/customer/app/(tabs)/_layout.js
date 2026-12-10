@@ -4,6 +4,8 @@ import { useSelector } from 'react-redux';
 import { TabBar } from '../../src/components/TabBar';
 import { colors } from '../../src/theme';
 import { selectPlannerTab } from '../../src/features/role/roleSlice';
+import { selectLanguage } from '../../src/features/ui/uiSlice';
+import { t } from '../../src/lib/i18n';
 import { usePostInstallSourceMutation } from '../../src/api/api';
 import { sendInstallSourceOnce } from '../../src/lib/tracking';
 
@@ -12,6 +14,7 @@ export default function TabsLayout() {
   // The AI meal planner is gated: only staff numbers granted AI access — and super admin —
   // see it. Normal customers don't. Managed on the admin "Access & roles" page.
   const aiVisible = useSelector(selectPlannerTab);
+  const lang = useSelector(selectLanguage);
   // The tabs only mount once signed in: hand the install link's tag (Android) to the server once.
   const [postInstallSource] = usePostInstallSourceMutation();
   useEffect(() => {
@@ -29,11 +32,14 @@ export default function TabsLayout() {
         freezeOnBlur: true,
       }}
     >
-      <Tabs.Screen name="index" options={{ title: 'Home' }} />
-      <Tabs.Screen name="plan" options={{ title: 'Planner', href: aiVisible ? undefined : null }} />
+      <Tabs.Screen name="index" options={{ title: t('shopTabHome', lang) }} />
+      <Tabs.Screen
+        name="plan"
+        options={{ title: t('shopTabPlanner', lang), href: aiVisible ? undefined : null }}
+      />
       <Tabs.Screen
         name="bag"
-        options={{ title: 'Basket' }}
+        options={{ title: t('shopTabBasket', lang) }}
         listeners={{
           tabPress: (/** @type {any} */ e) => {
             e.preventDefault();
@@ -41,11 +47,11 @@ export default function TabsLayout() {
           },
         }}
       />
-      <Tabs.Screen name="orders" options={{ title: 'Orders' }} />
-      <Tabs.Screen name="wallet" options={{ title: 'Wallet' }} />
+      <Tabs.Screen name="orders" options={{ title: t('shopTabOrders', lang) }} />
+      <Tabs.Screen name="wallet" options={{ title: t('wallet', lang) }} />
       <Tabs.Screen
         name="account"
-        options={{ title: 'Profile' }}
+        options={{ title: t('shopTabProfile', lang) }}
         listeners={{
           tabPress: (/** @type {any} */ e) => {
             e.preventDefault();

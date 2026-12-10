@@ -1,4 +1,5 @@
 import { t } from './i18n';
+import { deviceLang } from './lang';
 
 /**
  * Dates are always Asia/Kolkata. The device may be anywhere; delivery windows are not.
@@ -7,6 +8,30 @@ import { t } from './i18n';
 export const TZ = 'Asia/Kolkata';
 
 const DAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+// Day and month names for a reader in Hindi or Telugu (3 Dec 2026). Written out rather than asked
+// of the phone: not every Android build carries these languages, and a missing one prints English
+// on some phones and not others. Drafts, like the rest of the translations.
+const DAY_SHORT_IN = {
+  hi: ['रवि', 'सोम', 'मंगल', 'बुध', 'गुरु', 'शुक्र', 'शनि'],
+  te: ['ఆది', 'సోమ', 'మంగళ', 'బుధ', 'గురు', 'శుక్ర', 'శని'],
+};
+const MONTH_SHORT_IN = {
+  hi: ['जन', 'फ़र', 'मार्च', 'अप्रैल', 'मई', 'जून', 'जुल', 'अग', 'सित', 'अक्टू', 'नव', 'दिस'],
+  te: [
+    'జన',
+    'ఫిబ్ర',
+    'మార్చి',
+    'ఏప్రి',
+    'మే',
+    'జూన్',
+    'జూలై',
+    'ఆగ',
+    'సెప్టెం',
+    'అక్టో',
+    'నవం',
+    'డిసెం',
+  ],
+};
 const MONTH_SHORT = [
   'Jan',
   'Feb',
@@ -56,21 +81,23 @@ export function weekdayOf(iso) {
   return parseISODate(iso).getUTCDay();
 }
 
-export function dayShort(iso) {
-  return DAY_SHORT[weekdayOf(iso)];
+/** @param {string} iso @param {string} [lang] the reader's language; the saved one when left out */
+export function dayShort(iso, lang = deviceLang()) {
+  return (DAY_SHORT_IN[lang] || DAY_SHORT)[weekdayOf(iso)];
 }
 
 export function dayNumber(iso) {
   return Number(iso.slice(8, 10));
 }
 
-export function monthShort(iso) {
-  return MONTH_SHORT[Number(iso.slice(5, 7)) - 1];
+/** @param {string} iso @param {string} [lang] */
+export function monthShort(iso, lang = deviceLang()) {
+  return (MONTH_SHORT_IN[lang] || MONTH_SHORT)[Number(iso.slice(5, 7)) - 1];
 }
 
 /** "Sat, 6 Sep" */
-export function formatDateShort(iso) {
-  return `${dayShort(iso)}, ${dayNumber(iso)} ${monthShort(iso)}`;
+export function formatDateShort(iso, lang = deviceLang()) {
+  return `${dayShort(iso, lang)}, ${dayNumber(iso)} ${monthShort(iso, lang)}`;
 }
 
 /** Relative label used in window pickers: Today / Tomorrow / Sat 6 */
@@ -234,4 +261,19 @@ export function arrivalPhrase(iso, slot) {
   if (day === 'Today') return plain ? `this ${s}` : `today, ${s}`;
   if (day === 'Tomorrow') return plain ? `tomorrow ${s}` : `tomorrow, ${s}`;
   return `${formatDateShort(iso)}, ${s}`;
+}
+
+/**
+ * `arrivalPhrase` in the customer's language. English is untouched; Hindi and Telugu put the day
+ * first and the window after it ("कल सुबह", "రేపు ఉదయం"), which reads naturally in both.
+ * @param {string} iso  delivery date
+ * @param {string} slot  the window's label, already in the chosen language
+ * @param {string} [lang]
+ */
+export function arrivalWords(iso, slot, lang) {
+  if (!lang || lang === 'en') return arrivalPhrase(iso, slot);
+  const day = relativeDayLabel(iso);
+  if (day === 'Today') return `${t('ordToday', lang)} ${slot}`;
+  if (day === 'Tomorrow') return `${t('ordTomorrow', lang)} ${slot}`;
+  return `${formatDateShort(iso)}, ${slot}`;
 }

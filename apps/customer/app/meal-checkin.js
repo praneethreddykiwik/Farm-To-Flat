@@ -54,7 +54,7 @@ import {
   selectProfile,
   selectScheduled,
 } from '../src/features/plan/planSlice';
-import { showToast } from '../src/features/ui/uiSlice';
+import { selectLanguage, showToast } from '../src/features/ui/uiSlice';
 import {
   useMealCorrectMutation,
   useMealDayQuery,
@@ -70,25 +70,29 @@ import { NOT_YET, mealIslandRoleOk, plannedLogFields } from '../src/lib/mealIsla
 import { askForMealIsland, mealIsland } from '../src/lib/mealIslandNative';
 import { addDaysISO, formatDateShort, relativeDayLabel, todayISO } from '../src/lib/dates';
 import { haptic } from '../src/lib/haptics';
+import { t } from '../src/lib/i18n';
 
 const SLOT_ORDER = ['breakfast', 'lunch', 'snack', 'dinner'];
+// Labels below are KEYS into the translation table (src/lib/i18n-meal.js), read at render time.
 const SLOT = {
-  breakfast: { label: 'Breakfast', Icon: Sunrise, tint: colors.butter },
-  lunch: { label: 'Lunch', Icon: Sun, tint: colors.mint },
-  snack: { label: 'Snack', Icon: Cookie, tint: colors.blush },
-  dinner: { label: 'Dinner', Icon: Moon, tint: colors.lilac },
+  breakfast: { labelKey: 'mealSlot_breakfast', Icon: Sunrise, tint: colors.butter },
+  lunch: { labelKey: 'mealSlot_lunch', Icon: Sun, tint: colors.mint },
+  snack: { labelKey: 'mealSlot_snack', Icon: Cookie, tint: colors.blush },
+  dinner: { labelKey: 'mealSlot_dinner', Icon: Moon, tint: colors.lilac },
 };
 const OIL = [
-  ['none', 'No oil'],
-  ['light', 'A little'],
-  ['normal', 'Normal'],
-  ['heavy', 'Generous'],
+  ['none', 'mealOil_none'],
+  ['light', 'mealOil_light'],
+  ['normal', 'mealOil_normal'],
+  ['heavy', 'mealOil_heavy'],
 ];
 const CHECK_NOTE = {
-  adjusted: 'corrected to a typical value',
-  unverified: 'not in our reference list',
-  yours: 'as you set it',
+  adjusted: 'mealCheck_adjusted',
+  unverified: 'mealCheck_unverified',
+  yours: 'mealCheck_yours',
 };
+// What the photo reader says about its own estimate; anything else is shown as it arrives.
+const CONFIDENCE = ['low', 'medium', 'high'];
 const n0 = (v) => Math.round(Number(v) || 0).toLocaleString('en-IN');
 
 export default function MealTracker() {
@@ -97,6 +101,7 @@ export default function MealTracker() {
   const dispatch = useDispatch();
   const params = useLocalSearchParams();
   const aiVisible = useSelector(selectPlannerAllowed);
+  const lang = useSelector(selectLanguage);
   const profile = useSelector(selectProfile);
   const today = todayISO(); // the customer's day, in IST — not the UTC date
   // The day on screen. Opens on today, or on the day passed in (?date= from the meal calendar).
@@ -164,12 +169,12 @@ export default function MealTracker() {
     (e, fallback) =>
       dispatch(
         showToast({
-          title: 'Could not save that',
-          message: e?.data?.error?.message || fallback || 'Please try again.',
+          title: t('mealSaveFailTitle', lang),
+          message: e?.data?.error?.message || fallback || t('mealPleaseTryAgain', lang),
           tone: 'error',
         }),
       ),
-    [dispatch],
+    [dispatch, lang],
   );
 
   /** Every way of logging a meal ends here. */
@@ -189,17 +194,12 @@ export default function MealTracker() {
         if (date === today) settleMealReminder(date, slot); // answered — its reminder must not fire
       } catch (e) {
         haptic.error();
-        fail(
-          e,
-          body.mode === 'photo'
-            ? 'Could not read that photo. Try again in better light.'
-            : undefined,
-        );
+        fail(e, body.mode === 'photo' ? t('mealPhotoUnreadable', lang) : undefined);
       } finally {
         setBusy(null);
       }
     },
-    [date, today, fail, logMeal, plannedBySlot],
+    [date, today, fail, logMeal, plannedBySlot, lang],
   );
 
   const snap = useCallback(
@@ -285,8 +285,8 @@ export default function MealTracker() {
       setOpen(null);
       dispatch(
         showToast({
-          title: 'Removed',
-          message: 'The meal and its photo are deleted.',
+          title: t('mealRemoved', lang),
+          message: t('mealRemovedBody', lang),
           tone: 'neutral',
         }),
       );
@@ -309,22 +309,24 @@ export default function MealTracker() {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.header}>
-          <Pressy onPress={() => router.back()} haptics="select" accessibilityLabel="Back">
+          <Pressy
+            onPress={() => router.back()}
+            haptics="select"
+            accessibilityLabel={t('back', lang)}
+          >
             <Glass radius={radius.pill} innerStyle={styles.iconBtn}>
               <ArrowLeft size={20} color={colors.ink} />
             </Glass>
           </Pressy>
-          <Title style={{ flex: 1, textAlign: 'center' }}>Calorie tracker</Title>
+          <Title style={{ flex: 1, textAlign: 'center' }}>{t('mealTrackerTitle', lang)}</Title>
           {live ? (
             <Pressy
               onPress={() => {
                 dispatch(profileUpdated({ mealReminders: !remindersOn }));
                 dispatch(
                   showToast({
-                    title: remindersOn ? 'Meal reminders off' : 'Meal reminders on',
-                    message: remindersOn
-                      ? undefined
-                      : 'We’ll nudge you at meal times, and stop once you’ve logged.',
+                    title: remindersOn ? t('mealRemindersOff', lang) : t('mealRemindersOn', lang),
+                    message: remindersOn ? undefined : t('mealRemindersOnBody', lang),
                     tone: 'neutral',
                   }),
                 );
@@ -332,7 +334,7 @@ export default function MealTracker() {
               haptics="select"
               accessibilityRole="switch"
               accessibilityState={{ checked: remindersOn }}
-              accessibilityLabel="Meal-time reminders"
+              accessibilityLabel={t('mealRemindersA11y', lang)}
             >
               <Glass radius={radius.pill} innerStyle={styles.iconBtn}>
                 {remindersOn ? (
@@ -361,10 +363,11 @@ export default function MealTracker() {
 
         {!aiVisible ? (
           <Glass radius={radius.lg} innerStyle={styles.card} style={{ marginTop: 20 }}>
-            <Body>Meal tracking isn’t available on this account yet.</Body>
+            <Body>{t('mealNotAvailable', lang)}</Body>
           </Glass>
         ) : !consented ? (
           <Consent
+            lang={lang}
             retention={retention}
             onAgree={() => {
               dispatch(profileUpdated({ trackingConsentAt: new Date().toISOString() }));
@@ -390,17 +393,25 @@ export default function MealTracker() {
                   onPress={() => profileSheet.current?.present()}
                   haptics="select"
                   accessibilityRole="button"
-                  accessibilityLabel="Change your daily target"
+                  accessibilityLabel={t('mealChangeTargetA11y', lang)}
                   style={styles.edit}
                 >
                   <Small style={{ fontFamily: fonts.bodyMedium }}>
-                    {profile.age ? 'Change target' : 'Set your target'}
+                    {profile.age ? t('mealChangeTarget', lang) : t('mealSetTarget', lang)}
                   </Small>
                 </Pressy>
                 <View style={styles.macros}>
-                  <MacroBar label="Carbs" value={totals.carbs} target={targets.carbs} />
-                  <MacroBar label="Fat" value={totals.fat} target={targets.fat} />
-                  <MacroBar label="Protein" value={totals.protein} target={targets.protein} />
+                  <MacroBar
+                    label={t('mealCarbs', lang)}
+                    value={totals.carbs}
+                    target={targets.carbs}
+                  />
+                  <MacroBar label={t('mealFat', lang)} value={totals.fat} target={targets.fat} />
+                  <MacroBar
+                    label={t('mealProtein', lang)}
+                    value={totals.protein}
+                    target={targets.protein}
+                  />
                 </View>
               </Glass>
             </Animated.View>
@@ -433,20 +444,21 @@ export default function MealTracker() {
             />
 
             {/* the streak */}
-            {streak ? <Streak streak={streak} /> : null}
+            {streak ? <Streak streak={streak} lang={lang} /> : null}
 
             {/* the meals */}
             <Label style={{ marginTop: 26, marginBottom: 2 }}>
               {date === today
-                ? 'Today’s meals'
+                ? t('mealTodaysMeals', lang)
                 : future
-                  ? 'Planned meals'
-                  : `Meals · ${formatDateShort(date)}`}
+                  ? t('mealPlannedMeals', lang)
+                  : t('mealMealsOn', lang, { date: formatDateShort(date) })}
             </Label>
             {isLoading ? <ActivityIndicator color={colors.leaf} style={{ marginTop: 24 }} /> : null}
             {SLOT_ORDER.map((slot, i) => (
               <MealRow
                 key={slot}
+                lang={lang}
                 index={i}
                 slot={slot}
                 planned={plannedBySlot[slot]}
@@ -475,21 +487,15 @@ export default function MealTracker() {
             ) : null}
 
             <Small muted style={styles.fine}>
-              Calories are estimated from your photo and typical recipes. One photo cannot measure a
-              meal, and it tends to miss cooking oil, so read the number as a guide and the range as
-              the truth. This is general information for building a habit — not medical advice, and
-              not a medical device. Speak to a doctor before changing your diet for a health
-              condition. Photos are deleted after {retention} days; the numbers stay until you
-              delete them.
+              {t('mealFinePrint', lang, { days: retention })}
             </Small>
             <Pressy
               onPress={() => {
                 dispatch(profileUpdated({ trackingConsentAt: null, mealReminders: false }));
                 dispatch(
                   showToast({
-                    title: 'Tracking turned off',
-                    message:
-                      'Delete individual meals from their card. Deleting your account removes all of them.',
+                    title: t('mealTrackingOff', lang),
+                    message: t('mealTrackingOffBody', lang),
                     tone: 'neutral',
                   }),
                 );
@@ -504,7 +510,7 @@ export default function MealTracker() {
               }}
             >
               <Small color={colors.ink2} style={{ textDecorationLine: 'underline' }}>
-                Stop tracking and withdraw my consent
+                {t('mealStopTracking', lang)}
               </Small>
             </Pressy>
           </>
@@ -513,7 +519,7 @@ export default function MealTracker() {
 
       <MealLogSheet
         ref={sheet}
-        labelFor={(s) => SLOT[s].label}
+        labelFor={(s) => t(SLOT[s].labelKey, lang)}
         plannedFor={(s) => plannedBySlot[s] || null}
         busy={!!busy}
         onPhoto={(s, source) => snap(s, source)}
@@ -529,25 +535,19 @@ export default function MealTracker() {
 }
 
 /** What we keep, said before we keep it. */
-function Consent({ retention, onAgree, onDecline }) {
+function Consent({ lang, retention, onAgree, onDecline }) {
   const lines = [
-    ['The meals you log', 'and the calories and macros estimated for each one.'],
-    ['A photo of each meal', `kept for ${retention} days so you can look back, then deleted.`],
-    [
-      'Each photo is read by an AI service',
-      'It is sent to our image-recognition provider (Groq) to name the dishes. It is not used for advertising.',
-    ],
-    [
-      'Your age, weight, height and goal',
-      'set your daily target, and are saved to your Fooducia account with your meal plan, so they follow you to a new phone. They are sent to the AI planner only when you ask it for a plan.',
-    ],
+    [t('mealConsent1Head', lang), t('mealConsent1Body', lang)],
+    [t('mealConsent2Head', lang), t('mealConsent2Body', lang, { days: retention })],
+    [t('mealConsent3Head', lang), t('mealConsent3Body', lang)],
+    [t('mealConsent4Head', lang), t('mealConsent4Body', lang)],
   ];
   return (
     <Animated.View entering={FadeInDown.duration(360)}>
       <Glass radius={radius.xl} innerStyle={{ padding: 20 }} style={{ marginTop: 20 }}>
-        <Text style={styles.consentTitle}>Before you start</Text>
+        <Text style={styles.consentTitle}>{t('mealConsentTitle', lang)}</Text>
         <Body muted style={{ marginTop: 6 }}>
-          Tracking what you eat means keeping a record of it. This is what that record is.
+          {t('mealConsentIntro', lang)}
         </Body>
         <View style={{ marginTop: 16, gap: 14 }}>
           {lines.map(([head, rest]) => (
@@ -563,18 +563,21 @@ function Consent({ retention, onAgree, onDecline }) {
           ))}
         </View>
         <Small color={colors.ink2} style={{ marginTop: 16 }}>
-          You can delete any meal, turn tracking off, or delete your account and everything with it,
-          at any time. The estimates are general information, not medical advice.
+          {t('mealConsentOutro', lang)}
         </Small>
-        <Button title="I agree — start tracking" onPress={onAgree} style={{ marginTop: 18 }} />
-        <Button title="Not now" variant="ghost" onPress={onDecline} style={{ marginTop: 6 }} />
+        <Button title={t('mealConsentAgree', lang)} onPress={onAgree} style={{ marginTop: 18 }} />
+        <Button
+          title={t('plannerNudgeLater', lang)}
+          variant="ghost"
+          onPress={onDecline}
+          style={{ marginTop: 6 }}
+        />
       </Glass>
     </Animated.View>
   );
 }
 
-function Streak({ streak }) {
-  const days = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+function Streak({ streak, lang }) {
   return (
     <Animated.View entering={FadeInDown.delay(80).duration(360)}>
       <Glass radius={radius.lg} innerStyle={styles.card} style={{ marginTop: 12 }}>
@@ -585,27 +588,30 @@ function Streak({ streak }) {
           <View style={{ flex: 1 }}>
             <Text variant="bodyMedium">
               {streak.current > 0
-                ? `${streak.current}-day streak`
+                ? t('mealStreakDays', lang, { n: streak.current })
                 : streak.best > 0
-                  ? 'Start a new streak today'
-                  : 'Log a meal to start your streak'}
+                  ? t('mealStreakRestart', lang)
+                  : t('mealStreakStart', lang)}
             </Text>
             <Small muted>
-              {streak.daysThisWeek} of {streak.weeklyGoal} days this week
-              {streak.best > streak.current ? ` · best ${streak.best}` : ''}
+              {t(streak.best > streak.current ? 'mealStreakWeekBest' : 'mealStreakWeek', lang, {
+                done: streak.daysThisWeek,
+                goal: streak.weeklyGoal,
+                best: streak.best,
+              })}
             </Small>
           </View>
           {streak.goalMet ? (
             <View style={styles.goal}>
               <Check size={13} color={colors.leafDeep} />
-              <Small color={colors.leafDeep}>Week done</Small>
+              <Small color={colors.leafDeep}>{t('mealWeekDone', lang)}</Small>
             </View>
           ) : null}
         </View>
         <View
           style={styles.week}
           accessible
-          accessibilityLabel={`${streak.daysThisWeek} of the last seven days logged`}
+          accessibilityLabel={t('mealStreakA11y', lang, { n: streak.daysThisWeek })}
         >
           {streak.week.map((d) => {
             const [y, m, dd] = d.date.split('-').map(Number);
@@ -616,7 +622,7 @@ function Streak({ streak }) {
                   {d.logged ? <Check size={13} color={colors.inkOnDark} /> : null}
                 </View>
                 <Small muted style={{ fontSize: 11 }}>
-                  {days[wd]}
+                  {t(`mealWd${wd}`, lang)}
                 </Small>
               </View>
             );
@@ -624,7 +630,7 @@ function Streak({ streak }) {
         </View>
         {streak.restDaysUsed > 0 ? (
           <Small muted style={{ marginTop: 10, fontSize: 11.5 }}>
-            One missed day a week doesn’t break your streak.
+            {t('mealStreakRest', lang)}
           </Small>
         ) : null}
       </Glass>
@@ -633,6 +639,7 @@ function Streak({ streak }) {
 }
 
 function MealRow({
+  lang,
   index,
   slot,
   planned,
@@ -645,7 +652,8 @@ function MealRow({
   onRetake,
   onDelete,
 }) {
-  const { label, Icon, tint } = SLOT[slot];
+  const { labelKey, Icon, tint } = SLOT[slot];
+  const label = t(labelKey, lang);
   const skipped = log?.status === 'SKIPPED';
   const eaten = log && !skipped;
   const items = Array.isArray(log?.items) ? log.items : [];
@@ -658,6 +666,8 @@ function MealRow({
       : oilNow.grams <= 10
         ? 'normal'
         : 'heavy';
+  const loggedText = kcal != null ? `${n0(kcal)} kcal` : t('mealLogged', lang);
+  const confidence = log?.confidence || 'low';
 
   return (
     <Animated.View entering={FadeInDown.delay(140 + index * 50).duration(340)}>
@@ -667,7 +677,13 @@ function MealRow({
           haptics="select"
           scale={0.99}
           accessibilityRole="button"
-          accessibilityLabel={`${label}${eaten && kcal != null ? `, ${n0(kcal)} kilocalories logged` : skipped ? ', skipped' : ', not logged yet'}`}
+          accessibilityLabel={
+            eaten && kcal != null
+              ? t('mealRowA11yLogged', lang, { label, kcal: n0(kcal) })
+              : skipped
+                ? t('mealRowA11ySkipped', lang, { label })
+                : t('mealRowA11yNone', lang, { label })
+          }
           style={styles.mealHead}
         >
           <View style={[styles.mealIcon, { backgroundColor: tint }]}>
@@ -677,12 +693,14 @@ function MealRow({
             <Text variant="bodyMedium">{label}</Text>
             <Small muted numberOfLines={1}>
               {eaten
-                ? `${kcal != null ? `${n0(kcal)} kcal` : 'Logged'}${log.source === 'plan' ? ' · as planned' : ''}`
+                ? log.source === 'plan'
+                  ? t('mealAsPlanned', lang, { text: loggedText })
+                  : loggedText
                 : skipped
-                  ? 'Skipped'
+                  ? t('mealSkipped', lang)
                   : planned
-                    ? `Planned: ${planned.name}`
-                    : 'Not logged yet'}
+                    ? t('mealPlannedName', lang, { name: planned.name })
+                    : t('mealNotLogged', lang)}
             </Small>
           </View>
           {busy ? (
@@ -717,7 +735,7 @@ function MealRow({
                   </Small>
                   {CHECK_NOTE[it.check] ? (
                     <Small muted style={{ fontSize: 11 }}>
-                      {CHECK_NOTE[it.check]}
+                      {t(CHECK_NOTE[it.check], lang)}
                     </Small>
                   ) : null}
                 </View>
@@ -731,7 +749,7 @@ function MealRow({
                     onPress={() => onAdjust(log, { removeItem: k })}
                     disabled={busy}
                     haptics="select"
-                    accessibilityLabel={`Remove ${it.name}`}
+                    accessibilityLabel={t('mealRemoveItem', lang, { name: it.name })}
                     style={styles.removeItem}
                   >
                     <X size={15} color={colors.ink3} />
@@ -745,13 +763,21 @@ function MealRow({
             {log.totals ? (
               <View style={styles.totals}>
                 <Small muted style={styles.tab}>
-                  Carbs {Math.round(log.totals.carbs)} g · Fat {Math.round(log.totals.fat)} g ·
-                  Protein {Math.round(log.totals.protein)} g
+                  {t('mealMacroLine', lang, {
+                    carbs: Math.round(log.totals.carbs),
+                    fat: Math.round(log.totals.fat),
+                    protein: Math.round(log.totals.protein),
+                  })}
                 </Small>
                 {log.source === 'photo' ? (
                   <Small muted style={{ marginTop: 3 }}>
-                    Likely {n0(log.totals.kcalLow)}–{n0(log.totals.kcalHigh)} kcal ·{' '}
-                    {log.confidence || 'low'} confidence
+                    {t('mealLikelyRange', lang, {
+                      low: n0(log.totals.kcalLow),
+                      high: n0(log.totals.kcalHigh),
+                      conf: CONFIDENCE.includes(confidence)
+                        ? t(`mealConf_${confidence}`, lang)
+                        : confidence,
+                    })}
                   </Small>
                 ) : null}
                 {log.note ? (
@@ -762,22 +788,22 @@ function MealRow({
               </View>
             ) : null}
 
-            <Label style={{ marginTop: 14 }}>Was the portion right?</Label>
+            <Label style={{ marginTop: 14 }}>{t('mealPortionRight', lang)}</Label>
             <View style={styles.chips}>
-              <Chip label="Smaller" onPress={() => onAdjust(log, { scale: 0.75 })} />
-              <Chip label="Bigger" onPress={() => onAdjust(log, { scale: 1.25 })} />
+              <Chip label={t('mealSmaller', lang)} onPress={() => onAdjust(log, { scale: 0.75 })} />
+              <Chip label={t('mealBigger', lang)} onPress={() => onAdjust(log, { scale: 1.25 })} />
             </View>
             {/* Asked of a PHOTO only. A photo cannot see the oil a dish was cooked in, which is the
                 biggest thing it gets wrong. A food picked from the list already carries a typical
                 recipe's oil in its number — asking again would count it twice. */}
             {log.source === 'photo' ? (
               <>
-                <Label style={{ marginTop: 14 }}>How much oil or ghee went in?</Label>
+                <Label style={{ marginTop: 14 }}>{t('mealOilQuestion', lang)}</Label>
                 <View style={styles.chips}>
                   {OIL.map(([key, text]) => (
                     <Chip
                       key={key}
-                      label={text}
+                      label={t(text, lang)}
                       selected={oilLevel === key}
                       onPress={() => onAdjust(log, { oil: key })}
                     />
@@ -794,7 +820,7 @@ function MealRow({
                 style={styles.linkBtn}
               >
                 <Small color={colors.leafDeep} style={{ fontFamily: fonts.bodyMedium }}>
-                  Add more
+                  {t('mealAddMore', lang)}
                 </Small>
               </Pressy>
               <Pressy
@@ -804,19 +830,19 @@ function MealRow({
                 style={styles.linkBtn}
               >
                 <Small color={colors.leafDeep} style={{ fontFamily: fonts.bodyMedium }}>
-                  {log.source === 'photo' ? 'Retake photo' : 'Use a photo instead'}
+                  {log.source === 'photo' ? t('mealRetakePhoto', lang) : t('mealUsePhoto', lang)}
                 </Small>
               </Pressy>
               <Pressy
                 onPress={() => onDelete(log)}
                 haptics="select"
                 accessibilityRole="button"
-                accessibilityLabel={`Delete ${label.toLowerCase()} and its photo`}
+                accessibilityLabel={t('mealDeleteA11y', lang, { slot: label.toLowerCase() })}
                 style={[styles.linkBtn, styles.deleteBtn]}
               >
                 <Trash2 size={15} color={colors.tomato} />
                 <Small color={colors.tomato} style={{ fontFamily: fonts.bodyMedium }}>
-                  Delete
+                  {t('mealDelete', lang)}
                 </Small>
               </Pressy>
             </View>
@@ -832,17 +858,17 @@ function MealRow({
               style={styles.linkBtn}
             >
               <Small color={colors.leafDeep} style={{ fontFamily: fonts.bodyMedium }}>
-                {skipped ? 'Actually, I ate' : 'Add a photo to check the calories'}
+                {skipped ? t('mealActuallyAte', lang) : t('mealAddPhotoCheck', lang)}
               </Small>
             </Pressy>
             <Pressy
               onPress={() => onDelete(log)}
               haptics="select"
               accessibilityRole="button"
-              accessibilityLabel={`Clear ${label.toLowerCase()}`}
+              accessibilityLabel={t('mealClearA11y', lang, { slot: label.toLowerCase() })}
               style={[styles.linkBtn, { marginLeft: 'auto' }]}
             >
-              <Small muted>Clear</Small>
+              <Small muted>{t('mealClear', lang)}</Small>
             </Pressy>
           </View>
         ) : null}

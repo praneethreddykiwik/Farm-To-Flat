@@ -46,7 +46,7 @@ export function RateOrder({ orderId, stamp }) {
       dispatch(showToast({ title: t('ratingThanks', lang), tone: 'success' }));
     } catch (e) {
       haptic.error();
-      dispatch(showToast({ title: e?.message || 'Could not save your rating', tone: 'error' }));
+      dispatch(showToast({ title: e?.message || t('buyRatingSaveFail', lang), tone: 'error' }));
     }
   };
 
@@ -138,11 +138,12 @@ export function RateOrder({ orderId, stamp }) {
 
 /** @param {{ value: number, size?: number, onPick?: ((n: number) => void) | null }} props */
 function Stars({ value, size = 30, onPick = null }) {
+  const lang = useSelector(selectLanguage);
   return (
     <View
       style={styles.stars}
       accessibilityRole={onPick ? 'adjustable' : undefined}
-      accessibilityLabel={`${value} of 5 stars`}
+      accessibilityLabel={t('buyStarsOf5', lang, { n: value })}
     >
       {[1, 2, 3, 4, 5].map((n) => {
         const icon = (
@@ -157,7 +158,7 @@ function Stars({ value, size = 30, onPick = null }) {
             key={n}
             onPress={() => onPick(n)}
             haptics="select"
-            accessibilityLabel={`${n} star${n > 1 ? 's' : ''}`}
+            accessibilityLabel={t(n > 1 ? 'buyStarMany' : 'buyStarOne', lang, { n })}
           >
             <Animated.View entering={ZoomIn.delay(n * 40)}>{icon}</Animated.View>
           </Pressy>

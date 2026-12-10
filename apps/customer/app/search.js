@@ -13,7 +13,8 @@ import { ProductCard } from '../src/components/ProductCard';
 import { CartBar } from '../src/components/CartBar';
 import { DietToggle } from '../src/components/DietToggle';
 import { useGetCatalogQuery, useLazySearchCatalogQuery } from '../src/api/api';
-import { filterByDiet, selectDietPref } from '../src/features/ui/uiSlice';
+import { filterByDiet, selectDietPref, selectLanguage } from '../src/features/ui/uiSlice';
+import { t } from '../src/lib/i18n';
 import { colors } from '../src/theme';
 
 const GUTTER = 20;
@@ -32,6 +33,7 @@ const SUGGESTIONS = [
 
 export default function Search() {
   const insets = useSafeAreaInsets();
+  const lang = useSelector(selectLanguage);
   // Voice ("search for mushrooms") opens this screen with the words already in the box.
   // The home screen's mic opens this screen with `listen=1`: it starts listening straight away.
   const { q: spoken, listen } = useLocalSearchParams();
@@ -46,8 +48,8 @@ export default function Search() {
   useEffect(() => {
     const term = q.trim();
     if (term.length < 2) return undefined;
-    const t = setTimeout(() => trigger(term), 220);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => trigger(term), 220);
+    return () => clearTimeout(timer);
   }, [q, trigger]);
 
   const active = q.trim().length >= 2;
@@ -64,9 +66,9 @@ export default function Search() {
     <View style={styles.root}>
       <Ambient />
       <View style={{ paddingTop: insets.top + 12, paddingHorizontal: GUTTER }}>
-        <Display>Find anything</Display>
+        <Display>{t('shopFindAnything', lang)}</Display>
         <Small muted style={{ marginTop: 4 }}>
-          English, Telugu or Hindi names all work. Spelling doesn’t have to be perfect.
+          {t('shopSearchSub', lang)}
         </Small>
         <SearchBar
           value={q}
@@ -90,13 +92,13 @@ export default function Search() {
           showsVerticalScrollIndicator={false}
         >
           <Animated.View entering={FadeIn.duration(240)}>
-            <Label>Try</Label>
+            <Label>{t('shopTry', lang)}</Label>
             <View style={styles.chips}>
               {SUGGESTIONS.map((s) => (
                 <Chip key={s} label={s} onPress={() => setQ(s)} />
               ))}
             </View>
-            <Label style={{ marginTop: 24 }}>Popular this week</Label>
+            <Label style={{ marginTop: 24 }}>{t('shopPopular', lang)}</Label>
             <View style={styles.grid}>
               {popular.map((p, i) => (
                 <ProductCard key={p.id} product={p} index={i} width={CARD_W} />
@@ -106,13 +108,13 @@ export default function Search() {
         </ScrollView>
       ) : result.isFetching && !result.data ? (
         <Small muted center style={{ marginTop: 40 }}>
-          Searching…
+          {t('shopSearching', lang)}
         </Small>
       ) : products.length === 0 ? (
         <EmptyState
           icon={<SearchX size={28} color={colors.ink2} />}
-          title={`Nothing for “${q.trim()}”`}
-          message="Try another name — kakarakaya, karela and bitter gourd all find the same thing."
+          title={t('shopNothingFor', lang, { q: q.trim() })}
+          message={t('shopNothingForBody', lang)}
         />
       ) : (
         <FlashList
@@ -136,7 +138,9 @@ export default function Search() {
               style={{ paddingHorizontal: GAP / 2, paddingBottom: 10 }}
             >
               <Small muted>
-                {products.length} {products.length === 1 ? 'match' : 'matches'}
+                {t(products.length === 1 ? 'shopMatchOne' : 'shopMatchMany', lang, {
+                  n: products.length,
+                })}
               </Small>
             </Animated.View>
           }
@@ -146,9 +150,9 @@ export default function Search() {
       <LensResult
         result={lens}
         onClose={() => setLens(null)}
-        onSearch={(t) => {
+        onSearch={(term) => {
           setLens(null);
-          setQ(t);
+          setQ(term);
         }}
       />
     </View>

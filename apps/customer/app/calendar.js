@@ -24,6 +24,8 @@ import { NutritionBars } from '../src/components/NutritionBars';
 import { ConfirmBanner } from '../src/components/ConfirmBanner';
 import { ScoreBar } from '../src/components/ScoreBar';
 import { useGetCatalogQuery, useMealRangeQuery } from '../src/api/api';
+import { selectLanguage } from '../src/features/ui/uiSlice';
+import { t } from '../src/lib/i18n';
 import { selectPlannerAllowed } from '../src/features/role/roleSlice';
 import { dayToggled, planUnscheduled, selectScheduled } from '../src/features/plan/planSlice';
 import { cancelReminders } from '../src/lib/reminders';
@@ -40,15 +42,24 @@ import {
 import { colors, fonts, radius } from '../src/theme';
 
 const VIEWS = [
-  ['day', 'Day'],
-  ['week', 'Week'],
-  ['month', 'Month'],
+  ['day', 'buyCalDay'],
+  ['week', 'buyCalWeek'],
+  ['month', 'buyCalMonth'],
 ];
+
+/** "Today" / "Tomorrow" in the reader's language; any other day keeps the label lib/dates gives. */
+const dayLabel = (iso, lang) => {
+  const label = relativeDayLabel(iso);
+  if (label === 'Today') return t('buyToday', lang);
+  if (label === 'Tomorrow') return t('buyTomorrow', lang);
+  return label;
+};
 
 export default function Calendar() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const dispatch = useDispatch();
+  const lang = useSelector(selectLanguage);
   const scheduled = useSelector(selectScheduled);
   const catalog = useGetCatalogQuery();
   const productsById = useMemo(
@@ -180,24 +191,24 @@ export default function Calendar() {
           <Pressy
             onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)/plan'))}
             haptics="select"
-            accessibilityLabel="Back"
+            accessibilityLabel={t('back', lang)}
           >
             <Glass radius={radius.pill} innerStyle={styles.iconBtn}>
               <ArrowLeft size={20} color={colors.ink} />
             </Glass>
           </Pressy>
-          <Display>Meal calendar</Display>
+          <Display>{t('buyCalTitle', lang)}</Display>
         </View>
 
         <ConfirmBanner style={{ marginTop: 16 }} />
 
         <View style={[styles.chips, { marginTop: 16 }]}>
           {VIEWS.map(([k, l]) => (
-            <Chip key={k} label={l} selected={view === k} onPress={() => setView(k)} />
+            <Chip key={k} label={t(l, lang)} selected={view === k} onPress={() => setView(k)} />
           ))}
           <View style={{ flex: 1 }} />
           <Pressy onPress={() => setSelected(todayISO())} haptics="select">
-            <Small color={colors.leafDeep}>Today</Small>
+            <Small color={colors.leafDeep}>{t('buyToday', lang)}</Small>
           </Pressy>
         </View>
 
@@ -208,7 +219,9 @@ export default function Calendar() {
                 onPress={() => setSelected(addDaysISO(selected, view === 'month' ? -30 : -7))}
                 haptics="select"
                 style={styles.nav}
-                accessibilityLabel={view === 'month' ? 'Previous month' : 'Previous week'}
+                accessibilityLabel={
+                  view === 'month' ? t('buyCalPrevMonth', lang) : t('buyCalPrevWeek', lang)
+                }
               >
                 <Text variant="bodyMedium">‹</Text>
               </Pressy>
@@ -219,7 +232,9 @@ export default function Calendar() {
                 onPress={() => setSelected(addDaysISO(selected, view === 'month' ? 30 : 7))}
                 haptics="select"
                 style={styles.nav}
-                accessibilityLabel={view === 'month' ? 'Next month' : 'Next week'}
+                accessibilityLabel={
+                  view === 'month' ? t('buyCalNextMonth', lang) : t('buyCalNextWeek', lang)
+                }
               >
                 <Text variant="bodyMedium">›</Text>
               </Pressy>
@@ -253,14 +268,14 @@ export default function Calendar() {
 
         <View style={styles.dayHead}>
           <View style={{ flex: 1, marginRight: 12 }}>
-            <Label>{relativeDayLabel(selected)}</Label>
+            <Label>{dayLabel(selected, lang)}</Label>
             <Text style={styles.dayTitle} numberOfLines={1}>
               {formatDateShort(selected)}
             </Text>
           </View>
           {dayMeals.length ? (
             <Mono color={colors.leafDeep} style={{ fontSize: 12, flexShrink: 0 }} numberOfLines={1}>
-              {dayTotals.kcal} kcal · {dayTotals.protein} g protein
+              {t('buyCalKcalProtein', lang, { kcal: dayTotals.kcal, protein: dayTotals.protein })}
             </Mono>
           ) : null}
         </View>
@@ -270,23 +285,31 @@ export default function Calendar() {
             onPress={() => router.push({ pathname: '/meal-checkin', params: { date: selected } })}
             haptics="select"
             accessibilityRole="button"
-            accessibilityLabel="Open this day in the calorie tracker"
+            accessibilityLabel={t('buyCalOpenTracker', lang)}
             style={{ marginBottom: 10 }}
           >
             <Glass radius={radius.lg} innerStyle={styles.eaten}>
               <View style={{ flex: 1, gap: 2 }}>
-                <Small muted>Eaten, from the calorie tracker</Small>
+                <Small muted>{t('buyCalEatenFrom', lang)}</Small>
                 <Text variant="bodyMedium">
                   {eatenDay?.mealsLogged
-                    ? `${eatenDay.eaten.kcal} kcal${dayMeals.length ? ` of ${dayTotals.kcal} planned` : ''}`
-                    : 'Nothing logged for this day'}
+                    ? dayMeals.length
+                      ? t('buyCalEatenOfPlanned', lang, {
+                          kcal: eatenDay.eaten.kcal,
+                          planned: dayTotals.kcal,
+                        })
+                      : t('buyCalEaten', lang, { kcal: eatenDay.eaten.kcal })
+                    : t('buyCalNothingLogged', lang)}
                 </Text>
                 {eatenDay?.photo?.meals ? (
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
                     <Camera size={13} color={colors.amber} />
                     <Small muted>
-                      Photos read {eatenDay.photo.kcal} kcal (likely {eatenDay.photo.kcalLow}–
-                      {eatenDay.photo.kcalHigh})
+                      {t('buyCalPhotosRead', lang, {
+                        kcal: eatenDay.photo.kcal,
+                        low: eatenDay.photo.kcalLow,
+                        high: eatenDay.photo.kcalHigh,
+                      })}
                     </Small>
                   </View>
                 ) : null}
@@ -298,9 +321,12 @@ export default function Calendar() {
 
         {dayMeals.length === 0 ? (
           <EmptyState
-            title="Nothing planned"
-            message="Build a plan on the Planner tab and add it here. Each day shows its meals, steps and what to order."
-            action={{ title: 'Build a plan', onPress: () => router.replace('/(tabs)/plan') }}
+            title={t('buyCalNothingPlanned', lang)}
+            message={t('buyCalNothingPlannedBody', lang)}
+            action={{
+              title: t('buyCalBuildPlan', lang),
+              onPress: () => router.replace('/(tabs)/plan'),
+            }}
           />
         ) : (
           <Animated.View entering={FadeIn.duration(240)} style={{ gap: 10 }}>
@@ -318,7 +344,7 @@ export default function Calendar() {
                 compact
               />
             ))}
-            <Label style={{ marginTop: 12, marginBottom: 6 }}>Order for this day</Label>
+            <Label style={{ marginTop: 12, marginBottom: 6 }}>{t('buyCalOrderForDay', lang)}</Label>
             <PlanShoppingList
               shopping={dayShopping}
               productsById={productsById}
@@ -329,8 +355,8 @@ export default function Calendar() {
                 <Button
                   title={
                     activePlan.ordered?.includes(selected)
-                      ? 'Ordered · view or reorder'
-                      : 'Confirm and order for this day'
+                      ? t('buyCalOrderedView', lang)
+                      : t('buyCalConfirmOrderDay', lang)
                   }
                   variant={activePlan.ordered?.includes(selected) ? 'glass' : 'accent'}
                   onPress={() =>
@@ -343,7 +369,7 @@ export default function Calendar() {
             {activePlan ? (
               <View style={{ marginTop: 0 }}>
                 <Button
-                  title={doneToday ? 'Marked as done · undo' : 'I followed this day'}
+                  title={doneToday ? t('buyCalMarkedDone', lang) : t('buyCalFollowed', lang)}
                   variant={doneToday ? 'glass' : 'primary'}
                   onPress={() => dispatch(dayToggled({ id: activePlan.id, date: selected }))}
                 />
@@ -354,7 +380,7 @@ export default function Calendar() {
 
         {scheduled.length ? (
           <View style={{ marginTop: 28 }}>
-            <Label style={{ marginBottom: 8 }}>Your plans</Label>
+            <Label style={{ marginBottom: 8 }}>{t('buyCalYourPlans', lang)}</Label>
             {scheduled.map((p, i) => (
               <Animated.View
                 key={p.id}
@@ -365,16 +391,25 @@ export default function Calendar() {
                   <View style={{ flex: 1, gap: 10 }}>
                     <ScoreBar
                       percent={(progressOf(p).done / progressOf(p).total) * 100}
-                      label={`${progressOf(p).done} of ${progressOf(p).total} days done`}
+                      label={t('buyCalDaysDone', lang, {
+                        done: progressOf(p).done,
+                        total: progressOf(p).total,
+                      })}
                       color={colors.leaf}
                     />
                     <Text variant="bodyMedium">{p.title}</Text>
                     <Small muted>
-                      {formatDateShort(p.startDate)} →{' '}
-                      {formatDateShort(p.days[p.days.length - 1].date)} · {p.days.length} day
-                      {p.days.length > 1 ? 's' : ''}
+                      {t(p.days.length > 1 ? 'buyCalRangeMany' : 'buyCalRangeOne', lang, {
+                        from: formatDateShort(p.startDate),
+                        to: formatDateShort(p.days[p.days.length - 1].date),
+                        n: p.days.length,
+                      })}
                       {p.reminderIds?.length
-                        ? ` · ${p.reminderIds.length} reminder${p.reminderIds.length > 1 ? 's' : ''}`
+                        ? ` · ${t(
+                            p.reminderIds.length > 1 ? 'buyCalReminderMany' : 'buyCalReminderOne',
+                            lang,
+                            { n: p.reminderIds.length },
+                          )}`
                         : ''}
                     </Small>
                   </View>
@@ -382,7 +417,7 @@ export default function Calendar() {
                   <Pressy
                     onPress={() => remove(p)}
                     haptics="select"
-                    accessibilityLabel="Remove plan"
+                    accessibilityLabel={t('buyCalRemovePlan', lang)}
                     style={{ padding: 6 }}
                   >
                     <Trash2 size={18} color={colors.ink3} />

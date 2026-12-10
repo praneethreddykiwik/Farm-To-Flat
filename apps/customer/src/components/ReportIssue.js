@@ -4,13 +4,17 @@ import { Camera, ImagePlus, X } from 'lucide-react-native';
 import { Button, Glass, Input, Label, Pressy, Small, Text } from '../ui';
 import { colors, radius } from '../theme';
 import { canTakePhotos, pickPhoto } from '../lib/photoPicker';
+import { useSelector } from 'react-redux';
+import { selectLanguage } from '../features/ui/uiSlice';
+import { t } from '../lib/i18n';
 
+// Label KEYS, translated when the chips are drawn. `key` is what the server is sent.
 const REASONS = [
-  { key: 'QUALITY', label: 'Not fresh' },
-  { key: 'DAMAGED', label: 'Damaged' },
-  { key: 'MISSING', label: 'Missing item' },
-  { key: 'WRONG_ITEM', label: 'Wrong item' },
-  { key: 'OTHER', label: 'Something else' },
+  { key: 'QUALITY', label: 'buyReasonQuality' },
+  { key: 'DAMAGED', label: 'buyReasonDamaged' },
+  { key: 'MISSING', label: 'buyReasonMissing' },
+  { key: 'WRONG_ITEM', label: 'buyReasonWrong' },
+  { key: 'OTHER', label: 'ticketCat_OTHER' },
 ];
 
 /**
@@ -24,6 +28,7 @@ const REASONS = [
  * @param {{ onSubmit: (body: any) => Promise<void>, busy?: boolean, photoRequired?: boolean, windowHours?: number }} props
  */
 export function ReportIssue({ onSubmit, busy = false, photoRequired = false, windowHours = 0 }) {
+  const lang = useSelector(selectLanguage);
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('QUALITY');
   const [note, setNote] = useState('');
@@ -33,14 +38,14 @@ export function ReportIssue({ onSubmit, busy = false, photoRequired = false, win
   async function add(source) {
     setError(null);
     if (!canTakePhotos()) {
-      setError('Update the app from the link you were sent to send photos.');
+      setError(t('buyUpdateAppForPhotos', lang));
       return;
     }
     try {
       const p = await pickPhoto(source);
       if (p) setPhotos((cur) => [...cur, p].slice(0, 5));
     } catch (e) {
-      setError(e?.message || 'Could not open the camera.');
+      setError(e?.message || t('buyCameraFail', lang));
     }
   }
 
@@ -50,11 +55,11 @@ export function ReportIssue({ onSubmit, busy = false, photoRequired = false, win
         <Glass radius={radius.lg} innerStyle={styles.prompt}>
           <Camera size={18} color={colors.leafDeep} />
           <View style={{ flex: 1 }}>
-            <Text variant="bodyMedium">Something not right?</Text>
+            <Text variant="bodyMedium">{t('buySomethingNotRight', lang)}</Text>
             <Small muted style={{ marginTop: 2 }}>
               {windowHours
-                ? `Send us a photo within ${windowHours} hours of delivery — we replace it or refund it.`
-                : 'Send us a photo — we replace it or refund it.'}
+                ? t('buySendPhotoWithin', lang, { n: windowHours })
+                : t('buySendPhotoPromise', lang)}
             </Small>
           </View>
         </Glass>
@@ -67,7 +72,7 @@ export function ReportIssue({ onSubmit, busy = false, photoRequired = false, win
 
   return (
     <View style={{ marginTop: 24 }}>
-      <Label style={{ marginBottom: 8 }}>What went wrong?</Label>
+      <Label style={{ marginBottom: 8 }}>{t('buyWhatWentWrong', lang)}</Label>
       <Glass radius={radius.lg} innerStyle={{ padding: 16 }}>
         <View style={styles.reasons}>
           {REASONS.map((r) => {
@@ -81,7 +86,9 @@ export function ReportIssue({ onSubmit, busy = false, photoRequired = false, win
                 accessibilityState={{ selected: on }}
               >
                 <View style={[styles.chip, on && styles.chipOn]}>
-                  <Small style={{ color: on ? colors.inkOnDark : colors.ink }}>{r.label}</Small>
+                  <Small style={{ color: on ? colors.inkOnDark : colors.ink }}>
+                    {t(r.label, lang)}
+                  </Small>
                 </View>
               </Pressy>
             );
@@ -95,7 +102,7 @@ export function ReportIssue({ onSubmit, busy = false, photoRequired = false, win
               <Pressy
                 onPress={() => setPhotos((cur) => cur.filter((_, n) => n !== i))}
                 haptics="select"
-                accessibilityLabel="Remove this photo"
+                accessibilityLabel={t('buyRemovePhoto', lang)}
                 // A 20pt circle is below the 44pt minimum touch target; the slop makes it hittable
                 // without making the badge itself bigger.
                 hitSlop={12}
@@ -110,24 +117,24 @@ export function ReportIssue({ onSubmit, busy = false, photoRequired = false, win
               <Pressy
                 onPress={() => add('camera')}
                 haptics="select"
-                accessibilityLabel="Take a photo"
+                accessibilityLabel={t('buyTakePhoto', lang)}
               >
                 <View style={styles.addTile}>
                   <Camera size={20} color={colors.leafDeep} />
                   <Small muted style={{ marginTop: 3, fontSize: 11 }}>
-                    Camera
+                    {t('buyCamera', lang)}
                   </Small>
                 </View>
               </Pressy>
               <Pressy
                 onPress={() => add('library')}
                 haptics="select"
-                accessibilityLabel="Choose a photo"
+                accessibilityLabel={t('buyChoosePhoto', lang)}
               >
                 <View style={styles.addTile}>
                   <ImagePlus size={20} color={colors.leafDeep} />
                   <Small muted style={{ marginTop: 3, fontSize: 11 }}>
-                    Gallery
+                    {t('buyGallery', lang)}
                   </Small>
                 </View>
               </Pressy>
@@ -138,8 +145,8 @@ export function ReportIssue({ onSubmit, busy = false, photoRequired = false, win
         <View style={{ marginTop: 12 }}>
           <Input
             value={note}
-            onChangeText={(t) => setNote(t.slice(0, 500))}
-            placeholder="Tell us what happened (optional)"
+            onChangeText={(v) => setNote(v.slice(0, 500))}
+            placeholder={t('buyTellWhatHappened', lang)}
             multiline
             maxLength={500}
             autoCapitalize="sentences"
@@ -150,12 +157,12 @@ export function ReportIssue({ onSubmit, busy = false, photoRequired = false, win
           <Small style={{ color: colors.tomato, marginTop: 10 }}>{error}</Small>
         ) : (
           <Small muted style={{ marginTop: 10 }}>
-            A photo settles it fastest — we can see exactly what you got.
+            {t('buyPhotoSettles', lang)}
           </Small>
         )}
 
         <Button
-          title={busy ? 'Sending…' : 'Send to the team'}
+          title={busy ? t('buySending', lang) : t('buySendToTeam', lang)}
           onPress={async () => {
             setError(null);
             try {
@@ -168,7 +175,7 @@ export function ReportIssue({ onSubmit, busy = false, photoRequired = false, win
               setPhotos([]);
               setNote('');
             } catch (e) {
-              setError(e?.message || 'Could not send that. Try again.');
+              setError(e?.message || t('buySendFail', lang));
             }
           }}
           disabled={!canSend || busy}
@@ -177,7 +184,7 @@ export function ReportIssue({ onSubmit, busy = false, photoRequired = false, win
         />
         <Pressy onPress={() => setOpen(false)} haptics="select" style={{ paddingVertical: 10 }}>
           <Small muted center>
-            Not now
+            {t('plannerNudgeLater', lang)}
           </Small>
         </Pressy>
       </Glass>

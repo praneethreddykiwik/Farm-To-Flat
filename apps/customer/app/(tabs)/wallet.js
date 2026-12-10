@@ -2,7 +2,7 @@ import React, { useRef, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useDispatch } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { Plus, Wallet as WalletIcon } from 'lucide-react-native';
 import {
@@ -27,7 +27,8 @@ import {
   useGetWalletQuery,
   useVerifyPaymentMutation,
 } from '../../src/api/api';
-import { showToast } from '../../src/features/ui/uiSlice';
+import { selectLanguage, showToast } from '../../src/features/ui/uiSlice';
+import { t } from '../../src/lib/i18n';
 import { colors, fonts, radius } from '../../src/theme';
 import { formatPaise } from '../../src/lib/money';
 import { classifyGatewayError, openRazorpay, paymentPathFor } from '../../src/lib/razorpay';
@@ -36,6 +37,7 @@ import { haptic } from '../../src/lib/haptics';
 import { notifyLocal } from '../../src/lib/notifications';
 
 export default function Wallet() {
+  const lang = useSelector(selectLanguage);
   const insets = useSafeAreaInsets();
   const dispatch = useDispatch();
   const { data, isLoading, isFetching, isError, refetch } = useGetWalletQuery();
@@ -73,26 +75,28 @@ export default function Wallet() {
         const balance = known ? formatPaise(res.walletBalancePaise) : '';
         dispatch(
           showToast({
-            title: 'Wallet topped up',
-            message: known ? `Balance ${balance}` : 'Your money has been added.',
+            title: t('walToppedUp', lang),
+            message: known
+              ? t('walBalanceIs', lang, { amount: balance })
+              : t('walMoneyAdded', lang),
             tone: 'success',
           }),
         );
         notifyLocal(
-          'Wallet credited',
-          known ? `Your balance is now ${balance}.` : 'Your top-up has been added to your wallet.',
+          t('walCredited', lang),
+          known ? t('walCreditedBody', lang, { amount: balance }) : t('walTopupAdded', lang),
         );
       } else {
         dispatch(
           showToast({
-            title: 'Payment not completed',
-            message: 'Nothing was charged.',
+            title: t('walNotCompleted', lang),
+            message: t('walNothingCharged', lang),
             tone: 'error',
           }),
         );
       }
     } catch (e) {
-      dispatch(showToast({ title: e?.message || 'Could not confirm payment', tone: 'error' }));
+      dispatch(showToast({ title: e?.message || t('walConfirmFail', lang), tone: 'error' }));
     } finally {
       setIntent(null);
       simSheet.current?.dismiss();
@@ -148,14 +152,14 @@ export default function Wallet() {
         setIntent(null);
         dispatch(
           showToast({
-            title: 'Couldn’t start the payment',
-            message: 'Nothing was charged. Please try again shortly.',
+            title: t('walStartFail', lang),
+            message: t('walTryAgain', lang),
             tone: 'error',
           }),
         );
       }
     } catch (e) {
-      dispatch(showToast({ title: e?.message || 'Could not start top-up', tone: 'error' }));
+      dispatch(showToast({ title: e?.message || t('walTopupFail', lang), tone: 'error' }));
     }
   };
 
@@ -177,9 +181,9 @@ export default function Wallet() {
           />
         }
       >
-        <Display>Wallet</Display>
+        <Display>{t('wallet', lang)}</Display>
         <Small muted style={{ marginTop: 4, marginBottom: 20 }}>
-          Prepaid, never expires, spends only here.
+          {t('walSub', lang)}
         </Small>
 
         <Animated.View entering={FadeInDown.duration(420).springify().damping(18)}>
@@ -193,7 +197,7 @@ export default function Wallet() {
             <View style={styles.orb} />
             <View style={{ padding: 22 }}>
               <View style={styles.cardTop}>
-                <Label style={{ color: 'rgba(243,245,239,0.6)' }}>Balance</Label>
+                <Label style={{ color: 'rgba(243,245,239,0.6)' }}>{t('walBalance', lang)}</Label>
                 <WalletIcon size={20} color={colors.sprout} />
               </View>
               {isLoading ? (
@@ -216,11 +220,11 @@ export default function Wallet() {
                 />
               )}
               <Small color="rgba(243,245,239,0.65)" style={{ marginTop: 8 }}>
-                Applied automatically at checkout. Any remainder goes to Razorpay.
+                {t('walAuto', lang)}
               </Small>
               <View style={{ marginTop: 18 }}>
                 <Button
-                  title="Add money"
+                  title={t('walAddMoney', lang)}
                   variant="accent"
                   // Not until the wallet has loaded: the amounts on offer come with it.
                   disabled={!data}
@@ -237,7 +241,9 @@ export default function Wallet() {
         {/* The count says this is the whole history, not just the latest movement — a single
             top-up row under the balance was read as "it only shows the last amount". */}
         <Label style={{ marginTop: 28, marginBottom: 6 }}>
-          {statementHeading(data?.ledger?.length)}
+          {lang === 'en'
+            ? statementHeading(data?.ledger?.length)
+            : `${t('walStatement', lang)}${data?.ledger?.length ? ` · ${data.ledger.length}` : ''}`}
         </Label>
         {isLoading ? (
           <View style={{ gap: 10 }}>
@@ -251,10 +257,7 @@ export default function Wallet() {
             action={{ title: 'Try again', onPress: refetch }}
           />
         ) : (data?.ledger || []).length === 0 ? (
-          <EmptyState
-            title="No movements yet"
-            message="Top-ups, order debits and refunds all show up here, every paisa accounted for."
-          />
+          <EmptyState title={t('walEmptyTitle', lang)} message={t('walEmptyBody', lang)} />
         ) : (
           <Glass radius={radius.lg} innerStyle={{ paddingHorizontal: 16 }}>
             {data.ledger.map((e) => (
@@ -264,11 +267,7 @@ export default function Wallet() {
         )}
       </ScrollView>
 
-      <Sheet
-        ref={topupSheet}
-        title="Add money"
-        subtitle="Choose an amount. UPI, cards and net banking via Razorpay."
-      >
+      <Sheet ref={topupSheet} title={t('walAddMoney', lang)} subtitle={t('walSheetSub', lang)}>
         <View style={styles.denoms}>
           {denominations.map((d) => {
             const active = amount === d;
@@ -296,12 +295,12 @@ export default function Wallet() {
                   </Text>
                   <Small color={active ? 'rgba(243,245,239,0.7)' : colors.ink3}>
                     {Number(d) >= 500000
-                      ? 'two months or more'
+                      ? t('walTwoMonths', lang)
                       : Number(d) >= 200000
-                        ? 'about a month'
+                        ? t('walMonth', lang)
                         : Number(d) >= 100000
-                          ? 'two weeks'
-                          : 'one basket'}
+                          ? t('walTwoWeeks', lang)
+                          : t('walOneBasket', lang)}
                   </Small>
                 </Glass>
               </Pressy>
@@ -309,14 +308,14 @@ export default function Wallet() {
           })}
         </View>
         <Button
-          title={amount ? `Add ${formatPaise(amount)}` : 'Choose an amount'}
+          title={amount ? t('walAdd', lang, { amount: formatPaise(amount) }) : t('walChoose', lang)}
           onPress={startTopup}
           disabled={!amount}
           loading={creating}
           style={{ marginTop: 18 }}
         />
         <Small muted center style={{ marginTop: 10 }}>
-          Balance is credited only once Razorpay confirms the payment.
+          {t('buyWalletCreditNote', lang)}
         </Small>
       </Sheet>
 

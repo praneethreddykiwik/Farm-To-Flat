@@ -1,9 +1,12 @@
 import React, { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
+import { useSelector } from 'react-redux';
 import { Camera, ChevronLeft, ChevronRight } from 'lucide-react-native';
 import { Chip, Glass, Mono, Pressy, Small, Text } from '../ui';
 import { addDaysISO, dayNumber, todayISO, weekdayOf } from '../lib/dates';
 import { colors, fonts, radius } from '../theme';
+import { selectLanguage } from '../features/ui/uiSlice';
+import { t } from '../lib/i18n';
 
 /*
  * The calorie tracker's comparisons (21 Nov 2026):
@@ -18,7 +21,8 @@ import { colors, fonts, radius } from '../theme';
  */
 
 const n0 = (v) => Math.round(Number(v) || 0).toLocaleString('en-IN');
-const LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+/** The weekday's initial in the customer's language (0 = Sunday). */
+const weekdayLetter = (iso, lang) => t(`mealWd${weekdayOf(iso)}`, lang);
 
 /** Monday of the week that holds `iso`. */
 export const mondayOf = (iso) => addDaysISO(iso, -((weekdayOf(iso) + 6) % 7));
@@ -27,6 +31,7 @@ export const mondayOf = (iso) => addDaysISO(iso, -((weekdayOf(iso) + 6) % 7));
  * @param {{ date: string, onSelect: (d: string) => void, days?: any[], plannedOn?: (d: string) => number }} props
  */
 export function WeekStrip({ date, onSelect, days = [], plannedOn }) {
+  const lang = useSelector(selectLanguage);
   const start = mondayOf(date);
   const week = Array.from({ length: 7 }, (_, i) => addDaysISO(start, i));
   const today = todayISO();
@@ -36,7 +41,7 @@ export function WeekStrip({ date, onSelect, days = [], plannedOn }) {
       <Pressy
         onPress={() => onSelect(addDaysISO(date, -7))}
         haptics="select"
-        accessibilityLabel="Previous week"
+        accessibilityLabel={t('mealPrevWeek', lang)}
         style={styles.stripNav}
       >
         <ChevronLeft size={18} color={colors.ink2} />
@@ -53,14 +58,20 @@ export function WeekStrip({ date, onSelect, days = [], plannedOn }) {
             style={{ flex: 1 }}
             accessibilityRole="button"
             accessibilityState={{ selected: active }}
-            accessibilityLabel={`${d}${logged ? ', meals logged' : planned ? ', meals planned' : ''}`}
+            accessibilityLabel={
+              logged
+                ? t('mealDayA11yLogged', lang, { date: d })
+                : planned
+                  ? t('mealDayA11yPlanned', lang, { date: d })
+                  : d
+            }
           >
             <View style={[styles.day, active && styles.dayActive]}>
               <Small
                 style={{ fontSize: 10 }}
                 color={active ? 'rgba(243,245,239,0.7)' : colors.ink3}
               >
-                {LETTERS[weekdayOf(d)]}
+                {weekdayLetter(d, lang)}
               </Small>
               <Text
                 style={[
@@ -89,7 +100,7 @@ export function WeekStrip({ date, onSelect, days = [], plannedOn }) {
       <Pressy
         onPress={() => onSelect(addDaysISO(date, 7))}
         haptics="select"
-        accessibilityLabel="Next week"
+        accessibilityLabel={t('mealNextWeek', lang)}
         style={styles.stripNav}
       >
         <ChevronRight size={18} color={colors.ink2} />
@@ -100,9 +111,9 @@ export function WeekStrip({ date, onSelect, days = [], plannedOn }) {
 
 /**
  * One bar of the comparison. `low`/`high` draw the range band behind the value.
- * @param {{ label: string, hint?: string, value: number|null, max: number, color: string, low?: number, high?: number, empty?: string, icon?: any }} props
+ * @param {{ lang: string, label: string, hint?: string, value: number|null, max: number, color: string, low?: number, high?: number, empty?: string, icon?: any }} props
  */
-function Row({ label, hint, value, max, color, low, high, empty, icon }) {
+function Row({ lang, label, hint, value, max, color, low, high, empty, icon }) {
   /** @param {any} v @returns {any} a percentage width */
   const pct = (v) => `${Math.max(0, Math.min(100, (Number(v) / (max || 1)) * 100))}%`;
   const has = value != null && value > 0;
@@ -143,7 +154,7 @@ function Row({ label, hint, value, max, color, low, high, empty, icon }) {
       ) : null}
       {has && low != null && high != null && high - low >= 40 ? (
         <Small muted style={{ fontSize: 12 }}>
-          likely {n0(low)}–{n0(high)} kcal
+          {t('mealLikelyLower', lang, { low: n0(low), high: n0(high) })}
         </Small>
       ) : null}
     </View>
@@ -163,6 +174,7 @@ export function PlanVsPlate({
   macroTargets,
   future,
 }) {
+  const lang = useSelector(selectLanguage);
   const max =
     Math.max(target || 0, planned || 0, eaten?.kcalHigh || eaten?.kcal || 0, photo?.kcalHigh || 0) *
       1.05 || 1;
@@ -171,49 +183,62 @@ export function PlanVsPlate({
   const vsTarget = target > 0 && eatenKcal > 0 ? Math.round((eatenKcal / target) * 100) : null;
   return (
     <Glass radius={radius.lg} innerStyle={styles.card} style={{ marginTop: 14 }}>
-      <Text variant="bodyMedium">Plan vs plate</Text>
+      <Text variant="bodyMedium">{t('mealPvpTitle', lang)}</Text>
       <Small muted style={{ marginTop: 2 }}>
         {future
-          ? 'This day hasn’t happened yet — here is what the calendar has planned.'
+          ? t('mealPvpFuture', lang)
           : vsPlan != null
-            ? `${vsPlan}% of the plan · ${vsTarget}% of your target so far`
+            ? t('mealPvpBoth', lang, { plan: vsPlan, target: vsTarget })
             : vsTarget != null
-              ? `${vsTarget}% of your target so far`
-              : 'Log a meal to compare it with your plan.'}
+              ? t('mealPvpTarget', lang, { target: vsTarget })
+              : t('mealPvpEmpty', lang)}
       </Small>
       <View style={{ gap: 14, marginTop: 14 }}>
-        <Row label="Daily target" value={target} max={max} color={colors.ink3} />
         <Row
-          label="Planned"
-          hint="your calendar"
+          lang={lang}
+          label={t('mealDailyTarget', lang)}
+          value={target}
+          max={max}
+          color={colors.ink3}
+        />
+        <Row
+          lang={lang}
+          label={t('mealPlanned', lang)}
+          hint={t('mealYourCalendar', lang)}
           value={planned || null}
           max={max}
           color={colors.sproutDeep}
-          empty="Nothing on the calendar for this day."
+          empty={t('mealNothingOnCalendar', lang)}
         />
         {!future ? (
           <Row
-            label="Eaten"
-            hint="everything logged"
+            lang={lang}
+            label={t('mealEaten', lang)}
+            hint={t('mealEverythingLogged', lang)}
             value={eatenKcal || null}
             low={eaten?.kcalLow}
             high={eaten?.kcalHigh}
             max={max}
             color={colors.leaf}
-            empty="Nothing logged yet."
+            empty={t('mealNothingLogged', lang)}
           />
         ) : null}
         {!future ? (
           <Row
-            label="From photos"
-            hint={photo?.meals ? `${photo.meals} meal${photo.meals > 1 ? 's' : ''}` : undefined}
+            lang={lang}
+            label={t('mealFromPhotos', lang)}
+            hint={
+              photo?.meals
+                ? t(photo.meals > 1 ? 'mealCountMany' : 'mealCountOne', lang, { n: photo.meals })
+                : undefined
+            }
             icon={<Camera size={14} color={colors.amber} />}
             value={photo?.kcal || null}
             low={photo?.kcalLow}
             high={photo?.kcalHigh}
             max={max}
             color={colors.amber}
-            empty="No photos yet — snap a plate to see what the camera reads."
+            empty={t('mealNoPhotos', lang)}
           />
         ) : null}
       </View>
@@ -221,20 +246,20 @@ export function PlanVsPlate({
         <View style={styles.macroTable}>
           <View style={styles.macroRow}>
             <Small muted style={{ flex: 1.2 }} />
-            {['Eaten', 'Planned', 'Target'].map((h) => (
+            {['mealEaten', 'mealPlanned', 'mealTarget'].map((h) => (
               <Small key={h} muted style={styles.macroCell}>
-                {h}
+                {t(h, lang)}
               </Small>
             ))}
           </View>
           {[
-            ['Protein', 'protein'],
-            ['Carbs', 'carbs'],
-            ['Fat', 'fat'],
+            ['mealProtein', 'protein'],
+            ['mealCarbs', 'carbs'],
+            ['mealFat', 'fat'],
           ].map(([label, k]) => (
             <View key={k} style={styles.macroRow}>
               <Text variant="small" style={{ flex: 1.2 }}>
-                {label}
+                {t(label, lang)}
               </Text>
               <Mono style={styles.macroCell}>{n0(eaten?.[k])} g</Mono>
               <Mono style={styles.macroCell} color={colors.ink2}>
@@ -257,6 +282,7 @@ export function PlanVsPlate({
  * @param {{ days: any[], date: string, onSelect: (d: string) => void, targets: { kcal: number, protein: number }, plannedOn?: (d: string) => { kcal: number, protein: number }|null }} props
  */
 export function WeekChart({ days, date, onSelect, targets, plannedOn }) {
+  const lang = useSelector(selectLanguage);
   const [metric, setMetric] = useState(/** @type {'kcal'|'protein'} */ ('kcal'));
   const unit = metric === 'kcal' ? 'kcal' : 'g';
   const target = metric === 'kcal' ? targets.kcal : targets.protein;
@@ -280,20 +306,30 @@ export function WeekChart({ days, date, onSelect, targets, plannedOn }) {
     <Glass radius={radius.lg} innerStyle={styles.card} style={{ marginTop: 14 }}>
       <View style={styles.rowHead}>
         <Text variant="bodyMedium" style={{ flex: 1 }}>
-          This week
+          {t('mealThisWeek', lang)}
         </Text>
-        <Chip label="Calories" selected={metric === 'kcal'} onPress={() => setMetric('kcal')} />
+        <Chip
+          label={t('mealCalories', lang)}
+          selected={metric === 'kcal'}
+          onPress={() => setMetric('kcal')}
+        />
         <View style={{ width: 6 }} />
         <Chip
-          label="Protein"
+          label={t('mealProtein', lang)}
           selected={metric === 'protein'}
           onPress={() => setMetric('protein')}
         />
       </View>
       <Small muted style={{ marginTop: 6 }}>
         {loggedDays.length
-          ? `Logged ${loggedDays.length} of 7 days · eaten ${n0(avg('eaten'))} ${unit}/day on average against ${n0(target)} ${unit} · ${onTarget} day${onTarget === 1 ? '' : 's'} within 10% of target`
-          : 'No meals logged this week yet.'}
+          ? t(onTarget === 1 ? 'mealWeekSummaryOne' : 'mealWeekSummaryMany', lang, {
+              logged: loggedDays.length,
+              avg: n0(avg('eaten')),
+              unit,
+              target: n0(target),
+              onTarget,
+            })
+          : t('mealWeekEmpty', lang)}
       </Small>
 
       <View style={[styles.chart, { height: H + 22 }]}>
@@ -311,7 +347,13 @@ export function WeekChart({ days, date, onSelect, targets, plannedOn }) {
               haptics="select"
               style={styles.col}
               accessibilityRole="button"
-              accessibilityLabel={`${r.date}: planned ${n0(r.plan)} ${unit}, eaten ${n0(r.eaten)} ${unit}${r.photo ? `, photos ${n0(r.photo)} kcal` : ''}`}
+              accessibilityLabel={t(r.photo ? 'mealColA11yPhoto' : 'mealColA11y', lang, {
+                date: r.date,
+                plan: n0(r.plan),
+                eaten: n0(r.eaten),
+                unit,
+                photo: n0(r.photo),
+              })}
             >
               <View style={[styles.bars, { height: H }]}>
                 <View
@@ -342,7 +384,7 @@ export function WeekChart({ days, date, onSelect, targets, plannedOn }) {
                 }}
                 color={active ? colors.ink : r.date === today ? colors.leafDeep : colors.ink3}
               >
-                {LETTERS[weekdayOf(r.date)]}
+                {weekdayLetter(r.date, lang)}
               </Small>
             </Pressy>
           );
@@ -350,10 +392,12 @@ export function WeekChart({ days, date, onSelect, targets, plannedOn }) {
       </View>
 
       <View style={styles.legend}>
-        <Legend color={colors.leafSoft} label="Planned" />
-        <Legend color={colors.leaf} label="Eaten" />
-        {metric === 'kcal' ? <Legend color={colors.amber} label="Photos" thin /> : null}
-        <Legend color={colors.ink3} label="Target" thin />
+        <Legend color={colors.leafSoft} label={t('mealPlanned', lang)} />
+        <Legend color={colors.leaf} label={t('mealEaten', lang)} />
+        {metric === 'kcal' ? (
+          <Legend color={colors.amber} label={t('mealPhotos', lang)} thin />
+        ) : null}
+        <Legend color={colors.ink3} label={t('mealTarget', lang)} thin />
       </View>
     </Glass>
   );

@@ -28,8 +28,9 @@ import { StaffHeader } from '../../src/components/StaffHeader';
 import { colors, fonts } from '../../src/theme';
 import { adminApi } from '../../src/lib/adminApi';
 import { useStaffRefresh } from '../../src/hooks/useStaffRefresh';
-import { showToast } from '../../src/features/ui/uiSlice';
+import { selectLanguage, showToast } from '../../src/features/ui/uiSlice';
 import { selectEffectiveRole } from '../../src/features/role/roleSlice';
+import { t } from '../../src/lib/i18n';
 import { RefundReasonSheet, useStaffOptions } from '../../src/components/StaffDeliveryBits';
 
 const inr = (paise) => `₹${(Number(paise) / 100).toLocaleString('en-IN')}`;
@@ -50,14 +51,16 @@ const when = (iso) =>
       })
     : '';
 
+// `label` is a KEY into the string table, read in the staff member's language at render time.
 const TABS = [
-  { key: 'OPEN', label: 'Waiting' },
-  { key: 'RESOLVED', label: 'Put right' },
-  { key: 'DECLINED', label: 'Declined' },
+  { key: 'OPEN', label: 'staffCmpTabWaiting' },
+  { key: 'RESOLVED', label: 'staffCmpTabPutRight' },
+  { key: 'DECLINED', label: 'staffCmpTabDeclined' },
 ];
 
 export default function StaffComplaints() {
   const role = useSelector(selectEffectiveRole);
+  const lang = useSelector(selectLanguage);
   const dispatch = useDispatch();
   const [tab, setTab] = useState('OPEN');
   const [issues, setIssues] = useState(null);
@@ -73,9 +76,9 @@ export default function StaffComplaints() {
       setOpenCount(d.openCount || 0);
       setError(null);
     } catch (e) {
-      setError(e.message || 'Could not load complaints');
+      setError(e.message || t('staffCmpLoadFailed', lang));
     }
-  }, [tab]);
+  }, [tab, lang]);
   const { refreshing, onRefresh } = useStaffRefresh(load);
 
   // Put right asks how and why first (Build List row 5): the server refuses it without.
@@ -92,11 +95,13 @@ export default function StaffComplaints() {
       await adminApi.answerIssue(iss.order.id, iss.id, { status, ...(how || {}) });
       setAsking(null);
       dispatch(
-        showToast({ title: status === 'RESOLVED' ? 'Marked as put right' : 'Report declined' }),
+        showToast({
+          title: t(status === 'RESOLVED' ? 'staffCmpPutRightDone' : 'staffCmpDeclinedDone', lang),
+        }),
       );
       await load();
     } catch (e) {
-      dispatch(showToast({ title: e?.message || 'Could not update — try again', tone: 'error' }));
+      dispatch(showToast({ title: e?.message || t('staffUpdateFailed', lang), tone: 'error' }));
     } finally {
       setBusy(null);
     }
@@ -105,23 +110,25 @@ export default function StaffComplaints() {
   return (
     <View style={styles.root}>
       <StaffHeader
-        title="Complaints"
+        title={t('staffComplaints', lang)}
         subtitle={
-          openCount > 0 ? `${openCount} waiting on a decision` : 'Nothing waiting on a decision'
+          openCount > 0
+            ? t('staffCmpWaitingN', lang, { n: openCount })
+            : t('staffCmpNoneWaiting', lang)
         }
-        roleLabel={role.label || 'Admin'}
+        roleLabel={role.label || t('staffRoleAdmin', lang)}
       />
 
       <View style={styles.tabs}>
-        {TABS.map((t) => (
+        {TABS.map((tb) => (
           <Pressable
-            key={t.key}
-            onPress={() => setTab(t.key)}
-            style={[styles.tab, tab === t.key && styles.tabOn]}
+            key={tb.key}
+            onPress={() => setTab(tb.key)}
+            style={[styles.tab, tab === tb.key && styles.tabOn]}
           >
-            <Text style={[styles.tabText, tab === t.key && styles.tabTextOn]}>
-              {t.label}
-              {t.key === 'OPEN' && openCount > 0 ? ` · ${openCount}` : ''}
+            <Text style={[styles.tabText, tab === tb.key && styles.tabTextOn]}>
+              {t(tb.label, lang)}
+              {tb.key === 'OPEN' && openCount > 0 ? ` · ${openCount}` : ''}
             </Text>
           </Pressable>
         ))}
@@ -140,13 +147,13 @@ export default function StaffComplaints() {
           </View>
         ) : issues === null ? (
           <View style={styles.emptyBox}>
-            <Text style={styles.emptyText}>Loading…</Text>
+            <Text style={styles.emptyText}>{t('staffLoading', lang)}</Text>
           </View>
         ) : issues.length === 0 ? (
           <View style={styles.emptyBox}>
             <Text style={styles.emptyIcon}>✓</Text>
             <Text style={styles.emptyText}>
-              {tab === 'OPEN' ? 'Every complaint has been answered.' : 'Nothing here.'}
+              {tab === 'OPEN' ? t('staffCmpAllAnswered', lang) : t('staffCmpNothing', lang)}
             </Text>
           </View>
         ) : (
@@ -158,7 +165,7 @@ export default function StaffComplaints() {
                 <View style={styles.cardHead}>
                   <Text style={styles.reason}>{title(iss.reason)}</Text>
                   <Text style={[styles.status, open && styles.statusOpen]}>
-                    {open ? 'Waiting' : title(iss.status)}
+                    {open ? t('staffCmpTabWaiting', lang) : title(iss.status)}
                   </Text>
                 </View>
 
@@ -167,12 +174,16 @@ export default function StaffComplaints() {
                   {[o.orderNumber, o.customerName].filter(Boolean).join(' · ')}
                 </Text>
                 <Text style={styles.meta}>
-                  {[o.community, o.block, o.flat && `Flat ${o.flat}`].filter(Boolean).join(' · ')}
+                  {[o.community, o.block, o.flat && t('staffFlat', lang, { flat: o.flat })]
+                    .filter(Boolean)
+                    .join(' · ')}
                 </Text>
                 <Text style={styles.metaDim}>
                   {[
-                    o.deliveredAt ? `Delivered ${when(o.deliveredAt)}` : null,
-                    `Reported ${when(iss.createdAt)}`,
+                    o.deliveredAt
+                      ? t('staffCmpDelivered', lang, { when: when(o.deliveredAt) })
+                      : null,
+                    t('staffCmpReported', lang, { when: when(iss.createdAt) }),
                     o.totalPaise != null ? inr(o.totalPaise) : null,
                   ]
                     .filter(Boolean)
@@ -203,7 +214,9 @@ export default function StaffComplaints() {
                     onPress={() => Linking.openURL(`tel:${o.mobile}`)}
                     style={styles.callBtn}
                   >
-                    <Text style={styles.callText}>Call {o.mobile}</Text>
+                    <Text style={styles.callText}>
+                      {t('staffCmpCall', lang, { mobile: o.mobile })}
+                    </Text>
                   </Pressable>
                 ) : null}
 
@@ -214,14 +227,14 @@ export default function StaffComplaints() {
                       onPress={() => decide(iss, 'RESOLVED')}
                       style={[styles.btn, styles.btnPrimary, busy === iss.id && styles.btnOff]}
                     >
-                      <Text style={styles.btnPrimaryText}>Put right</Text>
+                      <Text style={styles.btnPrimaryText}>{t('staffCmpPutRight', lang)}</Text>
                     </Pressable>
                     <Pressable
                       disabled={busy === iss.id}
                       onPress={() => decide(iss, 'DECLINED')}
                       style={[styles.btn, styles.btnGhost, busy === iss.id && styles.btnOff]}
                     >
-                      <Text style={styles.btnGhostText}>Decline</Text>
+                      <Text style={styles.btnGhostText}>{t('staffCmpDecline', lang)}</Text>
                     </Pressable>
                   </View>
                 ) : null}
@@ -246,7 +259,7 @@ export default function StaffComplaints() {
           {zoom ? (
             <Image source={{ uri: zoom }} style={styles.zoomImg} resizeMode="contain" />
           ) : null}
-          <Text style={styles.zoomHint}>Tap to close</Text>
+          <Text style={styles.zoomHint}>{t('staffCmpTapClose', lang)}</Text>
         </Pressable>
       </Modal>
     </View>

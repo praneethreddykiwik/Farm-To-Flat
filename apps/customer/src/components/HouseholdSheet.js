@@ -5,7 +5,7 @@ import { Baby, Minus, Plus, UserRound } from 'lucide-react-native';
 import { Button, Pressy, Sheet, Small, Text } from '../ui';
 import { colors, radius } from '../theme';
 import { haptic } from '../lib/haptics';
-import { MAX_ADULTS, MAX_CHILDREN, householdLabel } from '../lib/household';
+import { MAX_ADULTS, MAX_CHILDREN } from '../lib/household';
 import {
   declineHousehold,
   selectHousehold,
@@ -15,6 +15,18 @@ import { selectLanguage } from '../features/ui/uiSlice';
 import { selectPlannerAllowed } from '../features/role/roleSlice';
 import { useMealHouseholdQuery } from '../api/api';
 import { t } from '../lib/i18n';
+
+/**
+ * "2 adults, 1 child" in the shopper's language. In English it reads exactly as `householdLabel`
+ * (lib/household) does; that one stays for the places that are still English.
+ */
+export function householdText(h, lang) {
+  if (!h) return '';
+  const a = t(h.adults === 1 ? 'acctAdultOne' : 'acctAdultMany', lang, { n: h.adults });
+  if (!h.children) return a;
+  const c = t(h.children === 1 ? 'acctChildOne' : 'acctChildMany', lang, { n: h.children });
+  return `${a}, ${c}`;
+}
 
 /**
  * "Who's eating at home?" — two numbers, adults and children.
@@ -29,13 +41,14 @@ import { t } from '../lib/i18n';
 export const HouseholdSheet = /** @type {any} */ (
   forwardRef(function HouseholdSheet(/** @type {any} */ { onDone }, ref) {
     const dispatch = useDispatch();
+    const lang = useSelector(selectLanguage);
     return (
       <Sheet
         ref={ref}
-        title="Who’s eating at home?"
+        title={t('acctHouseholdTitle', lang)}
         // The review on 17 Nov 2026 asked for the WHY to be unmistakable before anyone answers a
         // personal question: what the number is used for, a concrete example, and what is NOT done.
-        subtitle="Only to suggest how much to buy — nothing else."
+        subtitle={t('acctHouseholdSub', lang)}
         onDismiss={() => dispatch(declineHousehold())}
       >
         <Picker
@@ -63,8 +76,11 @@ function Picker({ onSave, onSkip }) {
   return (
     <View style={{ gap: 12 }}>
       <Counter
-        label="Adults"
-        hint="13 and older"
+        label={t('acctAdults', lang)}
+        hint={t('acctAdultsHint', lang)}
+        fewerLabel={t('acctFewerAdults', lang)}
+        moreLabel={t('acctMoreAdults', lang)}
+        noneLabel={t('acctNone', lang)}
         value={adults}
         min={1}
         max={MAX_ADULTS}
@@ -73,8 +89,11 @@ function Picker({ onSave, onSkip }) {
         tint={colors.mint}
       />
       <Counter
-        label="Children"
-        hint="12 and under"
+        label={t('acctChildren', lang)}
+        hint={t('acctChildrenHint', lang)}
+        fewerLabel={t('acctFewerChildren', lang)}
+        moreLabel={t('acctMoreChildren', lang)}
+        noneLabel={t('acctNone', lang)}
         value={children}
         min={0}
         max={MAX_CHILDREN}
@@ -83,37 +102,46 @@ function Picker({ onSave, onSkip }) {
         tint={colors.butter}
       />
       <View style={styles.why}>
-        <Text variant="smallMedium">Why we ask</Text>
-        <Small muted>
-          For 2 adults and a child, one vegetable dish needs about 300 g. If your basket has less,
-          we show a small note — you decide whether to add more. Nothing is added for you.
-        </Small>
+        <Text variant="smallMedium">{t('acctWhyTitle', lang)}</Text>
+        <Small muted>{t('acctWhyBody1', lang)}</Small>
         {synced ? (
           // Rapture7 row 8: the meal planner (super admin only, for now) keeps the two counts on
           // the account when "My family" is chosen there, so "never sent" would not be true.
           <Small muted>{t('fpHouseholdSynced', lang)}</Small>
         ) : (
-          <Small muted>
-            Kept on this phone only — it is never sent to us. We never ask for names or ages. Skip
-            it and the app works exactly the same.
-          </Small>
+          <Small muted>{t('acctWhyBody2', lang)}</Small>
         )}
       </View>
       <Button
-        title={`Save — ${householdLabel({ adults, children })}`}
+        title={t('acctHouseholdSave', lang, { label: householdText({ adults, children }, lang) })}
         variant="accent"
         onPress={() => onSave({ adults, children })}
         style={{ marginTop: 4 }}
       />
       <Pressy onPress={onSkip} haptics="select" style={{ alignSelf: 'center', padding: 8 }}>
-        <Small muted>Not now</Small>
+        <Small muted>{t('plannerNudgeLater', lang)}</Small>
       </Pressy>
     </View>
   );
 }
 
-/** One count with a − / + stepper. Shared with the meal planner's family sheet (PlannerModeSheet). */
-export function Counter({ label, hint, value, min, max, onChange, Icon, tint }) {
+/**
+ * One count with a − / + stepper. Shared with the meal planner's family sheet (PlannerModeSheet).
+ * The three wording props are optional: left out, they read as they always did in English.
+ */
+export function Counter({
+  label,
+  hint,
+  fewerLabel = `Fewer ${String(label).toLowerCase()}`,
+  moreLabel = `More ${String(label).toLowerCase()}`,
+  noneLabel = 'None',
+  value,
+  min,
+  max,
+  onChange,
+  Icon,
+  tint,
+}) {
   const step = (d) => {
     const next = Math.min(max, Math.max(min, value + d));
     if (next === value) {
@@ -137,7 +165,7 @@ export function Counter({ label, hint, value, min, max, onChange, Icon, tint }) 
             </View>
           ))}
           {value > shown ? <Small muted>+{value - shown}</Small> : null}
-          {value === 0 ? <Small muted>None</Small> : null}
+          {value === 0 ? <Small muted>{noneLabel}</Small> : null}
         </View>
       </View>
       <View style={styles.stepper}>
@@ -145,7 +173,7 @@ export function Counter({ label, hint, value, min, max, onChange, Icon, tint }) 
           onPress={() => step(-1)}
           haptics="none"
           style={styles.btn}
-          accessibilityLabel={`Fewer ${label.toLowerCase()}`}
+          accessibilityLabel={fewerLabel}
         >
           <Minus size={18} color={colors.inkOnDark} strokeWidth={2.5} />
         </Pressy>
@@ -156,7 +184,7 @@ export function Counter({ label, hint, value, min, max, onChange, Icon, tint }) 
           onPress={() => step(1)}
           haptics="none"
           style={styles.btn}
-          accessibilityLabel={`More ${label.toLowerCase()}`}
+          accessibilityLabel={moreLabel}
         >
           <Plus size={18} color={colors.inkOnDark} strokeWidth={2.5} />
         </Pressy>
