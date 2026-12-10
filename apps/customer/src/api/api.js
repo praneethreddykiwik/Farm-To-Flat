@@ -29,7 +29,6 @@ export const api = createApi({
     'Onboarding',
     'Leaderboard',
     'Nudges',
-    'Bags',
   ],
   endpoints: (b) => ({
     // ---- auth ----
@@ -280,8 +279,6 @@ export const api = createApi({
       invalidatesTags: ['Cart', 'Orders', 'Wallet', 'Windows', 'Me'],
     }),
     getOrders: b.query({ query: () => '/orders', providesTags: ['Orders'] }),
-    /** Reusable bags still with this household (Build List row 4). Refreshed with the orders. */
-    getMyBags: b.query({ query: () => '/me/bags', providesTags: ['Bags', 'Orders'] }),
     getOrder: b.query({
       query: (id) => `/orders/${id}`,
       providesTags: (r, e, id) => [{ type: 'Orders', id }, 'Orders'],
@@ -593,7 +590,6 @@ export const {
   useGetWindowsQuery,
   usePlaceOrderMutation,
   useGetOrdersQuery,
-  useGetMyBagsQuery,
   useGetOrderQuery,
   useCancelOrderMutation,
   useAddItemsToOrderMutation,

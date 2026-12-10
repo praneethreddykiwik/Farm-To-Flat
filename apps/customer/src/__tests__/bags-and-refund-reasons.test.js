@@ -1,44 +1,54 @@
 /**
- * Rapture7 Build List rows 4 + 5 (9 Dec 2026), the app half: the "Our bags with you" card's rule,
- * its words in all three languages, the mock's /me/bags, and the staff sheet that asks how and why
+ * Rapture7 Build List rows 4 + 5, the app half. Since 11 Dec 2026 (owner) customers see nothing
+ * about reusable bags: bags are counted by staff only. Also the staff sheet that asks how and why
  * a complaint was put right.
  */
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { handle } from '../api/mock/server';
-import { shouldShowBags } from '../lib/bags';
 import { sheetProblem } from '../lib/refundReason';
 import { t } from '../lib/i18n';
 
-describe('Our bags with you', () => {
-  it('shows only when bags are counted, there is at least one, and it was not closed at this count', () => {
-    expect(shouldShowBags({ enabled: true, withYou: 2 }, undefined)).toBe(true);
-    expect(shouldShowBags({ enabled: true, withYou: 0 }, undefined)).toBe(false);
-    expect(shouldShowBags({ enabled: false, withYou: 3 }, undefined)).toBe(false);
-    expect(shouldShowBags(undefined, undefined)).toBe(false);
-    expect(shouldShowBags({ enabled: true, withYou: 2 }, 2)).toBe(false);
-    // A new delivery (or a return) changes the count, and the card comes back.
-    expect(shouldShowBags({ enabled: true, withYou: 3 }, 2)).toBe(true);
-  });
-
-  it('says it in English, Hindi and Telugu, with the number filled in', () => {
+describe('customers never see reusable-bag counts (tracker 10 Dec)', () => {
+  it('has no "bags with you" words in any language', () => {
     for (const lang of ['en', 'hi', 'te']) {
-      const title = t('bagsWithYouTitle', lang, { n: 2 });
-      expect(title).toContain('2');
-      expect(title).not.toMatch(/\{n\}|undefined|NaN/);
-      expect(t('bagsWithYouBody', lang)).not.toBe('bagsWithYouBody');
-      expect(t('bagsWithYouClose', lang)).not.toBe('bagsWithYouClose');
+      for (const key of ['bagsWithYouTitle', 'bagsWithYouBody', 'bagsWithYouClose']) {
+        expect(t(key, lang)).toBe(key);
+      }
     }
-    expect(t('bagsWithYouTitle', 'hi', { n: 1 })).not.toBe(t('bagsWithYouTitle', 'en', { n: 1 }));
-    expect(t('bagsWithYouTitle', 'te', { n: 1 })).not.toBe(t('bagsWithYouTitle', 'en', { n: 1 }));
   });
 
-  it('the mock answers /me/bags the way the API does', async () => {
+  it('no customer screen asks for bags back or shows a bag count', () => {
+    const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+    const files = [];
+    const walk = (dir) => {
+      for (const f of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, f.name);
+        if (f.isDirectory()) {
+          if (!['__tests__', 'staff', 'mock', 'node_modules'].includes(f.name)) walk(full);
+        } else if (/\.js$/.test(f.name) && !/^Staff/.test(f.name) && f.name !== 'adminApi.js') {
+          files.push(full);
+        }
+      }
+    };
+    walk(path.join(root, 'app'));
+    walk(path.join(root, 'src'));
+    const hits = files.filter((f) =>
+      /BagsWithYou|getMyBags|\/me\/bags|bagsOut|bagsReturned|bags? (with you\b|back)|hand (them|it) back|return (the |your |our )?bags?/i.test(
+        fs.readFileSync(f, 'utf8'),
+      ),
+    );
+    expect(hits.map((f) => path.relative(root, f))).toEqual([]);
+  });
+
+  it('the mock has no /me/bags, like the API', async () => {
     await handle('POST', '/auth/otp/request', { mobile: '9848000077' });
     const v = await handle('POST', '/auth/otp/verify', { mobile: '9848000077', otp: '123456' });
     expect(v.status).toBe(200);
     const r = await handle('GET', '/me/bags', undefined, { Authorization: 'Bearer test' });
-    expect(r.status).toBe(200);
-    expect(r.body).toEqual({ enabled: true, withYou: 0 });
+    expect(r.status).toBe(404);
   });
 });
 

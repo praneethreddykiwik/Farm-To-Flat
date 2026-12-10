@@ -72,10 +72,23 @@ async function readReferrer() {
 /** The stored install tag, or null. */
 export const installTag = () => kv.getJSON(K_REF);
 
-/** The code an install link carried (an invite code wins over a promoter code), for the code box. */
+/** A neighbour's invite code (or number) typed while signing up, for the first order's code box. */
+const K_TYPED = 'inviteTyped.v1';
+export function rememberTypedCode(code) {
+  try {
+    kv.setString(K_TYPED, String(code || '').slice(0, 20));
+  } catch {
+    /* kept for nothing; the code box at checkout still takes it */
+  }
+}
+
+/**
+ * The code for the code box: an install link's (an invite code wins over a promoter code), else the
+ * one typed while signing up.
+ */
 export function installCode() {
   const t = installTag();
-  return t ? t.r || t.p || null : null;
+  return (t ? t.r || t.p : null) || kv.getString(K_TYPED) || null;
 }
 
 /**

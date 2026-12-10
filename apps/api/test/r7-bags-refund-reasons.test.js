@@ -119,15 +119,14 @@ describe('row 4 — reusable bags', () => {
       true,
     );
 
-    // The customer sees only their own count.
+    // Customers are never told their bag count (owner, 11 Dec 2026): the route is gone.
     const mine = await request(app).get('/api/v1/me/bags').set(auth(s.token));
-    expect(mine.body).toEqual({ enabled: true, withYou: 2 });
+    expect(mine.status).toBe(404);
 
     // Next delivery: one out, two back → one with them.
     const o2 = await order(s);
     const d2 = await deliver(o2.id, { bagsOut: 1, bagsReturned: 2 });
     expect(d2.body.order.householdBagsHeld).toBe(1);
-    expect((await request(app).get('/api/v1/me/bags').set(auth(s.token))).body.withYou).toBe(1);
 
     // The admin page lists them, with their community and last delivery.
     const page = await request(app).get(`${A}/bags`);
@@ -156,7 +155,6 @@ describe('row 4 — reusable bags', () => {
     expect(fix.body).toMatchObject({ from: 0, to: 3, delta: 3 });
     expect(_memoryTrail.length).toBe(before + 1);
     expect(_memoryTrail.at(-1)).toMatchObject({ action: 'BAGS_CORRECTED', target: s.id });
-    expect((await request(app).get('/api/v1/me/bags').set(auth(s.token))).body.withYou).toBe(3);
     // Saved again unchanged: nothing written.
     const again = await request(app)
       .post(`${A}/bags/${s.id}/correct`)
@@ -188,10 +186,7 @@ describe('row 4 — reusable bags', () => {
       expect(
         (await request(app).post(`${A}/orders/${o.id}/bags`).send({ packed: 1 })).body.error.code,
       ).toBe('BAGS_OFF');
-      expect((await request(app).get('/api/v1/me/bags').set(auth(s.token))).body).toEqual({
-        enabled: false,
-        withYou: 0,
-      });
+      expect((await request(app).get('/api/v1/me/bags').set(auth(s.token))).status).toBe(404);
       const opts = await request(app).get(`${A}/orders/options`);
       expect(opts.body.bags.enabled).toBe(false);
     } finally {

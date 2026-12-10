@@ -68,6 +68,7 @@ import { headcount } from '../lib/household';
 import { useCartLine } from '../hooks/useCart';
 import { track } from '../lib/tracking';
 import { isLiveStatus, pickLiveOrder } from '../lib/liveOrder';
+import { noteToShow } from '../lib/voice/note';
 import { buildProductIndex } from '../lib/voice/products';
 import { createVoiceSession } from '../lib/voice/session';
 import { defaultQty, formatQty } from '../lib/voice/quantity';
@@ -425,6 +426,8 @@ function Panel() {
 
   const [heard, setHeard] = useState('');
   const [effects, setEffects] = useState([]);
+  /** The words on screen when each note first showed, by the note's `at` (see `note` below). */
+  const [noteWords] = useState(() => /** @type {Map<number, string>} */ (new Map()));
   const [typed, setTyped] = useState('');
   // The words on screen, being corrected by hand.
   const [editing, setEditing] = useState(false);
@@ -756,7 +759,8 @@ function Panel() {
       }
     }
   }
-  const lastNote = [...effects].reverse().find((e) => NOTE_KINDS.has(e.kind));
+  // The note belongs to the sentence that did it (lib/voice/note.js).
+  const lastNote = noteToShow(effects, heard, NOTE_KINDS, noteWords);
   const note = lastNote ? describeEffect(lastNote, lang) : '';
   const subtotal = Number(cartQ.data?.cart?.subtotalPaise || 0);
   const examples = examplesOf(t('voiceHint', lang));

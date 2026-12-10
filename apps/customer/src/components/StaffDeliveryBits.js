@@ -41,29 +41,33 @@ export function BagStepper({ label, value, onChange, max = 20, disabled = false 
   return (
     <View style={styles.stepRow}>
       <Text style={styles.stepLabel}>{label}</Text>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`${label}: one fewer`}
-        hitSlop={8}
-        disabled={disabled || n <= 0}
-        onPress={() => onChange(Math.max(0, n - 1))}
-        style={[styles.stepBtn, (disabled || n <= 0) && styles.off]}
-      >
-        <Text style={styles.stepBtnText}>−</Text>
-      </Pressable>
-      <Text style={styles.stepValue} accessibilityLabel={`${label}: ${n}`}>
-        {n}
-      </Text>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`${label}: one more`}
-        hitSlop={8}
-        disabled={disabled || n >= max}
-        onPress={() => onChange(Math.min(max, n + 1))}
-        style={[styles.stepBtn, (disabled || n >= max) && styles.off]}
-      >
-        <Text style={styles.stepBtnText}>+</Text>
-      </Pressable>
+      {/* One small pill, − n +, like the shop's own quantity stepper. The 48 px squares were the
+          biggest thing on the card (tracker 10 Dec 2026, #8); hitSlop keeps the touch target. */}
+      <View style={styles.stepPill}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${label}: one fewer`}
+          hitSlop={10}
+          disabled={disabled || n <= 0}
+          onPress={() => onChange(Math.max(0, n - 1))}
+          style={[styles.stepBtn, (disabled || n <= 0) && styles.off]}
+        >
+          <Text style={styles.stepBtnText}>−</Text>
+        </Pressable>
+        <Text style={styles.stepValue} accessibilityLabel={`${label}: ${n}`}>
+          {n}
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${label}: one more`}
+          hitSlop={10}
+          disabled={disabled || n >= max}
+          onPress={() => onChange(Math.min(max, n + 1))}
+          style={[styles.stepBtn, (disabled || n >= max) && styles.off]}
+        >
+          <Text style={styles.stepBtnText}>+</Text>
+        </Pressable>
+      </View>
     </View>
   );
 }
@@ -190,22 +194,29 @@ export function RefundReasonSheet({ visible, reasons, busy = false, onClose, onS
 const styles = StyleSheet.create({
   stepRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 10 },
   stepLabel: { flex: 1, fontFamily: fonts.bodySemi, fontSize: 14, color: colors.ink },
-  stepBtn: {
-    width: 48,
-    height: 48,
-    borderRadius: 14,
+  stepPill: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    padding: 3,
+    borderRadius: 999,
     backgroundColor: colors.canvas,
     borderWidth: 1,
     borderColor: colors.hairline,
   },
-  stepBtnText: { fontFamily: fonts.bodySemi, fontSize: 22, color: colors.ink },
+  stepBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#fff',
+  },
+  stepBtnText: { fontFamily: fonts.bodySemi, fontSize: 17, lineHeight: 20, color: colors.ink },
   stepValue: {
-    minWidth: 32,
+    minWidth: 30,
     textAlign: 'center',
     fontFamily: fonts.bodySemi,
-    fontSize: 22,
+    fontSize: 15,
     color: colors.ink,
   },
   off: { opacity: 0.4 },

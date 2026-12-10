@@ -25,7 +25,6 @@ import { DeliveryCode } from '../../src/components/DeliveryCode';
 import { ReportIssue } from '../../src/components/ReportIssue';
 import { YourDays } from '../../src/components/YourDays';
 import { RateOrder } from '../../src/components/RateOrder';
-import { BagsWithYou } from '../../src/components/BagsWithYou';
 import { AddItemsSheet } from '../../src/components/AddItemsSheet';
 import { PaymentSimulator } from '../../src/components/PaymentSimulator';
 import {
@@ -652,9 +651,6 @@ export default function OrderDetail() {
             {order.status === 'DELIVERED' ? (
               <RateOrder orderId={order.id} stamp={fulfilledTimeStamp} />
             ) : null}
-
-            {/* Reusable bags still with this household, after a delivery (Build List row 4). */}
-            {order.status === 'DELIVERED' ? <BagsWithYou style={{ marginBottom: 12 }} /> : null}
 
             {/* WP-8: "Which mornings?" — asked once, after a delivery. */}
             {order.status === 'DELIVERED' ? (

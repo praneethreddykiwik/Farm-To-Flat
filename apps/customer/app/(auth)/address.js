@@ -74,6 +74,7 @@ export default function AddressCapture() {
         <AddressForm
           defaultName={customer?.name}
           mobile={customer?.mobile}
+          askInvite
           onSaved={() => router.replace('/(tabs)')}
         />
       </View>
