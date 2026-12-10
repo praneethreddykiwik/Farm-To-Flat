@@ -775,10 +775,6 @@ const STRINGS = {
     wd4: 'Thursday',
     wd5: 'Friday',
     wd6: 'Saturday',
-    // Reusable bags (Rapture7 Build List row 4, 9 Dec 2026).
-    bagsWithYouTitle: 'Our bags with you: {n}',
-    bagsWithYouBody: 'Please hand them back at your next delivery.',
-    bagsWithYouClose: 'Hide this',
   },
   hi: {
     consentAgreeRich: 'मैंने {privacy} पढ़ ली है और {terms} से सहमत हूँ।',
@@ -1491,10 +1487,6 @@ const STRINGS = {
     wd4: 'गुरुवार',
     wd5: 'शुक्रवार',
     wd6: 'शनिवार',
-    // Reusable bags (Rapture7 Build List row 4, 9 Dec 2026).
-    bagsWithYouTitle: 'आपके पास हमारे बैग: {n}',
-    bagsWithYouBody: 'कृपया अगली डिलीवरी पर इन्हें वापस कर दें।',
-    bagsWithYouClose: 'इसे छिपाएँ',
   },
   te: {
     consentAgreeRich: 'నేను {privacy} చదివాను, {terms}కు అంగీకరిస్తున్నాను.',
@@ -2210,10 +2202,6 @@ const STRINGS = {
     wd4: 'గురువారం',
     wd5: 'శుక్రవారం',
     wd6: 'శనివారం',
-    // Reusable bags (Rapture7 Build List row 4, 9 Dec 2026).
-    bagsWithYouTitle: 'మీ దగ్గర ఉన్న మా బ్యాగులు: {n}',
-    bagsWithYouBody: 'దయచేసి తదుపరి డెలివరీలో వాటిని తిరిగి ఇవ్వండి.',
-    bagsWithYouClose: 'దీన్ని దాచు',
   },
 };
 
