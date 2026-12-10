@@ -40,8 +40,10 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import {
+  Check,
   Keyboard as KeyboardIcon,
   Mic,
+  Pencil,
   Search,
   ShoppingBag,
   User,
@@ -211,6 +213,15 @@ const NOTE_KINDS = new Set([
 ]);
 const SINGLE = { adults: 1, children: 0 };
 const SERVINGS_KEY = 'voice.servings';
+/** The language the panel listens in: its own, apart from the app's. */
+const VOICE_LANG_KEY = 'voice.lang';
+const VOICE_LANGS = ['en', 'hi', 'te'];
+const VOICE_LANG_SHORT = { en: 'EN', hi: 'हि', te: 'తె' };
+const VOICE_LANG_NAMES = { en: 'English', hi: 'हिंदी', te: 'తెలుగు' };
+/** Caption lines shown at once; older lines scroll up out of view as more is said. */
+const CAPTION_LINES = 3;
+const CAPTION_LINE_H = 32;
+const CAPTION_LINE_H_SMALL = 24;
 
 /**
  * The mic. Night green with a lime mic at rest; lit lime while listening, with two rings around it
@@ -415,6 +426,20 @@ function Panel() {
   const [heard, setHeard] = useState('');
   const [effects, setEffects] = useState([]);
   const [typed, setTyped] = useState('');
+  // The words on screen, being corrected by hand.
+  const [editing, setEditing] = useState(false);
+  const editingRef = useRef(false);
+  const [draft, setDraft] = useState('');
+  const captionRef = useRef(/** @type {any} */ (null));
+  const [voiceLang, setVoiceLang] = useState(() => {
+    try {
+      const saved = kv.getString(VOICE_LANG_KEY);
+      if (saved && VOICE_LANGS.includes(saved)) return saved;
+    } catch {
+      /* first time */
+    }
+    return VOICE_LANGS.includes(lang) ? lang : 'en';
+  });
   const settle = useRef(/** @type {any} */ (null));
   const stopRef = useRef(() => {});
 
@@ -471,7 +496,10 @@ function Panel() {
       openProduct: (product) => router.push(/** @type {any} */ (`/product/${product.id}`)),
       search: (query) =>
         router.push(/** @type {any} */ ({ pathname: '/search', params: { q: query } })),
-      setLanguage: (l) => dispatch(setLanguage(l)),
+      setLanguage: (l) => {
+        dispatch(setLanguage(l));
+        if (VOICE_LANGS.includes(l)) setVoiceLang(l);
+      },
       repeatLast: () => {
         const last = (ordersRef.current || [])
           .filter((o) => o.status === 'DELIVERED' && (o.items || []).length)
@@ -569,6 +597,8 @@ function Panel() {
   /** Every partial or final sentence, from the mic or the keyboard. */
   const onHeard = useCallback(
     (text, final) => {
+      // While the words on screen are being corrected by hand, nothing heard replaces them.
+      if (editingRef.current) return;
       setHeard(text);
       lastHeard.current = text;
       clearTimeout(settle.current);
@@ -613,7 +643,7 @@ function Panel() {
     lastHeard.current = '';
   }, [show]);
   const { listening, error, start, stop, cancel } = useListener({
-    lang,
+    lang: voiceLang,
     words: hints,
     onHeard,
     onLevel,
@@ -622,6 +652,55 @@ function Panel() {
   useEffect(() => {
     if (!listening) level.value = withTiming(0, { duration: 200 });
   }, [listening, level]);
+
+  // A new voice language: finish what was heard, then listen again in the new one.
+  const relisten = useRef(false);
+  const changeVoiceLang = () => {
+    haptic.select();
+    const next = VOICE_LANGS[(VOICE_LANGS.indexOf(voiceLang) + 1) % VOICE_LANGS.length];
+    if (listening) {
+      onEnd();
+      cancel();
+      relisten.current = true;
+    }
+    setVoiceLang(next);
+    try {
+      kv.setString(VOICE_LANG_KEY, next);
+    } catch {
+      /* kept for this visit only */
+    }
+  };
+  useEffect(() => {
+    if (!relisten.current) return undefined;
+    relisten.current = false;
+    // `start` is this render's, so it listens in the new language.
+    const id = setTimeout(() => start(), 300);
+    return () => clearTimeout(id);
+  }, [voiceLang, start]);
+
+  /** Tap the words on screen to correct them by hand. The mic stops meanwhile. */
+  const beginEdit = () => {
+    if (!heard) return;
+    haptic.select();
+    clearTimeout(settle.current);
+    cancel();
+    lastHeard.current = '';
+    editingRef.current = true;
+    setDraft(heard);
+    setEditing(true);
+  };
+  /** What the corrected words say replaces what the heard words did. */
+  const applyEdit = () => {
+    const text = draft.trim();
+    editingRef.current = false;
+    setEditing(false);
+    clearTimeout(settle.current);
+    const snap = sessionRef.current?.revise(text);
+    if (snap) show(snap);
+    setHeard(text);
+    lastHeard.current = '';
+    haptic.select();
+  };
   // Without a microphone (simulator, or permission refused) the panel opens ready to type.
   const [typing, setTyping] = useState(!canHear);
   const inputRef = useRef(/** @type {any} */ (null));
@@ -760,33 +839,90 @@ function Panel() {
                   ? t('voiceTapToTalk', lang)
                   : t('voiceTypeInstead', lang)}
             </Small>
+            <Pressy
+              onPress={changeVoiceLang}
+              haptics="select"
+              style={styles.langChip}
+              accessibilityRole="button"
+              accessibilityLabel={`${t('voiceLangLabel', lang)}: ${VOICE_LANG_NAMES[voiceLang]}`}
+              hitSlop={6}
+            >
+              <Small style={styles.langChipText}>{VOICE_LANG_SHORT[voiceLang]}</Small>
+            </Pressy>
             <ServingsSwitch value={servings} onChange={changeServings} lang={lang} />
           </View>
 
           <Animated.View layout={GLIDE} style={styles.captionBox}>
-            {heard ? (
-              // While typing, the keyboard takes half the screen: one smaller line leaves the
-              // list room to show what was added.
-              <Text
-                variant="h2"
-                style={[styles.caption, keyboard > 0 && styles.captionSmall]}
-                numberOfLines={keyboard > 0 ? 1 : 3}
-              >
-                “
-                {heard.split(/(\s+)/).map((w, i) => (
+            {editing ? (
+              <View style={styles.editRow}>
+                <TextInput
+                  value={draft}
+                  onChangeText={setDraft}
+                  multiline
+                  autoFocus
+                  autoCorrect={false}
+                  style={styles.editInput}
+                  accessibilityLabel={t('voiceEdit', lang)}
+                />
+                <Pressy
+                  onPress={applyEdit}
+                  haptics="select"
+                  style={styles.editDone}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('voiceEditDone', lang)}
+                  hitSlop={6}
+                >
+                  <Check size={20} color={colors.night} strokeWidth={2.6} />
+                </Pressy>
+              </View>
+            ) : heard ? (
+              <View>
+                {/* The newest words stay in view; older lines move up and out as more is said. */}
+                <ScrollView
+                  ref={captionRef}
+                  style={{
+                    maxHeight:
+                      (keyboard > 0 ? CAPTION_LINE_H_SMALL : CAPTION_LINE_H) *
+                      (keyboard > 0 ? 2 : CAPTION_LINES),
+                  }}
+                  showsVerticalScrollIndicator={false}
+                  onContentSizeChange={() => captionRef.current?.scrollToEnd({ animated: true })}
+                >
                   <Text
-                    key={i}
                     variant="h2"
-                    style={[
-                      keyboard > 0 && styles.captionSmall,
-                      productWords.has(w.toLowerCase()) && styles.captionHit,
-                    ]}
+                    style={[styles.caption, keyboard > 0 && styles.captionSmall]}
+                    onPress={beginEdit}
+                    accessibilityRole="button"
+                    accessibilityHint={t('voiceEdit', lang)}
                   >
-                    {w}
+                    “
+                    {heard.split(/(\s+)/).map((w, i) => (
+                      <Text
+                        key={i}
+                        variant="h2"
+                        style={[
+                          keyboard > 0 && styles.captionSmall,
+                          productWords.has(w.toLowerCase()) && styles.captionHit,
+                        ]}
+                      >
+                        {w}
+                      </Text>
+                    ))}
+                    ”
                   </Text>
-                ))}
-                ”
-              </Text>
+                </ScrollView>
+                <Pressy
+                  onPress={beginEdit}
+                  haptics="select"
+                  style={styles.editHint}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('voiceEdit', lang)}
+                  hitSlop={8}
+                >
+                  <Pencil size={12} color={colors.ink3} strokeWidth={2.4} />
+                  <Small style={styles.editHintText}>{t('voiceEdit', lang)}</Small>
+                </Pressy>
+              </View>
             ) : (
               <>
                 <Text variant="h2" style={styles.prompt}>
@@ -942,6 +1078,9 @@ function Panel() {
               </Pressy>
             </View>
           </View>
+          {keyboard === 0 ? (
+            <Small style={styles.bestNote}>{t('voiceBestEnglish', lang)}</Small>
+          ) : null}
         </Animated.View>
       </Animated.View>
     </View>
@@ -1000,6 +1139,59 @@ const styles = StyleSheet.create({
   captionBox: { paddingHorizontal: 20, paddingTop: 4, gap: 4 },
   caption: { color: colors.ink, lineHeight: 32 },
   captionHit: { color: colors.leaf },
+  editHint: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    alignSelf: 'flex-start',
+    marginTop: 4,
+    paddingVertical: 2,
+  },
+  editHintText: { color: colors.ink3, fontSize: 12 },
+  editRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
+  editInput: {
+    flex: 1,
+    minHeight: 56,
+    maxHeight: 120,
+    borderRadius: 16,
+    paddingHorizontal: 14,
+    paddingTop: 10,
+    paddingBottom: 10,
+    backgroundColor: 'rgba(255,255,255,0.9)',
+    borderWidth: 1,
+    borderColor: 'rgba(14,27,20,0.10)',
+    color: colors.ink,
+    fontSize: 18,
+    lineHeight: 24,
+  },
+  editDone: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: colors.sprout,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  langChip: {
+    minWidth: 34,
+    height: 30,
+    paddingHorizontal: 8,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.75)',
+    borderWidth: 1,
+    borderColor: 'rgba(14,27,20,0.08)',
+  },
+  langChipText: { color: colors.ink, fontSize: 12, fontWeight: '600' },
+  bestNote: {
+    color: colors.ink3,
+    fontSize: 11,
+    textAlign: 'center',
+    paddingHorizontal: 18,
+    marginTop: -10,
+    marginBottom: 14,
+  },
   captionSmall: { fontSize: 18, lineHeight: 24 },
   prompt: { color: colors.leafDeep, textAlign: 'center', marginTop: 6 },
   langs: { color: colors.ink2, textAlign: 'center' },

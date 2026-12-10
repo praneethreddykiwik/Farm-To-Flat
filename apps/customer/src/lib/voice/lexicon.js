@@ -391,8 +391,31 @@ export const VERBS = {
     'thagginchandi',
     'konchem takkuva',
   ],
+  /** "don't add onion": nothing is added, and an earlier "onion" in the same sentence is taken back. */
+  SKIP: [
+    'dont add',
+    'do not add',
+    'dont put',
+    'do not put',
+    'dont',
+    'do not',
+    'skip',
+    'leave out',
+    'forget',
+    'forget about',
+    'no need',
+    'no need of',
+    'mat lena',
+    'mat daalna',
+    'mat dalna',
+    'veyyaku',
+    'veyyakandi',
+    'pettaku',
+    'vaddhu veyyaku',
+  ],
   DOUBLE: ['double', 'twice', 'double it', 'do guna', 'dugna', 'rendu rettu', 'rettimpu'],
   SET: [
+    'make',
     'make it',
     'make that',
     'change to',
@@ -418,6 +441,13 @@ export const VERBS = {
 export const COMMANDS = {
   CLEAR: [
     'clear basket',
+    'clear my basket',
+    'clear my cart',
+    'clear my bag',
+    'empty my basket',
+    'empty my cart',
+    'clear everything',
+    'clear all',
     'clear the basket',
     'clear cart',
     'clear bag',
@@ -701,6 +731,32 @@ export const JOINERS = [
   'tarvata',
   'taruvata',
   'and also',
+];
+
+/**
+ * "tomato 2 kilo, SORRY 3 kilo", "add tomato NO WAIT onion": what comes after replaces the request
+ * just before it.
+ */
+export const CORRECTIONS = [
+  'sorry',
+  'sorry sorry',
+  'no wait',
+  'wait',
+  'wait wait',
+  'i mean',
+  'actually',
+  'rather',
+  'instead',
+  'no no',
+  'oh no',
+  'nahi nahi',
+  'nahin nahin',
+  'mera matlab',
+  'matlab',
+  'kaadu',
+  'kadu',
+  'kaadhu',
+  'kaadu kaadu',
 ];
 
 /** Words that carry no meaning here and are dropped before anything is matched. */
