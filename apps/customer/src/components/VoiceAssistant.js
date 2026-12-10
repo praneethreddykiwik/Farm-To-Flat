@@ -219,6 +219,8 @@ const VOICE_LANG_KEY = 'voice.lang';
 const VOICE_LANGS = ['en', 'hi', 'te'];
 const VOICE_LANG_SHORT = { en: 'EN', hi: 'हि', te: 'తె' };
 const VOICE_LANG_NAMES = { en: 'English', hi: 'हिंदी', te: 'తెలుగు' };
+/** What to say when the phone hears that language through Indian English (see listen.js). */
+const FALLBACK_EXAMPLE = { te: 'rendu kilolu tomato', hi: 'do kilo tamatar' };
 /** Caption lines shown at once; older lines scroll up out of view as more is said. */
 const CAPTION_LINES = 3;
 const CAPTION_LINE_H = 32;
@@ -645,7 +647,7 @@ function Panel() {
     session?.commit({ fresh: true });
     lastHeard.current = '';
   }, [show]);
-  const { listening, error, start, stop, cancel } = useListener({
+  const { listening, error, fallback, start, stop, cancel } = useListener({
     lang: voiceLang,
     words: hints,
     onHeard,
@@ -1083,7 +1085,14 @@ function Panel() {
             </View>
           </View>
           {keyboard === 0 ? (
-            <Small style={styles.bestNote}>{t('voiceBestEnglish', lang)}</Small>
+            <Small style={styles.bestNote}>
+              {fallback
+                ? t('voiceListensInEnglish', lang, {
+                    name: VOICE_LANG_NAMES[voiceLang],
+                    example: FALLBACK_EXAMPLE[voiceLang] || '',
+                  })
+                : t('voiceBestEnglish', lang)}
+            </Small>
           ) : null}
         </Animated.View>
       </Animated.View>

@@ -146,8 +146,12 @@ export function tag(transcript, index) {
     const phrases = phrasesAt(words, keys, i);
     const long = phrases.find((p) => p.words.length >= 2);
     const prod = index ? productAt(index, words, i) : null;
-    // A multi-word product name beats a phrase no longer than it ("green chilli", "arati pandu").
-    if (prod && prod.len >= 2 && (!long || prod.len >= long.words.length)) {
+    // A multi-word product name beats a phrase no longer than it ("green chilli", "arati pandu") —
+    // unless it only sounds like one and starts on a word we know exactly: "kg karela" is a unit and
+    // bitter gourd, not "kaccha kela"; "2 kg banana" is not "raw banana".
+    const startsOnKnownWord =
+      prod && prod.score < 1 && phrases.some((p) => p.words.length === 1 && p.keys[0] === keys[i]);
+    if (prod && prod.len >= 2 && !startsOnKnownWord && (!long || prod.len >= long.words.length)) {
       tags.push({ t: 'PRODUCT', product: prod.product, words: words.slice(i, i + prod.len) });
       i += prod.len;
       continue;
@@ -183,8 +187,9 @@ export function tag(transcript, index) {
       continue;
     }
     const single = phrases[0];
-    // An exact product name beats a one-word phrase; a fuzzy one does not ("pay" is not papaya).
-    if (prod && (prod.score === 1 || !single)) {
+    // An exact product name beats a one-word phrase; a fuzzy one does not ("pay" is not papaya)
+    // unless the phrase is only near too and the name is nearer ("praans" is prawns, not grams).
+    if (prod && (prod.score === 1 || !single || (single.score < 1 && prod.score > single.score))) {
       tags.push({ t: 'PRODUCT', product: prod.product, words: words.slice(i, i + prod.len) });
       i += prod.len;
       continue;
@@ -402,18 +407,39 @@ export function pointNumbers(latin) {
   return out.join(' ');
 }
 /** "make IT 2 kg", "increase THAT by 1 kg": the product last spoken about. */
-const REF_WORDS = new Set([
+const REF_WORDS = [
   'it',
   'that',
   'this',
   'them',
   'same',
   'those',
-  'usko',
+  // Hindi: "isko 2 kilo kar do", "ise badhao", "usse kam karo". Hindi script leaves the vowel in
+  // the middle ("इसको" is "isako"), so both spellings.
   'isko',
+  'isako',
+  'usko',
+  'usako',
+  'ise',
+  'isse',
+  'use',
+  'usse',
+  'iska',
+  'isaka',
+  'uska',
+  'usaka',
+  // Telugu: "adi rendu kilolu cheyyi", "danni penchu".
   'adi',
+  'idi',
   'danni',
-]);
+  'daanini',
+  'deenni',
+  'deenini',
+  'vaatini',
+];
+/** @type {Set<string> | null} */
+let REF_KEYS = null;
+const isRef = (w) => (REF_KEYS ||= new Set(REF_WORDS.map(soundKey))).has(soundKey(w));
 
 /** Telugu "inka" (and "inko") is "more" — but also "and then", between two finished requests. */
 const ALSO_KEYS = new Set(['inka', 'inko'].map(soundKey));
@@ -438,6 +464,21 @@ function alsoAsJoiner(tags) {
       MORE_JOINERS.has(soundKey(x.words[0]))
     )
       return { t: 'VERB', v: 'MORE', words: x.words };
+    // "tamatar 2 kilo aur badhao", "do kilo aur daalo": "aur" straight before "increase" or "add",
+    // with no product after it, is "more" too — the same tomato, two kilos more.
+    if (
+      x.t === 'JOIN' &&
+      seenProduct &&
+      x.words.length === 1 &&
+      MORE_JOINERS.has(soundKey(x.words[0])) &&
+      tags[i + 1]?.t === 'VERB' &&
+      ['MORE', 'ADD'].includes(tags[i + 1].v)
+    ) {
+      let productAfter = false;
+      for (let k = i + 1; k < tags.length && tags[k].t !== 'JOIN'; k++)
+        if (tags[k].t === 'PRODUCT') productAfter = true;
+      if (!productAfter) return { t: 'VERB', v: 'MORE', words: x.words };
+    }
     // "tomato plus 2 kg": "plus" before an amount, with no product after it, is "more".
     if (x.t === 'JOIN' && x.words.length === 1 && x.words[0] === 'plus' && seenProduct) {
       let productAfter = false;
@@ -527,8 +568,34 @@ function splitAtProducts(part) {
 const has = (part, t) => part.some((x) => x.t === t);
 const first = (part, t) => part.find((x) => x.t === t);
 
+/**
+ * The verb a request goes by. A change of amount beats a plain add or set: "add 2 more kg",
+ * "add one more kilo of tomato", "2 kilo aur daalo" are all "more"; "make it 1 kg more" too.
+ */
+function verbOf(part) {
+  const verbs = part.filter((x) => x.t === 'VERB');
+  if (verbs.length < 2) return verbs[0] || null;
+  const change = verbs.find((x) => x.v === 'MORE' || x.v === 'LESS');
+  if (change && verbs.every((x) => ['ADD', 'SET', 'MORE', 'LESS'].includes(x.v))) return change;
+  return verbs[0];
+}
+
+/** "Enough" words that also end the conversation; with an amount they mean "only that much". */
+const ENOUGH_KEYS = new Set(['bas', 'chaalu', 'chalu', 'saalu', 'salu'].map(soundKey));
+
 /** @returns {{ intent: Intent, verb: string|null, verbFirst: boolean, bare: boolean }} */
-function requestOf(part) {
+function requestOf(rawPart) {
+  // "ek kilo bas", "oka kilo chaalu": "just one kilo", not "stop".
+  const part = has(rawPart, 'AMOUNT')
+    ? rawPart.map((x) =>
+        x.t === 'COMMAND' &&
+        x.v === 'STOP' &&
+        x.words.length === 1 &&
+        ENOUGH_KEYS.has(soundKey(x.words[0]))
+          ? { t: 'VERB', v: 'SET', words: x.words }
+          : x,
+      )
+    : rawPart;
   const command = first(part, 'COMMAND');
   if (command)
     return {
@@ -574,9 +641,11 @@ function requestOf(part) {
 
   if (!product) {
     const words = part.filter((x) => x.t === 'WORD').flatMap((x) => x.words);
-    const verbTag = first(part, 'VERB');
+    let verbTag = verbOf(part);
     const amount = first(part, 'AMOUNT')?.v || null;
-    const named = words.filter((w) => !REF_WORDS.has(w));
+    // "remove 500 grams (of it)": take that much off, not all of it.
+    if (verbTag?.v === 'REMOVE' && amount) verbTag = { ...verbTag, v: 'LESS' };
+    const named = words.filter((w) => !isRef(w));
     const refers = words.length > named.length;
     // "make it 3 kg", "increase by 1 kg", "reduce that", "double it": the product last spoken about
     // (the session knows which). A bare "add 2 kg" still waits for its product.
@@ -604,10 +673,11 @@ function requestOf(part) {
     };
   }
 
-  const verbTag = first(part, 'VERB');
-  const verb = verbTag ? verbTag.v : null;
-  const verbFirst = verbTag ? part.indexOf(verbTag) < part.indexOf(product) : false;
+  const verbTag = verbOf(part);
   const amount = first(part, 'AMOUNT')?.v || null;
+  // "remove 500 grams of tomato": take that much off, not all of it.
+  const verb = verbTag ? (verbTag.v === 'REMOVE' && amount ? 'LESS' : verbTag.v) : null;
+  const verbFirst = verbTag ? part.indexOf(verbTag) < part.indexOf(product) : false;
   const people = first(part, 'PEOPLE_N')?.v ?? null;
   let op = verb || (amount || people ? 'SET' : 'ENSURE');
   // "decrease tomato to 2 kg", "increase onion to 3 kg": a target, not a change.

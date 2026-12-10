@@ -204,7 +204,17 @@ export const UNITS = {
     'nag',
     'kaayalu',
   ],
-  DOZEN: ['dozen', 'dozens', 'darjan', 'darjen', 'dajan', 'dozenlu', 'dajanu'],
+  DOZEN: [
+    'dozen',
+    'dozens',
+    'darjan',
+    'darjen',
+    'dajan',
+    'dozenlu',
+    'dajanu',
+    'dajanla',
+    'dajanlu',
+  ],
   PACK: ['pack', 'packs', 'packet', 'packets', 'paket', 'packetlu'],
 };
 
@@ -424,6 +434,11 @@ export const VERBS = {
     'set to',
     'only',
     'just',
+    // "sirf ek kilo", "oka kilo maatrame": only that much.
+    'sirf',
+    'keval',
+    'matrame',
+    'maatrame',
     'exactly',
     'should be',
     'karo',

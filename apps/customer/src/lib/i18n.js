@@ -372,6 +372,8 @@ const STRINGS = {
     voiceEditDone: 'Update',
     voiceLangLabel: 'Voice language',
     voiceBestEnglish: 'Works best in English. Hindi and Telugu are still improving.',
+    voiceListensInEnglish:
+      'This phone can’t listen in {name}, so it listens in Indian English. Speak as usual: “{example}” works.',
     voiceKeepTalking: 'Keep talking, I’m adding',
     voiceNotHere: 'Not available today',
     voiceNotHarvested: 'Not harvested today',
@@ -1091,6 +1093,8 @@ const STRINGS = {
     voiceEditDone: 'बदलें',
     voiceLangLabel: 'आवाज़ की भाषा',
     voiceBestEnglish: 'अंग्रेज़ी में सबसे अच्छा चलता है। हिंदी और तेलुगु अभी बेहतर हो रहे हैं।',
+    voiceListensInEnglish:
+      'यह फ़ोन {name} में नहीं सुन सकता, इसलिए भारतीय अंग्रेज़ी में सुनता है। वैसे ही बोलें: “{example}” समझ आता है।',
     voiceKeepTalking: 'बोलते रहिए, जोड़ रहे हैं',
     voiceNotHere: 'आज उपलब्ध नहीं',
     voiceNotHarvested: 'आज तुड़ाई नहीं हुई',
@@ -1803,6 +1807,8 @@ const STRINGS = {
     voiceEditDone: 'మార్చు',
     voiceLangLabel: 'వాయిస్ భాష',
     voiceBestEnglish: 'ఇంగ్లీష్‌లో బాగా పనిచేస్తుంది. హిందీ, తెలుగు ఇంకా మెరుగవుతున్నాయి.',
+    voiceListensInEnglish:
+      'ఈ ఫోన్ {name}లో వినలేదు, అందుకే ఇండియన్ ఇంగ్లీష్‌లో వింటుంది. మామూలుగానే చెప్పండి: “{example}” అర్థమవుతుంది.',
     voiceKeepTalking: 'చెప్తూ ఉండండి, జోడిస్తున్నాం',
     voiceNotHere: 'ఈరోజు దొరకదు',
     voiceNotHarvested: 'ఈరోజు కోత లేదు',

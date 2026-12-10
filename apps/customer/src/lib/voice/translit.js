@@ -169,7 +169,8 @@ function wordToLatin(word) {
     if (o === ANUSVARA || o === CANDRABINDU) {
       if (pendingA) out += 'a';
       pendingA = false;
-      out += 'n';
+      // Telugu ends words on it as "m": "అల్లం" is allam, "మాంసం" maamsam, "బాదం" badam.
+      out += sc.s === 'telu' && i === cps.length - 1 ? 'm' : 'n';
       continue;
     }
     if (o === VISARGA) {
@@ -186,12 +187,95 @@ function wordToLatin(word) {
   return out;
 }
 
+/**
+ * English words said while the phone listens in Hindi or Telugu come back in that script: "make it
+ * one kg" is written "मेक इट वन केजी" ("mek it van keji"), "add" is "ऐड" or "ఆడ్", "increase" is
+ * "इंक्रीज़". Each is turned back into the English word, so every English word the voice engine
+ * knows works in all three languages. Written here as the recogniser writes them; the Latin keys
+ * come from the same transliteration, so they always agree with what is heard.
+ */
+const SCRIPT_ENGLISH = {
+  make: ['मेक', 'మేక్'],
+  add: ['ऐड', 'एड', 'ఆడ్', 'యాడ్', 'అడ్'],
+  increase: ['इंक्रीज़', 'इंक्रीज', 'इन्क्रीज़', 'इंक्रीस', 'ఇంక్రీజ్', 'ఇంక్రీస్'],
+  decrease: ['डिक्रीज़', 'डिक्रीज', 'डिक्रीस', 'డిక్రీజ్', 'డిక్రీస్'],
+  reduce: ['रिड्यूस', 'रेड्यूस', 'रिड्यूज़', 'రెడ్యూస్', 'రిడ్యూస్'],
+  remove: ['रिमूव', 'रिमूव़', 'रिमोव', 'రిమూవ్'],
+  delete: ['डिलीट', 'డిలీట్'],
+  change: ['चेंज', 'చేంజ్', 'ఛేంజ్'],
+  set: ['सेट', 'సెట్'],
+  more: ['मोर', 'మోర్'],
+  less: ['लेस', 'లెస్'],
+  plus: ['प्लस', 'ప్లస్'],
+  minus: ['माइनस', 'మైనస్'],
+  only: ['ओनली', 'ఓన్లీ'],
+  just: ['जस्ट', 'జస్ట్'],
+  extra: ['एक्स्ट्रा', 'ఎక్స్ట్రా', 'ఎక్స్‌ట్రా'],
+  double: ['डबल', 'డబుల్'],
+  by: ['बाय', 'బై'],
+  it: ['इट', 'ఇట్'],
+  that: ['दैट', 'डैट', 'దట్', 'దాట్'],
+  this: ['दिस', 'దిస్'],
+  same: ['सेम', 'సేమ్'],
+  one: ['वन', 'వన్'],
+  // "टू" is "to" or "two"; the engine decides which by what follows, as for the English word.
+  to: ['टू', 'టూ', 'టు'],
+  three: ['थ्री', 'త్రీ'],
+  four: ['फोर', 'फ़ोर', 'ఫోర్'],
+  five: ['फाइव', 'फ़ाइव', 'ఫైవ్'],
+  six: ['सिक्स', 'సిక్స్'],
+  seven: ['सेवन', 'సెవెన్'],
+  eight: ['एइट', 'ఎయిట్'],
+  nine: ['नाइन', 'నైన్'],
+  ten: ['टेन', 'టెన్'],
+  twenty: ['ट्वेंटी', 'ట్వంటీ', 'ట్వెంటీ'],
+  fifty: ['फिफ्टी', 'ఫిఫ్టీ'],
+  hundred: ['हंड्रेड', 'హండ్రెడ్'],
+  half: ['हाफ', 'हाफ़', 'హాఫ్'],
+  quarter: ['क्वार्टर', 'క్వార్టర్'],
+  piece: ['पीस', 'పీస్'],
+  pieces: ['पीसेस', 'పీసెస్'],
+  dozen: ['डज़न', 'डजन', 'డజన్'],
+  bunch: ['बंच', 'బంచ్'],
+  packet: ['पैकेट', 'ప్యాకెట్'],
+  basket: ['बास्केट', 'బాస్కెట్'],
+  cart: ['कार्ट', 'కార్ట్'],
+  clear: ['क्लियर', 'క్లియర్'],
+  checkout: ['चेकआउट', 'చెక్అవుట్', 'చెకౌట్'],
+  undo: ['अनडू', 'అన్డూ'],
+  stop: ['स्टॉप', 'స్టాప్'],
+  order: ['ऑर्डर', 'ఆర్డర్'],
+  orders: ['ऑर्डर्स', 'ఆర్డర్స్'],
+  please: ['प्लीज़', 'प्लीज', 'ప్లీజ్'],
+  and: ['एंड', 'ఎండ్', 'అండ్'],
+  want: ['वांट', 'వాంట్'],
+  need: ['नीड', 'నీడ్'],
+  give: ['गिव', 'గివ్'],
+  put: ['पुट', 'పుట్'],
+  again: ['अगेन', 'అగైన్'],
+  open: ['ओपन', 'ఓపెన్'],
+  search: ['सर्च', 'సెర్చ్'],
+};
+/** @type {Map<string, string> | null} */
+let SCRIPT_ENGLISH_MAP = null;
+function scriptEnglish(latin) {
+  if (!SCRIPT_ENGLISH_MAP) {
+    SCRIPT_ENGLISH_MAP = new Map();
+    for (const [en, spellings] of Object.entries(SCRIPT_ENGLISH))
+      for (const sp of spellings)
+        SCRIPT_ENGLISH_MAP.set(wordToLatin(sp.normalize('NFC').replace(/[\u200c\u200d]/g, '')), en);
+  }
+  return SCRIPT_ENGLISH_MAP.get(latin) ?? latin;
+}
+
 /** Any text → lower-case Latin letters, digits and single spaces. */
 export function toLatin(text) {
   return String(text || '')
     .normalize('NFC')
     .split(/(\s+)/)
-    .map((w) => (/[ऀ-ॿఀ-౿]/.test(w) ? wordToLatin(w) : w))
+    .map((w) =>
+      /[ऀ-ॿఀ-౿]/.test(w) ? scriptEnglish(wordToLatin(w.replace(/[\u200c\u200d]/g, ''))) : w,
+    )
     .join('')
     .toLowerCase()
     .normalize('NFD')
@@ -210,24 +294,29 @@ export function toLatin(text) {
  * shown.
  */
 export function soundKey(word) {
-  return String(word || '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]/g, '')
-    .replace(/ph/g, 'f')
-    .replace(/([kgcjtdpb])h/g, '$1') // breathy consonants: bh → b, th → t
-    .replace(/sh/g, 's')
-    .replace(/w/g, 'v')
-    .replace(/z/g, 'j')
-    .replace(/q/g, 'k')
-    .replace(/x/g, 'ks')
-    .replace(/ck/g, 'k')
-    .replace(/c(?=[eiy])/g, 's')
-    .replace(/c/g, 'k')
-    .replace(/ee|ii|ie|ea/g, 'i')
-    .replace(/oo|uu|ou/g, 'u')
-    .replace(/aa/g, 'a')
-    .replace(/y$/g, 'i')
-    .replace(/(.)\1+/g, '$1'); // doubled letters
+  return (
+    String(word || '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, '')
+      .replace(/ph/g, 'f')
+      .replace(/([kgcjtdpb])h/g, '$1') // breathy consonants: bh → b, th → t
+      .replace(/sh/g, 's')
+      .replace(/w/g, 'v')
+      .replace(/z/g, 'j')
+      .replace(/q/g, 'k')
+      .replace(/x/g, 'ks')
+      .replace(/ck/g, 'k')
+      .replace(/c(?=[eiy])/g, 's')
+      .replace(/c/g, 'k')
+      .replace(/ee|ii|ie|ea/g, 'i')
+      .replace(/oo|uu|ou/g, 'u')
+      .replace(/aa/g, 'a')
+      // A nasal before a consonant is one sound however it is written (Hindi and Telugu use one
+      // mark for both): "kukunbar" is cucumber, "maansam" (మాంసం) is mamsam.
+      .replace(/m(?=[^aeiou])/g, 'n')
+      .replace(/y$/g, 'i')
+      .replace(/(.)\1+/g, '$1')
+  ); // doubled letters
 }
 
 /** Edit distance, two rows at a time. */
