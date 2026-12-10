@@ -27,6 +27,7 @@
 import {
   AMBIGUOUS_NUMBERS,
   COMMANDS,
+  CORRECTIONS,
   FILLERS,
   FRACTIONS,
   HUNDREDS,
@@ -74,6 +75,7 @@ function phraseTable() {
   SEARCH_WORDS.forEach((x) => add(x, 'SEARCH', true));
   LANGUAGE_CUES.forEach((x) => add(x, 'LANGCUE', true));
   PLUS_QUARTER.forEach((x) => add(x, 'SAWA', true));
+  CORRECTIONS.forEach((x) => add(x, 'CORRECT', true));
   // Longest first, so "take out" beats "take" and "one and a half" beats "one".
   list.sort((a, b) => b.words.length - a.words.length);
   PHRASES = list;
@@ -129,9 +131,11 @@ function findPhrasesAt(words, keys, i) {
 
 /** @returns {Tag[]} */
 export function tag(transcript, index) {
-  const latin = toLatin(transcript)
-    .replace(/(\d)([a-z])/g, '$1 $2') // "2kg" → "2 kg"
-    .replace(/([a-z])(\d)/g, '$1 $2');
+  const latin = pointNumbers(
+    toLatin(fractionsAsDecimals(transcript))
+      .replace(/(\d)([a-z])/g, '$1 $2') // "2kg" → "2 kg"
+      .replace(/([a-z])(\d)/g, '$1 $2'),
+  );
   const words = latin.split(' ').filter(Boolean);
   const keys = words.map(soundKey);
   /** @type {Tag[]} */
@@ -207,8 +211,17 @@ export function tag(transcript, index) {
     const next = tags[k + 1]?.t;
     const w = tags[k].words[0];
     const isTo = TO_WORDS.has(w);
+    // "a quarter kilo", "half a kilo": the article, not one. "for a family": not four.
     if (
-      ['UNIT', 'PRODUCT', 'PEOPLE'].includes(next) ||
+      ARTICLES.has(w) &&
+      (next === 'FRACTION' || tags[k - 1]?.t === 'FRACTION' || next === 'PEOPLE')
+    ) {
+      tags[k] = { t: 'FILLER', words: tags[k].words };
+      continue;
+    }
+    if (
+      ['UNIT', 'PRODUCT'].includes(next) ||
+      (next === 'PEOPLE' && !PREPOSITIONS.has(w)) ||
       // "to half kilo" is "to ½ kg", not 2½; "a half" and "one and a half" are numbers.
       (next === 'FRACTION' && !isTo) ||
       (next === 'NUM' && tags[k + 1].hundred && !isTo)
@@ -223,8 +236,53 @@ export function tag(transcript, index) {
       tags[k] = { t: 'FILLER', words: tags[k].words };
     }
   }
-  return tags.filter((x) => x.t !== 'FILLER');
+  const kept = tags.filter((x) => x.t !== 'FILLER');
+  for (let k = 0; k < kept.length; k++) {
+    const x = kept[k];
+    const next = kept[k + 1]?.t;
+    const numberNext = ['NUM', 'AMB', 'FRACTION', 'SAWA', 'UNIT'].includes(next);
+    // Telugu "kaadu" (not) sounds like Hindi "kaddu" (pumpkin): right after a product and before a
+    // number it is "not": "rendu kilo tomato kaadu moodu kilo".
+    if (
+      x.t === 'PRODUCT' &&
+      x.words.length === 1 &&
+      CORRECTION_KEYS.has(soundKey(x.words[0])) &&
+      kept[k - 1]?.t === 'PRODUCT' &&
+      numberNext
+    )
+      kept[k] = { t: 'CORRECT', words: x.words };
+    // "five kilos of onions, no, four kilos", "do kilo nahi teen kilo": "no" before a number
+    // corrects the amount; it does not remove anything.
+    if (
+      ((x.t === 'VERB' && x.v === 'REMOVE') || x.t === 'WORD') &&
+      x.words.length === 1 &&
+      NO_WORDS.has(x.words[0]) &&
+      numberNext &&
+      kept.slice(0, k).some((y) => y.t === 'PRODUCT')
+    )
+      kept[k] = { t: 'CORRECT', words: x.words };
+    // "3 more kg of potatoes": the same as "3 kg more".
+    if (
+      x.t === 'NUM' &&
+      kept[k + 1]?.t === 'VERB' &&
+      kept[k + 1].v === 'MORE' &&
+      kept[k + 2]?.t === 'UNIT'
+    ) {
+      kept[k] = kept[k + 1];
+      kept[k + 1] = x;
+    }
+  }
+  return kept;
 }
+
+const NO_WORDS = new Set(['no', 'nahi', 'nahin', 'nai', 'nako']);
+let CORRECTION_KEYS_CACHE = null;
+const CORRECTION_KEYS = {
+  has: (k) =>
+    (CORRECTION_KEYS_CACHE ||= new Set(
+      CORRECTIONS.filter((w) => !w.includes(' ')).map((w) => soundKey(w)),
+    )).has(k),
+};
 
 // ---------------------------------------------------------------- amounts
 
@@ -238,6 +296,12 @@ export function joinAmounts(tags) {
   let k = 0;
   while (k < tags.length) {
     const x = tags[k];
+    // "a family of four", "members 3": the count after the people word.
+    if (x.t === 'PEOPLE' && tags[k + 1]?.t === 'NUM' && tags[k + 2]?.t !== 'UNIT') {
+      out.push({ t: 'PEOPLE_N', v: tags[k + 1].v, words: [...x.words, ...tags[k + 1].words] });
+      k += 2;
+      continue;
+    }
     if (!['NUM', 'FRACTION', 'SAWA', 'UNIT'].includes(x.t)) {
       out.push(x);
       k += 1;
@@ -292,6 +356,51 @@ export function joinAmounts(tags) {
 
 const AT_WORDS = new Set(['at', 'ad']);
 const TO_WORDS = new Set(['to', 'too']);
+const ARTICLES = new Set(['a', 'an']);
+/** Ambiguous words that are prepositions before "people": "for 4 people" has its number after. */
+const PREPOSITIONS = new Set(['a', 'an', 'to', 'too', 'for']);
+
+/** "1/2 kg", "½ kg", "1 ½ kg" → decimals, before the slash is lost with the other punctuation. */
+export function fractionsAsDecimals(text) {
+  return String(text || '')
+    .replace(/(\d+)\s*([½¼¾])/g, (_m, a, f) => String(Number(a) + VULGAR[f]))
+    .replace(/[½¼¾]/g, (f) => ` ${VULGAR[f]} `)
+    .replace(/(\d+)\s*\/\s*(\d+)/g, (m, a, b) =>
+      Number(b) > 0 ? String(Math.round((Number(a) / Number(b)) * 1000) / 1000) : m,
+    );
+}
+const VULGAR = { '½': 0.5, '¼': 0.25, '¾': 0.75 };
+
+const DIGIT_WORDS = {
+  zero: 0,
+  oh: 0,
+  nought: 0,
+  one: 1,
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  six: 6,
+  seven: 7,
+  eight: 8,
+  nine: 9,
+};
+/** "point five kg", "one point five kilo", "1 point 5" → 0.5, 1.5. */
+export function pointNumbers(latin) {
+  const d = (w) => (w in DIGIT_WORDS ? String(DIGIT_WORDS[w]) : /^\d+$/.test(w) ? w : null);
+  const words = latin.split(' ');
+  const out = [];
+  for (let i = 0; i < words.length; i++) {
+    const after = d(words[i + 1] || '');
+    if (words[i] === 'point' && after != null) {
+      const before = out.length ? d(out[out.length - 1]) : null;
+      if (before != null) out.pop();
+      out.push(`${before ?? 0}.${after}`);
+      i += 1;
+    } else out.push(words[i]);
+  }
+  return out.join(' ');
+}
 /** "make IT 2 kg", "increase THAT by 1 kg": the product last spoken about. */
 const REF_WORDS = new Set([
   'it',
@@ -352,10 +461,22 @@ function alsoAsJoiner(tags) {
 
 /** Cut the tags into requests at joiners. */
 function splitAtJoiners(tags) {
+  /** @type {any[][]} */
   const parts = [[]];
+  let correct = false;
   for (const x of tags) {
-    if (x.t === 'JOIN') parts.push([]);
-    else parts[parts.length - 1].push(x);
+    if (x.t === 'JOIN' || x.t === 'CORRECT') {
+      parts.push([]);
+      correct = correct || x.t === 'CORRECT';
+      continue;
+    }
+    const part = parts[parts.length - 1];
+    // The first piece after "sorry" / "no wait" replaces the request before it.
+    if (!part.length && correct) {
+      /** @type {any} */ (part).correct = true;
+      correct = false;
+    }
+    part.push(x);
   }
   return parts.filter((p) => p.length);
 }
@@ -370,11 +491,15 @@ function splitAtProducts(part) {
   if (products <= 1) return [part];
   const firstThing = part.find((x) => x.t === 'AMOUNT' || x.t === 'PRODUCT' || x.t === 'PEOPLE_N');
   const amountFirst = firstThing && firstThing.t !== 'PRODUCT';
-  const verbs = part.filter((x) => x.t === 'VERB');
+  // Verbs said before the first product go with every piece ("remove tomato onion"); a verb said
+  // later goes with its own piece ("2 kg tomatoes, no onions").
+  const firstProduct = part.findIndex((x) => x.t === 'PRODUCT');
+  const verbs = part.filter((x, i) => x.t === 'VERB' && i < firstProduct);
   const out = [];
   let cur = [];
-  for (const x of part) {
-    if (x.t === 'VERB') continue;
+  for (let i = 0; i < part.length; i++) {
+    const x = part[i];
+    if (x.t === 'VERB' && i < firstProduct) continue;
     if (amountFirst) {
       cur.push(x);
       if (x.t === 'PRODUCT') {
@@ -393,8 +518,10 @@ function splitAtProducts(part) {
     if (out.length && !cur.some((y) => y.t === 'PRODUCT')) out[out.length - 1].push(...cur);
     else out.push(cur);
   }
-  // Every piece keeps the part's verbs: "remove tomato onion" removes both.
-  return out.map((p) => [...verbs, ...p]);
+  // A piece without a verb of its own takes the leading ones: "remove tomato onion" removes both.
+  const pieces = out.map((p) => (p.some((y) => y.t === 'VERB') ? p : [...verbs, ...p]));
+  if (/** @type {any} */ (part).correct) /** @type {any} */ (pieces[0]).correct = true;
+  return pieces;
 }
 
 const has = (part, t) => part.some((x) => x.t === t);
@@ -506,7 +633,15 @@ function requestOf(part) {
 export function parse(transcript, index) {
   const tags = alsoAsJoiner(joinAmounts(tag(transcript, index)));
   const parts = splitAtJoiners(tags).flatMap(splitAtProducts);
-  const reqs = parts.map(requestOf);
+  /** @type {Array<ReturnType<typeof requestOf> & { correct: boolean, amount: any, people: any, dropped?: boolean, borrowed?: boolean }>} */
+  const reqs = parts.map((part) => ({
+    ...requestOf(part),
+    dropped: false,
+    borrowed: false,
+    correct: !!(/** @type {any} */ (part).correct),
+    amount: first(part, 'AMOUNT')?.v || null,
+    people: first(part, 'PEOPLE_N')?.v ?? null,
+  }));
   // Borrow verbs: forwards from a leading verb ("remove tomato and onion"), backwards onto bare
   // names from a trailing one ("tamatar aur pyaz hatao").
   for (let k = 1; k < reqs.length; k++) {
@@ -529,6 +664,7 @@ export function parse(transcript, index) {
       cur.verb = prev.verb;
       cur.verbFirst = true;
       cur.bare = false;
+      cur.borrowed = true;
     }
   }
   for (let k = reqs.length - 2; k >= 0; k--) {
@@ -545,9 +681,64 @@ export function parse(transcript, index) {
       cur.verb = next.verb;
     }
   }
+  // "tomato 2 kilo, sorry 3 kilo" / "add tomato, no wait, onion": the piece after the correction
+  // replaces the cart request before it.
+  for (let k = 1; k < reqs.length; k++) {
+    const cur = reqs[k];
+    if (!cur.correct) continue;
+    let p = k - 1;
+    while (p >= 0 && reqs[p].dropped) p -= 1;
+    const prev = p >= 0 ? reqs[p] : null;
+    if (!prev || prev.intent.type !== 'cart') continue;
+    const it = cur.intent;
+    if (it.type === 'cart' && it.product) {
+      // "…tomato 1 kg … brinjal, sorry, tomato 2 kg": a product said earlier in the sentence is the
+      // one corrected; brinjal stays. A product not said before replaces the request just before.
+      let q = k - 1;
+      while (
+        q >= 0 &&
+        (reqs[q].dropped ||
+          reqs[q].intent.type !== 'cart' ||
+          reqs[q].intent.product?.id !== it.product.id)
+      )
+        q -= 1;
+      const was = q >= 0 ? reqs[q] : prev;
+      was.dropped = true;
+      if (!cur.verb || cur.borrowed) {
+        const op =
+          was.intent.op === 'ENSURE' && (it.amount || it.people != null) ? 'SET' : was.intent.op;
+        cur.intent = { ...it, op };
+      }
+    } else if ((cur.amount || cur.people != null) && !has(parts[k], 'PRODUCT')) {
+      prev.dropped = true;
+      // "…actually make it 3": its own verb; "…sorry 3 kilo": the verb before it.
+      const own = cur.intent.type === 'cart' && cur.verb && !cur.borrowed ? cur.intent.op : null;
+      const op = own || (prev.intent.op === 'ENSURE' ? 'SET' : prev.intent.op);
+      // "2 kg … make it 3": the unit said before.
+      const amount = cur.amount
+        ? { ...cur.amount, unit: cur.amount.unit ?? prev.intent.amount?.unit ?? null }
+        : null;
+      cur.intent = { ...prev.intent, op, amount, people: cur.people };
+      delete cur.intent.ref;
+    }
+  }
+  // "don't add onion": takes back an earlier onion in this sentence and adds nothing itself.
+  for (let k = 0; k < reqs.length; k++) {
+    const it = reqs[k].intent;
+    if (it.type !== 'cart' || it.op !== 'SKIP') continue;
+    reqs[k].dropped = true;
+    for (let j = k - 1; j >= 0; j--) {
+      const o = reqs[j].intent;
+      if (o.type === 'cart' && !reqs[j].dropped && (it.ref || o.product?.id === it.product?.id)) {
+        reqs[j].dropped = true;
+        if (it.ref) break;
+      }
+    }
+  }
   // "unknown" words with an add/remove verb and nothing else: a product we do not sell, said as a
   // request. Keep them; the session shows "We don't have …" rather than searching.
   const intents = reqs
+    .filter((r) => !r.dropped)
     .map((r) => r.intent)
     .map((it) => (it.type === 'unknown' && !it.words.length ? { type: 'pending' } : it));
   // A sentence that ends on "and" has finished its last request and begun another.

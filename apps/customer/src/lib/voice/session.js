@@ -66,6 +66,42 @@ const wordsOf = (text) =>
     .filter(Boolean);
 
 /**
+ * The recogniser rewrites words as it goes ("one kilo" → "1 KG", "for" → "4", "tomato" →
+ * "tomatoes"). For telling whether two transcripts are the same sentence those count as one word.
+ */
+const SAME_AS = {
+  one: '1',
+  two: '2',
+  to: '2',
+  too: '2',
+  three: '3',
+  four: '4',
+  for: '4',
+  five: '5',
+  six: '6',
+  seven: '7',
+  eight: '8',
+  nine: '9',
+  ten: '10',
+  kilo: 'kg',
+  kilos: 'kg',
+  kgs: 'kg',
+  kilogram: 'kg',
+  kilograms: 'kg',
+  gram: 'g',
+  grams: 'g',
+  gm: 'g',
+  gms: 'g',
+};
+const norm = (w) => {
+  if (SAME_AS[w]) return SAME_AS[w];
+  if (w.length > 4 && w.endsWith('es')) return w.slice(0, -2);
+  if (w.length > 3 && w.endsWith('s')) return w.slice(0, -1);
+  return w;
+};
+const sameWord = (a, b) => a === b || norm(a) === norm(b);
+
+/**
  * Is `next` the same sentence as `prev`, heard again (longer, or with a word or two rewritten)?
  * A new sentence starts differently.
  */
@@ -75,8 +111,8 @@ export function sameSentence(prev, next) {
   // A much shorter transcript is a new sentence, even if it happens to start the same way.
   if (next.length < prev.length - 2) return false;
   let differ = 0;
-  for (let k = 0; k < n; k++) if (prev[k] !== next[k]) differ += 1;
-  if (prev[0] !== next[0] && n <= 3) return false;
+  for (let k = 0; k < n; k++) if (!sameWord(prev[k], next[k])) differ += 1;
+  if (!sameWord(prev[0], next[0]) && n <= 3) return false;
   return differ <= Math.max(0, Math.floor(n / 4));
 }
 
@@ -90,6 +126,12 @@ export function sameSentence(prev, next) {
  */
 /** A rewrite this soon after a final is the recogniser correcting itself. */
 const ECHO_MS = 1500;
+/**
+ * A sentence the session closed itself (because another began) and that the phone then sends
+ * again, word for word or growing back from its start, this soon after: the phone repeating
+ * itself, not the shopper. (A sentence closed by the panel, a typed line sent, counts again.)
+ */
+const RESEND_MS = 6000;
 
 export function createVoiceSession({
   index: indexOf,
@@ -105,6 +147,10 @@ export function createVoiceSession({
   let liveWords = /** @type {string[]} */ ([]);
   /** Words of sentences already finished, in case they are sent again ahead of a new one. */
   let doneWords = /** @type {string[]} */ ([]);
+  /** Where each finished sentence starts in doneWords: a resend may begin at any of them. */
+  let doneStarts = /** @type {number[]} */ ([]);
+  /** Until when a resend of the finished words is the phone repeating itself (see RESEND_MS). */
+  let resendUntil = 0;
   /** When the sentence in hand was last reported final (0: not since it began). */
   let finalAt = 0;
   /** Basket changes from earlier sentences, oldest first, for "undo". @type {Effect[]} */
@@ -113,6 +159,13 @@ export function createVoiceSession({
   let live = [];
   /** Everything shown to the shopper, newest last. @type {Effect[]} */
   let shown = [];
+  /**
+   * Everything done since the text on screen began (since the last commit by the panel), so an
+   * edit of that text can take it all back. @type {Effect[]}
+   */
+  let runEffects = [];
+  /** The next update starts new text on screen. */
+  let newRun = true;
   let seq = 0;
 
   const setTo = (product, qty, sig, kindIfZero = 'removed') => {
@@ -288,7 +341,14 @@ export function createVoiceSession({
    */
   function update(transcript, { final = false, settled = false } = {}) {
     const all = final || settled;
-    transcript = afterDone(transcript);
+    const rest = afterDone(transcript);
+    // Only words already done, sent again: nothing new to do.
+    if (rest == null) return snapshot([]);
+    if (newRun) {
+      runEffects = [];
+      newRun = false;
+    }
+    transcript = rest;
     const words = wordsOf(transcript);
     // Until a final, every transcript is the same sentence, however it was rewritten. After one, it
     // is the same sentence only if it goes on from it (more words), or repeats it straight away.
@@ -300,7 +360,7 @@ export function createVoiceSession({
       // stops listening, seconds later). Longer: the sentence went on. A rewrite of the same length:
       // a correction if it comes straight away, else a new request that sounds alike.
       const same = identical || (sameSentence(liveWords, words) && (longer || soon));
-      if (!same) commit();
+      if (!same) close();
     }
     liveWords = words;
     if (final) finalAt = now();
@@ -316,6 +376,7 @@ export function createVoiceSession({
     // Take back what no longer matches, newest first.
     for (let j = live.length - 1; j >= k; j--) {
       if (!live[j].undone) live[j].undo?.();
+      live[j].undone = true;
       shown = shown.filter((e) => e !== live[j]);
     }
     live = live.slice(0, k);
@@ -328,6 +389,7 @@ export function createVoiceSession({
       const effect = apply(ready[j]);
       live.push(effect);
       shown.push(effect);
+      runEffects.push(effect);
     }
     return snapshot(intents);
   }
@@ -343,26 +405,51 @@ export function createVoiceSession({
       .trim()
       .split(/\s+/);
     const keys = tokens.map((t) => wordsOf(t).join(' '));
+    const echo = now() < resendUntil;
+    // Try the finished words from each sentence start: the phone may resend all of them or only
+    // the last one or two.
+    for (const start of doneStarts) {
+      const got = stripFrom(tokens, keys, start);
+      if (got === undefined) continue; // does not start with these words
+      if (got === null) {
+        // All or the start of the finished words, nothing new: the phone repeating itself — or,
+        // after a while, the shopper saying it again on purpose.
+        if (echo) return null;
+        continue;
+      }
+      return got;
+    }
+    return transcript;
+  }
+
+  /**
+   * The transcript less doneWords[start…] at its front.
+   * @returns {string|null|undefined} what follows them; null: nothing follows (all of them, or a
+   *   start of them at least two words long, was sent); undefined: it does not start that way.
+   */
+  function stripFrom(tokens, keys, start) {
     let i = 0; // token index
-    let k = 0; // done-word index
+    let k = start; // done-word index
     while (k < doneWords.length && i < keys.length) {
       if (!keys[i]) {
         i += 1;
         continue;
       }
-      // One token may hold several finished words run together ("Ladyfingerincrease").
-      for (const part of keys[i].split(' ')) {
+      const parts = keys[i].split(' ');
+      for (let pi = 0; pi < parts.length; pi++) {
+        const part = parts[pi];
+        if (k < doneWords.length && sameWord(part, doneWords[k])) {
+          k += 1;
+          continue;
+        }
+        // One token may hold several finished words run together ("Ladyfingerincrease").
         let left = part;
         while (left && k < doneWords.length && left.startsWith(doneWords[k])) {
           left = left.slice(doneWords[k].length);
           k += 1;
         }
         if (!left) continue;
-        if (k < doneWords.length) {
-          // Not the finished sentence after all: a new one. Forget the old one.
-          doneWords = [];
-          return transcript;
-        }
+        if (k < doneWords.length) return undefined; // a new sentence, not the finished one
         // The finished words end inside this token; what follows them is new.
         const tail = tokens[i].slice(Math.max(0, tokens[i].length - left.length));
         return [tail, ...tokens.slice(i + 1)].join(' ').trim();
@@ -370,12 +457,10 @@ export function createVoiceSession({
       i += 1;
     }
     const rest = tokens.slice(i).join(' ').trim();
-    if (k < doneWords.length || !rest) {
-      // The finished sentence again with nothing after it, or less of it: said again, on purpose.
-      doneWords = [];
-      return transcript;
-    }
-    return rest;
+    if (rest) return k === doneWords.length ? rest : undefined;
+    // Nothing after: all the finished words, or a start of them.
+    const matched = k - start;
+    return k === doneWords.length || matched >= 2 ? null : undefined;
   }
 
   /** The sentence is over: what it did becomes history (for undo), and the next starts fresh. */
@@ -384,7 +469,58 @@ export function createVoiceSession({
    *   recogniser started a new run), so nothing finished will be sent again ahead of it.
    */
   function commit({ fresh = false } = {}) {
-    doneWords = fresh ? [] : [...doneWords, ...liveWords];
+    resendUntil = 0;
+    newRun = true;
+    finish(fresh);
+  }
+
+  /**
+   * The shopper edited the text on screen: take back everything that text did, then do the edited
+   * text as one finished sentence.
+   * @param {string} text
+   */
+  function revise(text) {
+    for (let j = runEffects.length - 1; j >= 0; j--) {
+      const e = runEffects[j];
+      if (e.undo && !e.undone) e.undo();
+      e.undone = true;
+    }
+    const gone = new Set(runEffects);
+    shown = shown.filter((e) => !gone.has(e));
+    history = history.filter((e) => !gone.has(e));
+    runEffects = [];
+    live = [];
+    liveWords = [];
+    finalAt = 0;
+    doneWords = [];
+    doneStarts = [];
+    resendUntil = 0;
+    newRun = false;
+    const snap = String(text || '').trim() ? update(text, { final: true }) : snapshot([]);
+    commit();
+    return snap;
+  }
+
+  /** Closed by the session itself because a new sentence began: a quick resend is an echo. */
+  function close() {
+    finish(false);
+    resendUntil = now() + RESEND_MS;
+  }
+
+  function finish(fresh) {
+    if (fresh) {
+      doneWords = [];
+      doneStarts = [];
+    } else if (liveWords.length) {
+      doneStarts = [...doneStarts, doneWords.length];
+      doneWords = [...doneWords, ...liveWords];
+      // Keep only the last few sentences.
+      while (doneStarts.length > 6) {
+        const cut = doneStarts[1];
+        doneWords = doneWords.slice(cut);
+        doneStarts = doneStarts.slice(1).map((x) => x - cut);
+      }
+    }
     history = [...history, ...live.filter((e) => e.undo)].slice(-50);
     live = [];
     liveWords = [];
@@ -409,6 +545,7 @@ export function createVoiceSession({
   return {
     update,
     commit,
+    revise,
     undoEffect,
     snapshot: () => snapshot(),
     reset: () => ((live = []), (shown = [])),
