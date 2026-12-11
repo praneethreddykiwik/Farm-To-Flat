@@ -5,6 +5,8 @@
   "scripts": {
     "test": "playwright test",
     "test:headed": "playwright test --headed",
+    "test:admin": "playwright test --config=playwright.admin.config.ts",
+    "test:admin:headed": "playwright test --config=playwright.admin.config.ts --headed",
     "report": "playwright show-report",
     "install-browsers": "playwright install --with-deps chromium"
   },

@@ -116,3 +116,41 @@ jobs:
           name: playwright-report
           path: e2e/playwright-report/
           retention-days: 7
+
+  # The admin page sweep. Unlike `e2e` above it touches no deployment: it starts the API here with
+  # no database (in memory), starts the admin panel against it, fills it with made-up customers and
+  # orders, then opens EVERY admin page — tabs and side panels too — and fails if the screen shows
+  # "undefined", "NaN", "null", "₹-", "[object Object]", "Invalid Date", a raw code such as KG, an
+  # unstyled table, a console error or a failed request. It also checks a small save does not blank
+  # the page. Added after the 4 Dec 2026 tracker: 19 admin issues, none of which any test looked at.
+  admin-sweep:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      # The API imports the generated Prisma client even when it runs without a database.
+      - run: pnpm --filter api exec prisma generate
+      - name: Install e2e deps
+        working-directory: e2e
+        run: npm install
+      - name: Cache Playwright browsers
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('e2e/package.json') }}
+      - name: Install Chromium
+        working-directory: e2e
+        run: npx playwright install --with-deps chromium
+      - name: Sweep every admin page
+        working-directory: e2e
+        run: npm run test:admin
+      - name: Upload report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: playwright-report-admin
+          path: e2e/playwright-report-admin/
+          retention-days: 7
