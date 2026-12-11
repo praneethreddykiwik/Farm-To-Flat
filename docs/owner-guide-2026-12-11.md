@@ -34,16 +34,11 @@ The text customers receive (order confirmed, out for delivery, and so on) is hel
 
 ## 2. Play Store developer name → "Kiwik Business Consultancy" (row 158)
 
-I took the name "Kiwik Business Consultancy" from the sheet. Use the exact legal name on your registration documents.
+**Done on 11 Dec.** The Play developer account was already an **Organization** account, so no account change, D-U-N-S number or app transfer was needed. (An earlier version of this guide said it was a personal account; that was wrong.)
 
-The name under the app ("Praneeth Ramaswamy") comes from a **personal** developer account. An organisation name needs an **organisation** account.
-
-1. Play Console → **Settings → Developer account → About you / Account details**. Check whether Google offers **"Change account type to organisation"**.
-2. If it does: create an **organisation payments profile** for Kiwik Business Consultancy, and get a **D-U-N-S number** for the company (free from Dun & Bradstreet, takes days to weeks). Then verify the organisation and set the developer name. The app, its reviews and its history stay as they are.
-3. If it doesn't: create a new organisation developer account for Kiwik (one-time US$25, D-U-N-S needed). Then use Play Console → **Transfer apps** to move "Fooducia" across. After a transfer:
-   - The app signing key moves with the app.
-   - API access, service accounts (the EAS submit key), linked Firebase and testers do **not** move. Tell me and I'll redo the EAS submit setup.
-4. Keep the contact email, website and privacy policy URL the same, so the listing doesn't need re-review.
+- Changed in Play Console → **Manage account → Account details → About you → Developer name**: now "Kiwik Business Consultancy". The Play Store listing shows the new name within about a day.
+- Same page: Google asks every developer to **declare trader status** by February 2027, or the app is removed. Fooducia sells as a business, so it is a **trader** account. Traders' name, address, phone and email are shown publicly to some users (EU), so use business contact details.
+- Keep the contact email, website and privacy policy URL the same, so the listing doesn't need re-review.
 
 ## 3. Other items waiting on you
 
