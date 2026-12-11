@@ -31,6 +31,8 @@ const PAGE_ROLES = {
  */
 const VIEWER_PAGES = new Set([
   '/admin',
+  // Customer analytics reads /insights/customers (aggregates and customer keys, no PII).
+  '/customer-analytics',
   '/orders',
   '/customers',
   '/communities',

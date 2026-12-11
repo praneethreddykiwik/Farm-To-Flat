@@ -15,6 +15,7 @@
  *   GET    /insights?from&to                   acquisition, repeat, routine, promise, offers
  *   GET    /insights/products?from&to          winners and losers
  *   GET    /insights/baskets?from&to           basket breakers: started, not ordered
+ *   GET    /insights/customers?from&to&grain&community&tower&channel&lapsedDays  customer analytics
  *   POST   /insights/reminders                 log a reminder   DELETE /insights/reminders/:id
  *   PUT    /insights/capacity/:communityId     orders a community can take per morning
  *   PUT    /insights/delays/:orderId           why a delivery was late   DELETE …
@@ -76,6 +77,7 @@ import {
   DELAY_REASONS,
   EXPENSE_CATEGORIES,
 } from '../../lib/insights.js';
+import { customerAnalytics } from '../../lib/customer-analytics.js';
 import { basketBreakers } from '../../lib/basket-breakers.js';
 import { reminderEffect } from '../../lib/reminder-effect.js';
 import { plannerUsage } from '../../lib/planner-usage.js';
@@ -466,6 +468,14 @@ adminBusinessRouter.get(
       generatedAt: new Date().toISOString(),
     });
   }),
+);
+
+// Customer analytics (tracking brief v14 §05): households, cohorts, frequency, lifecycle, baskets,
+// timing, products, places, sources, app use and ratings — any range, cut by community, tower and
+// source. Aggregates and customer keys only: no names, mobiles or flats.
+adminBusinessRouter.get(
+  '/insights/customers',
+  asyncHandler(async (req, res) => res.json(customerAnalytics(req.query))),
 );
 
 // Basket breakers (App Build List item 37): baskets started and not ordered. Aggregates only.

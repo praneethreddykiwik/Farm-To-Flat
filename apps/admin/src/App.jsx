@@ -26,6 +26,7 @@ import { Finance } from './screens/Finance.jsx';
 import { Join } from './screens/Join.jsx';
 import { AINotice } from './screens/AINotice.jsx';
 import { Statistics } from './screens/Statistics.jsx';
+import { CustomerAnalytics } from './screens/CustomerAnalytics.jsx';
 import { Procurement } from './screens/Procurement.jsx';
 import { Access } from './screens/Access.jsx';
 import { Coupons } from './screens/Coupons.jsx';
@@ -121,6 +122,7 @@ function AdminShell() {
             <Route path="/report" element={<Report />} />
             <Route path="/finance" element={<Finance />} />
             <Route path="/stats" element={<Statistics />} />
+            <Route path="/customer-analytics" element={<CustomerAnalytics />} />
             <Route path="/access" element={<Access />} />
             <Route path="/settings" element={<Settings />} />
             <Route path="/charges" element={<Charges />} />
@@ -157,6 +159,7 @@ const PUBLIC = new Set([
  */
 const ADMIN_PATHS = new Set([
   '/admin',
+  '/customer-analytics',
   '/catalog',
   '/pricing',
   '/coupons',

@@ -10,6 +10,7 @@ import { mayOpenPage } from '../../admin/src/lib/nav-access.js';
 // Each menu page → the main admin API it loads. Pages not listed load admin-only APIs.
 const PAGE_API = {
   '/admin': '/metrics',
+  '/customer-analytics': '/insights/customers',
   '/catalog': '/products',
   '/pricing': '/products',
   '/coupons': '/coupons',
@@ -72,6 +73,7 @@ describe('admin menu matches the server’s role rules', () => {
     expect(mayOpenPage('/fulfilment', 'VIEWER')).toBe(false);
     expect(pages).toEqual([
       '/admin',
+      '/customer-analytics',
       '/catalog',
       '/pricing',
       '/coupons',
