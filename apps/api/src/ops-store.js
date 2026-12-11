@@ -413,6 +413,14 @@ export const SETTINGS_DEFAULTS = {
     countdownHours: 12,
     repeatBasket: true,
   },
+  // Build list row 30: "about how much a week" for the household, per product. OFF until Praneeth
+  // decides launch or after. `weekly` is what ONE adult eats of a product in a week, in the
+  // product's own unit (kg, bunch, piece…); a product with no figure shows nothing. The household
+  // size itself never leaves the phone (features/household): the app multiplies there.
+  quantityGuidance: {
+    enabled: false,
+    weekly: {},
+  },
   // Rapture7 brief, launch offer rules — approved (Build List row 17), but OFF until the owner
   // switches it on in the admin: the owner asked that values are changed there, not forced in code.
   launchOffer: {

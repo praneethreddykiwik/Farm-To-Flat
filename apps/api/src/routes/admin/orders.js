@@ -8,6 +8,7 @@
  * The CSV is built here (no dependency) so exports work the moment the API runs. Fulfilment is the
  * operator's highest-leverage screen, so status transitions are validated against a state machine.
  */
+import { gateForCategory } from '../../lib/category-gates.js';
 import { Router } from 'express';
 import { rewardReferral } from '../../lib/growth.js';
 import { track, trackDelivered } from '../../lib/events.js';
@@ -37,7 +38,7 @@ import {
   openIssueCount,
   resolveOrderIssue,
 } from '../../store.js';
-import { listCommunities } from '../../store.js';
+import { getProduct, listCommunities } from '../../store.js';
 import {
   getCustomer,
   capturedPaymentForOrder,
@@ -499,6 +500,7 @@ adminOrdersRouter.get(
               { header: 'Product', key: 'product', width: 26 },
               { header: 'Qty', key: 'qty', width: 10, qty: true },
               { header: 'Unit', key: 'unit', width: 10 },
+              { header: 'Keep cold', key: 'cold', width: 11 },
               { header: 'Note', key: 'note', width: 28 },
             ],
             rows: orders.flatMap((o) =>
@@ -513,6 +515,7 @@ adminOrdersRouter.get(
                 product: it.name,
                 qty: Number(it.quantity),
                 unit: unitLabel(it.unit, 'en'),
+                cold: chilledLine(it) ? 'CHILLED' : '',
                 note: it.note || '',
               })),
             ),
@@ -1244,6 +1247,13 @@ function toCsv(rows, header) {
   return [header, ...rows].map((r) => r.map(csvEscape).join(',')).join('\r\n');
 }
 
+/**
+ * Dairy and meat lines are packed last and kept cold (build list row 36): the packing sheet says
+ * so on the line. Read from the product's section today, so an order placed before a product
+ * moved section still gets the right flag at the bench.
+ */
+const chilledLine = (it) => !!gateForCategory(getProduct(it.productId)?.category);
+
 /** One row per line item — the packing bench view, grouped by order. */
 function packingCsv(orders) {
   const header = [
@@ -1257,6 +1267,7 @@ function packingCsv(orders) {
     'Product',
     'Qty',
     'Unit',
+    'Keep cold',
     'Note',
   ];
   const windowOf = windowNamer();
@@ -1274,6 +1285,7 @@ function packingCsv(orders) {
         it.name,
         it.quantity,
         unitLabel(it.unit, 'en'),
+        chilledLine(it) ? 'CHILLED' : '',
         it.note || '',
       ]);
     }

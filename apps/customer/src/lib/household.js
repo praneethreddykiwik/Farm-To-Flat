@@ -93,3 +93,20 @@ export function topUpTo(product, quantity, household) {
   if (!need || q >= need - 1e-6) return null;
   return need;
 }
+
+/**
+ * Build list row 30: about how much of this product the household eats in a week, from what the
+ * team set for ONE adult (`perAdultWeek`, in the product's own unit). Rounded UP to a quantity the
+ * product is sold in. Null with no household, no figure, or a figure of zero.
+ * @param {{ increment?: string|number }} product
+ * @param {number|null|undefined} perAdultWeek
+ * @param {{ adults: number, children: number }|null} household
+ */
+export function weeklyQuantity(product, perAdultWeek, household) {
+  const each = Number(perAdultWeek);
+  const n = appetites(household);
+  if (!(each > 0) || !n) return null;
+  const step = Number(product?.increment) > 0 ? Number(product.increment) : 1;
+  const steps = Math.max(1, Math.ceil((each * n) / step - 1e-6));
+  return Math.round(steps * step * 1000) / 1000;
+}

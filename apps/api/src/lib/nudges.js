@@ -16,6 +16,7 @@
 import { getProduct, listOrders, listOrdersForCustomer } from '../store.js';
 import { defaultAddress } from '../customer-store.js';
 import { getOps, getSettings, listOps, putOpsSoft } from '../ops-store.js';
+import { gateAllows } from './category-gates.js';
 import { addDaysISO, todayISO, weekdayOf } from './dates.js';
 import { listEvents, track } from './events.js';
 import { secondOfferSentence, secondOfferStatus } from './launch-offer.js';
@@ -128,7 +129,10 @@ const OPEN = new Set(['PENDING_PAYMENT', 'CONFIRMED', 'PACKING', 'OUT_FOR_DELIVE
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 const sellable = (p) =>
-  !!p && p.isActive !== false && (!p.availability || p.availability === 'AVAILABLE');
+  !!p &&
+  p.isActive !== false &&
+  (!p.availability || p.availability === 'AVAILABLE') &&
+  gateAllows(p);
 
 /** One past order as a basket at today's prices, or null when nothing in it is on sale now. */
 function asBasket(order) {

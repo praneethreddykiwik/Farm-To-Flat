@@ -1405,6 +1405,14 @@ const SETTINGS_SCHEMAS = {
     countdownHours: z.number().int().min(1).max(24).optional(),
     repeatBasket: z.boolean().optional(),
   }),
+  // Build list row 30: weekly quantity per adult, per product (the whole list is sent each time).
+  quantityGuidance: z.object({
+    enabled: z.boolean().optional(),
+    weekly: z
+      .record(z.string().regex(/^[A-Za-z0-9_-]{1,40}$/), z.number().min(0).max(50))
+      .refine((m) => Object.keys(m).length <= 1000, 'Too many products.')
+      .optional(),
+  }),
   // Rapture7 row 8: a child's share of an adult portion in a family meal plan.
   planner: z.object({
     childPortion: z

@@ -15,6 +15,8 @@ import request from 'supertest';
 
 process.env.NODE_ENV = 'test';
 const { app } = await import('../src/index.js');
+// Seed meat and eggs stay on sale here (see test/setup/open-meat.js).
+await (await import('./setup/open-meat.js')).openMeatSection();
 const { createOrder, getOrder, listProducts, updatePaymentSettings, updateProduct } = await import(
   '../src/store.js'
 );
