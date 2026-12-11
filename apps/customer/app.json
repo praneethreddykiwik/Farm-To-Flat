@@ -109,7 +109,8 @@
         }
       ],
       "./plugins/with-android-hardening",
-      "./plugins/with-order-island"
+      "./plugins/with-order-island",
+      "./plugins/with-single-launch"
     ],
     "experiments": {
       "reactCompiler": false

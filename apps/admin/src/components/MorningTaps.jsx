@@ -8,7 +8,7 @@ import { useState } from 'react';
 import { api } from '../lib/api.js';
 import { confirmAsk, toast, useResource } from '../lib/useApi.js';
 import { viewOnlyNow } from '../lib/nav-access.js';
-import { todayIST } from '../lib/format.js';
+import { shortDate, todayIST } from '../lib/format.js';
 
 export function MorningTaps() {
   const date = todayIST();
@@ -27,7 +27,11 @@ export function MorningTaps() {
     const reader = new FileReader();
     reader.onload = () => {
       const url = String(reader.result || '');
-      setShot({ contentType: file.type || 'image/jpeg', dataBase64: url.split(',')[1] || '' });
+      setShot({
+        contentType: file.type || 'image/jpeg',
+        dataBase64: url.split(',')[1] || '',
+        name: file.name,
+      });
     };
     reader.readAsDataURL(file);
   }
@@ -39,7 +43,7 @@ export function MorningTaps() {
         date,
         farm: farm.trim() || null,
         note: note.trim() || null,
-        ...(shot ? { photo: shot } : {}),
+        ...(shot ? { photo: { contentType: shot.contentType, dataBase64: shot.dataBase64 } } : {}),
       });
       toast('Harvested — customers’ trackers moved on');
       setOpen(false);
@@ -57,7 +61,7 @@ export function MorningTaps() {
   async function late() {
     if (
       !(await confirmAsk(
-        'Tell every household not yet delivered this morning: “We’re running a little late this morning. Sorry; we’ll be with you shortly.” It can go once a morning.',
+        `Tell every household whose order for today (${shortDate(date)}) is not delivered yet: “We’re running a little late this morning. Sorry; we’ll be with you shortly.” It can go once a morning.`,
       ))
     )
       return;
@@ -72,7 +76,15 @@ export function MorningTaps() {
   return (
     <div className="card" style={{ padding: 14, marginBottom: 14 }}>
       <div className="hstack" style={{ gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-        <b style={{ marginRight: 'auto' }}>This morning</b>
+        <div style={{ marginRight: 'auto', minWidth: 220 }}>
+          <b>This morning · {shortDate(date)}</b>
+          {/* Tracker row 150 asked what this card is for. It is what customers see move on their
+              order tracker today; nothing here changes an order. */}
+          <div className="muted" style={{ fontSize: 12.5, marginTop: 2 }}>
+            What customers see on today’s tracker: mark the harvest done (with a note and photo), or
+            tell them once that bags are running late.
+          </div>
+        </div>
         <span className="muted" style={{ fontSize: 13 }}>
           {batches.length
             ? `Harvested: ${batches.map((b) => b.farm || 'all farms').join(', ')}`
@@ -111,10 +123,42 @@ export function MorningTaps() {
               placeholder="Palakura and methi from Shankarpally, harvested overnight"
             />
           </label>
-          <label className="field">
+          {/* Tracker row 151: the browser's own "Choose file" box, restyled as the app's button. */}
+          <div className="field">
             <span className="field__label">Photo (optional)</span>
-            <input type="file" accept="image/jpeg,image/png,image/webp" onChange={pick} />
-          </label>
+            <div className="hstack" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+              <label className="btn btn--ghost btn--sm" style={{ cursor: 'pointer' }}>
+                {shot ? 'Change photo' : 'Add a photo'}
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={(e) => {
+                    pick(e);
+                    e.target.value = '';
+                  }}
+                  style={{ display: 'none' }}
+                />
+              </label>
+              {shot ? (
+                <>
+                  <span className="muted" style={{ fontSize: 13 }}>
+                    {shot.name || 'Photo chosen'}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn--ghost btn--sm"
+                    onClick={() => setShot(null)}
+                  >
+                    Remove
+                  </button>
+                </>
+              ) : (
+                <span className="muted" style={{ fontSize: 13 }}>
+                  JPEG, PNG or WebP, under 6 MB
+                </span>
+              )}
+            </div>
+          </div>
           <div className="hstack" style={{ justifyContent: 'flex-end', gap: 8 }}>
             <button className="btn btn--ghost btn--sm" onClick={() => setOpen(false)}>
               Cancel

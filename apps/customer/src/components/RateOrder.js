@@ -143,6 +143,7 @@ function Stars({ value, size = 30, onPick = null }) {
       style={styles.stars}
       accessibilityRole={onPick ? 'adjustable' : undefined}
       accessibilityLabel={`${value} of 5 stars`}
+      accessibilityHint={onPick ? 'Tap the same star again to clear it' : undefined}
     >
       {[1, 2, 3, 4, 5].map((n) => {
         const icon = (
@@ -155,7 +156,9 @@ function Stars({ value, size = 30, onPick = null }) {
         return onPick ? (
           <Pressy
             key={n}
-            onPress={() => onPick(n)}
+            // Tapping the star that is already the rating takes it back off (tracker row 142: the
+            // first star could not be un-picked once tapped).
+            onPress={() => onPick(n === value ? 0 : n)}
             haptics="select"
             accessibilityLabel={`${n} star${n > 1 ? 's' : ''}`}
           >

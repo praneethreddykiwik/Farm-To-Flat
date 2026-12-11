@@ -158,4 +158,10 @@ describe('WP-13 tracker', () => {
       (await request(app).post(`${A}/orders/running-late`).send({ date: o.deliveryDate })).status,
     ).toBe(409);
   });
+
+  it('says "no deliveries due" on a morning with none, not "every order is delivered" (row 157)', async () => {
+    const r = await request(app).post(`${A}/orders/running-late`).send({ date: '2030-01-02' });
+    expect(r.status).toBe(422);
+    expect(r.body.error?.message || r.body.message).toMatch(/No deliveries are due this morning/);
+  });
 });
