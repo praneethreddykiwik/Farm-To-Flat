@@ -76,11 +76,20 @@ describe('largeBodyLimit', () => {
     expect(await run(mw, { customerId: 'cus_b' })).toBeUndefined();
   });
 
-  it('is mounted before the body parser on every large-body route', async () => {
+  it('counts uploads only: reading a photo route never uses up the allowance', async () => {
+    const mw = largeBodyLimit({ max: 1, enabled: true });
+    for (let i = 0; i < 5; i++)
+      expect(await run(mw, { customerId: 'cus_a', method: 'GET' })).toBeUndefined();
+    expect(await run(mw, { customerId: 'cus_a', method: 'POST' })).toBeUndefined();
+    expect((await run(mw, { customerId: 'cus_a', method: 'POST' }))?.status).toBe(429);
+  });
+
+  it('is mounted before the body parser on every 8 MB customer route, not on the meal plan', async () => {
     const { readFileSync } = await import('node:fs');
     const src = readFileSync(new URL('../src/index.js', import.meta.url), 'utf8');
-    const lines = src.split('\n').filter((l) => /requireAuth,.*json(8|1)mb\)/.test(l));
-    expect(lines.length).toBe(5);
-    for (const l of lines) expect(l).toMatch(/requireAuth, bigBody, json/);
+    const lines = src.split('\n').filter((l) => /requireAuth,.*json8mb\)/.test(l));
+    expect(lines.length).toBe(4);
+    for (const l of lines) expect(l).toMatch(/requireAuth, bigBody, json8mb/);
+    expect(src).toMatch(/meals\/plan`, requireAuth, json1mb\)/);
   });
 });

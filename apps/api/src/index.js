@@ -354,11 +354,13 @@ app.use(`${v1}/access`, requireAuth, accessRouter); // authenticated: resolves t
 // ── authenticated customer contract ───────────────────────────────────────────
 // The large-body routes (LATE_BODY above): signed in first, then parsed. requireAuth runs again in
 // the router mount below; it is a map lookup, and repeating it keeps each router self-contained.
-// One bucket per customer across all of them, counted before the body is read.
+// One bucket per customer across the photo routes, counted before the body is read. The meal plan
+// (1 MB of text, saved after every edit) is left out: a busy planning session must not use up the
+// allowance a photo search needs.
 const bigBody = largeBodyLimit();
 app.use(`${v1}/ai/identify`, requireAuth, bigBody, json8mb);
 app.use(`${v1}/meals/log`, requireAuth, bigBody, json8mb);
-app.use(`${v1}/meals/plan`, requireAuth, bigBody, json1mb);
+app.use(`${v1}/meals/plan`, requireAuth, json1mb);
 app.use(`${v1}/meals/:id/photo`, requireAuth, bigBody, json8mb);
 app.use(`${v1}/orders/:id/issue`, requireAuth, bigBody, json8mb);
 app.use(`${v1}/me`, requireAuth, meRouter);
