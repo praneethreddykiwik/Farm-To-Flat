@@ -8,8 +8,27 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { asyncHandler } from '../http.js';
 import { validateBody } from '../validate.js';
-import { getSupport, publicPaymentOptions, publicSupport, updateSupport } from '../store.js';
+import {
+  getProduct,
+  getSupport,
+  publicPaymentOptions,
+  publicSupport,
+  updateSupport,
+} from '../store.js';
 import { getSettings } from '../ops-store.js';
+
+/**
+ * Row 30: the weekly amounts, only while the switch is on (an empty object otherwise), and only
+ * for products that still exist and have a figure above zero.
+ */
+function quantityGuidance() {
+  const s = getSettings('quantityGuidance');
+  if (!s.enabled) return { enabled: false, weekly: {} };
+  const weekly = {};
+  for (const [id, v] of Object.entries(s.weekly || {}))
+    if (Number(v) > 0 && getProduct(id)) weekly[id] = Number(v);
+  return { enabled: true, weekly };
+}
 
 export const supportRouter = Router();
 supportRouter.get(
@@ -21,7 +40,7 @@ supportRouter.get(
     res.json({
       support: publicSupport(),
       payment: publicPaymentOptions(),
-      features: { nudges: getSettings('appNudges') },
+      features: { nudges: getSettings('appNudges'), quantity: quantityGuidance() },
     }),
   ),
 );

@@ -6,6 +6,7 @@
  * procurement figure. The admin serialiser is the operator panel and DOES expose cost + margin, so
  * Tharun can price. There is a test (serialize.test.js) that greps the public shape for leaks.
  */
+import { gateTraits } from './lib/category-gates.js';
 import { getCommunity, getProduct, rawCategories } from './store.js';
 import { shortsOf, trackerFor } from './lib/tracker.js';
 import { money } from './lib/money.js';
@@ -109,6 +110,8 @@ export function productPublic(p) {
     isSeasonal: !!p.isSeasonal,
     isActive: p.isActive !== false,
     availability: p.availability || (p.isActive === false ? 'HIDDEN' : 'AVAILABLE'),
+    // Dairy and meat (lib/category-gates.js): kept chilled, never "harvested", with their source.
+    ...(gateTraits(p) || {}),
     // Up to two computed nutrition badges ("Naturally high in vitamin C") for tiles and the seasonal
     // rail. The full card — story, storage, recipe — is fetched per product from /catalog/:id/knowledge.
     goodToKnow: badgesFor(p),

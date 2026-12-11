@@ -19,6 +19,7 @@
  */
 import { getProduct, listOrdersForCustomer } from '../store.js';
 import { getSettings } from '../ops-store.js';
+import { gateAllows } from './category-gates.js';
 import { addDaysISO, todayISO } from './dates.js';
 
 const PLACED = new Set(['CONFIRMED', 'PACKING', 'OUT_FOR_DELIVERY', 'DELIVERED']);
@@ -186,7 +187,13 @@ export function firstOrderFreeItem(customerId, now = Date.now(), opts = {}) {
   if (placed.length !== 0) return null;
   if (!inWindow(s, communityOf(placed, opts.communityId), now)) return null;
   const p = getProduct(s.freeItemProductId);
-  if (!p || p.isActive === false || (p.availability && p.availability !== 'AVAILABLE')) return null;
+  if (
+    !p ||
+    p.isActive === false ||
+    (p.availability && p.availability !== 'AVAILABLE') ||
+    !gateAllows(p)
+  )
+    return null;
   const quantity = Number(s.freeItemQuantity) > 0 ? Number(s.freeItemQuantity) : 1;
   return { productId: p.id, quantity, name: p.name };
 }

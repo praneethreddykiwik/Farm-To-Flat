@@ -28,7 +28,15 @@ import {
   VariableWeightNote,
 } from '../../src/ui';
 import { badgeLabel, badgeWidth } from '../../src/lib/countBadge';
-import { useGetCartQuery, useGetCatalogQuery, useGetProductQuery } from '../../src/api/api';
+import {
+  useGetCartQuery,
+  useGetCatalogQuery,
+  useGetProductQuery,
+  useGetSupportQuery,
+} from '../../src/api/api';
+import { selectHousehold } from '../../src/features/household/householdSlice';
+import { householdLabel, weeklyQuantity } from '../../src/lib/household';
+import { formatQty } from '../../src/ui/Stepper';
 import { selectIsSignedIn } from '../../src/features/auth/authSlice';
 import { farmShort } from '../../src/lib/farm';
 import { useCartLine } from '../../src/hooks/useCart';
@@ -89,6 +97,11 @@ export default function ProductDetail() {
   const detail = useGetProductQuery(id, { skip: !!cachedProduct });
   const product = cachedProduct || detail.data?.product;
   const { quantity, setQuantity } = useCartLine(product || { id });
+  // Row 30: "about how much a week" for this household. Only while the team has it switched on
+  // and has set a figure for this product; the household size never leaves the phone.
+  const household = useSelector(selectHousehold);
+  const perAdultWeek = useGetSupportQuery().data?.features?.quantity?.weekly?.[String(id)];
+  const weekly = product ? weeklyQuantity(product, perAdultWeek, household) : null;
 
   // Adding sends the photo up into the basket button in the bar. That button is the landing spot
   // only while this screen is the one on show; covered, it hands back to whatever is underneath.
@@ -279,17 +292,27 @@ export default function ProductDetail() {
                 (reg 10(5), 10(7)) do not allow. */}
             <Label>How it reaches you</Label>
             <Text variant="body" color={colors.ink2} style={{ marginTop: 6 }}>
-              {product.variableWeight
-                ? 'Weighed when it is packed. The packer records the actual weight and your bill adjusts to it, within ±10%.'
-                : product.farm
-                  ? // Not "harvested overnight": a source like Ooty cannot be, for Hyderabad. Say only what holds.
-                    `From ${farmShort(product.farm)}. Packed at dawn, and at your door the next morning.`
-                  : 'Harvested overnight on partner farms, packed at dawn, and at your door the next morning.'}
+              {product.chilled
+                ? // Dairy and meat (build list row 36): never "harvested"; say where it is from and
+                  // that it is kept cold, which is what the section's checks guarantee.
+                  `${product.sourceLine ? `From ${farmShort(product.sourceLine)}. ` : ''}Kept chilled all the way to your door, the next morning.`
+                : product.variableWeight
+                  ? 'Weighed when it is packed. The packer records the actual weight and your bill adjusts to it, within ±10%.'
+                  : product.farm
+                    ? // Not "harvested overnight": a source like Ooty cannot be, for Hyderabad. Say only what holds.
+                      `From ${farmShort(product.farm)}. Packed at dawn, and at your door the next morning.`
+                    : 'Harvested overnight on partner farms, packed at dawn, and at your door the next morning.'}
             </Text>
             {product.variableWeight ? (
               <View style={{ marginTop: 6 }}>
                 <VariableWeightNote />
               </View>
+            ) : null}
+            {weekly ? (
+              <Small color={colors.leafDeep} style={{ marginTop: 8 }}>
+                For your household ({householdLabel(household)}): about{' '}
+                {formatQty(weekly, product.unit)} a week.
+              </Small>
             ) : null}
             <ProductKnowledge productId={product.id} />
             <View style={styles.divider} />

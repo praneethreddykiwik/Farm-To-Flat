@@ -29,7 +29,15 @@ import { colors, radius } from '../../src/theme';
 /** Named on the privacy page (apps/admin/src/screens/Privacy.jsx, GRIEVANCE_OFFICER). */
 const GRIEVANCE_OFFICER = 'Praneeth Ramaswamy';
 
-const CATEGORIES = ['APP_PROBLEM', 'PAYMENT', 'ACCOUNT', 'DELIVERY', 'SUGGESTION', 'OTHER'];
+const CATEGORIES = [
+  'APP_PROBLEM',
+  'PAYMENT',
+  'QUALITY',
+  'ACCOUNT',
+  'DELIVERY',
+  'SUGGESTION',
+  'OTHER',
+];
 
 /**
  * Help requests: problems or complaints about the app or the service that are not about one order.

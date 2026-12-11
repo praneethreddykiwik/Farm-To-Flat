@@ -37,6 +37,25 @@ adminMetricsRouter.get(
       revenueByDay.push({ date: d, gmvPaise: money(gmv) });
     }
 
+    // The dashboard's area chart (shadcn style, 7 / 30 / 90 days): revenue and orders per
+    // delivery day for the last 90 days, in one pass over the orders.
+    const from = addDaysISO(today, -89);
+    const perDay = new Map();
+    for (const o of orders) {
+      if (!COUNTS_REVENUE.includes(o.status) || o.deliveryDate < from || o.deliveryDate > today)
+        continue;
+      const r = perDay.get(o.deliveryDate) || { gmv: 0, orders: 0 };
+      r.gmv += Number(o.totalPaise);
+      r.orders += 1;
+      perDay.set(o.deliveryDate, r);
+    }
+    const days90 = [];
+    for (let i = 89; i >= 0; i -= 1) {
+      const d = addDaysISO(today, -i);
+      const r = perDay.get(d) || { gmv: 0, orders: 0 };
+      days90.push({ date: d, gmvPaise: money(r.gmv), orders: r.orders });
+    }
+
     // status breakdown
     const byStatus = {};
     for (const o of orders) byStatus[o.status] = (byStatus[o.status] || 0) + 1;
@@ -80,6 +99,7 @@ adminMetricsRouter.get(
       },
       byStatus,
       revenueByDay,
+      days90,
       topProducts,
     });
   }),

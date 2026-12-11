@@ -19,6 +19,8 @@ import {
 import { IconBook, IconEdit, IconPlus, IconSearch, IconTrash } from '../components/icons.jsx';
 import { ProductStoryDrawer } from './ProductStory.jsx';
 import { StoryImportDrawer } from './StoryImport.jsx';
+import { SectionGatesDrawer } from './SectionGates.jsx';
+import { WeeklyGuidanceDrawer } from './WeeklyGuidance.jsx';
 import { UNIT_LABEL, inr, noLead, num, toPaise, toRupees, unitWord } from '../lib/format.js';
 
 /** Drawers are portalled to <body> so no card's stacking layer paints over them. */
@@ -48,6 +50,8 @@ export function Catalog() {
   const [story, setStory] = useState(null); // product whose app page text is being edited
   const [importing, setImporting] = useState(false); // row 39b: story cards from the sheet
   const [managingCats, setManagingCats] = useState(false);
+  const [gates, setGates] = useState(false); // rows 36 and 40: dairy and meat checks
+  const [weekly, setWeekly] = useState(false); // row 30: weekly amounts per product
 
   const products = useMemo(() => data?.products || [], [data]);
   const categories = data?.categories || [];
@@ -92,6 +96,12 @@ export function Catalog() {
           </button>
           <button data-write className="btn btn--ghost" onClick={() => setManagingCats(true)}>
             <IconEdit size={17} /> Manage categories
+          </button>
+          <button className="btn btn--ghost" onClick={() => setGates(true)}>
+            Dairy and meat
+          </button>
+          <button className="btn btn--ghost" onClick={() => setWeekly(true)}>
+            Weekly amounts
           </button>
           <button className="btn btn--primary" onClick={() => setEditing('new')}>
             <IconPlus size={18} /> New product
@@ -277,6 +287,8 @@ export function Catalog() {
       )}
       {story && <ProductStoryDrawer product={story} onClose={() => setStory(null)} />}
       {importing && <StoryImportDrawer onClose={() => setImporting(false)} />}
+      {weekly && <WeeklyGuidanceDrawer products={products} onClose={() => setWeekly(false)} />}
+      {gates && <SectionGatesDrawer onClose={() => setGates(false)} onChanged={reload} />}
       {managingCats && (
         <CategoriesDrawer
           onClose={() => setManagingCats(false)}

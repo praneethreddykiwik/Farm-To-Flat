@@ -14,19 +14,14 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { Bar as RBar, BarChart, CartesianGrid, Cell, Pie, PieChart, XAxis, YAxis } from 'recharts';
 import {
-  Bar as RBar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  Legend,
-  Pie,
-  PieChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
+  ChartContainer,
+  ChartLegend,
+  ChartLegendContent,
+  ChartTooltip,
+  ChartTooltipContent,
+} from '../components/chart.jsx';
 import { confirmAsk, toast, useResource } from '../lib/useApi.js';
 import { api } from '../lib/api.js';
 import { viewOnlyNow } from '../lib/nav-access.js';
@@ -71,13 +66,6 @@ const TABS = [
 ];
 
 const COLORS = ['#1e7a4c', '#2c7fc0', '#d89b1a', '#d9532b', '#6a3fb0', '#9fd12c', '#7c8781'];
-const tip = {
-  borderRadius: 12,
-  border: '1px solid rgba(255,255,255,0.85)',
-  boxShadow: '0 8px 24px rgba(14,27,20,0.12)',
-  fontFamily: 'IBM Plex Sans',
-  fontSize: 13,
-};
 
 export function Insights() {
   const dr = useDateRange('30d');
@@ -187,33 +175,33 @@ function FirstOrders({ a }) {
           {channel.length === 0 ? (
             <Empty>No first orders in this range.</Empty>
           ) : (
-            <div style={{ height: 240 }}>
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={channel} layout="vertical" margin={{ left: 10, right: 20 }}>
-                  <CartesianGrid stroke="rgba(14,27,20,0.06)" horizontal={false} />
-                  <XAxis
-                    type="number"
-                    allowDecimals={false}
-                    tickLine={false}
-                    axisLine={false}
-                    tick={{ fontSize: 12 }}
-                  />
-                  <YAxis
-                    type="category"
-                    dataKey="name"
-                    width={170}
-                    tickLine={false}
-                    axisLine={false}
-                    tick={{ fontSize: 12, fill: '#3d4b43' }}
-                  />
-                  <Tooltip
-                    contentStyle={tip}
-                    formatter={(v, _n, p) => [`${v} (${p.payload.share}%)`, 'First orders']}
-                  />
-                  <RBar dataKey="value" radius={[0, 6, 6, 0]} fill="#1e7a4c" />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
+            <ChartContainer
+              height={240}
+              config={{ value: { label: 'First orders', color: 'var(--leaf)' } }}
+            >
+              <BarChart data={channel} layout="vertical" margin={{ left: 0, right: 20 }}>
+                <CartesianGrid horizontal={false} />
+                <XAxis type="number" allowDecimals={false} tickLine={false} axisLine={false} />
+                <YAxis
+                  type="category"
+                  dataKey="name"
+                  width={170}
+                  tickLine={false}
+                  axisLine={false}
+                  tick={{ fill: 'var(--ink-2)' }}
+                />
+                <ChartTooltip
+                  cursor={false}
+                  content={
+                    <ChartTooltipContent
+                      indicator="line"
+                      formatter={(v, _n, item) => `${v} (${item.payload.share}%)`}
+                    />
+                  }
+                />
+                <RBar dataKey="value" radius={4} fill="var(--color-value)" />
+              </BarChart>
+            </ChartContainer>
           )}
         </Card>
         <Card
@@ -223,29 +211,38 @@ function FirstOrders({ a }) {
           {heard.length === 0 ? (
             <Empty>No answers yet in this range.</Empty>
           ) : (
-            <div style={{ height: 240 }}>
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={heard}
-                    dataKey="value"
-                    nameKey="name"
-                    innerRadius={55}
-                    outerRadius={90}
-                    paddingAngle={heard.length > 1 ? 2 : 0}
-                  >
-                    {heard.map((h, i) => (
-                      <Cell key={h.name} fill={COLORS[i % COLORS.length]} />
-                    ))}
-                  </Pie>
-                  <Tooltip
-                    contentStyle={tip}
-                    formatter={(v, n, p) => [`${v} (${p.payload.share}%)`, n]}
-                  />
-                  <Legend wrapperStyle={{ fontSize: 12 }} />
-                </PieChart>
-              </ResponsiveContainer>
-            </div>
+            <ChartContainer
+              height={260}
+              config={Object.fromEntries(
+                heard.map((h, i) => [h.name, { label: h.name, color: COLORS[i % COLORS.length] }]),
+              )}
+            >
+              <PieChart>
+                <ChartTooltip
+                  cursor={false}
+                  content={
+                    <ChartTooltipContent
+                      hideLabel
+                      formatter={(v, _n, item) => `${v} (${item.payload.share}%)`}
+                    />
+                  }
+                />
+                <Pie
+                  data={heard}
+                  dataKey="value"
+                  nameKey="name"
+                  innerRadius={60}
+                  outerRadius={90}
+                  strokeWidth={5}
+                  paddingAngle={heard.length > 1 ? 2 : 0}
+                >
+                  {heard.map((h, i) => (
+                    <Cell key={h.name} fill={COLORS[i % COLORS.length]} />
+                  ))}
+                </Pie>
+                <ChartLegend content={<ChartLegendContent nameKey="name" />} />
+              </PieChart>
+            </ChartContainer>
           )}
         </Card>
       </div>
@@ -415,31 +412,25 @@ function Repeat({ r }) {
           <Empty>No new customers in this range.</Empty>
         ) : (
           <>
-            <div style={{ height: 260, marginLeft: -10 }}>
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={weekly} barGap={3}>
-                  <CartesianGrid stroke="rgba(14,27,20,0.06)" vertical={false} />
-                  <XAxis
-                    dataKey="label"
-                    tickLine={false}
-                    axisLine={false}
-                    tick={{ fontSize: 12 }}
-                  />
-                  <YAxis
-                    allowDecimals={false}
-                    tickLine={false}
-                    axisLine={false}
-                    tick={{ fontSize: 12 }}
-                    width={36}
-                  />
-                  <Tooltip contentStyle={tip} />
-                  <Legend wrapperStyle={{ fontSize: 12 }} />
-                  <RBar dataKey="New customers" fill="#2c7fc0" radius={[6, 6, 0, 0]} />
-                  <RBar dataKey="Back within 7 days" fill="#1e7a4c" radius={[6, 6, 0, 0]} />
-                  <RBar dataKey="Back within 30 days" fill="#d89b1a" radius={[6, 6, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
+            <ChartContainer
+              height={280}
+              config={{
+                'New customers': { label: 'New customers', color: '#2c7fc0' },
+                'Back within 7 days': { label: 'Back within 7 days', color: 'var(--leaf)' },
+                'Back within 30 days': { label: 'Back within 30 days', color: 'var(--amber)' },
+              }}
+            >
+              <BarChart data={weekly} barGap={3} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                <CartesianGrid vertical={false} />
+                <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} />
+                <YAxis allowDecimals={false} tickLine={false} axisLine={false} width={36} />
+                <ChartTooltip cursor={false} content={<ChartTooltipContent indicator="dashed" />} />
+                <ChartLegend content={<ChartLegendContent />} />
+                <RBar dataKey="New customers" fill="#2c7fc0" radius={4} />
+                <RBar dataKey="Back within 7 days" fill="var(--leaf)" radius={4} />
+                <RBar dataKey="Back within 30 days" fill="var(--amber)" radius={4} />
+              </BarChart>
+            </ChartContainer>
             <div className="table-wrap" style={{ marginTop: 10 }}>
               <table className="data">
                 <thead>

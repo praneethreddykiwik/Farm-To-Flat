@@ -29,6 +29,7 @@ import { proxyImageUrl } from './lib/public-image.js';
 import { productName } from './lib/i18n.js';
 import { firstOrderFreeItem, launchOfferFor } from './lib/launch-offer.js';
 import { couponDiscountText } from './serialize.js';
+import { gateAllows } from './lib/category-gates.js';
 
 const DEV_OTP = '123456';
 
@@ -1097,7 +1098,12 @@ export function evaluateCoupon(cid, code, subtotal) {
   if (c.type === 'FREE_ITEM') {
     const p = getProduct(c.freeProductId);
     // A gift we cannot pack is a promise we cannot keep — say so before the order, not at the door.
-    if (!p || p.isActive === false || (p.availability && p.availability !== 'AVAILABLE'))
+    if (
+      !p ||
+      p.isActive === false ||
+      (p.availability && p.availability !== 'AVAILABLE') ||
+      !gateAllows(p)
+    )
       return {
         error: {
           status: 409,
@@ -1300,6 +1306,12 @@ export function setCartItem(cid, { productId, quantity, note }) {
   if (prod.availability && prod.availability !== 'AVAILABLE')
     return {
       error: { status: 409, code: 'UNAVAILABLE', message: `${prod.name} is sold out right now.` },
+    };
+  // Dairy and meat stay off sale until their checks are met (lib/category-gates.js). Taking one
+  // out of a basket is always allowed.
+  if (Number(quantity) > 0 && !gateAllows(prod))
+    return {
+      error: { status: 409, code: 'UNAVAILABLE', message: `${prod.name} is not on sale yet.` },
     };
   const qty = Number(quantity);
   const inc = Number(prod.increment);

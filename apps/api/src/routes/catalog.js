@@ -10,6 +10,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { asyncHandler, fail } from '../http.js';
+import { gateAllows } from '../lib/category-gates.js';
 import { validateQuery } from '../validate.js';
 import { categoryPublic, dietOf, productPublic } from '../serialize.js';
 import { getProduct, listCategories, listProducts, rawProducts } from '../store.js';
@@ -59,7 +60,7 @@ function catalogBody(diet, seasonal) {
       .sort((a, b) => a.order - b.order)
       .map(categoryPublic),
     products: listProducts()
-      .filter((p) => p.isActive !== false)
+      .filter((p) => p.isActive !== false && gateAllows(p))
       .filter(dietFilter(diet))
       .filter(seasonalFilter(seasonal === '1'))
       .map(productPublic),
@@ -91,7 +92,7 @@ catalogRouter.get(
     // validatedQuery is attached by validateQuery
     const { q, diet, seasonal } = req.validatedQuery;
     const results = search(rawProducts(), q)
-      .filter((p) => p.isActive !== false)
+      .filter((p) => p.isActive !== false && gateAllows(p))
       .filter(dietFilter(diet))
       .filter(seasonalFilter(seasonal === '1'));
     res.json({ products: results.map(productPublic) });
@@ -102,7 +103,8 @@ catalogRouter.get(
   '/:id/knowledge',
   asyncHandler(async (req, res) => {
     const product = getProduct(req.params.id);
-    if (!product || product.isActive === false) throw fail(404, 'NOT_FOUND', 'Product not found');
+    if (!product || product.isActive === false || !gateAllows(product))
+      throw fail(404, 'NOT_FOUND', 'Product not found');
     // null (not 404) when we simply have nothing written yet — the page then shows no section.
     // A minute, not an hour: this text is now edited in the admin console, and an operator who
     // fixes a recipe should see it in the app when they look, not after lunch.
@@ -118,7 +120,13 @@ catalogRouter.get(
       };
       knowledge.storyCard.goesWith = knowledge.storyCard.goesWith
         .map((id) => getProduct(id))
-        .filter((p) => p && p.isActive !== false && (p.availability || 'AVAILABLE') === 'AVAILABLE')
+        .filter(
+          (p) =>
+            p &&
+            p.isActive !== false &&
+            (p.availability || 'AVAILABLE') === 'AVAILABLE' &&
+            gateAllows(p),
+        )
         .map(productPublic);
     }
     res.json({ productId: product.id, knowledge });
@@ -129,7 +137,8 @@ catalogRouter.get(
   '/:id',
   asyncHandler(async (req, res) => {
     const product = getProduct(req.params.id);
-    if (!product || product.isActive === false) throw fail(404, 'NOT_FOUND', 'Product not found');
+    if (!product || product.isActive === false || !gateAllows(product))
+      throw fail(404, 'NOT_FOUND', 'Product not found');
     res.json({ product: productPublic(product) });
   }),
 );

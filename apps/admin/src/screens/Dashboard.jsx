@@ -2,15 +2,16 @@
  * Dashboard — the operator's morning glance. One call to /admin/metrics powers today's order and
  * revenue tallies, a 7-day GMV area chart, the live status mix, and the top products by revenue.
  */
+import { useState } from 'react';
+import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from 'recharts';
 import {
-  Area,
-  AreaChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
+  AreaGradient,
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+  rupeeTick,
+  rupees,
+} from '../components/chart.jsx';
 import { useResource } from '../lib/useApi.js';
 import { CountRupee, CountUp, ErrorNote, Stat, TableSkeleton } from '../components/ui.jsx';
 import { IconBox, IconClock, IconReceipt, IconRupee } from '../components/icons.jsx';
@@ -103,13 +104,7 @@ export function Dashboard() {
 
           <section className="grid-2">
             <div className="glass card reveal">
-              <div className="card__head">
-                <h2 className="card__title">Revenue, last 7 days</h2>
-                <span className="muted" style={{ fontSize: 12.5 }}>
-                  GMV · booked
-                </span>
-              </div>
-              <RevenueChart data={data.revenueByDay} />
+              <RevenueChart data={data.days90 || data.revenueByDay} />
             </div>
 
             <div className="glass card reveal">
@@ -190,48 +185,109 @@ export function Dashboard() {
   );
 }
 
+const RANGES = [
+  [7, '7 days'],
+  [30, '30 days'],
+  [90, '90 days'],
+];
+const MEASURES = {
+  gmv: { label: 'Revenue', color: 'var(--leaf)', total: rupees, tick: rupeeTick, value: rupees },
+  orders: {
+    label: 'Orders',
+    color: '#2c7fc0',
+    total: (n) => Number(n).toLocaleString('en-IN'),
+    tick: (v) => v,
+    value: (v) => Number(v).toLocaleString('en-IN'),
+  },
+};
+
+/**
+ * Revenue or orders per delivery day, as shadcn's interactive area chart (ui.shadcn.com/charts):
+ * a range switch (7, 30 or 90 days), the two measures as tabs with their totals, and a gradient
+ * area. Booked orders only (confirmed, packing, out, delivered).
+ */
 function RevenueChart({ data }) {
-  const rows = data.map((d) => ({ label: dayLabel(d.date), gmv: Number(d.gmvPaise) / 100 }));
+  const [days, setDays] = useState(7);
+  const [key, setKey] = useState(/** @type {'gmv'|'orders'} */ ('gmv'));
+  const rows = data.slice(-days).map((d) => ({
+    label: dayLabel(d.date),
+    gmv: Number(d.gmvPaise) / 100,
+    orders: Number(d.orders || 0),
+  }));
+  const hasOrders = data.some((d) => d.orders !== undefined);
+  const totals = {
+    gmv: rows.reduce((s, r) => s + r.gmv, 0),
+    orders: rows.reduce((s, r) => s + r.orders, 0),
+  };
+  const m = MEASURES[key];
   return (
-    <div style={{ height: 240, marginLeft: -8 }}>
-      <ResponsiveContainer width="100%" height="100%">
-        <AreaChart data={rows} margin={{ top: 8, right: 8, bottom: 0, left: 8 }}>
+    <>
+      <div className="card__head" style={{ alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
+        <div>
+          <h2 className="card__title">
+            {m.label}, last {days} days
+          </h2>
+          <span className="muted" style={{ fontSize: 12.5 }}>
+            Booked orders, by delivery day
+          </span>
+        </div>
+        {hasOrders ? (
+          <div className="chart-range" role="group" aria-label="Time range">
+            {RANGES.map(([n, label]) => (
+              <button
+                key={n}
+                type="button"
+                aria-pressed={days === n}
+                onClick={() => setDays(Number(n))}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        ) : null}
+      </div>
+      {hasOrders ? (
+        <div className="chart-range" role="group" aria-label="Measure" style={{ marginBottom: 12 }}>
+          {Object.entries(MEASURES).map(([k, x]) => (
+            <button
+              key={k}
+              type="button"
+              aria-pressed={key === k}
+              onClick={() => setKey(/** @type {'gmv'|'orders'} */ (k))}
+            >
+              {x.label} · <b>{x.total(totals[k])}</b>
+            </button>
+          ))}
+        </div>
+      ) : null}
+      <ChartContainer config={{ [key]: { label: m.label, color: m.color } }} height={240}>
+        <AreaChart data={rows} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
           <defs>
-            <linearGradient id="g" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#1e7a4c" stopOpacity={0.35} />
-              <stop offset="100%" stopColor="#1e7a4c" stopOpacity={0.02} />
-            </linearGradient>
+            <AreaGradient k={key} />
           </defs>
-          <CartesianGrid stroke="rgba(14,27,20,0.06)" vertical={false} />
-          <XAxis
-            dataKey="label"
-            tickLine={false}
-            axisLine={false}
-            tick={{ fontSize: 12, fill: '#7c8781' }}
-            dy={6}
-          />
+          <CartesianGrid vertical={false} />
+          <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} minTickGap={28} />
           <YAxis
             tickLine={false}
             axisLine={false}
-            width={54}
-            tick={{ fontSize: 11, fill: '#7c8781' }}
-            tickFormatter={(v) => `₹${v >= 1000 ? `${(v / 1000).toFixed(0)}k` : v}`}
+            width={48}
+            allowDecimals={false}
+            tickFormatter={m.tick}
           />
-          <Tooltip
-            cursor={{ stroke: 'rgba(30,122,76,0.3)' }}
-            contentStyle={{
-              borderRadius: 12,
-              border: '1px solid rgba(255,255,255,0.85)',
-              boxShadow: '0 8px 24px rgba(14,27,20,0.12)',
-              fontFamily: 'IBM Plex Sans',
-              fontSize: 13,
-            }}
-            formatter={(v) => [`₹${Number(v).toLocaleString('en-IN')}`, 'GMV']}
+          <ChartTooltip
+            cursor={false}
+            content={<ChartTooltipContent indicator="dot" formatter={(v) => m.value(v)} />}
           />
-          <Area type="monotone" dataKey="gmv" stroke="#1e7a4c" strokeWidth={2.5} fill="url(#g)" />
+          <Area
+            dataKey={key}
+            type="monotone"
+            fill={`url(#fill-${key})`}
+            stroke={`var(--color-${key})`}
+            strokeWidth={2}
+          />
         </AreaChart>
-      </ResponsiveContainer>
-    </div>
+      </ChartContainer>
+    </>
   );
 }
 

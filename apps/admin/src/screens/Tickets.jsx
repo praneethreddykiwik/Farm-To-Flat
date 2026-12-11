@@ -31,6 +31,35 @@ const STATUS_LABEL = {
   RESOLVED: 'Resolved',
   CLOSED: 'Closed',
 };
+/** Row 31: payment, app problems and quality first (same day); suggestions within 30 days. */
+const PRIORITY_LABEL = { HIGH: 'First · same day', NORMAL: 'Within 2 days', LOW: 'Within 30 days' };
+const PRIORITY_COLOR = { HIGH: 'var(--tomato)', NORMAL: 'var(--amber)', LOW: 'var(--ink-3)' };
+
+/** "2h 15m", "3 days" — how long a reply or a fix took. */
+export function duration(mins) {
+  if (mins === null || mins === undefined) return '—';
+  if (mins < 60) return `${mins}m`;
+  if (mins < 48 * 60) return `${Math.floor(mins / 60)}h ${mins % 60 ? `${mins % 60}m` : ''}`.trim();
+  return `${Math.round(mins / 1440)} days`;
+}
+
+/** One line on where the reply stands against its target. */
+export function replyLine(timing) {
+  if (!timing) return null;
+  switch (timing.reply) {
+    case 'ON_TIME':
+      return `First reply in ${duration(timing.firstReplyMins)}, on time`;
+    case 'LATE':
+      return `First reply in ${duration(timing.firstReplyMins)}, late`;
+    case 'OVERDUE':
+      return `No reply yet: overdue since ${dateTime(timing.replyDueAt)}`;
+    case 'NO_REPLY':
+      return 'Closed without a reply';
+    default:
+      return `Reply due by ${dateTime(timing.replyDueAt)}`;
+  }
+}
+
 const STATUS_CLASS = {
   OPEN: 'st-CANCELLED',
   IN_PROGRESS: 'st-PACKING',
@@ -66,6 +95,8 @@ export function Tickets() {
             ? 'Nothing is waiting on an answer.'
             : `${waiting} waiting on an answer.`}
       </p>
+
+      <ReplyTimes stats={data?.stats} />
 
       <div className="hstack" style={{ gap: 6, marginBottom: 16, flexWrap: 'wrap' }}>
         {TABS.map((t) => (
@@ -107,6 +138,48 @@ export function Tickets() {
         </div>
       )}
     </>
+  );
+}
+
+/** Last 30 days: how fast each priority was answered and resolved, against its target. */
+function ReplyTimes({ stats }) {
+  if (!stats || !stats.some((r) => r.raised)) return null;
+  return (
+    <div className="glass card" style={{ marginBottom: 16, padding: '12px 16px' }}>
+      <div style={{ fontWeight: 600, fontSize: 14, marginBottom: 6 }}>
+        Reply times, last 30 days
+      </div>
+      <div style={{ overflowX: 'auto' }}>
+        <table className="data data--tight" style={{ fontSize: 13 }}>
+          <thead>
+            <tr>
+              <th>Priority</th>
+              <th>Raised</th>
+              <th>Answered on time</th>
+              <th>Overdue now</th>
+              <th>Typical first reply</th>
+              <th>Typical time to resolve</th>
+            </tr>
+          </thead>
+          <tbody>
+            {stats
+              .filter((r) => r.raised)
+              .map((r) => (
+                <tr key={r.priority}>
+                  <td>{PRIORITY_LABEL[r.priority]}</td>
+                  <td>{r.raised}</td>
+                  <td>{r.replied ? `${r.onTime} of ${r.replied}` : '—'}</td>
+                  <td style={{ color: r.overdueNow ? 'var(--tomato)' : undefined }}>
+                    {r.overdueNow}
+                  </td>
+                  <td>{duration(r.medianFirstReplyMins)}</td>
+                  <td>{duration(r.medianResolutionMins)}</td>
+                </tr>
+              ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
   );
 }
 
@@ -158,6 +231,19 @@ function TicketCard({ tk, onChanged }) {
           <div>
             <div style={{ fontWeight: 600, fontSize: 16 }}>
               {tk.number} · {tk.categoryLabel}
+              {tk.timing ? (
+                <span
+                  style={{
+                    marginLeft: 8,
+                    fontSize: 11.5,
+                    fontWeight: 600,
+                    color: PRIORITY_COLOR[tk.timing.priority],
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {PRIORITY_LABEL[tk.timing.priority]}
+                </span>
+              ) : null}
             </div>
             <div className="muted" style={{ fontSize: 12.5 }}>
               {[c.name || 'Customer', c.mobileMasked].filter(Boolean).join(' · ')}
@@ -172,6 +258,20 @@ function TicketCard({ tk, onChanged }) {
                 .filter(Boolean)
                 .join(' · ')}
             </div>
+            {tk.timing ? (
+              <div
+                style={{
+                  fontSize: 12,
+                  fontWeight: tk.timing.reply === 'OVERDUE' ? 600 : 400,
+                  color: tk.timing.reply === 'OVERDUE' ? 'var(--tomato)' : 'var(--ink-3)',
+                }}
+              >
+                {replyLine(tk.timing)}
+                {tk.timing.resolutionMins !== null
+                  ? ` · resolved in ${duration(tk.timing.resolutionMins)}`
+                  : ''}
+              </div>
+            ) : null}
           </div>
         </div>
         <span className={`badge ${STATUS_CLASS[tk.status] || ''}`}>

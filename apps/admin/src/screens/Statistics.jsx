@@ -3,19 +3,17 @@
  * where to push: revenue, cost (COGS), profit, margin, orders, AOV, units and category mix, plus a
  * 14-day revenue trend per community. One call to /admin/analytics; charts via recharts.
  */
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, XAxis, YAxis } from 'recharts';
 import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  Legend,
-  Line,
-  LineChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
+  AreaGradient,
+  ChartContainer,
+  ChartLegend,
+  ChartLegendContent,
+  ChartTooltip,
+  ChartTooltipContent,
+  rupeeTick,
+  rupees,
+} from '../components/chart.jsx';
 import { useResource } from '../lib/useApi.js';
 import { CountRupee, ErrorNote, Stat } from '../components/ui.jsx';
 import { IconRupee, IconBox, IconTag, IconReceipt } from '../components/icons.jsx';
@@ -24,14 +22,6 @@ import { dayLabel, inr, inrSigned, titleCase } from '../lib/format.js';
 /** distinct, on-brand colours, one per community (assigned by index) */
 const SERIES = ['#1e7a4c', '#2c7fc0', '#d89b1a'];
 const p2r = (paise) => Math.round(Number(paise) / 100);
-
-const tip = {
-  borderRadius: 12,
-  border: '1px solid rgba(255,255,255,0.85)',
-  boxShadow: '0 8px 24px rgba(14,27,20,0.12)',
-  fontFamily: 'IBM Plex Sans',
-  fontSize: 13,
-};
 
 export function Statistics() {
   const { data, loading, error, reload } = useResource('/admin/analytics');
@@ -54,6 +44,10 @@ export function Statistics() {
 
   const { communities, revenueByDay, totals, leaders, categories } = data;
   const color = (id) => SERIES[communities.findIndex((c) => c.id === id) % SERIES.length];
+  // shadcn chart config: each community's name and colour, for tooltips and legends.
+  const commConfig = Object.fromEntries(
+    communities.map((c) => [c.id, { label: c.name, color: color(c.id) }]),
+  );
   const blendedMargin =
     Number(totals.revenuePaise) > 0
       ? Math.round((Number(totals.profitPaise) / Number(totals.revenuePaise)) * 1000) / 10
@@ -125,36 +119,28 @@ export function Statistics() {
           <div className="card__head">
             <h2 className="card__title">Revenue · cost · profit by community</h2>
           </div>
-          <div style={{ height: 300, marginLeft: -10 }}>
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={rcp} margin={{ top: 8, right: 8, left: 8, bottom: 0 }} barGap={4}>
-                <CartesianGrid stroke="rgba(14,27,20,0.06)" vertical={false} />
-                <XAxis
-                  dataKey="name"
-                  tickLine={false}
-                  axisLine={false}
-                  tick={{ fontSize: 12, fill: '#3d4b43' }}
-                  dy={6}
-                />
-                <YAxis
-                  tickLine={false}
-                  axisLine={false}
-                  width={52}
-                  tick={{ fontSize: 11, fill: '#7c8781' }}
-                  tickFormatter={(v) => `₹${v >= 1000 ? `${(v / 1000).toFixed(0)}k` : v}`}
-                />
-                <Tooltip
-                  contentStyle={tip}
-                  formatter={(v, n) => [`₹${Number(v).toLocaleString('en-IN')}`, n]}
-                  cursor={{ fill: 'rgba(30,122,76,0.06)' }}
-                />
-                <Legend wrapperStyle={{ fontSize: 12.5, paddingTop: 8 }} />
-                <Bar dataKey="Revenue" fill="#1e7a4c" radius={[5, 5, 0, 0]} />
-                <Bar dataKey="Cost" fill="#c9d3cb" radius={[5, 5, 0, 0]} />
-                <Bar dataKey="Profit" fill="#9fd12c" radius={[5, 5, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
+          <ChartContainer
+            height={300}
+            config={{
+              Revenue: { label: 'Revenue', color: 'var(--leaf)' },
+              Cost: { label: 'Cost', color: '#c9d3cb' },
+              Profit: { label: 'Profit', color: 'var(--sprout-deep)' },
+            }}
+          >
+            <BarChart data={rcp} margin={{ top: 8, right: 8, left: 0, bottom: 0 }} barGap={4}>
+              <CartesianGrid vertical={false} />
+              <XAxis dataKey="name" tickLine={false} axisLine={false} tickMargin={8} />
+              <YAxis tickLine={false} axisLine={false} width={48} tickFormatter={rupeeTick} />
+              <ChartTooltip
+                cursor={false}
+                content={<ChartTooltipContent indicator="dashed" formatter={rupees} />}
+              />
+              <ChartLegend content={<ChartLegendContent />} />
+              <Bar dataKey="Revenue" fill="var(--color-Revenue)" radius={4} />
+              <Bar dataKey="Cost" fill="var(--color-Cost)" radius={4} />
+              <Bar dataKey="Profit" fill="var(--color-Profit)" radius={4} />
+            </BarChart>
+          </ChartContainer>
         </div>
 
         <div className="glass card reveal">
@@ -216,54 +202,39 @@ export function Statistics() {
             by community
           </span>
         </div>
-        <div style={{ height: 280, marginLeft: -10 }}>
-          <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={trend} margin={{ top: 8, right: 12, left: 8, bottom: 0 }}>
-              <CartesianGrid stroke="rgba(14,27,20,0.06)" vertical={false} />
-              <XAxis
-                dataKey="label"
-                tickLine={false}
-                axisLine={false}
-                tick={{ fontSize: 11, fill: '#7c8781' }}
-                dy={6}
-                interval={1}
-              />
-              <YAxis
-                tickLine={false}
-                axisLine={false}
-                width={52}
-                tick={{ fontSize: 11, fill: '#7c8781' }}
-                tickFormatter={(v) => `₹${v >= 1000 ? `${(v / 1000).toFixed(0)}k` : v}`}
-              />
-              <Tooltip
-                contentStyle={tip}
-                formatter={(v, n) => [
-                  `₹${Number(v).toLocaleString('en-IN')}`,
-                  communities.find((c) => c.id === n)?.name || n,
-                ]}
-              />
+        <ChartContainer height={280} config={commConfig}>
+          <AreaChart data={trend} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
+            <defs>
               {communities.map((c) => (
-                <Line
-                  key={c.id}
-                  type="monotone"
-                  dataKey={c.id}
-                  stroke={color(c.id)}
-                  strokeWidth={2.5}
-                  dot={false}
-                  activeDot={{ r: 4 }}
-                />
+                <AreaGradient key={c.id} k={c.id} from={0.35} to={0.02} />
               ))}
-            </LineChart>
-          </ResponsiveContainer>
-        </div>
-        <div className="hstack" style={{ gap: 18, marginTop: 6, flexWrap: 'wrap' }}>
-          {communities.map((c) => (
-            <span key={c.id} className="hstack" style={{ gap: 7, fontSize: 12.5 }}>
-              <span style={{ width: 14, height: 3, borderRadius: 3, background: color(c.id) }} />
-              {c.name}
-            </span>
-          ))}
-        </div>
+            </defs>
+            <CartesianGrid vertical={false} />
+            <XAxis
+              dataKey="label"
+              tickLine={false}
+              axisLine={false}
+              tickMargin={8}
+              minTickGap={24}
+            />
+            <YAxis tickLine={false} axisLine={false} width={48} tickFormatter={rupeeTick} />
+            <ChartTooltip
+              cursor={false}
+              content={<ChartTooltipContent indicator="dot" formatter={rupees} />}
+            />
+            {communities.map((c) => (
+              <Area
+                key={c.id}
+                dataKey={c.id}
+                type="monotone"
+                fill={`url(#fill-${c.id})`}
+                stroke={`var(--color-${c.id})`}
+                strokeWidth={2}
+              />
+            ))}
+            <ChartLegend content={<ChartLegendContent />} />
+          </AreaChart>
+        </ChartContainer>
       </section>
 
       <section className="grid-2">
@@ -273,50 +244,39 @@ export function Statistics() {
           </div>
           {/* Height follows the rows, plus a band for the x-axis. The old floor of 220px meant a
               handful of categories left most of the card blank. */}
-          <div style={{ height: catRows.length * 42 + 44 }}>
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                layout="vertical"
-                data={catRows}
-                margin={{ top: 4, right: 12, left: 8, bottom: 0 }}
-                barCategoryGap={10}
-              >
-                <CartesianGrid stroke="rgba(14,27,20,0.06)" horizontal={false} />
-                <XAxis
-                  type="number"
-                  tickLine={false}
-                  axisLine={false}
-                  tick={{ fontSize: 11, fill: '#7c8781' }}
-                  tickFormatter={(v) => `₹${v >= 1000 ? `${(v / 1000).toFixed(0)}k` : v}`}
+          <ChartContainer height={catRows.length * 42 + 76} config={commConfig}>
+            <BarChart
+              layout="vertical"
+              data={catRows}
+              margin={{ top: 4, right: 12, left: 0, bottom: 0 }}
+              barCategoryGap={10}
+            >
+              <CartesianGrid horizontal={false} />
+              <XAxis type="number" tickLine={false} axisLine={false} tickFormatter={rupeeTick} />
+              <YAxis
+                type="category"
+                dataKey="name"
+                tickLine={false}
+                axisLine={false}
+                width={110}
+                tick={{ fill: 'var(--ink-2)' }}
+              />
+              <ChartTooltip
+                cursor={false}
+                content={<ChartTooltipContent indicator="line" formatter={rupees} />}
+              />
+              <ChartLegend content={<ChartLegendContent />} />
+              {communities.map((c, i) => (
+                <Bar
+                  key={c.id}
+                  dataKey={c.id}
+                  stackId="mix"
+                  fill={`var(--color-${c.id})`}
+                  radius={i === communities.length - 1 ? [0, 4, 4, 0] : 0}
                 />
-                <YAxis
-                  type="category"
-                  dataKey="name"
-                  tickLine={false}
-                  axisLine={false}
-                  width={110}
-                  tick={{ fontSize: 12, fill: '#3d4b43' }}
-                />
-                <Tooltip
-                  contentStyle={tip}
-                  formatter={(v, n) => [
-                    `₹${Number(v).toLocaleString('en-IN')}`,
-                    communities.find((c) => c.id === n)?.name || n,
-                  ]}
-                  cursor={{ fill: 'rgba(30,122,76,0.06)' }}
-                />
-                {communities.map((c) => (
-                  <Bar
-                    key={c.id}
-                    dataKey={c.id}
-                    stackId="mix"
-                    fill={color(c.id)}
-                    radius={[0, 0, 0, 0]}
-                  />
-                ))}
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
+              ))}
+            </BarChart>
+          </ChartContainer>
         </div>
       </section>
 

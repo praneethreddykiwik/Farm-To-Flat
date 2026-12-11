@@ -56,6 +56,7 @@ const CATEGORY = {
     cat_herb: 'मसाले और जड़ी-बूटियाँ',
     cat_sprout: 'अंकुरित और अनाज',
     cat_meat: 'मांस और मछली',
+    cat_dairy: 'दूध और डेयरी',
   },
   te: {
     cat_leafy: 'ఆకుకూరలు',
@@ -65,6 +66,7 @@ const CATEGORY = {
     cat_herb: 'మసాలాలు & సుగంధ ద్రవ్యాలు',
     cat_sprout: 'మొలకలు & ధాన్యాలు',
     cat_meat: 'మాంసం & చేపలు',
+    cat_dairy: 'పాలు & పాల ఉత్పత్తులు',
   },
 };
 

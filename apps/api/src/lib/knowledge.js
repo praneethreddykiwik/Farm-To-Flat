@@ -14,6 +14,7 @@
  * Whatever the operator writes passes the same banned-wording check as the built-in text before it
  * is saved (checkKnowledgeDraft, below). A health claim cannot be typed into a product page.
  */
+import { gateForCategory } from './category-gates.js';
 import { readFileSync } from 'node:fs';
 import { claimsFor, lintCopy } from './claims.js';
 import { KEEP, KNOWLEDGE, knowledgeKeyFor } from '../data/knowledge.js';
@@ -212,7 +213,7 @@ export function badgesFor(product) {
 
 /**
  * The full knowledge card for one product, or null when we have nothing to say about it yet.
- * @param {{ id?: string, name?: string, aliases?: string[], isSeasonal?: boolean, farm?: string|null }} product
+ * @param {{ id?: string, name?: string, aliases?: string[], isSeasonal?: boolean, farm?: string|null, category?: string }} product
  * @param {object} [draft] an unsaved edit to preview instead of the saved one (admin console only)
  */
 export function knowledgeFor(product, draft) {
@@ -266,7 +267,8 @@ export function knowledgeFor(product, draft) {
             cookIt: text.cookIt || [],
             keep: text.keep || null,
             goesWith: text.goesWith || [],
-            harvestBadge: text.harvestBadge !== false,
+            // Never on dairy or meat: "harvested" is banned for milk and meat (lib/category-gates.js).
+            harvestBadge: text.harvestBadge !== false && !gateForCategory(product.category),
             season: text.season || null,
           }
         : null,

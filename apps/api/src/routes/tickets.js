@@ -31,8 +31,11 @@ import {
   getTicket,
   listTickets,
   teamUpdate,
+  byUrgency,
   ticketCounts,
   ticketCustomer,
+  ticketStats,
+  ticketTiming,
 } from '../lib/tickets.js';
 
 const unwrap = (r) => {
@@ -122,6 +125,7 @@ function ticketAdmin(t) {
   return {
     ...t,
     categoryLabel: TICKET_CATEGORIES[t.category] || t.category,
+    timing: ticketTiming(t),
     customer: c
       ? { id: c.id, name: c.name || null, mobileMasked: maskMobile(c.mobile) }
       : { id: t.customerId, name: null, mobileMasked: null },
@@ -135,8 +139,11 @@ adminTicketsRouter.get(
       ? String(req.query.status)
       : undefined;
     res.json({
-      tickets: listTickets({ status }).map(ticketAdmin),
+      tickets: listTickets({ status })
+        .sort((a, b) => byUrgency(a, b))
+        .map(ticketAdmin),
       counts: ticketCounts(),
+      stats: ticketStats(),
       categories,
       statuses: TICKET_STATUSES,
     });

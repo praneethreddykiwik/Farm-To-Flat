@@ -8,6 +8,7 @@
  * row locks + idempotency; the shape and rules are identical.
  */
 import { Router } from 'express';
+import { gateAllows } from '../lib/category-gates.js';
 import { checkMorningLoad } from '../lib/capacity.js';
 import { z } from 'zod';
 import { asyncHandler, fail } from '../http.js';
@@ -205,7 +206,12 @@ customerOrdersRouter.post(
     const orderedQty = orderedQtyIndex(deliveryDate);
     for (const line of priced.items) {
       const p = getProduct(line.productId);
-      if (!p || p.isActive === false || (p.availability && p.availability !== 'AVAILABLE'))
+      if (
+        !p ||
+        p.isActive === false ||
+        (p.availability && p.availability !== 'AVAILABLE') ||
+        !gateAllows(p)
+      )
         throw fail(
           409,
           'UNAVAILABLE',
@@ -571,7 +577,12 @@ customerOrdersRouter.post(
     const adding = new Map();
     for (const l of lineInputs) {
       const p = getProduct(l.productId);
-      if (!p || p.isActive === false || (p.availability && p.availability !== 'AVAILABLE'))
+      if (
+        !p ||
+        p.isActive === false ||
+        (p.availability && p.availability !== 'AVAILABLE') ||
+        !gateAllows(p)
+      )
         throw fail(409, 'UNAVAILABLE', 'One of those items is no longer available.', {
           productId: l.productId,
         });

@@ -14,11 +14,13 @@
  *   DELETE /admin/products/:id/knowledge           back to the built-in text
  */
 import { Router } from 'express';
+import { GATE_KINDS, gateState, saleRefusal, saveGate } from '../../lib/category-gates.js';
 import { z } from 'zod';
 import { asyncHandler, fail } from '../../http.js';
 import { validateBody } from '../../validate.js';
 import { categoryPublic, productAdmin } from '../../serialize.js';
 import {
+  createCategory,
   createProduct,
   deleteProduct,
   getProduct,
@@ -110,7 +112,12 @@ adminProductsRouter.post(
     const cats = listCategories();
     if (!cats.find((c) => c.id === req.body.category))
       throw fail(422, 'VALIDATION', 'Unknown category.');
-    const product = createProduct(syncAvailability(req.body));
+    const body = syncAvailability(req.body);
+    // A new dairy or meat item starts hidden while its section's checks are not met, rather than
+    // being refused: the team can prepare the items before the section opens.
+    if (saleRefusal(body.category, body))
+      Object.assign(body, { isActive: false, availability: 'HIDDEN' });
+    const product = createProduct(body);
     res.status(201).json({ product: productAdmin(product) });
   }),
 );
@@ -122,7 +129,14 @@ adminProductsRouter.patch(
     if (!getProduct(req.params.id)) throw fail(404, 'NOT_FOUND', 'Product not found');
     if (req.body.category && !listCategories().find((c) => c.id === req.body.category))
       throw fail(422, 'VALIDATION', 'Unknown category.');
-    const product = updateProduct(req.params.id, syncAvailability(req.body));
+    const body = syncAvailability(req.body);
+    const current = getProduct(req.params.id);
+    const refusal = saleRefusal(body.category || current.category, {
+      isActive: body.isActive ?? current.isActive,
+      availability: body.availability ?? current.availability,
+    });
+    if (refusal) throw fail(409, 'SECTION_NOT_OPEN', refusal);
+    const product = updateProduct(req.params.id, body);
     res.json({ product: productAdmin(product) });
   }),
 );
@@ -495,5 +509,82 @@ adminProductsRouter.get(
         .sort((a, b) => a.order - b.order)
         .map(categoryPublic),
     });
+  }),
+);
+
+// ── Dairy and meat: sections that open only once their checks are met (rows 36 and 40) ─────────
+//   GET  /admin/products/sections            both sections: checks, source line, open or shut
+//   PUT  /admin/products/sections/:kind      { checks?, sourceLine? } — shutting a section hides
+//                                            whatever in it is still on sale
+//   POST /admin/products/sections/:kind/create   add the section's category (empty, so harmless)
+const GateKind = z.enum(/** @type {[string, ...string[]]} */ (Object.keys(GATE_KINDS)));
+const sectionView = (kind) => {
+  const g = gateState(kind);
+  const items = listProducts().filter((p) => p.category === g.categoryId);
+  return {
+    ...g,
+    exists: listCategories().some((c) => c.id === g.categoryId),
+    items: items.length,
+    onSale: items.filter((p) => p.isActive !== false && p.availability !== 'HIDDEN').length,
+  };
+};
+
+adminProductsRouter.get(
+  '/products/sections',
+  asyncHandler(async (_req, res) => {
+    res.json({ sections: Object.keys(GATE_KINDS).map(sectionView) });
+  }),
+);
+
+adminProductsRouter.put(
+  '/products/sections/:kind',
+  validateBody(
+    z.object({
+      checks: z.record(z.string(), z.boolean()).optional(),
+      sourceLine: z.string().trim().max(120).optional(),
+    }),
+  ),
+  asyncHandler(async (req, res) => {
+    const kind = GateKind.safeParse(req.params.kind);
+    if (!kind.success) throw fail(404, 'NOT_FOUND', 'No such section.');
+    const known = new Set(GATE_KINDS[kind.data].checks.map(([k]) => k));
+    const checks = Object.fromEntries(
+      Object.entries(req.body.checks || {}).filter(([k]) => known.has(k)),
+    );
+    const g = await saveGate(kind.data, { checks, sourceLine: req.body.sourceLine });
+    let hidden = 0;
+    if (!g.open)
+      for (const p of listProducts().filter((x) => x.category === g.categoryId))
+        if (p.isActive !== false && p.availability !== 'HIDDEN') {
+          updateProduct(p.id, { isActive: false, availability: 'HIDDEN' });
+          hidden += 1;
+        }
+    await recordAction({
+      staff: req.staff,
+      action: 'SECTION_CHECKS_SAVED',
+      target: kind.data,
+      details: { open: g.open, checks: g.checks.filter((c) => c.done).map((c) => c.key), hidden },
+    });
+    res.json({ section: sectionView(kind.data), hidden });
+  }),
+);
+
+adminProductsRouter.post(
+  '/products/sections/:kind/create',
+  asyncHandler(async (req, res) => {
+    const kind = GateKind.safeParse(req.params.kind);
+    if (!kind.success) throw fail(404, 'NOT_FOUND', 'No such section.');
+    const def = GATE_KINDS[kind.data];
+    if (!listCategories().some((c) => c.id === def.categoryId)) {
+      const r = createCategory({
+        id: def.categoryId,
+        name: def.categoryName,
+        tint: 'sky',
+        order: undefined,
+      });
+      if (r.error) throw fail(r.error.status, r.error.code, r.error.message);
+      await recordAction({ staff: req.staff, action: 'CATEGORY_CREATED', target: def.categoryId });
+    }
+    res.json({ section: sectionView(kind.data) });
   }),
 );
