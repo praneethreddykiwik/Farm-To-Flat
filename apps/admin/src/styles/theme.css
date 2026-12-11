@@ -2951,3 +2951,98 @@ textarea.field__input {
   font-weight: 600;
   box-shadow: 0 1px 3px rgba(14, 27, 20, 0.12);
 }
+
+/* ---------- customer analytics ------------------------------------------------ */
+.ca-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-bottom: 20px;
+}
+.ca-filters__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+.ca-filter {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 180px;
+  flex: 1 1 180px;
+  max-width: 260px;
+}
+.ca-filter > span {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  font-weight: 600;
+}
+.ca-body {
+  transition: opacity 0.2s var(--ease-out);
+}
+.ca-body.is-loading {
+  opacity: 0.55;
+}
+.ca-empty {
+  padding: 28px 0;
+  text-align: center;
+  font-size: 13.5px;
+}
+.ca-cohort td,
+.ca-cohort th {
+  white-space: nowrap;
+  text-align: center;
+}
+.ca-cohort td:first-child,
+.ca-cohort th:first-child {
+  text-align: left;
+}
+.ca-heat {
+  font-variant-numeric: tabular-nums;
+  font-size: 12.5px;
+  border-radius: 6px;
+}
+.ca-hours {
+  display: grid;
+  grid-template-columns: 34px repeat(24, minmax(10px, 1fr));
+  gap: 3px;
+  margin-top: 14px;
+  font-size: 11px;
+  color: var(--ink-3);
+  overflow-x: auto;
+}
+.ca-hours__hour {
+  text-align: left;
+}
+.ca-hours__day {
+  font-weight: 500;
+  line-height: 20px;
+}
+.ca-hours__cell {
+  height: 20px;
+  border-radius: 4px;
+}
+.ca-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  margin-right: 8px;
+}
+.ca-reasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.ca-body .card__head {
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  align-items: flex-start;
+}
+.ca-body .card__head .tabbar {
+  flex-wrap: wrap;
+}

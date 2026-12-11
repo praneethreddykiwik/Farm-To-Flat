@@ -38,6 +38,7 @@ import mark from '../assets/fooducia-mark.png';
 const NAV = [
   { section: 'Overview' },
   { to: '/admin', label: 'Dashboard', icon: IconDash, end: true },
+  { to: '/customer-analytics', label: 'Customer analytics', icon: IconUsers },
   { section: 'Catalog' },
   { to: '/catalog', label: 'Products', icon: IconCatalog },
   { to: '/pricing', label: 'Pricing & margins', icon: IconTag },
