@@ -634,7 +634,7 @@ const STRINGS = {
     csDone: 'Done',
     closeQuestion: 'Close',
     ntTitle: 'Stay in the loop',
-    ntReason: 'We’ll remind you before the 9 PM cut-off and tell you when your bag is on its way.',
+    ntReason: 'We’ll remind you before the order cut-off and tell you when your bag is on its way.',
     ntAllow: 'Allow notifications',
     ntContinue: 'Continue',
     ntNotNow: 'Not now',
@@ -1350,7 +1350,7 @@ const STRINGS = {
     closeQuestion: 'बंद करें',
     ntTitle: 'जानकारी पाते रहें',
     ntReason:
-      'हम रात 9 बजे की समय-सीमा से पहले आपको याद दिलाएँगे और बताएँगे जब आपका बैग रास्ते में होगा।',
+      'हम ऑर्डर की समय-सीमा से पहले आपको याद दिलाएँगे और बताएँगे जब आपका बैग रास्ते में होगा।',
     ntAllow: 'सूचनाएँ चालू करें',
     ntContinue: 'आगे बढ़ें',
     ntNotNow: 'अभी नहीं',
@@ -2064,8 +2064,7 @@ const STRINGS = {
     csDone: 'అయింది',
     closeQuestion: 'మూసివేయండి',
     ntTitle: 'సమాచారం అందుకుంటూ ఉండండి',
-    ntReason:
-      'రాత్రి 9 గంటల గడువుకు ముందు మీకు గుర్తు చేస్తాం, మీ బ్యాగ్ దారిలో ఉన్నప్పుడు చెబుతాం.',
+    ntReason: 'ఆర్డర్ గడువుకు ముందు మీకు గుర్తు చేస్తాం, మీ బ్యాగ్ దారిలో ఉన్నప్పుడు చెబుతాం.',
     ntAllow: 'నోటిఫికేషన్‌లను అనుమతించండి',
     ntContinue: 'కొనసాగించండి',
     ntNotNow: 'ఇప్పుడు కాదు',

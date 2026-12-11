@@ -20,6 +20,7 @@ import { dial, numberFor, prettyNumber } from '../../src/lib/dial';
 import { useStaffRefresh } from '../../src/hooks/useStaffRefresh';
 import { selectEffectiveRole } from '../../src/features/role/roleSlice';
 import { BagStepper, useStaffOptions } from '../../src/components/StaffDeliveryBits';
+import { dayLabel, deliveryDays, matchesSearch, todayIST } from '../../src/lib/deliveryBoard';
 
 const inr = (paise) => `₹${(Number(paise) / 100).toLocaleString('en-IN')}`;
 const title = (s) =>
@@ -83,6 +84,8 @@ export default function StaffFulfilment() {
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(null);
   const [community, setCommunity] = useState('all');
+  const [query, setQuery] = useState('');
+  const [pickedDay, setPickedDay] = useState(null);
 
   const load = useCallback(() => {
     setError(null);
@@ -210,9 +213,19 @@ export default function StaffFulfilment() {
    * and show nine cards, because cancelled, pending-payment and payment-failed orders were being
    * counted as deliveries. One filtered list now feeds both.
    */
+  const onBoard = useMemo(() => (orders || []).filter((o) => DELIVERABLE.has(o.status)), [orders]);
+  const today = todayIST();
+  const days = useMemo(() => deliveryDays(onBoard, today), [onBoard, today]);
+  // Until a day is picked, follow the work: the soonest day with deliveries still to do.
+  const day = pickedDay || days.find((d) => d.open > 0)?.date || today;
+  const searching = query.trim().length > 0;
+  // A search looks across every day and community, so an order is found wherever it is.
   const deliverable = useMemo(
-    () => (orders || []).filter((o) => DELIVERABLE.has(o.status)),
-    [orders],
+    () =>
+      searching
+        ? onBoard.filter((o) => matchesSearch(o, query))
+        : onBoard.filter((o) => o.deliveryDate === day),
+    [onBoard, searching, query, day],
   );
 
   // Community filter chips — one per community that actually has a delivery, with live counts.
@@ -230,7 +243,8 @@ export default function StaffFulfilment() {
   // Within a block, active deliveries sort ahead of delivered ones, then by flat.
   const groups = useMemo(() => {
     const vis = deliverable.filter(
-      (o) => community === 'all' || (o.address?.communityId || 'unknown') === community,
+      (o) =>
+        searching || community === 'all' || (o.address?.communityId || 'unknown') === community,
     );
     const byComm = new Map();
     vis.forEach((o) => {
@@ -265,7 +279,7 @@ export default function StaffFulfilment() {
             ),
           })),
       }));
-  }, [deliverable, community]);
+  }, [deliverable, community, searching]);
 
   const totalVisible = groups.reduce((n, g) => n + g.total, 0);
 
@@ -282,7 +296,50 @@ export default function StaffFulfilment() {
         active="fulfilment"
       />
 
-      {orders && communities.length > 0 ? (
+      {orders ? (
+        <View style={styles.searchWrap}>
+          <TextInput
+            style={styles.search}
+            value={query}
+            onChangeText={(v) => setQuery(v.slice(0, 40))}
+            placeholder="Search order no., name or flat"
+            placeholderTextColor="rgba(14,27,20,0.4)"
+            autoCapitalize="characters"
+            autoCorrect={false}
+            returnKeyType="search"
+            clearButtonMode="while-editing"
+            accessibilityLabel="Search orders"
+          />
+          {searching ? (
+            <Pressable onPress={() => setQuery('')} hitSlop={10} style={styles.searchClear}>
+              <Text style={styles.searchClearText}>Clear</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
+
+      {orders && !searching ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.days}
+        >
+          {days.map((d) => (
+            <Chip
+              key={d.date}
+              label={dayLabel(d.date, today)}
+              count={d.open}
+              active={day === d.date}
+              onPress={() => {
+                setPickedDay(d.date);
+                setCommunity('all');
+              }}
+            />
+          ))}
+        </ScrollView>
+      ) : null}
+
+      {orders && !searching && communities.length > 0 ? (
         <View style={styles.chips}>
           <Chip
             label="All"
@@ -319,7 +376,11 @@ export default function StaffFulfilment() {
         ) : !orders ? (
           <Text style={styles.muted}>Loading…</Text>
         ) : totalVisible === 0 ? (
-          <Text style={styles.muted}>No orders in this community right now.</Text>
+          <Text style={styles.muted}>
+            {searching
+              ? `No order matches “${query.trim()}”.`
+              : `No deliveries for ${dayLabel(day, today).toLowerCase()} here.`}
+          </Text>
         ) : (
           groups.map((c) => (
             <View key={c.id} style={{ marginBottom: 22 }}>
@@ -344,7 +405,10 @@ export default function StaffFulfilment() {
                     return (
                       <View key={o.id} style={styles.card}>
                         <View style={styles.cardTop}>
-                          <Text style={styles.orderNo}>{o.orderNumber}</Text>
+                          <Text style={styles.orderNo}>
+                            {o.orderNumber}
+                            {searching ? ` · ${dayLabel(o.deliveryDate, today)}` : ''}
+                          </Text>
                           <View style={[styles.badge, { backgroundColor: st.tint }]}>
                             <Text style={[styles.badgeText, { color: st.fg }]}>{st.title}</Text>
                           </View>
@@ -579,6 +643,27 @@ const styles = StyleSheet.create({
   scroll: { paddingHorizontal: 20, paddingTop: 4 },
   muted: { fontFamily: fonts.body, color: colors.ink3, fontSize: 14, paddingVertical: 20 },
 
+  searchWrap: {
+    marginHorizontal: 20,
+    marginTop: 6,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.white,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.hairline,
+    paddingHorizontal: 12,
+  },
+  search: {
+    flex: 1,
+    paddingVertical: 10,
+    fontFamily: fonts.body,
+    fontSize: 14,
+    color: colors.ink,
+  },
+  searchClear: { paddingLeft: 10, paddingVertical: 6 },
+  searchClearText: { fontFamily: fonts.bodySemi, fontSize: 12.5, color: colors.leafDeep },
+  days: { paddingHorizontal: 20, paddingTop: 10, gap: 8 },
   chips: {
     flexDirection: 'row',
     flexWrap: 'wrap',

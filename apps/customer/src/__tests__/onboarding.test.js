@@ -104,7 +104,9 @@ describe('words in three languages', () => {
   });
 
   it('the reason names the cut-off and the bag, and no banned words appear', () => {
-    expect(t('ntReason', 'en')).toMatch(/9 PM/);
+    // Cut-offs are set per community, so no fixed hour is promised here (tracker row 145).
+    expect(t('ntReason', 'en')).toMatch(/cut-off/);
+    for (const l of ['en', 'hi', 'te']) expect(t('ntReason', l)).not.toMatch(/9/);
     const banned = /picked|plucked|instant|organic|zero waste|cheapest|boost|cure/i;
     for (const k of KEYS) expect(t(k, 'en')).not.toMatch(banned);
   });

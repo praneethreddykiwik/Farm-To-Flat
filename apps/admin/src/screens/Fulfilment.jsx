@@ -16,7 +16,7 @@ import { ErrorNote } from '../components/ui.jsx';
 import { IconDownload, IconPlus } from '../components/icons.jsx';
 import { OrderDrawer } from './Orders.jsx';
 import { MorningTaps } from '../components/MorningTaps.jsx';
-import { inr, titleCase, todayIST } from '../lib/format.js';
+import { inr, shortDate, titleCase, todayIST } from '../lib/format.js';
 
 const COLUMNS = [
   { status: 'CONFIRMED', title: 'Confirmed', next: 'PACKING', nextLabel: 'Start packing' },
@@ -37,6 +37,46 @@ const ALLOWED = {
   DELIVERED: [],
 };
 const POLL_MS = 6000;
+const ON_BOARD = new Set(COLUMNS.map((c) => c.status));
+
+/**
+ * The delivery days the board can show, soonest first, each with how many orders are still to do.
+ *
+ * Tracker 11 Dec ("a problem with fulfilment"): the board used to pour every day into the same four
+ * columns. Tomorrow's orders sat under Confirmed beside today's, "Ship all" on a community card moved
+ * all of that community's days at once, and Delivered kept every order ever delivered. A delivered
+ * order before today is history and stays off the picker; anything still open on a past day is
+ * overdue and is listed, so it cannot be lost.
+ * @param {any[]} orders @param {string} today
+ */
+export function boardDays(orders, today) {
+  const m = new Map();
+  for (const o of orders) {
+    if (!ON_BOARD.has(o.status) || !o.deliveryDate) continue;
+    if (o.status === 'DELIVERED' && o.deliveryDate < today) continue;
+    const d = m.get(o.deliveryDate) || { date: o.deliveryDate, open: 0, all: 0 };
+    d.all += 1;
+    if (o.status !== 'DELIVERED') d.open += 1;
+    m.set(o.deliveryDate, d);
+  }
+  if (!m.has(today)) m.set(today, { date: today, open: 0, all: 0 });
+  return [...m.values()].sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/** The day the board opens on: the soonest day with work left (an overdue one first), else today. */
+export function defaultBoardDay(days, today) {
+  return days.find((d) => d.open > 0)?.date || today;
+}
+
+function dayChipLabel(date, today) {
+  const t = new Date(`${today}T00:00:00Z`);
+  t.setUTCDate(t.getUTCDate() + 1);
+  const tomorrow = t.toISOString().slice(0, 10);
+  if (date === today) return `Today · ${shortDate(date)}`;
+  if (date === tomorrow) return `Tomorrow · ${shortDate(date)}`;
+  if (date < today) return `${shortDate(date)} · overdue`;
+  return shortDate(date);
+}
 
 export function Fulfilment() {
   const { data, loading, error, reload } = useResource('/admin/orders');
@@ -87,12 +127,18 @@ export function Fulfilment() {
     touchStart.current = null;
   }, []);
 
+  const today = todayIST();
+  const [pickedDay, setPickedDay] = useState(/** @type {string|null} */ (null));
+  const days = useMemo(() => boardDays(data?.orders || [], today), [data, today]);
+  // Until someone picks a day, follow the work: the soonest day with orders still to do.
+  const day = pickedDay || defaultBoardDay(days, today);
+
   const cols = useMemo(() => {
-    const orders = data?.orders || [];
+    const orders = (data?.orders || []).filter((o) => day === 'all' || o.deliveryDate === day);
     const map = Object.fromEntries(COLUMNS.map((c) => [c.status, []]));
     for (const o of orders) if (map[o.status]) map[o.status].push(o);
     return map;
-  }, [data]);
+  }, [data, day]);
 
   // Cancellation requests can come from any stage — filter on the boolean, not on status. But a
   // request on an order that is already CANCELLED or DELIVERED is settled: the board used to keep
@@ -249,9 +295,13 @@ export function Fulfilment() {
   }
 
   async function downloadPacking() {
-    const day = todayIST();
+    // The day on screen, so the sheet matches the board (it used to mix every day's orders).
+    const forDay = day === 'all' ? '' : `&date=${day}`;
     try {
-      await api.download('/admin/orders/export.xlsx?type=packing', `f2f-packing-${day}.xlsx`);
+      await api.download(
+        `/admin/orders/export.xlsx?type=packing${forDay}`,
+        `fooducia-packing-${day === 'all' ? 'all-days' : day}.xlsx`,
+      );
       toast('Packing sheet exported');
     } catch (e) {
       toast(e.message || 'Could not export', 'err');
@@ -550,6 +600,32 @@ export function Fulfilment() {
 
       {/* Rapture7 WP-13: harvested / running late — the tracker's staff taps. */}
       <MorningTaps />
+
+      {/* Which delivery day the board is showing (see boardDays). */}
+      <div
+        className="hstack"
+        style={{ gap: 8, flexWrap: 'wrap', marginBottom: 14 }}
+        role="group"
+        aria-label="Delivery day"
+      >
+        {days.map((d) => (
+          <button
+            key={d.date}
+            className={`chip${day === d.date ? ' is-active' : ''}`}
+            onClick={() => setPickedDay(d.date)}
+            title={`${d.open} order(s) still to do, ${d.all} in all`}
+          >
+            {dayChipLabel(d.date, today)} · {d.open}
+          </button>
+        ))}
+        <button
+          className={`chip${day === 'all' ? ' is-active' : ''}`}
+          onClick={() => setPickedDay('all')}
+          title="Every day together, as the board used to be"
+        >
+          All days
+        </button>
+      </div>
 
       {touchPicked && drag && (
         <div className="pickup-banner">

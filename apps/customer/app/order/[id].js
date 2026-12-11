@@ -1,5 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, Image, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
+import {
+  Alert,
+  Image,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  Share,
+  StyleSheet,
+  View,
+} from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDispatch } from 'react-redux';
@@ -88,6 +97,7 @@ export default function OrderDetail() {
   const customer = useSelector(selectCustomer);
   const [reordering, setReordering] = useState(false);
   const [invoiceBusy, setInvoiceBusy] = useState(false);
+  const [pulling, setPulling] = useState(false);
   const [intent, setIntent] = useState(null);
   const addSheet = useRef(null);
   const simSheet = useRef(null);
@@ -142,6 +152,8 @@ export default function OrderDetail() {
   // Finished orders (cancelled, delivered, or failed) can be re-ordered: refill the basket with the
   // same items at today's prices, then drop the customer into the basket to review and check out.
   const canReorder = !!order && ['CANCELLED', 'DELIVERED', 'PAYMENT_FAILED'].includes(order.status);
+  const hasInvoice =
+    !!order && !['PENDING_PAYMENT', 'PAYMENT_FAILED', 'CANCELLED'].includes(order.status);
 
   const rupees = (p) => `₹${(Number(p) / 100).toFixed(2)}`;
   const shareInvoice = async () => {
@@ -193,6 +205,10 @@ export default function OrderDetail() {
         items_count: lines.length,
       });
       dispatch(showToast({ title: 'Added to your basket', tone: 'success' }));
+      // Leave this old order behind: Back from the basket used to land on it again (tracker row
+      // 144). Home underneath, the basket on top.
+      if (router.canDismiss()) router.dismissAll();
+      router.replace('/(tabs)');
       router.push('/cart');
     } catch (e) {
       dispatch(showToast({ title: e?.message || 'Could not add all items', tone: 'error' }));
@@ -357,6 +373,29 @@ export default function OrderDetail() {
     );
   };
 
+  // Row 138: give up on an unpaid checkout. The cancel route hands the basket back for an order that
+  // was never paid (lib/order-lifecycle.js cancelOrder), and refunds anything the gateway did take.
+  const abandonPayment = async () => {
+    try {
+      await cancel(id).unwrap();
+      dispatch(
+        showToast({
+          title: 'Your basket is back',
+          message: 'Pay again or choose cash on delivery.',
+          tone: 'success',
+        }),
+      );
+      if (router.canDismiss()) router.dismissAll();
+      router.replace('/(tabs)');
+      router.push('/cart');
+    } catch (e) {
+      dispatch(
+        showToast({ title: e?.message || 'Could not go back to the basket', tone: 'error' }),
+      );
+      refetch();
+    }
+  };
+
   const confirmCancel = () => {
     // Two different things, split at the packing bench. Before it, cancelling is immediate. After
     // it the goods are already bagged, so this becomes a REQUEST someone answers — and the wording
@@ -408,6 +447,21 @@ export default function OrderDetail() {
           paddingBottom: insets.bottom + 40,
         }}
         showsVerticalScrollIndicator={false}
+        // Tracker row 156: pull down to refresh, as on Home, Orders and Wallet.
+        refreshControl={
+          <RefreshControl
+            refreshing={pulling}
+            onRefresh={async () => {
+              setPulling(true);
+              try {
+                await refetch();
+              } finally {
+                setPulling(false);
+              }
+            }}
+            tintColor={colors.leaf}
+          />
+        }
       >
         <View style={styles.header}>
           <Pressy
@@ -422,11 +476,13 @@ export default function OrderDetail() {
           {order ? (
             <View style={styles.headerRight}>
               <Mono muted>{order.orderNumber}</Mono>
-              <Pressy onPress={shareInvoice} haptics="select" accessibilityLabel="Share invoice">
-                <Glass radius={radius.pill} innerStyle={styles.iconBtn}>
-                  <Share2 size={18} color={colors.ink} />
-                </Glass>
-              </Pressy>
+              {hasInvoice ? (
+                <Pressy onPress={shareInvoice} haptics="select" accessibilityLabel="Share invoice">
+                  <Glass radius={radius.pill} innerStyle={styles.iconBtn}>
+                    <Share2 size={18} color={colors.ink} />
+                  </Glass>
+                </Pressy>
+              ) : null}
             </View>
           ) : null}
         </View>
@@ -462,6 +518,31 @@ export default function OrderDetail() {
                 <Small color={colors.ink2}>{addressLine(order.address)}</Small>
               </View>
             </Animated.View>
+
+            {/* Tracker row 138: the customer closed the payment sheet and came back to an order
+                "waiting for payment" with nothing to do. If the money went, the order confirms by
+                itself (the server checks with the gateway); if not, cancelling it puts the basket
+                back, where they can pay again or pick cash on delivery. */}
+            {order.status === 'PENDING_PAYMENT' && order.canCancel ? (
+              <Animated.View
+                entering={FadeInDown.delay(40).duration(360)}
+                style={{ marginTop: 16 }}
+              >
+                <Glass radius={radius.lg} innerStyle={{ padding: 16, gap: 10 }}>
+                  <Label style={{ color: colors.leafDeep }}>Payment not finished</Label>
+                  <Small muted>
+                    If money left your account, this order confirms by itself in a few minutes. If
+                    you didn’t pay, go back to your basket to pay again or choose cash on delivery.
+                  </Small>
+                  <Button
+                    title="Back to basket"
+                    variant="glass"
+                    onPress={abandonPayment}
+                    loading={cancelling}
+                  />
+                </Glass>
+              </Animated.View>
+            ) : null}
 
             {/* The code the delivery person will ask for. Shown only while the order is actually
                 on the way, so there is never a stale code on screen. */}
@@ -570,7 +651,9 @@ export default function OrderDetail() {
               </Glass>
             </Animated.View>
 
-            {order.status !== 'PENDING_PAYMENT' && order.status !== 'PAYMENT_FAILED' ? (
+            {/* No invoice for an order that was never billed: unpaid, failed or cancelled (tracker
+                row 149 — "Download invoice" showed on a cancelled order). */}
+            {hasInvoice ? (
               <Animated.View
                 entering={FadeInDown.delay(150).duration(360)}
                 style={{ marginTop: 16 }}
@@ -607,7 +690,8 @@ export default function OrderDetail() {
               </Animated.View>
             ) : null}
 
-            {order.canCancel || order.canRequestCancel ? (
+            {/* An unpaid order has its own "Back to basket" card above, not a second cancel button. */}
+            {(order.canCancel && order.status !== 'PENDING_PAYMENT') || order.canRequestCancel ? (
               <Animated.View
                 entering={FadeInDown.delay(180).duration(360)}
                 style={{ marginTop: 24 }}
@@ -654,12 +738,12 @@ export default function OrderDetail() {
 
             {/* WP-8: "Which mornings?" — asked once, after a delivery. */}
             {order.status === 'DELIVERED' ? (
-              <YourDays mode="ask" style={{ marginBottom: 12 }} />
+              <YourDays mode="ask" style={{ marginTop: 20 }} />
             ) : null}
 
             {/* WP-3: the photo the driver took when the bag was left at the door. */}
             {order.leftAtDoor && order.doorPhoto ? (
-              <Glass radius={radius.lg} innerStyle={{ padding: 14 }} style={{ marginBottom: 12 }}>
+              <Glass radius={radius.lg} innerStyle={{ padding: 14 }} style={{ marginTop: 20 }}>
                 <Label style={{ color: colors.leafDeep }}>Left at your door</Label>
                 <Image
                   source={{ uri: order.doorPhoto }}

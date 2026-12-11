@@ -244,8 +244,24 @@ adminTrackerRouter.post(
         ['CONFIRMED', 'PACKING', 'OUT_FOR_DELIVERY'].includes(o.status) &&
         (!community || o.address?.communityId === community),
     );
-    if (!orders.length)
-      throw fail(422, 'NOBODY_WAITING', 'Every order for this morning is delivered.');
+    // Tracker row 157: this said "Every order for this morning is delivered" whenever the list was
+    // empty, including the usual case of there being no deliveries today at all (the orders on the
+    // board were for tomorrow). Say which it is.
+    if (!orders.length) {
+      const dueToday = listOrders().some(
+        (o) =>
+          o.deliveryDate === date &&
+          o.status === 'DELIVERED' &&
+          (!community || o.address?.communityId === community),
+      );
+      throw fail(
+        422,
+        'NOBODY_WAITING',
+        dueToday
+          ? 'Every order for this morning is already delivered, so there is nobody to tell.'
+          : 'No deliveries are due this morning, so there is nobody to tell. Use this on a delivery morning.',
+      );
+    }
     await putOps('lateNotice', id, {
       date,
       communityId: community,

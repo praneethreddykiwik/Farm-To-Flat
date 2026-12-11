@@ -142,7 +142,8 @@ export default function Search() {
           }
         />
       )}
-      <CartBar />
+      {/* No tab bar on this screen, so no room left for one under the bar (tracker row 154). */}
+      <CartBar bottom={Math.max(insets.bottom, 12) + 8} />
       <LensResult
         result={lens}
         onClose={() => setLens(null)}
