@@ -5,7 +5,7 @@
  * be promised (Android, older iPhones, an older build, not a super admin) the notifications
  * scheduled are exactly the ones scheduled before the card existed.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   ANSWER_KEEP_MS,
   ISLAND_PUSH,
@@ -784,6 +784,13 @@ describe('arming: what is actually scheduled', () => {
 
   beforeEach(() => {
     h.store.clear();
+    // The plan is fixed on TODAY, so the phone's clock must be too: saved cards are
+    // pruned by Date.now(), and on a later real day they would all count as old.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(noon);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   /** What the app scheduled before the card existed: every reminder, as a notification. */
