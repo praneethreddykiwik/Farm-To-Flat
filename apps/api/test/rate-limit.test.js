@@ -5,7 +5,7 @@
  * inert under NODE_ENV=test.
  */
 import { beforeEach, describe, expect, it } from 'vitest';
-import { ipOf, rateLimit, resetRateLimits } from '../src/lib/rate-limit.js';
+import { ipOf, largeBodyLimit, rateLimit, resetRateLimits } from '../src/lib/rate-limit.js';
 
 const run = (mw, req) =>
   new Promise((resolve) => {
@@ -61,5 +61,35 @@ describe('rateLimit', () => {
     expect(ipOf({ ip: '1.2.3.4' })).toBe('1.2.3.4');
     expect(ipOf({ socket: { remoteAddress: '5.6.7.8' } })).toBe('5.6.7.8');
     expect(ipOf({})).toBe('unknown');
+  });
+});
+
+describe('largeBodyLimit', () => {
+  beforeEach(() => resetRateLimits());
+
+  it('caps one customer across the large-body routes and leaves others alone', async () => {
+    const mw = largeBodyLimit({ max: 2, enabled: true });
+    expect(await run(mw, { customerId: 'cus_a' })).toBeUndefined();
+    expect(await run(mw, { customerId: 'cus_a' })).toBeUndefined();
+    const err = await run(mw, { customerId: 'cus_a' });
+    expect(err?.status).toBe(429);
+    expect(await run(mw, { customerId: 'cus_b' })).toBeUndefined();
+  });
+
+  it('counts uploads only: reading a photo route never uses up the allowance', async () => {
+    const mw = largeBodyLimit({ max: 1, enabled: true });
+    for (let i = 0; i < 5; i++)
+      expect(await run(mw, { customerId: 'cus_a', method: 'GET' })).toBeUndefined();
+    expect(await run(mw, { customerId: 'cus_a', method: 'POST' })).toBeUndefined();
+    expect((await run(mw, { customerId: 'cus_a', method: 'POST' }))?.status).toBe(429);
+  });
+
+  it('is mounted before the body parser on every 8 MB customer route, not on the meal plan', async () => {
+    const { readFileSync } = await import('node:fs');
+    const src = readFileSync(new URL('../src/index.js', import.meta.url), 'utf8');
+    const lines = src.split('\n').filter((l) => /requireAuth,.*json8mb\)/.test(l));
+    expect(lines.length).toBe(4);
+    for (const l of lines) expect(l).toMatch(/requireAuth, bigBody, json8mb/);
+    expect(src).toMatch(/meals\/plan`, requireAuth, json1mb\)/);
   });
 });

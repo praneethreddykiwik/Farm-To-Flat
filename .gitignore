@@ -28,3 +28,17 @@ SECURITY-AUDIT-REPORT.md
 
 # Design scratch space. Never published — kept local on purpose.
 ui-lab/
+
+# Security audit working files and internal reviews. Local only: this repository is public.
+.security-audit/
+docs/*security*
+docs/*pentest*
+docs/*audit*
+docs/dpdp-*
+docs/app-review-*
+docs/final-status-*
+docs/owner-setup-guide-*
+docs/launch-readiness-*
+
+# Rendered video and stills
+story-film/out/
