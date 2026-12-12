@@ -1,6 +1,7 @@
 import React from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { goBack } from '../../src/lib/goBack';
 import { useDispatch } from 'react-redux';
 import { MapPinOff, X } from 'lucide-react-native';
 import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
@@ -30,7 +31,11 @@ export default function EditAddress() {
         <Screen edges={['top']}>
           <View style={styles.header}>
             <Display>Edit address</Display>
-            <Pressy onPress={() => router.back()} haptics="select" accessibilityLabel="Close">
+            <Pressy
+              onPress={() => goBack(router, '/profile')}
+              haptics="select"
+              accessibilityLabel="Close"
+            >
               <Glass radius={radius.pill} innerStyle={styles.close}>
                 <X size={20} color={colors.ink} />
               </Glass>
@@ -44,7 +49,7 @@ export default function EditAddress() {
               mobile={address.contactNumber}
               onSaved={() => {
                 dispatch(showToast({ title: 'Address updated', tone: 'success' }));
-                router.back();
+                goBack(router, '/profile');
               }}
             />
           ) : isLoading ? (
@@ -56,7 +61,7 @@ export default function EditAddress() {
               icon={<MapPinOff size={28} color={colors.ink} />}
               title="That address is gone"
               message="It is no longer on your account. Your other addresses are in your profile."
-              action={{ title: 'Back to profile', onPress: () => router.back() }}
+              action={{ title: 'Back to profile', onPress: () => goBack(router, '/profile') }}
             />
           )}
         </Screen>

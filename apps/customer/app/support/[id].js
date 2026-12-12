@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { goBack } from '../../src/lib/goBack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSelector } from 'react-redux';
 import { ArrowLeft } from 'lucide-react-native';
@@ -72,7 +73,11 @@ export default function SupportThread() {
           paddingBottom: insets.bottom + 40,
         }}
       >
-        <Pressy onPress={() => router.back()} haptics="select" accessibilityLabel="Back">
+        <Pressy
+          onPress={() => goBack(router, '/support')}
+          haptics="select"
+          accessibilityLabel="Back"
+        >
           <Glass radius={radius.pill} innerStyle={styles.back}>
             <ArrowLeft size={20} color={colors.ink} />
           </Glass>

@@ -22,6 +22,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { goBack } from '../src/lib/goBack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDispatch, useSelector } from 'react-redux';
 import Animated, { FadeInDown } from 'react-native-reanimated';
@@ -309,7 +310,11 @@ export default function MealTracker() {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.header}>
-          <Pressy onPress={() => router.back()} haptics="select" accessibilityLabel="Back">
+          <Pressy
+            onPress={() => goBack(router, '/(tabs)/plan')}
+            haptics="select"
+            accessibilityLabel="Back"
+          >
             <Glass radius={radius.pill} innerStyle={styles.iconBtn}>
               <ArrowLeft size={20} color={colors.ink} />
             </Glass>
@@ -370,7 +375,7 @@ export default function MealTracker() {
               dispatch(profileUpdated({ trackingConsentAt: new Date().toISOString() }));
               haptic.success();
             }}
-            onDecline={() => router.back()}
+            onDecline={() => goBack(router, '/(tabs)/plan')}
           />
         ) : (
           <>

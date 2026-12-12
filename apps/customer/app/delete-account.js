@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Linking, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
+import { goBack } from '../src/lib/goBack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDispatch, useSelector } from 'react-redux';
 import Animated, { FadeInDown } from 'react-native-reanimated';
@@ -131,7 +132,7 @@ export default function DeleteAccount() {
       >
         {step !== 'done' ? (
           <Pressy
-            onPress={() => (step === 'info' ? setStep('why') : router.back())}
+            onPress={() => (step === 'info' ? setStep('why') : goBack(router, '/profile'))}
             haptics="select"
             accessibilityLabel="Back"
           >
@@ -336,7 +337,7 @@ export default function DeleteAccount() {
                 <Button
                   title={t('keepAccount', lang)}
                   variant="ghost"
-                  onPress={() => router.back()}
+                  onPress={() => goBack(router, '/profile')}
                   style={{ marginTop: 10 }}
                 />
               </View>

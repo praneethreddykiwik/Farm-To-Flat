@@ -1,6 +1,7 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { Alert, Linking, Platform, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
+import { goBack } from '../src/lib/goBack';
 import * as Notifications from 'expo-notifications';
 import { kv } from '../src/lib/kv';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -311,7 +312,11 @@ export default function Profile() {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.header}>
-          <Pressy onPress={() => router.back()} haptics="select" accessibilityLabel="Back">
+          <Pressy
+            onPress={() => goBack(router, '/(tabs)/account')}
+            haptics="select"
+            accessibilityLabel="Back"
+          >
             <Glass radius={radius.pill} innerStyle={styles.iconBtn}>
               <ArrowLeft size={20} color={colors.ink} />
             </Glass>

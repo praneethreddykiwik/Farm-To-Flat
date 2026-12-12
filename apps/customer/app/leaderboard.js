@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
+import { goBack } from '../src/lib/goBack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSelector } from 'react-redux';
 import Animated, { FadeInDown } from 'react-native-reanimated';
@@ -96,7 +97,7 @@ export default function Leaderboard() {
           />
         }
       >
-        <Pressy onPress={() => router.back()} haptics="select" accessibilityLabel="Back">
+        <Pressy onPress={() => goBack(router)} haptics="select" accessibilityLabel="Back">
           <Glass radius={radius.pill} innerStyle={styles.back}>
             <ArrowLeft size={20} color={colors.ink} />
           </Glass>

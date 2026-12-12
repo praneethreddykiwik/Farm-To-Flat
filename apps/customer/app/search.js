@@ -3,10 +3,10 @@ import { Dimensions, Keyboard, ScrollView, StyleSheet, View } from 'react-native
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FlashList } from '@shopify/flash-list';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
-import { SearchX } from 'lucide-react-native';
+import { ArrowLeft, SearchX } from 'lucide-react-native';
 import { useSelector } from 'react-redux';
-import { useLocalSearchParams } from 'expo-router';
-import { Ambient, Chip, Display, EmptyState, Label, Small } from '../src/ui';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Ambient, Chip, Display, EmptyState, Glass, Label, Pressy, Small } from '../src/ui';
 import { LensResult } from '../src/components/LensResult';
 import { SearchBar } from '../src/components/SearchBar';
 import { ProductCard } from '../src/components/ProductCard';
@@ -14,7 +14,8 @@ import { CartBar } from '../src/components/CartBar';
 import { DietToggle } from '../src/components/DietToggle';
 import { useGetCatalogQuery, useLazySearchCatalogQuery } from '../src/api/api';
 import { filterByDiet, selectDietPref } from '../src/features/ui/uiSlice';
-import { colors } from '../src/theme';
+import { goBack } from '../src/lib/goBack';
+import { colors, radius } from '../src/theme';
 
 const GUTTER = 20;
 const GAP = 12;
@@ -32,6 +33,7 @@ const SUGGESTIONS = [
 
 export default function Search() {
   const insets = useSafeAreaInsets();
+  const router = useRouter();
   // Voice ("search for mushrooms") opens this screen with the words already in the box.
   const { q: spoken } = useLocalSearchParams();
   const [q, setQ] = useState(typeof spoken === 'string' ? spoken : '');
@@ -62,7 +64,21 @@ export default function Search() {
     <View style={styles.root}>
       <Ambient />
       <View style={{ paddingTop: insets.top + 12, paddingHorizontal: GUTTER }}>
-        <Display>Find anything</Display>
+        <View style={styles.header}>
+          <Pressy
+            onPress={() => {
+              Keyboard.dismiss();
+              goBack(router);
+            }}
+            haptics="select"
+            accessibilityLabel="Back"
+          >
+            <Glass radius={radius.pill} innerStyle={styles.iconBtn}>
+              <ArrowLeft size={20} color={colors.ink} />
+            </Glass>
+          </Pressy>
+          <Display>Find anything</Display>
+        </View>
         <Small muted style={{ marginTop: 4 }}>
           English, Telugu or Hindi names all work. Spelling doesn’t have to be perfect.
         </Small>
@@ -154,6 +170,8 @@ export default function Search() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.canvas },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP, marginTop: 10 },
 });

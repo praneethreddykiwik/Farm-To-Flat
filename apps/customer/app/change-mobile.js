@@ -8,6 +8,7 @@ import {
   View,
 } from 'react-native';
 import { useRouter } from 'expo-router';
+import { goBack } from '../src/lib/goBack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDispatch, useSelector } from 'react-redux';
 import Animated, { FadeInDown } from 'react-native-reanimated';
@@ -75,7 +76,7 @@ export default function ChangeMobile() {
           tone: 'success',
         }),
       );
-      router.back();
+      goBack(router, '/profile');
     } catch (e) {
       setCode('');
       setError(e?.message || 'That code is not right.');
@@ -99,7 +100,7 @@ export default function ChangeMobile() {
           showsVerticalScrollIndicator={false}
         >
           <Pressy
-            onPress={() => router.back()}
+            onPress={() => goBack(router, '/profile')}
             haptics="select"
             accessibilityLabel="Back"
             style={{ alignSelf: 'flex-start' }}
