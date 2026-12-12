@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
-import { Sparkles } from 'lucide-react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { Camera } from 'lucide-react-native';
 import { Pressy } from '../ui';
-import { colors, radius } from '../theme';
+import { colors, fonts } from '../theme';
 import { canTakePhotos, pickPhoto } from '../lib/photoPicker';
 import { useAiIdentifyMutation } from '../api/api';
 import { haptic } from '../lib/haptics';
@@ -10,12 +10,12 @@ import { haptic } from '../lib/haptics';
 /**
  * Lens — point the camera at a vegetable and we find it in the catalogue.
  *
- * Sits beside the mic, so the search field offers the three ways a person might ask for something:
- * type it, say it, or show it. The sparkle marks it as the one that is doing something clever,
- * which also sets the expectation that it can be wrong.
+ * The only button in the search field (the mic was removed on 12 Dec 2026): a camera, so it reads
+ * as "take a photo", with a small "AI" badge that says something clever happens — which also sets
+ * the expectation that it can be wrong.
  *
  * On a binary built before expo-image-picker shipped, `canTakePhotos()` is false and the button is
- * simply absent — the same rule the mic already follows. That is what keeps this safe to send as an
+ * simply absent. That is what keeps this safe to send as an
  * over-the-air update: an older install loses nothing and crashes on nothing.
  *
  * @param {{ onResult: (r: any) => void, onError?: (m: string) => void }} props
@@ -64,7 +64,14 @@ export function LensButton({ onResult, onError }) {
         {busy ? (
           <ActivityIndicator size="small" color={colors.leafDeep} />
         ) : (
-          <Sparkles size={16} color={colors.leafDeep} strokeWidth={2.2} />
+          <Camera size={19} color={colors.leafDeep} strokeWidth={2.1} />
+        )}
+        {busy ? null : (
+          <View style={styles.badge} pointerEvents="none">
+            <Text style={styles.badgeText} allowFontScaling={false}>
+              AI
+            </Text>
+          </View>
         )}
       </View>
     </Pressy>
@@ -73,11 +80,29 @@ export function LensButton({ onResult, onError }) {
 
 const styles = StyleSheet.create({
   lens: {
-    width: 32,
-    height: 32,
-    borderRadius: radius?.pill ? 16 : 16,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.leafSoft,
+  },
+  badge: {
+    position: 'absolute',
+    top: -5,
+    right: -7,
+    paddingHorizontal: 5,
+    paddingVertical: 2,
+    borderRadius: 999,
+    backgroundColor: colors.sprout,
+    borderWidth: 1.5,
+    borderColor: colors.white,
+  },
+  badgeText: {
+    fontSize: 10,
+    lineHeight: 12,
+    fontFamily: fonts.bodySemi,
+    color: colors.ink,
+    letterSpacing: 0.3,
   },
 });
