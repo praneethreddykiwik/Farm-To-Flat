@@ -1,93 +1,46 @@
-import React, { useEffect } from 'react';
-import { Platform, StyleSheet, TextInput, View } from 'react-native';
-import Animated, {
-  Easing,
-  useAnimatedStyle,
-  useSharedValue,
-  withRepeat,
-  withTiming,
-} from 'react-native-reanimated';
-import { Mic, Search, Square, X } from 'lucide-react-native';
+import React from 'react';
+import { StyleSheet, TextInput, View } from 'react-native';
+import { Search, X } from 'lucide-react-native';
 import { Glass, Pressy, Small } from '../ui';
 import { colors, fonts, radius } from '../theme';
-import { useVoiceSearch, voiceUnavailableReason } from '../lib/voice';
-import { haptic } from '../lib/haptics';
 import { LensButton } from './LensButton';
 
-/** Pulsing ring behind the mic while it is listening. */
-function ListeningPulse() {
-  const p = useSharedValue(0);
-  useEffect(() => {
-    p.value = withRepeat(
-      withTiming(1, { duration: 1200, easing: Easing.out(Easing.quad) }),
-      -1,
-      false,
-    );
-  }, [p]);
-  const style = useAnimatedStyle(() => ({
-    opacity: 0.5 * (1 - p.value),
-    transform: [{ scale: 1 + p.value * 0.9 }],
-  }));
-  return <Animated.View pointerEvents="none" style={[styles.pulse, style]} />;
-}
-
 /**
- * Search field with a voice button. Speaking fills the field live; the final transcript is
- * submitted. The mic is hidden when the native recogniser is unavailable (Expo Go).
+ * Search field. Type a name, or tap the camera (marked AI) to search by photo.
  *
- * @param {{ value?: string, onChangeText?: (t: string) => void, onPress?: () => void, autoFocus?: boolean, placeholder?: string, style?: any, editable?: boolean, onSubmit?: () => void, voice?: boolean, onVoice?: () => void, autoListen?: boolean, lens?: boolean, onLensResult?: (r: any) => void }} props
+ * There is no mic in the field any more (owner, 12 Dec 2026): speaking is the round voice button
+ * beside the field on the home screen, which understands whole baskets, not just one word. Two
+ * mics side by side did two different things and confused people.
+ *
+ * @param {{ value?: string, onChangeText?: (t: string) => void, onPress?: () => void, autoFocus?: boolean, placeholder?: string, style?: any, editable?: boolean, onSubmit?: () => void, lens?: boolean, onLensResult?: (r: any) => void }} props
  */
 export function SearchBar({
   value = '',
   onChangeText,
   onPress,
   autoFocus,
-  placeholder = Platform.OS === 'android'
-    ? 'Search "tamata", "palak"…'
-    : 'Search "tamata", "karela", "palak"…',
+  // Two examples, not three: with the camera at the end of the field, three were cut short.
+  placeholder = 'Search "tamata", "palak"…',
   style,
   editable = true,
   onSubmit,
-  voice = false,
-  onVoice,
-  autoListen = false,
   lens = false,
   onLensResult,
 }) {
   const [lensError, setLensError] = React.useState('');
-  const { supported, listening, error, start, stop } = useVoiceSearch({
-    onResult: (t) => onChangeText?.(t),
-    onFinal: (t) => {
-      onChangeText?.(t);
-      haptic.success();
-      onSubmit?.();
-    },
-  });
-  // `onVoice`: a field that is only a button (home) still shows the mic; tapping it opens search
-  // already listening (`autoListen` there) rather than listening on a field you cannot see.
-  const showMic = supported && !value?.length && ((voice && editable) || !!onVoice);
-  const listenedOnce = React.useRef(false);
-  React.useEffect(() => {
-    if (autoListen && supported && !listenedOnce.current) {
-      listenedOnce.current = true;
-      start();
-    }
-  }, [autoListen, supported, start]);
-  // The lens shares the mic's rule: only on an empty field, so it never competes with a clear
-  // button or a half-typed query.
-  // NOT gated on `editable`, unlike the mic. On the home screen the field is a button that opens
-  // search, but the camera is still the fastest thing on it — you are standing in front of the
-  // vegetable, not typing its name.
-  const showLens = lens && !value?.length && !listening;
+  // Only on an empty field, so it never competes with the clear button or a half-typed query.
+  // NOT gated on `editable`: on the home screen the field is a button that opens search, but the
+  // camera is still the fastest thing on it — you are standing in front of the vegetable.
+  const showLens = lens && !value?.length;
 
   const inner = (
-    <Glass radius={radius.pill} innerStyle={styles.inner}>
+    <Glass radius={radius.pill} innerStyle={[styles.inner, showLens && styles.innerLens]}>
       <Search size={18} color={colors.ink3} strokeWidth={2.2} />
       <TextInput
         value={value}
         onChangeText={onChangeText}
-        placeholder={listening ? 'Listening… say a vegetable' : placeholder}
-        placeholderTextColor={listening ? colors.leaf : colors.ink3}
+        placeholder={placeholder}
+        placeholderTextColor={colors.ink3}
         autoFocus={autoFocus}
         editable={editable}
         pointerEvents={editable ? 'auto' : 'none'}
@@ -97,7 +50,7 @@ export function SearchBar({
         autoCapitalize="none"
         // Android does not cut a long hint short: it wraps it, and the field — one line tall —
         // showed the top of a second line under the first, sliced through. One line, always, and
-        // on Android a hint short enough to fit beside the two buttons.
+        // the hint is kept short enough to fit beside the camera button.
         multiline={false}
         numberOfLines={1}
         style={styles.input}
@@ -121,23 +74,6 @@ export function SearchBar({
           onError={setLensError}
         />
       ) : null}
-      {showMic || listening ? (
-        <Pressy
-          onPress={() => (listening ? stop() : onVoice && !editable ? onVoice() : start())}
-          haptics="tap"
-          accessibilityLabel={listening ? 'Stop listening' : 'Search by voice'}
-          accessibilityRole="button"
-        >
-          <View style={[styles.mic, listening && styles.micOn]}>
-            {listening ? <ListeningPulse /> : null}
-            {listening ? (
-              <Square size={13} color={colors.ink} fill={colors.ink} />
-            ) : (
-              <Mic size={16} color={colors.leafDeep} strokeWidth={2.2} />
-            )}
-          </View>
-        </Pressy>
-      ) : null}
     </Glass>
   );
 
@@ -150,13 +86,9 @@ export function SearchBar({
       ) : (
         inner
       )}
-      {error || lensError ? (
+      {lensError ? (
         <Small color={colors.tomato} style={styles.error}>
-          {error || lensError}
-        </Small>
-      ) : voice && !supported && __DEV__ ? (
-        <Small muted style={styles.error}>
-          Voice off: {voiceUnavailableReason || 'not supported on this build'}
+          {lensError}
         </Small>
       ) : null}
     </View>
@@ -165,6 +97,9 @@ export function SearchBar({
 
 const styles = StyleSheet.create({
   inner: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, height: 50 },
+  // The camera is a round button of its own: it sits 10 px from the pill's edge (room for its "AI"
+  // badge), not 16, so the hint beside it is not cut short on narrow phones.
+  innerLens: { paddingRight: 10 },
   input: {
     flex: 1,
     minWidth: 0,
@@ -176,22 +111,6 @@ const styles = StyleSheet.create({
     // line off-centre and let a wrapped hint show.
     includeFontPadding: false,
     textAlignVertical: 'center',
-  },
-  mic: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.leafSoft,
-  },
-  micOn: { backgroundColor: colors.sprout },
-  pulse: {
-    position: 'absolute',
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: colors.sprout,
   },
   error: { marginTop: 6, marginLeft: 16 },
 });

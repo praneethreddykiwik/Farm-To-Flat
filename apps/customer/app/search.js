@@ -33,9 +33,7 @@ const SUGGESTIONS = [
 export default function Search() {
   const insets = useSafeAreaInsets();
   // Voice ("search for mushrooms") opens this screen with the words already in the box.
-  // The home screen's mic opens this screen with `listen=1`: it starts listening straight away.
-  const { q: spoken, listen } = useLocalSearchParams();
-  const listenNow = listen === '1';
+  const { q: spoken } = useLocalSearchParams();
   const [q, setQ] = useState(typeof spoken === 'string' ? spoken : '');
   // What the lens last saw. Shown as a sheet over the results until dismissed.
   const [lens, setLens] = useState(null);
@@ -71,9 +69,7 @@ export default function Search() {
         <SearchBar
           value={q}
           onChangeText={setQ}
-          autoFocus={!listenNow}
-          voice
-          autoListen={listenNow}
+          autoFocus
           lens
           onLensResult={setLens}
           style={{ marginTop: 16 }}

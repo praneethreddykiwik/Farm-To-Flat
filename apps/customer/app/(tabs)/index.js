@@ -141,12 +141,11 @@ export default function Home() {
     <View>
       <Animated.View style={headerStyle}>
         <HomeHeader name={customer?.name} address={me.data?.defaultAddress} />
-        {/* The field searches (camera, mic); the round button beside it talks to the whole app. */}
+        {/* The field searches (type, or the AI camera); the round button beside it talks to the whole app. */}
         <View style={[styles.search, styles.searchRow]}>
           <SearchBar
             onPress={() => router.push('/search')}
             editable={false}
-            onVoice={() => router.push('/search?listen=1')}
             lens
             onLensResult={setLens}
             style={styles.searchField}
@@ -254,7 +253,6 @@ export default function Home() {
             <SearchBar
               onPress={() => router.push('/search')}
               editable={false}
-              onVoice={() => router.push('/search?listen=1')}
               lens
               onLensResult={setLens}
             />
