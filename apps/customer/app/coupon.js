@@ -8,6 +8,7 @@ import {
   View,
 } from 'react-native';
 import { useRouter } from 'expo-router';
+import { goBack } from '../src/lib/goBack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Clipboard from 'expo-clipboard';
 import { useDispatch, useSelector } from 'react-redux';
@@ -86,7 +87,7 @@ export default function Coupon() {
           tone: 'success',
         }),
       );
-      router.back();
+      goBack(router);
     } catch (e) {
       haptic.error();
       const message = e?.message || t('couponFailed', lang);
@@ -112,7 +113,7 @@ export default function Coupon() {
             </Small>
           </View>
           <Pressy
-            onPress={() => router.back()}
+            onPress={() => goBack(router)}
             haptics="select"
             accessibilityLabel={t('close', lang)}
           >

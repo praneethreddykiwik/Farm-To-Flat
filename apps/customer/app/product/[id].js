@@ -1,6 +1,7 @@
 import React, { useCallback, useMemo, useRef } from 'react';
 import { Dimensions, PixelRatio, StyleSheet, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { goBack } from '../../src/lib/goBack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import Animated, {
@@ -347,7 +348,7 @@ export default function ProductDetail() {
           style={[StyleSheet.absoluteFill, styles.topFill, titleBar]}
         />
         <View style={styles.topRow}>
-          <Pressy onPress={() => router.back()} haptics="select" accessibilityLabel="Back">
+          <Pressy onPress={() => goBack(router)} haptics="select" accessibilityLabel="Back">
             <Glass tone="dark" radius={radius.pill} innerStyle={styles.iconBtn}>
               <ArrowLeft size={20} color={colors.inkOnDark} />
             </Glass>

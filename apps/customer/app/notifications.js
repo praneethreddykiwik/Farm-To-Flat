@@ -1,6 +1,7 @@
 import React from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
+import { goBack } from '../src/lib/goBack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import {
@@ -81,7 +82,7 @@ export default function Notifications() {
     <View style={styles.root}>
       <Ambient />
       <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
-        <Pressy onPress={() => router.back()} haptics="select" accessibilityLabel="Back">
+        <Pressy onPress={() => goBack(router)} haptics="select" accessibilityLabel="Back">
           <Glass radius={radius.pill} innerStyle={styles.iconBtn}>
             <ArrowLeft size={20} color={colors.ink} />
           </Glass>

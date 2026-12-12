@@ -1,6 +1,7 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
+import { goBack } from '../../src/lib/goBack';
 import { useSelector } from 'react-redux';
 import { X } from 'lucide-react-native';
 import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
@@ -19,7 +20,11 @@ export default function NewAddress() {
         <Screen edges={['top']}>
           <View style={styles.header}>
             <Display>New address</Display>
-            <Pressy onPress={() => router.back()} haptics="select" accessibilityLabel="Close">
+            <Pressy
+              onPress={() => goBack(router, '/profile')}
+              haptics="select"
+              accessibilityLabel="Close"
+            >
               <Glass radius={radius.pill} innerStyle={styles.close}>
                 <X size={20} color={colors.ink} />
               </Glass>
@@ -28,7 +33,7 @@ export default function NewAddress() {
           <AddressForm
             defaultName={customer?.name}
             mobile={customer?.mobile}
-            onSaved={() => router.back()}
+            onSaved={() => goBack(router, '/profile')}
           />
         </Screen>
       </BottomSheetModalProvider>
