@@ -16,7 +16,7 @@ import { useSupportEmail } from '../lib/publicSupport.js';
 import * as HI from './privacy/i18n-hi.js';
 import * as TE from './privacy/i18n-te.js';
 
-const UPDATED = '24 November 2026';
+const UPDATED = '14 December 2026';
 
 // Registered legal entity, office address, and named Grievance Officer (DPDP Act / IT Rules).
 const ENTITY = 'Kiwik Consulting Services';
@@ -140,7 +140,7 @@ export const SECTIONS = (CONTACT) => [
       ],
       [
         'Photo search',
-        'when you photograph a vegetable to find it, the photo is sent to our server and to an AI image-recognition service (Groq) to identify the item. We use it only to answer that search and do not keep it. We do not scan your photo library; you pick or take each photo yourself. Where else we use AI, and where we do not, is set out in our AI notice at fooducia.in/ai-notice.',
+        'when you photograph a vegetable to find it, the photo is sent to our server, where our own image-recognition model identifies the item. Only when our model is not sure is the photo also sent to an AI image-recognition service (Groq). We use it only to answer that search and do not keep it. We do not scan your photo library; you pick or take each photo yourself. Where else we use AI, and where we do not, is set out in our AI notice at fooducia.in/ai-notice.',
       ],
       [
         'Voice search',

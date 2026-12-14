@@ -14,7 +14,7 @@
 import { useSupportEmail } from '../lib/publicSupport.js';
 import { LegalDoc } from './Privacy.jsx';
 
-const UPDATED = '19 November 2026';
+const UPDATED = '14 December 2026';
 
 const SECTIONS = (CONTACT) => [
   {
@@ -25,7 +25,7 @@ const SECTIONS = (CONTACT) => [
     list: [
       [
         'Photo search (customers)',
-        'when you tap the camera in search and photograph or pick a vegetable, the photo is sent to our server and to Groq, an AI image-recognition service, which tells us what the item is so we can show it from our catalogue. It runs only when you start it. We use the photo only to answer that search and do not keep it.',
+        'when you tap the camera in search and photograph or pick a vegetable, the photo is sent to our server, where our own image-recognition model, running on our server, tells us what the item is so we can show it from our catalogue. Only when our model is not sure is the photo also sent to Groq, an AI image-recognition service. It runs only when you start it. We use the photo only to answer that search and do not keep it.',
       ],
       [
         'Product names in Hindi and Telugu (our team)',
