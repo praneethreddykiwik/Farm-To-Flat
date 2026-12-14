@@ -31,7 +31,15 @@ import {
 import { aiReady, chatJSON } from '../lib/ai-providers.js';
 import { plannerAccessFor } from '../lib/planner-access.js';
 import { productPublic } from '../serialize.js';
-import { classify, lensModelEnabled, modelAnswer, modelGuess } from '../lib/lens-model.js';
+import {
+  classify,
+  lensGroqEnabled,
+  lensModelEnabled,
+  modelAnswer,
+  modelGuess,
+  modelOnly,
+  withCentreLook,
+} from '../lib/lens-model.js';
 import { OWN_MODEL_ID, OWN_MODEL_NAME, lastWinner, recordAi } from '../lib/ai-usage.js';
 
 /** The letter shown for an answer from an outside service: G for Groq (and Gemini), T for Together. */
@@ -447,6 +455,36 @@ aiRouter.post(
       req.log?.warn({ err: e }, '[identify] own model failed; asking Groq');
     }
     ownMs = Date.now() - t0;
+
+    // Groq paused (LENS_GROQ=off): our model answers every photo by itself — its best product,
+    // marked a guess below the gate, with its next likeliest products as the related row. Nothing
+    // is sent to any outside service and the daily AI allowance is not spent.
+    if (!lensGroqEnabled()) {
+      // Not sure from the whole photo: a second look at its middle, averaged in (lib/lens-model.js),
+      // finds produce that fills only part of the frame. A failure there keeps the first look.
+      let looks = own;
+      if (own && !modelAnswer(own, products)) {
+        const t1 = Date.now();
+        try {
+          looks = await withCentreLook(buffer, own);
+        } catch (e) {
+          req.log?.warn({ err: e }, '[identify] second look failed; using the first');
+        }
+        ownMs += Date.now() - t1;
+      }
+      const only = modelOnly(looks, products, own);
+      if (only) {
+        logOwn(true, only.via === 'model-guess');
+        return send(only, OWN_MODEL_NAME);
+      }
+      logOwn(false);
+      throw fail(
+        503,
+        'UNAVAILABLE',
+        'Photo search is not available just now. Please try again soon.',
+      );
+    }
+
     const mine = modelAnswer(own, products);
     if (mine) {
       logOwn(true);

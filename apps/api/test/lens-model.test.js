@@ -8,7 +8,7 @@
  *   model throws             -> Groq answers
  *   Groq fails               -> the model's tentative guess (confidence < 0.75), else the old error
  */
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import sharp from 'sharp';
 
@@ -33,6 +33,9 @@ const ranked = (pairs) => ({
 
 let modelResult = null;
 let modelThrows = false;
+let centreResult = null;
+let centreThrows = false;
+let centreCalls = 0;
 let groqCalls = 0;
 let groqFails = false;
 let groqMode = ''; // '' normal | 'ratelimit' | 'nothing' | 'multi'
@@ -44,6 +47,11 @@ vi.mock('../src/lib/lens-model.js', async (orig) => {
     classify: async () => {
       if (modelThrows) throw new Error('onnx exploded');
       return modelResult;
+    },
+    withCentreLook: async (_buf, first) => {
+      centreCalls++;
+      if (centreThrows) throw new Error('second look exploded');
+      return centreResult ?? first;
     },
   };
 });
@@ -103,6 +111,9 @@ beforeAll(async () => {
 beforeEach(async () => {
   modelResult = null;
   modelThrows = false;
+  centreResult = null;
+  centreThrows = false;
+  centreCalls = 0;
   groqCalls = 0;
   groqFails = false;
   groqMode = '';
@@ -247,6 +258,73 @@ describe('the gate (pure)', () => {
   });
 });
 
+describe('Groq paused (LENS_GROQ=off): our model answers alone (pure)', () => {
+  const products = () => listProducts();
+
+  it('LENS_GROQ: unset keeps Groq on; off, typed any forgiving way, pauses it', () => {
+    expect(lens.lensGroqEnabled({})).toBe(true);
+    expect(lens.lensGroqEnabled({ NODE_ENV: 'production' })).toBe(true);
+    for (const v of ['on', ' ON ', 'true', '1', 'maybe', ''])
+      expect(lens.lensGroqEnabled({ LENS_GROQ: v })).toBe(true);
+    for (const v of ['off', ' off ', '"off"', "'OFF'", 'false', '0', 'no'])
+      expect(lens.lensGroqEnabled({ LENS_GROQ: v })).toBe(false);
+  });
+
+  it('below the gate: its best product, marked a guess, with its own next guesses as related', () => {
+    const g = lens.modelOnly(
+      ranked([
+        ['okra', 0.5],
+        ['onion', 0.3],
+        ['tomato', 0.004], // under the related floor: left to name/category fill
+      ]),
+      products(),
+    );
+    expect(g).toMatchObject({ via: 'model-guess', label: 'Okra' });
+    expect(g.product.id).toBe('p_okra');
+    expect(g.confidence).toBe(0.5);
+    expect(g.alternatives.map((p) => p.id)).toEqual(['p_onion']);
+  });
+
+  it('a very sure product off the allowlist is still only a guess (never shown as sure)', () => {
+    const g = lens.modelOnly(ranked([['okra', 0.99]]), products());
+    expect(g.via).toBe('model-guess');
+    expect(g.confidence).toBeLessThan(0.75);
+  });
+
+  it('even a faint guess is given (no floor), and "other" first still names our best product', () => {
+    expect(lens.modelOnly(ranked([['okra', 0.05]]), products()).product.id).toBe('p_okra');
+    const g = lens.modelOnly(
+      ranked([
+        ['other', 0.9],
+        ['tomato', 0.06],
+        ['onion', 0.04],
+      ]),
+      products(),
+    );
+    expect(g.product.id).toBe('p_tomato');
+    expect(g.alternatives.map((p) => p.id)).toEqual(['p_onion']);
+  });
+
+  it('a sure, allowlisted answer stays sure, now with its next guesses beside it', () => {
+    const g = lens.modelOnly(
+      ranked([
+        ['tomato', 0.9],
+        ['onion', 0.06],
+        ['okra', 0.04],
+      ]),
+      products(),
+    );
+    expect(g.via).toBe('model');
+    expect(g.confidence).toBe(0.9);
+    expect(g.alternatives.map((p) => p.id)).toEqual(['p_onion', 'p_okra']);
+  });
+
+  it('no result (model off, missing or crashed) gives nothing', () => {
+    expect(lens.modelOnly(null, products())).toBeNull();
+    expect(lens.modelOnly(ranked([['other', 1]]), products())).toBeNull();
+  });
+});
+
 describe('maths', () => {
   it('softmax sums to 1 and respects temperature', () => {
     const p = lens.softmax([2, 1, 0]);
@@ -325,6 +403,27 @@ describe('maths', () => {
     const r = await real.classify(photo);
     expect(r).not.toBeNull();
     expect(real.modelAnswer(r, listProducts())).toBeNull();
+  });
+
+  it('the second look runs on the real model: same classes, still a probability, any photo shape', async () => {
+    const real = await vi.importActual('../src/lib/lens-model.js');
+    for (const [w, h] of [
+      [300, 200],
+      [120, 400],
+      [3, 3],
+    ]) {
+      const photo = await sharp({
+        create: { width: w, height: h, channels: 4, background: '#c84' },
+      })
+        .png()
+        .toBuffer();
+      const first = await real.classify(photo);
+      const both = await real.withCentreLook(photo, first);
+      expect(both.ranked.map((r) => r.key).sort()).toEqual(first.ranked.map((r) => r.key).sort());
+      expect(both.ranked.reduce((a, r) => a + r.p, 0)).toBeCloseTo(1, 4);
+      expect(both.ranked[0].p).toBeGreaterThanOrEqual(both.ranked[1].p);
+    }
+    expect(await real.withCentreLook(Buffer.from('x'), null)).toBeNull();
   });
 });
 
@@ -586,5 +685,155 @@ describe('who answered: shown in the app, recorded for the admin', () => {
     expect(r.body.items[2].product).toBeNull();
     // The old one-answer fields repeat the first item.
     expect(r.body.product.id).toBe('p_cucumber');
+  });
+});
+
+describe('POST /ai/identify with Groq paused (LENS_GROQ=off)', () => {
+  const usage = () => usageMod.eventsBetween('2000-01-01', '2999-12-31').events;
+  const IP = '203.0.113.78';
+  let tok3;
+  beforeAll(async () => {
+    const mobile = '9700000095';
+    await request(app).post('/api/v1/auth/otp/request').set('X-Forwarded-For', IP).send({ mobile });
+    const v = await request(app)
+      .post('/api/v1/auth/otp/verify')
+      .set('X-Forwarded-For', IP)
+      .send({ mobile, otp: '123456' });
+    tok3 = v.body.accessToken;
+  });
+  const identify = (body = { imageBase64: JPEG, contentType: 'image/jpeg' }) =>
+    request(app)
+      .post('/api/v1/ai/identify')
+      .set({ Authorization: `Bearer ${tok3}`, 'X-Forwarded-For': IP })
+      .send(body);
+  beforeEach(() => {
+    process.env.LENS_GROQ = 'off';
+    usageMod.__resetAiUsage();
+  });
+  afterEach(() => {
+    delete process.env.LENS_GROQ;
+  });
+
+  it("an unsure photo gets Drishti's guess and related row from its own ranking; Groq is never asked", async () => {
+    modelResult = ranked([
+      ['okra', 0.45],
+      ['onion', 0.3],
+      ['tomato', 0.2],
+    ]);
+    const r = await identify();
+    expect(r.status).toBe(200);
+    expect(groqCalls).toBe(0);
+    expect(r.body).toMatchObject({ by: 'Drishti', via: 'model-guess', confidence: 0.45 });
+    expect(r.body.product.id).toBe('p_okra');
+    // Its own next guesses first, in its order; the rest filled by name and category.
+    expect(r.body.items[0].related.slice(0, 2).map((p) => p.id)).toEqual(['p_onion', 'p_tomato']);
+    expect(r.body.items[0].related.length).toBeGreaterThanOrEqual(3);
+    expect(r.body.items[0].related.length).toBeLessThanOrEqual(4);
+  });
+
+  it('not sure: a second look at the middle reorders the guess; a sure answer skips it', async () => {
+    modelResult = ranked([
+      ['tomato', 0.4],
+      ['okra', 0.3],
+    ]);
+    centreResult = ranked([
+      ['okra', 0.6],
+      ['tomato', 0.3],
+    ]);
+    const r = await identify();
+    expect(centreCalls).toBe(1);
+    expect(r.body.product.id).toBe('p_okra');
+    expect(r.body.via).toBe('model-guess');
+    // The two looks together can never make an unsure photo "sure".
+    centreResult = ranked([['tomato', 0.99]]);
+    const r2 = await identify();
+    expect(r2.body.via).toBe('model-guess');
+    expect(r2.body.confidence).toBeLessThan(0.75);
+    centreCalls = 0;
+    modelResult = ranked([['tomato', 0.95]]);
+    await identify();
+    expect(centreCalls).toBe(0);
+  });
+
+  it('a failed second look keeps the first', async () => {
+    modelResult = ranked([['okra', 0.4]]);
+    centreThrows = true;
+    const r = await identify();
+    expect(r.status).toBe(200);
+    expect(r.body.product.id).toBe('p_okra');
+  });
+
+  it("a sure answer is still Drishti's, and Groq is never asked", async () => {
+    modelResult = ranked([['tomato', 0.95]]);
+    const r = await identify();
+    expect(r.body).toMatchObject({ by: 'Drishti', via: 'model' });
+    expect(groqCalls).toBe(0);
+  });
+
+  it('even when Groq is failing, nothing is sent to it', async () => {
+    groqFails = true;
+    groqMode = 'ratelimit';
+    modelResult = ranked([['okra', 0.2]]);
+    const r = await identify();
+    expect(r.status).toBe(200);
+    expect(groqCalls).toBe(0);
+  });
+
+  it('no model (not loaded or crashed): a plain "not available", still without Groq', async () => {
+    modelResult = null;
+    const r = await identify();
+    expect(r.status).toBe(503);
+    expect(groqCalls).toBe(0);
+    modelThrows = true;
+    const r2 = await identify();
+    expect(r2.status).toBe(503);
+    expect(groqCalls).toBe(0);
+    expect(
+      usage()
+        .filter((e) => e.e === 'own')
+        .every((e) => e.ok === false),
+    ).toBe(true);
+  });
+
+  it("usage is recorded as Drishti's guess, without the product it saw", async () => {
+    modelResult = ranked([
+      ['okra', 0.45],
+      ['onion', 0.3],
+    ]);
+    await identify();
+    const ev = usage().filter((e) => e.f === 'lens');
+    expect(ev).toHaveLength(1);
+    expect(ev[0]).toMatchObject({ e: 'own', win: true, g: true, gp: 0.45 });
+    expect(JSON.stringify(ev)).not.toMatch(/okra|onion|lady/i);
+  });
+
+  it('a gallery PNG takes the same path; a fake image and an oversize body are still refused', async () => {
+    modelResult = ranked([['tomato', 0.95]]);
+    const png = (
+      await sharp({ create: { width: 40, height: 40, channels: 3, background: '#c33' } })
+        .png()
+        .toBuffer()
+    ).toString('base64');
+    expect((await identify({ imageBase64: png, contentType: 'image/png' })).status).toBe(200);
+    const fake = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>'.repeat(4)).toString(
+      'base64',
+    );
+    expect((await identify({ imageBase64: fake, contentType: 'image/png' })).status).toBe(422);
+    expect(
+      (await identify({ imageBase64: 'A'.repeat(4 * 1024 * 1024 + 4), contentType: 'image/jpeg' }))
+        .status,
+    ).toBe(422);
+    expect((await identify({ imageBase64: png, contentType: 'image/heic' })).status).toBe(422);
+    expect(groqCalls).toBe(0);
+  });
+
+  it('the admin page shows the switch', async () => {
+    const TOKEN = process.env.ADMIN_TOKEN || 'test-admin-token';
+    process.env.ADMIN_TOKEN = TOKEN;
+    const off = await request(app).get('/api/v1/admin/ai-usage').set('x-admin-token', TOKEN);
+    expect(off.body.services.lensGroq).toBe(false);
+    delete process.env.LENS_GROQ;
+    const on = await request(app).get('/api/v1/admin/ai-usage').set('x-admin-token', TOKEN);
+    expect(on.body.services.lensGroq).toBe(true);
   });
 });

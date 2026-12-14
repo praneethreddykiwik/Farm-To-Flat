@@ -251,7 +251,7 @@ function Lens({ data, ownName }) {
   return (
     <Card
       title="Lens: who answered each photo"
-      sub={`${ownName} is asked first. It answers alone only when sure; otherwise Groq answers (shown as G in the app).`}
+      sub={`${ownName} is asked first. It answers alone only when sure; otherwise Groq answers (shown as G in the app). With Groq paused (LENS_GROQ=off), ${ownName} answers every photo, as a guess when not sure.`}
     >
       {!l.photos ? (
         <Empty>No photo searches in this range.</Empty>
@@ -259,7 +259,7 @@ function Lens({ data, ownName }) {
         <>
           <Share label={`${ownName}, sure`} n={l.own} of={l.photos} color={ENGINE_COLORS.own} />
           <Share
-            label={`${ownName}, a guess (Groq could not answer)`}
+            label={`${ownName}, a guess (Groq could not answer, or is paused)`}
             n={l.ownGuess}
             of={l.photos}
             color="var(--sprout)"
@@ -336,6 +336,27 @@ function Services({ data }) {
                 )
               ) : (
                 <span style={{ color: 'var(--tomato)' }}>off (LENS_MODEL)</span>
+              )}
+            </td>
+          </tr>
+          <tr>
+            <td className="data__name">Photo search</td>
+            <td>
+              {s.lensGroq === false && !s.ownModel.on ? (
+                <span style={{ color: 'var(--tomato)' }}>
+                  not working: Groq is paused (LENS_GROQ=off) and {s.ownModel.name} is off
+                  (LENS_MODEL)
+                </span>
+              ) : s.lensGroq === false ? (
+                <>
+                  <strong>{s.ownModel.name} only</strong> · Groq paused (LENS_GROQ=off): every photo
+                  gets {s.ownModel.name}’s answer or best guess, and no photo leaves our server
+                </>
+              ) : (
+                <>
+                  {s.ownModel.name} first, then Groq when it is not sure · set LENS_GROQ=off to
+                  pause Groq
+                </>
               )}
             </td>
           </tr>
