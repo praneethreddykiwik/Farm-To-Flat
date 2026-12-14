@@ -266,6 +266,31 @@ function Lens({ data, ownName }) {
           />
           <Share label="Groq (G)" n={l.outside} of={l.photos} color={ENGINE_COLORS.groq} />
           <Share label="No answer (error or busy)" n={l.none} of={l.photos} color="#c4553a" />
+          {l.sure && l.ownAsked ? (
+            <>
+              <p className="muted" style={{ fontSize: 12.5, margin: '12px 0 4px' }}>
+                How sure {ownName} was about its best guess (it answers alone at 95% or more, and
+                only for products it is cleared for)
+              </p>
+              <Share
+                label="95% or more"
+                n={l.sure.from95}
+                of={l.ownAsked}
+                color={ENGINE_COLORS.own}
+              />
+              <Share label="80 to 95%" n={l.sure.from80} of={l.ownAsked} color="var(--sprout)" />
+              <Share label="50 to 80%" n={l.sure.from50} of={l.ownAsked} color="#d9b44a" />
+              <Share label="Under 50%" n={l.sure.under50} of={l.ownAsked} color="#c4553a" />
+              {l.sure.notLoaded ? (
+                <Share
+                  label="Model not loaded (see Models and limits)"
+                  n={l.sure.notLoaded}
+                  of={l.ownAsked}
+                  color="var(--tomato)"
+                />
+              ) : null}
+            </>
+          ) : null}
           <p className="muted" style={{ fontSize: 12.5, marginTop: 8 }}>
             {num(l.photos)} photos · {ownName} took {ms(l.ownP50Ms)} typically
             {l.ownAsked < l.photos
@@ -290,7 +315,18 @@ function Services({ data }) {
             <td>
               {s.ownModel.id} · on our server ·{' '}
               {s.ownModel.on ? (
-                <strong>on</strong>
+                s.ownModel.state === 'failed' ? (
+                  <span style={{ color: 'var(--tomato)' }}>
+                    on, but failed to load: {s.ownModel.error}
+                  </span>
+                ) : (
+                  <>
+                    <strong>on</strong>
+                    {s.ownModel.state && s.ownModel.state !== 'ready'
+                      ? ` (${s.ownModel.state})`
+                      : ' · loaded'}
+                  </>
+                )
               ) : (
                 <span style={{ color: 'var(--tomato)' }}>off (LENS_MODEL)</span>
               )}
@@ -617,6 +653,11 @@ function Recent({ data }) {
                     ) : (
                       <span className="muted">worked, not shown</span>
                     )}
+                    {r.ownSure != null ? (
+                      <div className="muted" style={{ fontSize: 12 }}>
+                        {Math.round(r.ownSure * 100)}% sure of its best guess
+                      </div>
+                    ) : null}
                   </td>
                   <td>
                     {r.tokensIn || r.tokensOut ? `${num(r.tokensIn)} + ${num(r.tokensOut)}` : '—'}
