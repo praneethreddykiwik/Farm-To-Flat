@@ -207,21 +207,28 @@ export function modelAnswer(result, products, gate = result?.gate) {
   };
 }
 
+/** The lowest confidence at which the model's best product is still offered as a guess. */
+export const GUESS_FLOOR = 0.15;
+
 /**
- * When Groq could not answer (busy, down, timed out), offer the model's best guess rather than an
- * error — but only as a tentative guess (confidence capped below the app's "sure" line of 0.75), and
- * only when the model is at least half sure it is one of our products.
+ * When Groq could not answer (busy, down, timed out, nothing recognised), offer the model's best
+ * guess rather than an error, always as a tentative "best guess" (confidence capped below the app's
+ * "sure" line of 0.75) with the next likeliest products beside it. The best PRODUCT is used even
+ * when the model's top class is "other": a phone photo with a hand, a counter and a bag in it often
+ * looks "not ours" overall while still naming the right vegetable first among our products.
  */
 export function modelGuess(result, products) {
   if (!result?.ranked?.length) return null;
-  const top = result.ranked[0];
-  if (!top.productId || top.key === 'other' || top.p < 0.5) return null;
   const byId = new Map(products.map((p) => [p.id, p]));
+  const ours = result.ranked.filter(
+    (r) => r.productId && r.key !== 'other' && byId.has(r.productId),
+  );
+  const top = ours[0];
+  if (!top || top.p < GUESS_FLOOR) return null;
   const product = byId.get(top.productId);
-  if (!product) return null;
-  const alternatives = result.ranked
+  const alternatives = ours
     .slice(1)
-    .filter((r) => r.productId && r.p >= 0.05 && byId.has(r.productId))
+    .filter((r) => r.p >= 0.03)
     .slice(0, 3)
     .map((r) => byId.get(r.productId));
   return {
@@ -229,6 +236,7 @@ export function modelGuess(result, products) {
     alternatives,
     label: product.name,
     confidence: Math.round(Math.min(0.6, top.p) * 100) / 100,
+    rawP: top.p,
     via: 'model-guess',
   };
 }

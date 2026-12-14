@@ -281,6 +281,13 @@ function Lens({ data, ownName }) {
               <Share label="80 to 95%" n={l.sure.from80} of={l.ownAsked} color="var(--sprout)" />
               <Share label="50 to 80%" n={l.sure.from50} of={l.ownAsked} color="#d9b44a" />
               <Share label="Under 50%" n={l.sure.under50} of={l.ownAsked} color="#c4553a" />
+              {l.sure.notOurs ? (
+                <p className="muted" style={{ fontSize: 12.5, margin: '6px 0 0' }}>
+                  On {num(l.sure.notOurs)} of {num(l.ownAsked)} photos its top answer was “not one
+                  of our products” (often a busy background); it still offers its best product as a
+                  guess when Groq cannot answer.
+                </p>
+              ) : null}
               {l.sure.notLoaded ? (
                 <Share
                   label="Model not loaded (see Models and limits)"
@@ -655,7 +662,8 @@ function Recent({ data }) {
                     )}
                     {r.ownSure != null ? (
                       <div className="muted" style={{ fontSize: 12 }}>
-                        {Math.round(r.ownSure * 100)}% sure of its best guess
+                        {Math.round(r.ownSure * 100)}% sure
+                        {r.ownSawOther ? ' it is not one of our products' : ' of its best guess'}
                       </div>
                     ) : null}
                   </td>
