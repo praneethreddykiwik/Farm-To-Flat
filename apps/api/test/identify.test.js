@@ -97,3 +97,54 @@ describe('resolving against the real catalogue', () => {
     expect(r.alternatives.map((p) => p.id)).not.toContain('p_tomato');
   });
 });
+
+describe('several items in one photo', async () => {
+  const { parseItems, relatedFor, resolveItems, MAX_ITEMS } = await import(
+    '../src/lib/identify.js'
+  );
+  const { listProducts } = await import('../src/store.js');
+
+  it('reads a list, the old one-item reply, and refuses junk without throwing', () => {
+    expect(
+      parseItems(
+        '{"items":[{"label":"Tomato","productId":"p_tomato","related":["p_onion"],"confidence":0.9}]}',
+      ),
+    ).toEqual([{ label: 'Tomato', productId: 'p_tomato', related: ['p_onion'], confidence: 0.9 }]);
+    expect(parseItems('{"label":"Okra","productId":"p_okra","confidence":2}')[0]).toMatchObject({
+      productId: 'p_okra',
+      confidence: 1,
+      related: [],
+    });
+    expect(parseItems('not json')).toEqual([]);
+    expect(parseItems('{"items":[]}')).toEqual([]);
+    const many = JSON.stringify({
+      items: Array.from({ length: 9 }, (_, i) => ({ label: `x${i}` })),
+    });
+    expect(parseItems(many)).toHaveLength(MAX_ITEMS);
+  });
+
+  it('related products: suggested ids first, never the item itself, never invented, at most 4', () => {
+    const ps = listProducts();
+    const tomato = ps.find((p) => p.id === 'p_tomato');
+    const rel = relatedFor(ps, tomato, { ids: ['p_onion', 'p_tomato', 'p_made_up', 'p_onion'] });
+    expect(rel[0].id).toBe('p_onion');
+    expect(rel.map((p) => p.id)).not.toContain('p_tomato');
+    expect(rel.map((p) => p.id)).not.toContain('p_made_up');
+    expect(new Set(rel.map((p) => p.id)).size).toBe(rel.length);
+    expect(rel.length).toBe(4); // filled from the same category
+  });
+
+  it('the same thing listed twice is shown once; two different things keep their sections', () => {
+    const ps = listProducts();
+    const items = resolveItems(ps, [
+      { label: 'tomato', productId: 'p_tomato', related: [], confidence: 0.9 },
+      { label: 'Tomato ', productId: 'p_tomato', related: [], confidence: 0.8 },
+    ]);
+    expect(items).toHaveLength(1);
+    const two = resolveItems(ps, [
+      { label: 'yellow guava', productId: 'p_guava', related: [], confidence: 0.6 },
+      { label: 'green guava', productId: 'p_guava', related: [], confidence: 0.6 },
+    ]);
+    expect(two.map((x) => x.label)).toEqual(['yellow guava', 'green guava']);
+  });
+});

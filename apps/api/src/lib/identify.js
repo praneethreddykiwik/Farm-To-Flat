@@ -38,6 +38,11 @@ export function catalogueForPrompt(products) {
     .join('\n');
 }
 
+/** At most this many items are read from one photograph. */
+export const MAX_ITEMS = 4;
+/** Each item offers up to this many related products from the catalogue. */
+export const RELATED = 4;
+
 export function systemPrompt(products) {
   return [
     'You identify fruit and vegetables in a photograph for an Indian grocery app.',
@@ -47,17 +52,19 @@ export function systemPrompt(products) {
     '',
     catalogueForPrompt(products),
     '',
-    'Look at the photograph and answer with JSON only:',
-    '{"label": "<what you see, in plain English, 1-3 words>",',
-    ' "productId": "<the id from the list that matches, or null if none does>",',
-    ' "confidence": <0.0 to 1.0>}',
+    `List EVERY separate fruit or vegetable you can see (at most ${MAX_ITEMS}), the biggest or`,
+    'nearest first. Answer with JSON only:',
+    '{"items": [{"label": "<what it is, in plain English, 1-3 words, like raw mango>",',
+    '  "productId": "<the id from the list if it is that product, or null>",',
+    '  "related": ["<up to 4 ids from the list that look similar or could be meant>"],',
+    '  "confidence": <0.0 to 1.0>}]}',
     '',
     'Rules:',
-    '- productId MUST be copied exactly from the list above, or be null. Never invent one.',
-    '- If the photograph shows produce we do not stock, give the label and null for productId.',
-    '- If it is not produce at all (a person, a document, a pet), set label to what it is,',
-    '  productId to null and confidence to 0.',
-    '- One product only: the main subject of the photograph.',
+    '- Every id MUST be copied exactly from the list above. Never invent one.',
+    '- Produce we do not stock: give its real name as the label and null for productId.',
+    '- Indian varieties count: dosakaya is a round yellow cucumber; a raw green mango is a mango.',
+    '- Not produce at all (a person, a document, a pet, a laptop): leave it out. If nothing in',
+    '  the photograph is produce, answer {"items": []}.',
   ].join('\n');
 }
 
@@ -127,4 +134,83 @@ export function resolve(products, reply) {
       via: 'search',
     };
   return { product: null, alternatives: [], label: reply.label, confidence: 0, via: 'none' };
+}
+
+/**
+ * Parse the model's list of items without letting a malformed reply throw. Also accepts the older
+ * one-item reply ({label, productId, confidence}), so a cached prompt or another service still works.
+ * @returns {{ label: string, productId: string|null, related: string[], confidence: number }[]}
+ */
+export function parseItems(text) {
+  let o;
+  try {
+    o = JSON.parse(text);
+  } catch {
+    return [];
+  }
+  const list = Array.isArray(o?.items) ? o.items : o && (o.label || o.productId) ? [o] : [];
+  return list
+    .filter((x) => x && typeof x === 'object')
+    .slice(0, MAX_ITEMS)
+    .map((x) => ({
+      label: typeof x.label === 'string' ? x.label.slice(0, 60) : '',
+      productId: typeof x.productId === 'string' ? x.productId : null,
+      related: Array.isArray(x.related)
+        ? x.related.filter((id) => typeof id === 'string').slice(0, 8)
+        : [],
+      confidence: Number.isFinite(x.confidence) ? Math.min(1, Math.max(0, x.confidence)) : 0,
+    }))
+    .filter((x) => x.label || x.productId);
+}
+
+/**
+ * Up to `n` catalogue products related to an item: the ids suggested first (the model's own picks,
+ * then our model's guesses), then products whose names match the label, then others from the same
+ * category, so the customer always has a few close choices. Never the item's own product, never twice.
+ */
+export function relatedFor(products, product, { ids = [], label = '' } = {}, n = RELATED) {
+  const byId = new Map(products.map((p) => [p.id, p]));
+  const out = [];
+  const seen = new Set(product ? [product.id] : []);
+  const add = (p) => {
+    if (p && !seen.has(p.id) && out.length < n) {
+      seen.add(p.id);
+      out.push(p);
+    }
+  };
+  for (const id of ids) add(byId.get(id));
+  if (label) for (const p of search(products, label)) add(p);
+  // The store calls it `category`; the public shape `categoryId`.
+  const cat = (p) => p?.categoryId ?? p?.category;
+  if (cat(product)) for (const p of products) if (cat(p) === cat(product)) add(p);
+  return out;
+}
+
+/**
+ * Every item the model listed, each resolved against the real catalogue with its related products.
+ * `ownIds` are our own model's likeliest products for the whole photo; they go into the first item's
+ * related list, so a wrong outside answer still has our model's guess one tap away. Two items that
+ * resolve to the same product are shown once.
+ */
+export function resolveItems(products, items, ownIds = []) {
+  const out = [];
+  const shown = new Set();
+  items.forEach((it, i) => {
+    // The model said plainly that we do not stock it (no id): keep it unmatched rather than let a
+    // name search turn "green mango" into green grapes. Its lookalikes still come as related.
+    const one = it.productId
+      ? resolve(products, it)
+      : { product: null, label: it.label, confidence: it.confidence, via: 'none' };
+    // The same thing listed twice is shown once; two different things that both look like one
+    // product (a yellow dosakaya and a green mango both read as guava) each keep their own section.
+    const key = `${one.product?.id || ''}|${String(it.label).trim().toLowerCase()}`;
+    if (shown.has(key)) return;
+    shown.add(key);
+    const related = relatedFor(products, one.product, {
+      ids: [...it.related, ...(i === 0 ? ownIds : [])],
+      label: it.label,
+    });
+    out.push({ ...one, label: it.label || one.label, alternatives: related, related });
+  });
+  return out;
 }

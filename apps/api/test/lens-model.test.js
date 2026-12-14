@@ -35,7 +35,7 @@ let modelResult = null;
 let modelThrows = false;
 let groqCalls = 0;
 let groqFails = false;
-let groqMode = ''; // '' normal | 'ratelimit' | 'nothing'
+let groqMode = ''; // '' normal | 'ratelimit' | 'nothing' | 'multi'
 
 vi.mock('../src/lib/lens-model.js', async (orig) => {
   const real = await orig();
@@ -57,6 +57,20 @@ vi.mock('../src/lib/identify.js', async (orig) => ({
       throw e;
     }
     if (groqMode === 'nothing') return '{"label":"a person","productId":null,"confidence":0}';
+    if (groqMode === 'multi')
+      return JSON.stringify({
+        items: [
+          {
+            label: 'yellow cucumber',
+            productId: 'p_cucumber',
+            related: ['p_papaya'],
+            confidence: 0.8,
+          },
+          { label: 'tomato', productId: 'p_tomato', related: [], confidence: 0.9 },
+          { label: 'green mango', productId: null, related: ['p_guava'], confidence: 0.7 },
+          { label: 'tomato again', productId: 'p_tomato', related: [], confidence: 0.6 },
+        ],
+      });
     if (groqFails) {
       const e = new Error('groq 500: upstream');
       e.status = 500;
@@ -440,17 +454,23 @@ describe('POST /ai/identify: own model first, Groq as fallback', () => {
     }
   });
 
-  it('the response shape is the old one plus `by`, the name shown under the answer', async () => {
+  it('the response shape is the old one plus `by` and `items`', async () => {
     modelResult = ranked([['tomato', 0.95]]);
     const r = await identify();
     expect(Object.keys(r.body).sort()).toEqual([
       'alternatives',
       'by',
       'confidence',
+      'items',
       'label',
       'product',
       'via',
     ]);
+    // Our model's answer is one item, with related products filled from the catalogue.
+    expect(r.body.items).toHaveLength(1);
+    expect(r.body.items[0].product.id).toBe('p_tomato');
+    expect(r.body.items[0].related.length).toBeGreaterThanOrEqual(3);
+    expect(r.body.items[0].related.map((p) => p.id)).not.toContain('p_tomato');
   });
 });
 
@@ -543,5 +563,28 @@ describe('who answered: shown in the app, recorded for the admin', () => {
     expect(r.body.topCustomers[0].requests).toBe(2);
     expect(r.body.topCustomers[0].mobile).not.toContain('9700000094');
     expect(r.body.services.ownModel.name).toBe('Drishti');
+  });
+
+  it('several items in one photo come back as separate items, each with related products', async () => {
+    groqMode = 'multi';
+    modelResult = ranked([
+      ['tomato', 0.4],
+      ['onion', 0.2],
+    ]);
+    const r = await identify();
+    expect(r.body.by).toBe('G');
+    expect(r.body.items.map((i) => i.product?.id ?? i.label)).toEqual([
+      'p_cucumber',
+      'p_tomato',
+      'green mango',
+      'p_tomato',
+    ]);
+    // The first item carries our model's guesses among its related products.
+    expect(r.body.items[0].related.map((p) => p.id)).toEqual(expect.arrayContaining(['p_tomato']));
+    for (const it of r.body.items) expect(it.related.length).toBeLessThanOrEqual(4);
+    // A product we do not sell is named, with nothing pretended.
+    expect(r.body.items[2].product).toBeNull();
+    // The old one-answer fields repeat the first item.
+    expect(r.body.product.id).toBe('p_cucumber');
   });
 });

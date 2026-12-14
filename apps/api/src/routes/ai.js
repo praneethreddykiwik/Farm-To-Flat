@@ -23,20 +23,15 @@ import { listCategories, listProducts } from '../store.js';
 import {
   callVision,
   isRateLimited,
-  parseReply,
-  resolve,
+  parseItems,
+  relatedFor,
+  resolveItems,
   systemPrompt as visionPrompt,
 } from '../lib/identify.js';
 import { aiReady, chatJSON } from '../lib/ai-providers.js';
 import { plannerAccessFor } from '../lib/planner-access.js';
 import { productPublic } from '../serialize.js';
-import {
-  classify,
-  lensModelEnabled,
-  modelAnswer,
-  modelGuess,
-  withOwnAlternative,
-} from '../lib/lens-model.js';
+import { classify, lensModelEnabled, modelAnswer, modelGuess } from '../lib/lens-model.js';
 import { OWN_MODEL_ID, OWN_MODEL_NAME, lastWinner, recordAi } from '../lib/ai-usage.js';
 
 /** The letter shown for an answer from an outside service: G for Groq (and Gemini), T for Together. */
@@ -370,15 +365,45 @@ aiRouter.post(
     const products = listProducts();
     // `by` is what the app prints under the answer: our own model's name, or the first letter of
     // the service that answered instead (G for Groq).
-    const send = (out, by) =>
+    //
+    // `items` is every fruit or vegetable seen, each with a few related products; the top-level
+    // fields repeat the first item for app versions that show only one answer.
+    const send = (out, by) => {
+      const items = (
+        out.items || [
+          {
+            ...out,
+            // Our model's own next guesses come before anything picked by name or category.
+            related: relatedFor(products, out.product, {
+              ids: [...(out.alternatives || []).map((p) => p.id), ...ownIds(0.02)],
+              label: out.label,
+            }),
+          },
+        ]
+      ).map((it) => ({
+        label: it.label,
+        confidence: it.confidence,
+        via: it.via,
+        product: it.product ? productPublic(it.product) : null,
+        related: (it.related || []).map(productPublic),
+      }));
+      const first = items[0] || {
+        label: '',
+        confidence: 0,
+        via: 'none',
+        product: null,
+        related: [],
+      };
       res.json({
-        label: out.label,
-        confidence: out.confidence,
-        via: out.via,
+        label: first.label,
+        confidence: first.confidence,
+        via: first.via,
         by,
-        product: out.product ? productPublic(out.product) : null,
-        alternatives: out.alternatives.map(productPublic),
+        product: first.product,
+        alternatives: first.related.slice(0, 3),
+        items,
       });
+    };
     // One record of our model's own call, once we know whether its answer was the one shown.
     let ownMs = 0;
     let ownErr = '';
@@ -409,6 +434,11 @@ aiRouter.post(
     //    product is one its tests showed it gets right; otherwise the photo goes on to Groq below.
     //    Any failure here is logged and ignored: Groq is the safety net.
     let own = null;
+    // Our model's likeliest products, best first, skipping "not one of ours".
+    const ownIds = (floor) =>
+      (own?.ranked || [])
+        .filter((r) => r.productId && r.key !== 'other' && r.p >= floor)
+        .map((r) => r.productId);
     const t0 = Date.now();
     try {
       own = await classify(buffer);
@@ -455,7 +485,14 @@ aiRouter.post(
     const timer = setTimeout(() => ac.abort(), 20000);
     let raw;
     try {
-      raw = await callVision({ prompt: visionPrompt(products), dataUrl, signal: ac.signal });
+      // Room for the photo model's thinking AND a list of items: with less, it can spend the whole
+      // budget thinking and return nothing (Groq then fails with json_validate_failed).
+      raw = await callVision({
+        prompt: visionPrompt(products),
+        dataUrl,
+        signal: ac.signal,
+        maxTokens: 2500,
+      });
     } catch (e) {
       if (isRateLimited(e)) groqRestUntil = Date.now() + GROQ_REST_MS;
       // Groq could not answer: our model's tentative guess beats an error, when it has one.
@@ -475,14 +512,19 @@ aiRouter.post(
       clearTimeout(timer);
     }
 
-    const theirs = resolve(products, parseReply(raw));
+    const items = resolveItems(products, parseItems(raw), ownIds(0.05).slice(0, 3));
     // Groq recognised nothing we sell: our model's best guess beats "not found", when it has one.
     // (A firmer floor here: Groq may be right that the photo is not produce at all.)
-    if (!theirs.product) {
+    if (!items.some((it) => it.product)) {
       const guess = modelGuess(own, products);
       if (guess && guess.rawP >= 0.3) return sendGuess(guess);
     }
     logOwn(false);
-    send(withOwnAlternative(theirs, own, products), letterOf(lastWinner()));
+    send(
+      items.length
+        ? { items }
+        : { label: '', confidence: 0, via: 'none', product: null, alternatives: [] },
+      letterOf(lastWinner()),
+    );
   }),
 );
