@@ -15,6 +15,8 @@ import * as SplashScreen from 'expo-splash-screen';
 import { MAX_HOLD_MS } from '../lib/bootTiming';
 import { LEAVES, WORD_ASPECT, Wordmark } from './BrandMark';
 import { FirstRunIntro } from './FirstRunIntro';
+import { decideFirstRunIntro } from '../lib/firstRunIntro';
+import { loadUpdates } from '../lib/updatesModule';
 
 /**
  * The opening of the app.
@@ -46,6 +48,17 @@ const markSeen = () => {
   } catch {
     /* nothing to do */
   }
+};
+
+/** Read once, at start: show the introduction on this launch? Rules in lib/firstRunIntro.js. */
+const isFirstRun = () => {
+  const { show, markSeen: mark } = decideFirstRunIntro({
+    seen: readSeen(),
+    updates: loadUpdates(),
+    dev: __DEV__,
+  });
+  if (mark) markSeen();
+  return show;
 };
 
 const MARK = 132;
@@ -89,7 +102,7 @@ function Leaf({ leaf, delay, go }) {
  *   seen. `onDone`: called once the logo steps aside (for the start-up timings).
  */
 export function BrandIntro({ start, onDone }) {
-  const [firstRun] = useState(() => !readSeen());
+  const [firstRun] = useState(isFirstRun);
   const [gone, setGone] = useState(false);
   const [reduce, setReduce] = useState(false);
   const [showLines, setShowLines] = useState(false);
