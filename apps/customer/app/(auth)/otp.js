@@ -16,6 +16,7 @@ import { Body, Button, Display, Glass, Pressy, Screen, Small, Text } from '../..
 import { colors, fonts, radius } from '../../src/theme';
 import { useRequestOtpMutation, useVerifyOtpMutation } from '../../src/api/api';
 import { useKeyboardHeight } from '../../src/hooks/useKeyboardHeight';
+import { keyboardLift } from '../../src/lib/keyboardLift';
 import { signupConsent } from '../../src/lib/consent';
 import { selectAuth, signedIn } from '../../src/features/auth/authSlice';
 import { saveRefreshToken } from '../../src/features/auth/secure';
@@ -155,10 +156,10 @@ export default function OtpScreen() {
 
   // Lift the content above the keypad ourselves. React Native's KeyboardAvoidingView measured
   // this screen while the keypad was already opening (autoFocus) and on iPhones left the bottom
-  // line under it. A tap on any empty space puts the number pad away (it has no key for that).
+  // line under it, and on Android nothing lifted at all (see keyboardLift). A tap on any empty space puts the number pad away (it has no key for that).
   const kb = useKeyboardHeight();
   const insets = useSafeAreaInsets();
-  const lift = Platform.OS === 'ios' && kb > 0 ? Math.max(0, kb - insets.bottom) + 12 : 0;
+  const lift = keyboardLift({ kb, insetBottom: insets.bottom, os: Platform.OS });
 
   return (
     <Screen edges={['top', 'bottom']}>
