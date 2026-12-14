@@ -119,4 +119,18 @@ describe('screens show no untranslated English', () => {
   it('every customer-facing string goes through t() or a translation table', () => {
     expect(findEnglish().hits).toEqual([]);
   });
+
+  // SearchBar (owned by the photo-search work) has an English default hint; every screen must pass
+  // its own translated one. Home did not, so Telugu Home showed 'Search "tamata"…' (row 166).
+  it('every search box is given a translated hint', () => {
+    const uses = [...sources(join(root, 'app')), ...sources(join(root, 'src'))].flatMap((abs) => {
+      const s = readFileSync(abs, 'utf8');
+      return [...s.matchAll(/<SearchBar\b[\s\S]*?\/>/g)].map((m) => ({
+        file: relative(root, abs),
+        tag: m[0],
+      }));
+    });
+    expect(uses.length).toBeGreaterThanOrEqual(3);
+    for (const u of uses) expect(u.tag, u.file).toMatch(/placeholder=\{t\(/);
+  });
 });

@@ -87,6 +87,7 @@ export default function Search() {
         <SearchBar
           value={q}
           onChangeText={setQ}
+          placeholder={t('shopSearchHint', lang)}
           autoFocus
           lens
           onLensResult={setLens}

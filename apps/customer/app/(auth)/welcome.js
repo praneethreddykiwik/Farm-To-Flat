@@ -32,7 +32,8 @@ import {
   useReducedMotion,
 } from '../../src/components/VillageRidge';
 import { useGetCommunitiesQuery } from '../../src/api/api';
-import { selectLanguage } from '../../src/features/ui/uiSlice';
+import { selectLanguage, selectLanguageUnset } from '../../src/features/ui/uiSlice';
+import { LanguagePicker } from '../../src/components/LanguagePicker';
 import { t as tr } from '../../src/lib/i18n';
 import { colors, fonts, radius } from '../../src/theme';
 
@@ -217,6 +218,11 @@ export default function Welcome() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const lang = useSelector(selectLanguage);
+  const languageUnset = useSelector(selectLanguageUnset);
+  // Signing out clears the reading language on purpose, so the next person is asked rather than
+  // left in someone else's language (uiSlice). The first-launch intro asks only once per phone, so
+  // without this nobody asked: a Telugu reader who signed out met an English sign-in (tracker
+  // 14 Dec, row 161). Asked here whenever none is set; Profile changes it later.
   // Live serviceable-community count (public endpoint) — this was a hard-coded "3" while the admin
   // panel already listed five. Shows the real number once loaded.
   const communities = useGetCommunitiesQuery();
@@ -273,6 +279,11 @@ export default function Welcome() {
           style={{ marginTop: 76 }}
         >
           <Glass tone="dark" radius={radius.xl} liquid innerStyle={styles.card}>
+            {languageUnset ? (
+              <View style={{ marginBottom: 16 }}>
+                <LanguagePicker tone="dark" />
+              </View>
+            ) : null}
             <View style={styles.stats}>
               {[
                 [

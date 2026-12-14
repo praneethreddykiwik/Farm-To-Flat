@@ -148,6 +148,7 @@ export default function Home() {
           <SearchBar
             onPress={() => router.push('/search')}
             editable={false}
+            placeholder={t('shopSearchHintShort', lang)}
             lens
             onLensResult={setLens}
             style={styles.searchField}
@@ -255,6 +256,7 @@ export default function Home() {
             <SearchBar
               onPress={() => router.push('/search')}
               editable={false}
+              placeholder={t('shopSearchHintShort', lang)}
               lens
               onLensResult={setLens}
             />
