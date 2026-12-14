@@ -29,10 +29,26 @@ let loading = null;
 let failedOnce = false;
 
 export function lensModelEnabled(env = process.env) {
-  const v = String(env.LENS_MODEL || '').toLowerCase();
-  if (v === 'off') return false;
-  if (v === 'on') return true;
+  // Forgiving about how the value was typed into a dashboard: ' on', "on" in quotes, ON, true, 1.
+  const v = String(env.LENS_MODEL || '')
+    .trim()
+    .replace(/^["']+|["']+$/g, '')
+    .trim()
+    .toLowerCase();
+  if (['off', 'false', '0', 'no'].includes(v)) return false;
+  if (['on', 'true', '1', 'yes'].includes(v)) return true;
   return env.NODE_ENV !== 'production';
+}
+
+let loadState = { state: 'not loaded yet', error: '' };
+
+/**
+ * Where the model stands on this server, for the admin AI usage page: 'off' (LENS_MODEL), 'not
+ * loaded yet', 'ready', or 'failed' with the short reason (no stack, no paths beyond the message).
+ */
+export function lensModelStatus() {
+  if (!lensModelEnabled()) return { state: 'off', error: '' };
+  return loadState;
 }
 
 async function load() {
@@ -55,11 +71,18 @@ async function load() {
 export async function getLensModel() {
   if (!lensModelEnabled()) return null;
   if (!loading) {
-    loading = load().catch((e) => {
-      if (!failedOnce) console.error('[lens-model] not available, photos go to Groq:', e.message);
-      failedOnce = true;
-      return null;
-    });
+    loading = load().then(
+      (m) => {
+        loadState = { state: 'ready', error: '' };
+        return m;
+      },
+      (e) => {
+        if (!failedOnce) console.error('[lens-model] not available, photos go to Groq:', e.message);
+        failedOnce = true;
+        loadState = { state: 'failed', error: String(e?.message || e).slice(0, 160) };
+        return null;
+      },
+    );
   }
   return loading;
 }
@@ -86,6 +109,7 @@ export async function warmLensModel() {
 export function _resetLensModel() {
   loading = null;
   failedOnce = false;
+  loadState = { state: 'not loaded yet', error: '' };
 }
 
 /**

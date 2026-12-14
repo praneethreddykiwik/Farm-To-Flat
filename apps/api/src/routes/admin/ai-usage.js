@@ -22,7 +22,7 @@ import {
 } from '../../lib/ai-usage.js';
 import { getCustomer, getCustomerIdByMobile } from '../../customer-store.js';
 import { maskMobile } from '../../lib/customer-history.js';
-import { lensModelEnabled } from '../../lib/lens-model.js';
+import { lensModelEnabled, lensModelStatus } from '../../lib/lens-model.js';
 import { describeAi } from '../../lib/ai-providers.js';
 
 export const adminAiUsageRouter = Router();
@@ -146,6 +146,8 @@ export function aiUsageReport(all, overflow, q = {}) {
     ).values(),
   ];
   const lens = { photos: lensReqs.length, own: 0, ownGuess: 0, outside: 0, none: 0, ownAsked: 0 };
+  // How sure Drishti was on each photo it saw (its best guess), to show how close it came.
+  const sure = { notLoaded: 0, under50: 0, from50: 0, from80: 0, from95: 0 };
   const ownMs = [];
   for (const list of lensReqs) {
     const w = list.find((e) => e.win);
@@ -153,12 +155,18 @@ export function aiUsageReport(all, overflow, q = {}) {
     if (own) {
       lens.ownAsked += 1;
       ownMs.push(own.ms);
+      if (!own.ok || typeof own.gp !== 'number') sure.notLoaded += 1;
+      else if (own.gp >= 0.95) sure.from95 += 1;
+      else if (own.gp >= 0.8) sure.from80 += 1;
+      else if (own.gp >= 0.5) sure.from50 += 1;
+      else sure.under50 += 1;
     }
     if (!w) lens.none += 1;
     else if (w.e === 'own') w.g ? (lens.ownGuess += 1) : (lens.own += 1);
     else lens.outside += 1;
   }
   lens.ownPct = pct(lens.own + lens.ownGuess, lens.photos);
+  lens.sure = sure;
   lens.outsidePct = pct(lens.outside, lens.photos);
 
   // Over time, per engine.
@@ -245,6 +253,7 @@ export function aiUsageReport(all, overflow, q = {}) {
       tokensOut: e.to || 0,
       shown: !!e.win,
       guess: !!e.g,
+      ownSure: typeof e.gp === 'number' ? e.gp : null,
       request: e.r,
       customer: customerLabel(e.c || null),
     }));
@@ -280,7 +289,15 @@ export function aiUsageReport(all, overflow, q = {}) {
     topCustomers: byCustomer.slice(0, 50),
     recent,
     services: {
-      ownModel: { name: OWN_MODEL_NAME, id: OWN_MODEL_ID, on: lensModelEnabled() },
+      ownModel: {
+        name: OWN_MODEL_NAME,
+        id: OWN_MODEL_ID,
+        on: lensModelEnabled(),
+        ...(() => {
+          const s = lensModelStatus();
+          return { state: s.state, error: s.error || null };
+        })(),
+      },
       chain: describeAi(),
       groqLimits: latestLimits(),
       groqCallsToday: groqToday,

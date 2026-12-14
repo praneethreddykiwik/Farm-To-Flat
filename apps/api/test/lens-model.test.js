@@ -207,6 +207,24 @@ describe('maths', () => {
     expect(lens.lensModelEnabled({ NODE_ENV: 'test', LENS_MODEL: 'off' })).toBe(false);
   });
 
+  it('LENS_MODEL typed with spaces, quotes or as true/1 still counts', () => {
+    for (const v of [' on', 'on ', '"on"', "'on'", ' "ON" ', 'true', '1', 'yes']) {
+      expect(lens.lensModelEnabled({ NODE_ENV: 'production', LENS_MODEL: v })).toBe(true);
+    }
+    for (const v of [' off ', '"off"', 'false', '0', 'no']) {
+      expect(lens.lensModelEnabled({ NODE_ENV: 'development', LENS_MODEL: v })).toBe(false);
+    }
+    expect(lens.lensModelEnabled({ NODE_ENV: 'production', LENS_MODEL: 'maybe' })).toBe(false);
+  });
+
+  it('reports off / failed status for the admin page', () => {
+    const prev = process.env.LENS_MODEL;
+    process.env.LENS_MODEL = 'off';
+    expect(lens.lensModelStatus()).toEqual({ state: 'off', error: '' });
+    if (prev === undefined) delete process.env.LENS_MODEL;
+    else process.env.LENS_MODEL = prev;
+  });
+
   it('the shipped gate file matches the model and the catalogue', async () => {
     const { readFileSync } = await import('node:fs');
     const gate = JSON.parse(
@@ -372,7 +390,7 @@ describe('who answered: shown in the app, recorded for the admin', () => {
     const r = await identify();
     expect(r.body.by).toBe('G');
     const own = usage().find((e) => e.e === 'own');
-    expect(own).toMatchObject({ ok: true });
+    expect(own).toMatchObject({ ok: true, gp: 0.55 }); // how sure it was, not what it saw
     expect(own.win).toBeUndefined();
   });
 
@@ -382,6 +400,13 @@ describe('who answered: shown in the app, recorded for the admin', () => {
     const r = await identify();
     expect(r.body.by).toBe('Drishti');
     expect(usage().find((e) => e.e === 'own')).toMatchObject({ win: true, g: true });
+  });
+
+  it('a model that did not load is recorded as such, and Groq answers', async () => {
+    modelResult = null; // classify() returns null when the model could not be loaded
+    const r = await identify();
+    expect(r.body.by).toBe('G');
+    expect(usage().find((e) => e.e === 'own')).toMatchObject({ ok: false, st: 'model not loaded' });
   });
 
   it('a model crash is recorded as a failed own call', async () => {
@@ -410,6 +435,9 @@ describe('who answered: shown in the app, recorded for the admin', () => {
     const r = await request(app).get('/api/v1/admin/ai-usage').set('x-admin-token', TOKEN);
     expect(r.status).toBe(200);
     expect(r.body.lens).toMatchObject({ photos: 2, own: 1, outside: 0 });
+    expect(r.body.lens.sure).toMatchObject({ from95: 1, under50: 0, from50: 1, notLoaded: 0 });
+    expect(r.body.recent.find((e) => e.engine === 'own').ownSure).toBeGreaterThan(0);
+    expect(r.body.services.ownModel).toHaveProperty('state');
     expect(r.body.byModel.find((m) => m.engine === 'own')).toMatchObject({ calls: 2, shown: 1 });
     expect(r.body.topCustomers[0].requests).toBe(2);
     expect(r.body.topCustomers[0].mobile).not.toContain('9700000094');

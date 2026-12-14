@@ -366,18 +366,23 @@ aiRouter.post(
     // One record of our model's own call, once we know whether its answer was the one shown.
     let ownMs = 0;
     let ownErr = '';
-    const logOwn = (win, guess = false) =>
-      lensModelEnabled() &&
+    const logOwn = (win, guess = false) => {
+      if (!lensModelEnabled()) return;
+      // How sure it was of its best guess (never which product: no photo content is recorded), so
+      // the admin page shows how close it came to answering alone.
+      const top = own?.ranked?.[0];
       recordAi({
         e: 'own',
         m: OWN_MODEL_ID,
         k: 'local',
         ms: ownMs,
         ok: !ownErr && !!own,
-        st: ownErr || undefined,
+        st: ownErr || (own ? undefined : 'model not loaded'),
         win,
         g: guess,
+        gp: top?.p,
       });
+    };
     const sendGuess = (guess) => {
       logOwn(true, true);
       return send(guess, OWN_MODEL_NAME);
