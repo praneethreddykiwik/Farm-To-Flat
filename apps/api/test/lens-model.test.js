@@ -60,6 +60,7 @@ vi.mock('../src/lib/identify.js', async (orig) => ({
 }));
 
 const lens = await import('../src/lib/lens-model.js');
+const usageMod = await import('../src/lib/ai-usage.js');
 const { app } = await import('../src/index.js');
 const { listProducts } = await import('../src/store.js');
 
@@ -320,15 +321,98 @@ describe('POST /ai/identify: own model first, Groq as fallback', () => {
     }
   });
 
-  it('the response shape is unchanged for the app', async () => {
+  it('the response shape is the old one plus `by`, the name shown under the answer', async () => {
     modelResult = ranked([['tomato', 0.95]]);
     const r = await identify();
     expect(Object.keys(r.body).sort()).toEqual([
       'alternatives',
+      'by',
       'confidence',
       'label',
       'product',
       'via',
     ]);
+  });
+});
+
+describe('who answered: shown in the app, recorded for the admin', () => {
+  const usage = () => usageMod.eventsBetween('2000-01-01', '2999-12-31').events;
+  // Its own account and network: the earlier tests used up the first one's 15 photos per 5 minutes.
+  const IP = '203.0.113.77';
+  let tok2;
+  beforeAll(async () => {
+    const mobile = '9700000094';
+    await request(app).post('/api/v1/auth/otp/request').set('X-Forwarded-For', IP).send({ mobile });
+    const v = await request(app)
+      .post('/api/v1/auth/otp/verify')
+      .set('X-Forwarded-For', IP)
+      .send({ mobile, otp: '123456' });
+    tok2 = v.body.accessToken;
+  });
+  const identify = () =>
+    request(app)
+      .post('/api/v1/ai/identify')
+      .set({ Authorization: `Bearer ${tok2}`, 'X-Forwarded-For': IP })
+      .send({ imageBase64: JPEG, contentType: 'image/jpeg' });
+  beforeEach(() => usageMod.__resetAiUsage());
+
+  it('our model answering is labelled Drishti and recorded as the answer shown', async () => {
+    modelResult = ranked([['tomato', 0.95]]);
+    const r = await identify();
+    expect(r.body.by).toBe('Drishti');
+    const ev = usage().filter((e) => e.f === 'lens');
+    expect(ev).toHaveLength(1);
+    expect(ev[0]).toMatchObject({ e: 'own', m: 'Drishti v2', k: 'local', ok: true, win: true });
+    expect(ev[0].c).toBeTruthy(); // which customer
+    expect(ev[0].ms).toBeGreaterThanOrEqual(0);
+  });
+
+  it('Groq answering is labelled G; our model is still recorded, as not shown', async () => {
+    modelResult = ranked([['tomato', 0.55]]);
+    const r = await identify();
+    expect(r.body.by).toBe('G');
+    const own = usage().find((e) => e.e === 'own');
+    expect(own).toMatchObject({ ok: true });
+    expect(own.win).toBeUndefined();
+  });
+
+  it("our model's guess after Groq failed is labelled Drishti and marked a guess", async () => {
+    groqFails = true;
+    modelResult = ranked([['okra', 0.7]]);
+    const r = await identify();
+    expect(r.body.by).toBe('Drishti');
+    expect(usage().find((e) => e.e === 'own')).toMatchObject({ win: true, g: true });
+  });
+
+  it('a model crash is recorded as a failed own call', async () => {
+    modelThrows = true;
+    await identify();
+    expect(usage().find((e) => e.e === 'own')).toMatchObject({ ok: false, st: 'error' });
+  });
+
+  it('no photo and no reply text is ever recorded', async () => {
+    modelResult = ranked([['tomato', 0.95]]);
+    await identify();
+    const raw = JSON.stringify(usage());
+    expect(raw).not.toContain(JPEG.slice(0, 40));
+    expect(raw).not.toMatch(/tomato/i);
+  });
+
+  it('the admin report counts who answered each photo, and needs an admin', async () => {
+    modelResult = ranked([['tomato', 0.95]]);
+    await identify();
+    modelResult = ranked([['tomato', 0.5]]);
+    await identify();
+    const TOKEN = process.env.ADMIN_TOKEN || 'test-admin-token';
+    process.env.ADMIN_TOKEN = TOKEN;
+    const no = await request(app).get('/api/v1/admin/ai-usage');
+    expect([401, 403]).toContain(no.status);
+    const r = await request(app).get('/api/v1/admin/ai-usage').set('x-admin-token', TOKEN);
+    expect(r.status).toBe(200);
+    expect(r.body.lens).toMatchObject({ photos: 2, own: 1, outside: 0 });
+    expect(r.body.byModel.find((m) => m.engine === 'own')).toMatchObject({ calls: 2, shown: 1 });
+    expect(r.body.topCustomers[0].requests).toBe(2);
+    expect(r.body.topCustomers[0].mobile).not.toContain('9700000094');
+    expect(r.body.services.ownModel.name).toBe('Drishti');
   });
 });

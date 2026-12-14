@@ -656,3 +656,79 @@ describe('Hindi and Telugu name suggestions', () => {
     await expect(suggestProductNames({ name: 'Spinach' })).rejects.toMatchObject({ status: 501 });
   });
 });
+
+describe('every call is recorded for the admin AI usage page (14 Dec 2026)', () => {
+  const ask = { system: 'S', user: 'U', temperature: 0.1, maxTokens: 100 };
+  let usage;
+  beforeEach(async () => {
+    usage = await import('../src/lib/ai-usage.js');
+    usage.__resetAiUsage();
+  });
+  const events = () => usage.eventsBetween('2000-01-01', '2999-12-31').events;
+
+  it('a failed service, the next one answering, the time and the tokens', async () => {
+    setEnv({ GROQ_API_KEY: KEYS.groq, GEMINI_API_KEY: KEYS.gemini });
+    behave.groq = { status: 429, text: 'rate_limit_exceeded' };
+    behave.gemini = {
+      raw: JSON.stringify({
+        ...geminiReply('{"ok":1}'),
+        usageMetadata: { promptTokenCount: 120, candidatesTokenCount: 30, thoughtsTokenCount: 10 },
+      }),
+    };
+    await usage.withAi('planner', { customerId: 'c_test' }, () => ai.chatJSON(ask));
+    const [g, m] = events();
+    expect(g).toMatchObject({
+      f: 'planner',
+      e: 'groq',
+      k: 'text',
+      ok: false,
+      st: '429',
+      c: 'c_test',
+    });
+    expect(g.win).toBeUndefined();
+    expect(m).toMatchObject({ e: 'gemini', ok: true, win: true, ti: 120, to: 40 });
+    expect(m.r).toBe(g.r); // one customer request, two calls
+    expect(m.m).toBeTruthy();
+  });
+
+  it("Groq's own tokens and its allowance headers are kept; never the key", async () => {
+    setEnv({ GROQ_API_KEY: KEYS.groq });
+    behave.groq = () => ({
+      ok: true,
+      status: 200,
+      headers: new Headers({
+        'x-ratelimit-limit-requests': '1000',
+        'x-ratelimit-remaining-requests': '998',
+        'x-ratelimit-limit-tokens': '8000',
+        'x-ratelimit-remaining-tokens': '7000',
+      }),
+      json: async () => ({
+        ...openaiReply('{"ok":1}'),
+        usage: { prompt_tokens: 50, completion_tokens: 9 },
+      }),
+      text: async () => '',
+    });
+    await usage.withAi('names', null, () => ai.chatJSON(ask));
+    expect(events()[0]).toMatchObject({ e: 'groq', f: 'names', ti: 50, to: 9, ok: true });
+    expect(events()[0].c).toBeUndefined();
+    expect(usage.latestLimits()).toMatchObject({
+      provider: 'groq',
+      requestsPerDay: 1000,
+      requestsLeft: 998,
+    });
+    expect(JSON.stringify(events())).not.toMatch(ALL_KEYS);
+  });
+
+  it('a reply that cannot be used is recorded as failed, with the reason', async () => {
+    setEnv({ GROQ_API_KEY: KEYS.groq });
+    behave.groq = { text: 'not json' };
+    await expect(
+      ai.chatJSON(ask, {
+        accept: (t) => {
+          JSON.parse(t);
+        },
+      }),
+    ).rejects.toBeTruthy();
+    expect(events()[0]).toMatchObject({ ok: false, st: 'unusable reply' });
+  });
+});

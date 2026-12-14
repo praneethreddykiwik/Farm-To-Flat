@@ -35,6 +35,7 @@ import {
   assertRealImage,
 } from '../../lib/storage.js';
 import { examplesFromCatalog, suggestProductNames } from '../../lib/suggest-names.js';
+import { withAi } from '../../lib/ai-usage.js';
 import {
   autoReferenceFor,
   builtInKnowledgeFor,
@@ -472,7 +473,9 @@ adminProductsRouter.post(
   validateBody(SuggestNames),
   asyncHandler(async (req, res) => {
     res.json(
-      await suggestProductNames({ ...req.body, examples: examplesFromCatalog(listProducts()) }),
+      await withAi('names', req, () =>
+        suggestProductNames({ ...req.body, examples: examplesFromCatalog(listProducts()) }),
+      ),
     );
   }),
 );

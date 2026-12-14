@@ -29,6 +29,7 @@
  *     table) stays with the caller and runs on every service's answer alike.
  */
 import { isIP } from 'node:net';
+import { noteLimits, recordAi } from './ai-usage.js';
 
 export const GROQ_TEXT_MODEL = 'openai/gpt-oss-120b';
 /** Groq's vision model. Verified against console.groq.com/docs/models on 2026-10-07. */
@@ -195,19 +196,33 @@ function providerError(p, status, detail) {
 
 async function postJSON(p, url, headers, body, signal) {
   let r;
+  const t0 = Date.now();
   try {
     r = await fetch(url, { method: 'POST', headers, signal, body: JSON.stringify(body) });
   } catch (e) {
     if (e?.name === 'AbortError') throw e;
     throw providerError(p, 0, 'could not reach the service');
   }
+  noteLimits(p.name, r.headers);
   if (!r.ok) throw providerError(p, r.status, await r.text().catch(() => ''));
   try {
-    return await r.json();
+    const data = await r.json();
+    // Tokens used, for the admin's AI usage page. OpenAI-style and Gemini replies name them differently.
+    const u = data?.usage || {};
+    const g = data?.usageMetadata || {};
+    lastUsage.set(signal, {
+      ti: u.prompt_tokens ?? g.promptTokenCount ?? 0,
+      to: u.completion_tokens ?? (g.candidatesTokenCount || 0) + (g.thoughtsTokenCount || 0),
+      ms: Date.now() - t0,
+    });
+    return data;
   } catch {
     throw providerError(p, r.status, 'unreadable reply');
   }
 }
+
+/** Token counts of the last reply, per call (keyed by the call's own abort signal). */
+const lastUsage = new WeakMap();
 
 const bearer = (p) => ({ 'Content-Type': 'application/json', Authorization: `Bearer ${p.key}` });
 // The key travels in a header, not in the address: an address ends up in logs and error reports.
@@ -354,6 +369,23 @@ async function runChain(kind, call, opts = {}) {
     const onAbort = () => ac.abort();
     signal?.addEventListener('abort', onAbort, { once: true });
     let slow = false;
+    const t0 = Date.now();
+    const model = kind === 'vision' ? p.visionModel : p.textModel;
+    let logged = false;
+    const log = (ok, extra = {}) => {
+      logged = true;
+      const u = lastUsage.get(ac.signal) || {};
+      recordAi({
+        e: p.name,
+        m: model,
+        k: kind,
+        ms: Date.now() - t0,
+        ok,
+        ti: u.ti,
+        to: u.to,
+        ...extra,
+      });
+    };
     const timer = next
       ? setTimeout(() => {
           slow = true;
@@ -362,14 +394,22 @@ async function runChain(kind, call, opts = {}) {
       : null;
     try {
       const text = await call(p, ac.signal);
-      if (!accept) return text;
+      if (!accept) {
+        log(true, { win: true });
+        return text;
+      }
       try {
-        return accept(text);
+        const out = accept(text);
+        log(true, { win: true });
+        return out;
       } catch (e) {
         refused = { text };
+        log(false, { st: 'unusable reply' });
         throw e;
       }
     } catch (e) {
+      if (!logged)
+        log(false, { st: slow ? 'too slow' : e?.status || e?.code || e?.name || 'error' });
       if (signal?.aborted) throw e?.name === 'AbortError' ? e : aborted();
       lastErr = slow ? providerError(p, 0, 'took too long') : e;
       if (next)

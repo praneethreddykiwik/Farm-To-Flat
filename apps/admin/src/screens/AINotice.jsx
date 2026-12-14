@@ -25,7 +25,11 @@ const SECTIONS = (CONTACT) => [
     list: [
       [
         'Photo search (customers)',
-        'when you tap the camera in search and photograph or pick a vegetable, the photo is sent to our server, where our own image-recognition model, running on our server, tells us what the item is so we can show it from our catalogue. Only when our model is not sure is the photo also sent to Groq, an AI image-recognition service. It runs only when you start it. We use the photo only to answer that search and do not keep it.',
+        'when you tap the camera in search and photograph or pick a vegetable, the photo is sent to our server, where our own image-recognition model, running on our server, tells us what the item is so we can show it from our catalogue. Only when our model is not sure is the photo also sent to Groq, an AI image-recognition service. It runs only when you start it. We use the photo only to answer that search and do not keep it. Under each answer the app shows, in small letters, which one replied: Drishti (our own model) or G (Groq).',
+      ],
+      [
+        'Records of AI use',
+        'each time an AI feature runs we note which feature, which model answered, when, how long it took, how much text an outside service processed (tokens) and the account it was for. We keep these notes for 60 days to watch speed, cost and service limits, and to see which features people use. We never keep the photo, the question or the answer in them.',
       ],
       [
         'Product names in Hindi and Telugu (our team)',
