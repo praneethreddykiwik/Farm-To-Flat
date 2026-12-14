@@ -36,7 +36,7 @@ export function LensResult({ result, onClose, onSearch }) {
   const byLine = typeof by === 'string' && by.trim() ? by.trim().slice(0, 16) : null;
 
   return (
-    <Sheet ref={ref} onDismiss={onClose}>
+    <Sheet ref={ref} onDismiss={onClose} scroll>
       <View style={styles.head}>
         <View style={styles.badge}>
           <Sparkles size={14} color={colors.leafDeep} strokeWidth={2.4} />
