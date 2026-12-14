@@ -14,7 +14,8 @@ import Animated, {
 import { Small, Text } from '../ui';
 import { colors, fonts, radius } from '../theme';
 import { useSelector } from 'react-redux';
-import { selectReducedMotion } from '../features/ui/uiSlice';
+import { selectLanguage, selectReducedMotion } from '../features/ui/uiSlice';
+import { t } from '../lib/i18n';
 
 /**
  * The code the customer reads out at the door.
@@ -35,6 +36,7 @@ import { selectReducedMotion } from '../features/ui/uiSlice';
 export function DeliveryCode({ code, cashDuePaise = 0 }) {
   const digits = String(code ?? '').split('');
   const reduced = useSelector(selectReducedMotion);
+  const lang = useSelector(selectLanguage);
   const glow = useSharedValue(0);
 
   useEffect(() => {
@@ -60,12 +62,12 @@ export function DeliveryCode({ code, cashDuePaise = 0 }) {
   return (
     <View style={styles.card}>
       <Animated.View pointerEvents="none" style={[styles.ring, ring]} />
-      <Small muted>Show this code to the delivery partner</Small>
+      <Small muted>{t('buyShowCode', lang)}</Small>
       <View
         style={styles.row}
         accessible
         accessibilityRole="text"
-        accessibilityLabel={`Your delivery code is ${digits.join(' ')}`}
+        accessibilityLabel={t('buyCodeA11y', lang, { code: digits.join(' ') })}
       >
         {digits.map((d, i) => (
           <Digit key={`${i}-${d}`} value={d} index={i} reduced={reduced} />
@@ -73,7 +75,7 @@ export function DeliveryCode({ code, cashDuePaise = 0 }) {
       </View>
       {cashDuePaise > 0 ? (
         <Small style={styles.cash}>
-          Keep ₹{Math.round(Number(cashDuePaise) / 100)} in cash ready
+          {t('buyKeepCash', lang, { amount: Math.round(Number(cashDuePaise) / 100) })}
         </Small>
       ) : null}
     </View>

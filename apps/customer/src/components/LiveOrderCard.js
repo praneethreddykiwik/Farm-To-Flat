@@ -7,8 +7,10 @@ import { Check, ChevronRight } from 'lucide-react-native';
 import { Glass, Mono, Pressy, Small, Text } from '../ui';
 import { useGetOrdersQuery } from '../api/api';
 import { selectAuth } from '../features/auth/authSlice';
-import { arrivalPhrase, windowLabel } from '../lib/dates';
-import { LIVE_HEADLINE, STEP_LABELS, liveStep, pickLiveOrder } from '../lib/liveOrder';
+import { selectLanguage } from '../features/ui/uiSlice';
+import { t } from '../lib/i18n';
+import { arrivalWords, windowLabel } from '../lib/dates';
+import { LIVE_HEADLINE, STEP_KEYS, liveStep, pickLiveOrder } from '../lib/liveOrder';
 import { colors, radius } from '../theme';
 
 /**
@@ -26,6 +28,7 @@ import { colors, radius } from '../theme';
  * @param {{ style?: any }} props
  */
 export function LiveOrderCard({ style }) {
+  const lang = useSelector(selectLanguage);
   const router = useRouter();
   const signedIn = useSelector(selectAuth).status === 'signedIn';
   const { data } = useGetOrdersQuery(undefined, {
@@ -38,9 +41,13 @@ export function LiveOrderCard({ style }) {
   if (!order) return null;
 
   const step = liveStep(order.status);
-  const [headline, next] = LIVE_HEADLINE[order.status] || ['Your order', ''];
+  // English reads as it always has (LIVE_HEADLINE holds the same words); other languages come from
+  // the translation table, and a missing line falls back to English.
+  const known = !!LIVE_HEADLINE[order.status];
+  const headline = known ? t(`liveHead_${order.status}`, lang) : t('liveYourOrder', lang);
+  const next = known ? t(`liveBody_${order.status}`, lang) : '';
   // Reads as the end of a sentence: "Arrives this morning." / "Arrives Sat, 14 Nov, morning."
-  const when = arrivalPhrase(order.deliveryDate, windowLabel(order.window, order));
+  const when = arrivalWords(order.deliveryDate, windowLabel(order.window, order, lang), lang);
 
   return (
     <Animated.View entering={FadeInDown.duration(320).springify().damping(18)} style={style}>
@@ -49,7 +56,12 @@ export function LiveOrderCard({ style }) {
         haptics="soft"
         scale={0.985}
         accessibilityRole="button"
-        accessibilityLabel={`Order ${order.orderNumber}. ${headline}, step ${step} of 4. Arrives ${when}. Opens tracking.`}
+        accessibilityLabel={t('liveA11y', lang, {
+          number: order.orderNumber,
+          headline,
+          step,
+          when,
+        })}
       >
         <Glass tone="dark" radius={radius.lg} innerStyle={styles.card}>
           <View style={styles.top}>
@@ -59,7 +71,7 @@ export function LiveOrderCard({ style }) {
                 {headline}
               </Text>
               <Small color="rgba(243,245,239,0.7)" style={{ marginTop: 1 }}>
-                {next} Arrives {when}.
+                {next} {t('liveArrives', lang, { when })}
               </Small>
             </View>
             <ChevronRight size={20} color="rgba(243,245,239,0.6)" />
@@ -73,7 +85,7 @@ export function LiveOrderCard({ style }) {
             accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants"
           >
-            {STEP_LABELS.map((label, i) => {
+            {STEP_KEYS.map((label, i) => {
               const reached = i < step;
               const current = i === step - 1;
               return (
@@ -92,7 +104,7 @@ export function LiveOrderCard({ style }) {
                     <View
                       style={[
                         styles.line,
-                        i === STEP_LABELS.length - 1 && { opacity: 0 },
+                        i === STEP_KEYS.length - 1 && { opacity: 0 },
                         i < step - 1 && { backgroundColor: colors.sprout },
                       ]}
                     />
@@ -102,7 +114,7 @@ export function LiveOrderCard({ style }) {
                     style={styles.stopLabel}
                     numberOfLines={1}
                   >
-                    {label}
+                    {t(label, lang)}
                   </Small>
                 </View>
               );

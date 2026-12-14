@@ -134,7 +134,7 @@ export default function DeleteAccount() {
           <Pressy
             onPress={() => (step === 'info' ? setStep('why') : goBack(router, '/profile'))}
             haptics="select"
-            accessibilityLabel="Back"
+            accessibilityLabel={t('back', lang)}
           >
             <Glass radius={radius.pill} innerStyle={styles.back}>
               <ArrowLeft size={20} color={colors.ink} />

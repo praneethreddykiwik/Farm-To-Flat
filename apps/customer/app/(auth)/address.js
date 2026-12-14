@@ -9,12 +9,15 @@ import { AddressForm } from '../../src/components/AddressForm';
 import { selectCustomer, signedOut } from '../../src/features/auth/authSlice';
 import { clearRefreshToken } from '../../src/features/auth/secure';
 import { api, useLogoutMutation } from '../../src/api/api';
+import { selectLanguage } from '../../src/features/ui/uiSlice';
+import { t } from '../../src/lib/i18n';
 import { colors } from '../../src/theme';
 
 export default function AddressCapture() {
   const router = useRouter();
   const dispatch = useDispatch();
   const customer = useSelector(selectCustomer);
+  const lang = useSelector(selectLanguage);
   const [logout] = useLogoutMutation();
   // Back = return to the sign-in screen instantly. We do NOT await the server logout here: on a cold
   // Render server that call hangs ~50s and the button would feel dead. Clear the local session now
@@ -51,10 +54,10 @@ export default function AddressCapture() {
           paddingBottom: 4,
           alignSelf: 'flex-start',
         }}
-        accessibilityLabel="Go back and use a different number"
+        accessibilityLabel={t('authDifferentNumberA11y', lang)}
       >
         <ArrowLeft size={16} color={colors.ink3} />
-        <Small muted>Use a different number</Small>
+        <Small muted>{t('authDifferentNumber', lang)}</Small>
       </Pressy>
       <Animated.View
         entering={FadeInDown.duration(420).springify().damping(18)}
@@ -64,10 +67,10 @@ export default function AddressCapture() {
           zIndex: 2,
         }}
       >
-        <Small muted>ALMOST THERE</Small>
-        <Display style={{ marginTop: 6 }}>Where do we deliver?</Display>
+        <Small muted>{t('authAlmostThere', lang)}</Small>
+        <Display style={{ marginTop: 6 }}>{t('authWhereDeliver', lang)}</Display>
         <Body muted style={{ marginTop: 8 }}>
-          Your block and flat, so the bag reaches the right door on the first try.
+          {t('authWhereDeliverBody', lang)}
         </Body>
       </Animated.View>
       <View style={{ flex: 1 }}>

@@ -68,13 +68,13 @@ export function orderNotPlacedCopy(outcome, lang = 'en') {
 /**
  * Toast for a payment for added items that could not be attached to the order.
  * @param {{ reason: string|null, walletBalancePaise: string|null }} outcome
+ * @param {string} [lang]  English when left out, word for word as before
  */
-export function itemsNotAddedCopy(outcome) {
-  const why =
-    outcome?.reason === 'ORDER_CUTOFF_PASSED' ? 'This order had already closed for changes. ' : '';
+export function itemsNotAddedCopy(outcome, lang = 'en') {
+  const why = outcome?.reason === 'ORDER_CUTOFF_PASSED' ? t('ordClosedForChanges', lang) : '';
   return {
-    title: 'Items not added',
-    message: `${why}${inWalletSentence(outcome)}`,
+    title: t('ordItemsNotAdded', lang),
+    message: `${why}${inWalletSentence(outcome, lang)}`,
   };
 }
 
@@ -82,15 +82,16 @@ export function itemsNotAddedCopy(outcome) {
  * Toast for cash-on-delivery items added to an order: names what the door amount grew by when the
  * server says (`addedPaise`), and stays silent about the amount when it does not.
  * @param {any} res  the add-items response body
+ * @param {string} [lang]  English when left out, word for word as before
  */
-export function itemsAddedCopy(res) {
+export function itemsAddedCopy(res, lang = 'en') {
   const added = Number(res?.addedPaise);
   return Number.isFinite(added) && added > 0
     ? {
-        title: 'Items added to your order',
-        message: `${formatPaise(added)} more to pay at the door.`,
+        title: t('ordItemsAdded', lang),
+        message: t('ordMoreAtDoor', lang, { amount: formatPaise(added) }),
       }
-    : { title: 'Items added to your order' };
+    : { title: t('ordItemsAdded', lang) };
 }
 
 /**

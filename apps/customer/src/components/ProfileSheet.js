@@ -11,20 +11,26 @@ import {
 } from '../features/plan/planSlice';
 import { dailyTargets } from '../lib/nutrition';
 import { env } from '../lib/env';
+import { selectLanguage } from '../features/ui/uiSlice';
+import { t } from '../lib/i18n';
+import { ACCT_DIET_KEYS } from '../lib/i18n-acct';
 
+// The second of each pair is the KEY of the word shown (see lib/i18n-acct.js); the first is what
+// is stored and sent to the planner, and never changes with the language.
 const GOALS = [
-  ['lose', 'Lose weight'],
-  ['maintain', 'Stay fit'],
-  ['muscle', 'Build muscle'],
-  ['gain', 'Gain weight'],
+  ['lose', 'acctGoal_lose'],
+  ['maintain', 'acctGoal_maintain'],
+  ['muscle', 'acctGoal_muscle'],
+  ['gain', 'acctGoal_gain'],
 ];
 const ACTIVITY = [
-  ['sedentary', 'Desk'],
-  ['moderate', 'Moderate'],
-  ['active', 'Gym / active'],
+  ['sedentary', 'acctActivity_sedentary'],
+  ['moderate', 'acctActivity_moderate'],
+  ['active', 'acctActivity_active'],
 ];
 const DIETS = ['vegetarian', 'vegetarian + eggs', 'non-vegetarian', 'vegan'];
 // Common allergens / dislikes to exclude with one tap. The planner drops these from items AND steps.
+// These English words are what is stored and sent; the word shown is `acctAvoid_<word>`.
 const AVOID_OPTIONS = [
   'Eggs',
   'Chicken',
@@ -40,7 +46,8 @@ const AVOID_OPTIONS = [
   'Okra',
   'Mushroom',
 ];
-// One-tap meal-timing / cooking rules appended to the standing instructions.
+// One-tap meal-timing / cooking rules appended to the standing instructions. Left in English on
+// purpose: the chip shows exactly the words it types into the box, and those go to the planner.
 const INSTRUCTION_PRESETS = [
   'No acidic foods at lunch',
   'Light dinner',
@@ -58,6 +65,7 @@ export const ProfileSheet = /** @type {any} */ (
     const dispatch = useDispatch();
     const saved = useSelector(selectProfile);
     const provider = useSelector(selectProvider);
+    const lang = useSelector(selectLanguage);
     const [p, setP] = useState(saved);
     const set = (k, v) => setP((x) => ({ ...x, [k]: v }));
     const isExcluded = (n) => (p.excludes || []).includes(n);
@@ -85,8 +93,8 @@ export const ProfileSheet = /** @type {any} */ (
     return (
       <Sheet
         ref={ref}
-        title="About you"
-        subtitle="Used to size every plan. Stays on this phone."
+        title={t('acctAboutTitle', lang)}
+        subtitle={t('acctAboutSub', lang)}
         scroll
         snapPoints={['88%']}
         keyboard
@@ -98,25 +106,25 @@ export const ProfileSheet = /** @type {any} */ (
         >
           <View style={{ flexDirection: 'row', gap: 10 }}>
             <Input
-              label="Age"
+              label={t('acctAge', lang)}
               value={String(p.age || '')}
-              onChangeText={(t) => set('age', t.replace(/\D/g, ''))}
+              onChangeText={(v) => set('age', v.replace(/\D/g, ''))}
               keyboardType="number-pad"
               placeholder="24"
               style={{ flex: 1 }}
             />
             <Input
-              label="Weight (kg)"
+              label={t('acctWeight', lang)}
               value={String(p.weightKg || '')}
-              onChangeText={(t) => set('weightKg', t.replace(/[^\d.]/g, ''))}
+              onChangeText={(v) => set('weightKg', v.replace(/[^\d.]/g, ''))}
               keyboardType="decimal-pad"
               placeholder="70"
               style={{ flex: 1 }}
             />
             <Input
-              label="Height (cm)"
+              label={t('acctHeight', lang)}
               value={String(p.heightCm || '')}
-              onChangeText={(t) => set('heightCm', t.replace(/\D/g, ''))}
+              onChangeText={(v) => set('heightCm', v.replace(/\D/g, ''))}
               keyboardType="number-pad"
               placeholder="172"
               style={{ flex: 1 }}
@@ -124,33 +132,43 @@ export const ProfileSheet = /** @type {any} */ (
           </View>
 
           <View>
-            <Label style={{ marginBottom: 8 }}>Sex</Label>
+            <Label style={{ marginBottom: 8 }}>{t('acctSex', lang)}</Label>
             <View style={styles.chips}>
               {[
-                ['male', 'Male'],
-                ['female', 'Female'],
+                ['male', 'acctSex_male'],
+                ['female', 'acctSex_female'],
               ].map(([k, l]) => (
-                <Chip key={k} label={l} selected={p.sex === k} onPress={() => set('sex', k)} />
+                <Chip
+                  key={k}
+                  label={t(l, lang)}
+                  selected={p.sex === k}
+                  onPress={() => set('sex', k)}
+                />
               ))}
             </View>
           </View>
 
           <View>
-            <Label style={{ marginBottom: 8 }}>Goal</Label>
+            <Label style={{ marginBottom: 8 }}>{t('acctGoal', lang)}</Label>
             <View style={styles.chips}>
               {GOALS.map(([k, l]) => (
-                <Chip key={k} label={l} selected={p.goal === k} onPress={() => set('goal', k)} />
+                <Chip
+                  key={k}
+                  label={t(l, lang)}
+                  selected={p.goal === k}
+                  onPress={() => set('goal', k)}
+                />
               ))}
             </View>
           </View>
 
           <View>
-            <Label style={{ marginBottom: 8 }}>Activity</Label>
+            <Label style={{ marginBottom: 8 }}>{t('acctActivity', lang)}</Label>
             <View style={styles.chips}>
               {ACTIVITY.map(([k, l]) => (
                 <Chip
                   key={k}
-                  label={l}
+                  label={t(l, lang)}
                   selected={p.activity === k}
                   onPress={() => set('activity', k)}
                 />
@@ -159,21 +177,26 @@ export const ProfileSheet = /** @type {any} */ (
           </View>
 
           <View>
-            <Label style={{ marginBottom: 8 }}>Diet</Label>
+            <Label style={{ marginBottom: 8 }}>{t('acctDiet', lang)}</Label>
             <View style={styles.chips}>
               {DIETS.map((d) => (
-                <Chip key={d} label={d} selected={p.diet === d} onPress={() => set('diet', d)} />
+                <Chip
+                  key={d}
+                  label={t(ACCT_DIET_KEYS[d], lang)}
+                  selected={p.diet === d}
+                  onPress={() => set('diet', d)}
+                />
               ))}
             </View>
           </View>
 
           <View>
-            <Label style={{ marginBottom: 8 }}>Meals a day</Label>
+            <Label style={{ marginBottom: 8 }}>{t('acctMealsADay', lang)}</Label>
             <View style={styles.chips}>
               {[2, 3, 4].map((n) => (
                 <Chip
                   key={n}
-                  label={`${n} meals`}
+                  label={t('acctMealsN', lang, { n })}
                   selected={Number(p.mealsPerDay) === n}
                   onPress={() => set('mealsPerDay', n)}
                 />
@@ -182,33 +205,33 @@ export const ProfileSheet = /** @type {any} */ (
           </View>
 
           <View>
-            <Label style={{ marginBottom: 8 }}>Cheat days a week</Label>
+            <Label style={{ marginBottom: 8 }}>{t('acctCheatDays', lang)}</Label>
             <View style={styles.chips}>
               {[0, 1, 2, 3].map((n) => (
                 <Chip
                   key={n}
-                  label={n === 0 ? 'None' : `${n}`}
+                  label={n === 0 ? t('acctZeroDays', lang) : `${n}`}
                   selected={Number(p.cheatDaysPerWeek ?? 0) === n}
                   onPress={() => set('cheatDaysPerWeek', n)}
                 />
               ))}
             </View>
             <Small muted style={{ marginTop: 6 }}>
-              Flexible eating — one relaxed, tasty meal on each cheat day (week & month plans).
+              {t('acctCheatNote', lang)}
             </Small>
           </View>
 
           <View>
-            <Label style={{ marginBottom: 8 }}>Cooking style</Label>
+            <Label style={{ marginBottom: 8 }}>{t('acctCookingStyle', lang)}</Label>
             <View style={styles.chips}>
               {[
-                ['south', 'South Indian'],
-                ['north', 'North Indian'],
-                ['both', 'Both'],
+                ['south', 'acctRegion_south'],
+                ['north', 'acctRegion_north'],
+                ['both', 'acctRegion_both'],
               ].map(([k, l]) => (
                 <Chip
                   key={k}
-                  label={l}
+                  label={t(l, lang)}
                   selected={(p.region || 'south') === k}
                   onPress={() => set('region', k)}
                 />
@@ -218,62 +241,67 @@ export const ProfileSheet = /** @type {any} */ (
 
           {isNonVegDiet ? (
             <View>
-              <Label style={{ marginBottom: 8 }}>Non-veg days a week</Label>
+              <Label style={{ marginBottom: 8 }}>{t('acctNonVegDays', lang)}</Label>
               <View style={styles.chips}>
                 {[0, 1, 2, 3, 4, 5].map((n) => (
                   <Chip
                     key={n}
-                    label={n === 0 ? 'None' : `${n}`}
+                    label={n === 0 ? t('acctZeroDays', lang) : `${n}`}
                     selected={Number(p.nonVegDaysPerWeek ?? 4) === n}
                     onPress={() => set('nonVegDaysPerWeek', n)}
                   />
                 ))}
               </View>
               <Small muted style={{ marginTop: 6 }}>
-                The rest of the week is planned vegetarian.
+                {t('acctNonVegNote', lang)}
               </Small>
             </View>
           ) : null}
 
           <View>
-            <Label style={{ marginBottom: 8 }}>Avoid / allergies</Label>
+            <Label style={{ marginBottom: 8 }}>{t('acctAvoid', lang)}</Label>
             <View style={styles.chips}>
               {AVOID_OPTIONS.map((a) => (
-                <Chip key={a} label={a} selected={isExcluded(a)} onPress={() => toggleExclude(a)} />
+                <Chip
+                  key={a}
+                  label={t(`acctAvoid_${a}`, lang)}
+                  selected={isExcluded(a)}
+                  onPress={() => toggleExclude(a)}
+                />
               ))}
             </View>
             <Small muted style={{ marginTop: 6 }}>
-              Tap anything you can’t eat — the planner never uses it, in a dish or its steps.
+              {t('acctAvoidNote', lang)}
             </Small>
             <Input
               value={p.avoid}
-              onChangeText={(t) => set('avoid', t)}
-              placeholder="Anything else? e.g. lactose intolerant, no seafood"
+              onChangeText={(v) => set('avoid', v)}
+              placeholder={t('acctAvoidPh', lang)}
               style={{ marginTop: 10 }}
             />
           </View>
 
           <View>
-            <Label style={{ marginBottom: 8 }}>Standing instructions</Label>
+            <Label style={{ marginBottom: 8 }}>{t('acctInstructions', lang)}</Label>
             <View style={styles.chips}>
-              {INSTRUCTION_PRESETS.map((t) => (
-                <Chip key={t} label={t} onPress={() => addInstruction(t)} />
+              {INSTRUCTION_PRESETS.map((preset) => (
+                <Chip key={preset} label={preset} onPress={() => addInstruction(preset)} />
               ))}
             </View>
             <Input
               value={p.customInstructions}
-              onChangeText={(t) => set('customInstructions', t)}
-              placeholder="e.g. South Indian breakfasts, no acidic foods at lunch"
+              onChangeText={(v) => set('customInstructions', v)}
+              placeholder={t('acctInstructionsPh', lang)}
               multiline
               numberOfLines={3}
               style={{ marginTop: 10 }}
-              hint="Tap a chip or type your own. The planner follows these every time."
+              hint={t('acctInstructionsHint', lang)}
             />
           </View>
 
           {both ? (
             <View>
-              <Label style={{ marginBottom: 8 }}>Planner engine</Label>
+              <Label style={{ marginBottom: 8 }}>{t('acctEngine', lang)}</Label>
               <View style={styles.chips}>
                 <Chip
                   label="Groq"
@@ -291,9 +319,9 @@ export const ProfileSheet = /** @type {any} */ (
 
           <View style={styles.targets}>
             <Small color={colors.ink2}>
-              Daily target from these details:{' '}
+              {t('acctDailyTarget', lang)}{' '}
               <Small style={{ fontFamily: 'IBMPlexMono_500Medium' }}>
-                {targets.kcal} kcal · {targets.protein} g protein
+                {t('acctTargetValue', lang, { kcal: targets.kcal, protein: targets.protein })}
               </Small>
             </Small>
             <Small muted style={{ fontSize: 11, marginTop: 4 }}>
@@ -301,7 +329,7 @@ export const ProfileSheet = /** @type {any} */ (
             </Small>
           </View>
 
-          <Button title="Save" onPress={save} />
+          <Button title={t('acctSave', lang)} onPress={save} />
         </ScrollView>
       </Sheet>
     );

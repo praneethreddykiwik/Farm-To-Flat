@@ -15,31 +15,41 @@ import { colors, fonts } from '../../src/theme';
 import { adminApi } from '../../src/lib/adminApi';
 import { todayISO } from '../../src/lib/dates';
 import { useStaffRefresh } from '../../src/hooks/useStaffRefresh';
-import { showToast } from '../../src/features/ui/uiSlice';
+import { selectLanguage, showToast } from '../../src/features/ui/uiSlice';
 import { canShareFiles, downloadAndShare } from '../../src/lib/downloadFile';
 import { selectEffectiveRole } from '../../src/features/role/roleSlice';
 import { selectAccessToken } from '../../src/features/auth/authSlice';
+import { t } from '../../src/lib/i18n';
 
 const inr = (paise) => `₹${(Number(paise) / 100).toLocaleString('en-IN')}`;
 const UNIT = { KG: 'kg', BUNCH: 'bunch', PIECE: 'pc', DOZEN: 'dz', PACK: 'pack' };
-const qty = (q, u) =>
-  `${Number(q).toLocaleString('en-IN', { maximumFractionDigits: 2 })} ${UNIT[u] || ''}`;
+// The unit word is read in the staff member's language; UNIT still decides which units are known.
+const qty = (q, u, lang) =>
+  `${Number(q).toLocaleString('en-IN', { maximumFractionDigits: 2 })} ${
+    UNIT[u] ? t(`staffUnit_${u}`, lang) : ''
+  }`;
 const LANGS = [
   { code: 'en', label: 'English' },
   { code: 'hi', label: 'हिंदी' },
   { code: 'te', label: 'తెలుగు' },
 ];
 
-// How each cost-approval state looks. null = the buyer hasn't entered a price yet.
+// How each cost-approval state looks. null = the buyer hasn't entered a price yet. `label` is a KEY
+// into the string table, read in the staff member's language at render time.
 const STATUS = {
-  AUTO_APPROVED: { label: '✓ Auto-approved', bg: colors.leafSoft, fg: colors.leafDeep },
-  NEEDS_APPROVAL: { label: '⏳ Awaiting admin', bg: '#f6ecd4', fg: '#8a5a12' },
-  APPROVED: { label: '✓ Approved', bg: colors.leafSoft, fg: colors.leafDeep },
-  REJECTED: { label: '✕ Rejected', bg: '#f7dcd6', fg: '#8a2f22' },
+  AUTO_APPROVED: {
+    label: 'staffProcStatus_AUTO_APPROVED',
+    bg: colors.leafSoft,
+    fg: colors.leafDeep,
+  },
+  NEEDS_APPROVAL: { label: 'staffProcStatus_NEEDS_APPROVAL', bg: '#f6ecd4', fg: '#8a5a12' },
+  APPROVED: { label: 'staffProcStatus_APPROVED', bg: colors.leafSoft, fg: colors.leafDeep },
+  REJECTED: { label: 'staffProcStatus_REJECTED', bg: '#f7dcd6', fg: '#8a2f22' },
 };
 
 export default function StaffProcurement() {
   const role = useSelector(selectEffectiveRole);
+  const lang = useSelector(selectLanguage);
   const accessToken = useSelector(selectAccessToken);
   const dispatch = useDispatch();
   const [data, setData] = useState(null);
@@ -52,8 +62,8 @@ export default function StaffProcurement() {
     return adminApi
       .procurement()
       .then(setData)
-      .catch((e) => setError(e.message || 'Could not load'));
-  }, []);
+      .catch((e) => setError(e.message || t('staffCouldNotLoad', lang)));
+  }, [lang]);
   const { refreshing, onRefresh } = useStaffRefresh(load);
 
   async function download(lang) {
@@ -68,11 +78,13 @@ export default function StaffProcurement() {
         url: adminApi.procurementXlsxUrl(qs),
         filename: `f2f-purchase-list-${lang}-${day}.xlsx`,
         token: accessToken,
-        dialogTitle: 'Send the purchase list',
+        dialogTitle: t('staffProcShareTitle', lang),
       });
       if (!shared && reason) dispatch(showToast({ title: reason, tone: 'neutral' }));
     } catch (e) {
-      dispatch(showToast({ title: e?.message || 'Could not download the list', tone: 'error' }));
+      dispatch(
+        showToast({ title: e?.message || t('staffProcDownloadFailed', lang), tone: 'error' }),
+      );
     }
   }
 
@@ -108,12 +120,12 @@ export default function StaffProcurement() {
   return (
     <View style={styles.root}>
       <StaffHeader
-        title="Procurement"
-        subtitle="Buy the list, enter what you paid"
-        roleLabel={role.label || 'Procurement'}
+        title={t('staffProcurement', lang)}
+        subtitle={t('staffProcSub', lang)}
+        roleLabel={role.label || t('staffProcurement', lang)}
         tabs={[
-          { key: 'procurement', label: 'Buy list', href: '/staff/procurement' },
-          { key: 'notes', label: 'Customer notes', href: '/staff/notes' },
+          { key: 'procurement', label: t('staffTabBuyList', lang), href: '/staff/procurement' },
+          { key: 'notes', label: t('staffTabNotes', lang), href: '/staff/notes' },
         ]}
         active="procurement"
       />
@@ -128,32 +140,36 @@ export default function StaffProcurement() {
         {error ? (
           <Empty text={error} onRetry={load} />
         ) : !data ? (
-          <Text style={styles.muted}>Loading…</Text>
+          <Text style={styles.muted}>{t('staffLoading', lang)}</Text>
         ) : (
           <>
             <View style={styles.kpis}>
-              <Kpi big value={inr(data.totalProcureCostPaise)} label="To procure" />
-              <Kpi value={String(data.skuCount)} label="Products" />
-              <Kpi value={String(data.orderCount)} label="Open orders" />
+              <Kpi
+                big
+                value={inr(data.totalProcureCostPaise)}
+                label={t('staffProcKpiToProcure', lang)}
+              />
+              <Kpi value={String(data.skuCount)} label={t('staffProcKpiProducts', lang)} />
+              <Kpi value={String(data.orderCount)} label={t('staffProcKpiOpenOrders', lang)} />
             </View>
 
             {buffer != null ? (
               <View style={styles.bufferNote}>
                 <Text style={styles.bufferNoteText}>
                   {autoOn
-                    ? `Prices within ±${buffer}% of the estimate approve automatically. Beyond that, the admin is asked.`
-                    : 'Every price you enter goes to the admin for approval.'}
+                    ? t('staffProcBufferAuto', lang, { buffer })
+                    : t('staffProcBufferManual', lang)}
                 </Text>
                 {data.needsApprovalCount > 0 ? (
                   <Text style={styles.bufferPending}>
-                    {data.needsApprovalCount} waiting on admin approval
+                    {t('staffProcWaitingAdmin', lang, { n: data.needsApprovalCount })}
                   </Text>
                 ) : null}
               </View>
             ) : null}
 
             <View style={styles.dlCard}>
-              <Text style={styles.dlTitle}>Download purchase list</Text>
+              <Text style={styles.dlTitle}>{t('staffProcDownload', lang)}</Text>
               <View style={styles.dlRow}>
                 {LANGS.map((l) => (
                   <Pressable
@@ -172,9 +188,7 @@ export default function StaffProcurement() {
                   older binary these can never work. Say so on the card instead of leaving three
                   live-looking buttons that only ever answer with an error. */}
               {!canShare ? (
-                <Text style={styles.dlNote}>
-                  Update the app from the link you were sent to download the list.
-                </Text>
+                <Text style={styles.dlNote}>{t('staffProcUpdateApp', lang)}</Text>
               ) : null}
             </View>
 
@@ -209,6 +223,7 @@ export default function StaffProcurement() {
 
 function ProcureItem({ item, onSubmitted, canApprove, buffer }) {
   const dispatch = useDispatch();
+  const lang = useSelector(selectLanguage);
   const [paid, setPaid] = useState(
     item.actualCostPaise != null ? String(Number(item.actualCostPaise) / 100) : '',
   );
@@ -221,9 +236,13 @@ function ProcureItem({ item, onSubmitted, canApprove, buffer }) {
     try {
       const { record } = await adminApi.procurementApprove(item.productId, decision);
       onSubmitted(item.productId, record);
-      dispatch(showToast({ title: decision === 'APPROVE' ? 'Cost accepted' : 'Cost rejected' }));
+      dispatch(
+        showToast({
+          title: t(decision === 'APPROVE' ? 'staffCostAccepted' : 'staffCostRejected', lang),
+        }),
+      );
     } catch (e) {
-      dispatch(showToast({ title: e?.message || 'Could not update', tone: 'error' }));
+      dispatch(showToast({ title: e?.message || t('staffProcUpdateFailed', lang), tone: 'error' }));
     } finally {
       setBusy(false);
     }
@@ -235,27 +254,34 @@ function ProcureItem({ item, onSubmitted, canApprove, buffer }) {
   function promptDecision(record) {
     const v = record.variancePct;
     const exceeded = v != null && buffer != null && Math.abs(v) > Number(buffer);
-    const dir = v == null ? '' : v >= 0 ? 'over' : 'under';
-    const pct = v == null ? '' : `${Math.abs(v).toFixed(1)}% ${dir}`;
-    const line = `${item.name}: you paid ${inr(record.actualCostPaise)} (est ${inr(
-      record.estCostPaise ?? item.procureCostPaise,
-    )})${pct ? ` — ${pct} the estimate` : ''}.`;
+    // One whole sentence per case (no variance / over / under), so each language can put the
+    // amounts and the percentage where they belong. The amounts themselves are unchanged.
+    const line = t(
+      v == null ? 'staffProcLine' : v >= 0 ? 'staffProcLineOver' : 'staffProcLineUnder',
+      lang,
+      {
+        name: item.name,
+        paid: inr(record.actualCostPaise),
+        est: inr(record.estCostPaise ?? item.procureCostPaise),
+        pct: v == null ? '' : Math.abs(v).toFixed(1),
+      },
+    );
     if (canApprove) {
       Alert.alert(
-        exceeded ? 'Cost over buffer' : 'Approve this cost?',
+        exceeded ? t('staffProcOverBufferTitle', lang) : t('staffProcApproveTitle', lang),
         `${line}${
-          exceeded ? ` That's beyond the ±${buffer}% buffer.` : ''
-        }\n\nAccept it, or reject and re-enter?`,
+          exceeded ? ` ${t('staffProcBeyond', lang, { buffer })}` : ''
+        }\n\n${t('staffProcAcceptOrReject', lang)}`,
         [
-          { text: 'Reject', style: 'destructive', onPress: () => decide('REJECT') },
-          { text: 'Accept', onPress: () => decide('APPROVE') },
+          { text: t('staffReject', lang), style: 'destructive', onPress: () => decide('REJECT') },
+          { text: t('staffAccept', lang), onPress: () => decide('APPROVE') },
         ],
       );
     } else {
       Alert.alert(
-        'Sent to admin',
-        `${line} It's over the ±${buffer}% buffer, so the admin has been asked to accept or reject.`,
-        [{ text: 'OK' }],
+        t('staffProcSentTitle', lang),
+        `${line} ${t('staffProcSentBody', lang, { buffer })}`,
+        [{ text: t('deleteOk', lang) }],
       );
     }
   }
@@ -273,7 +299,9 @@ function ProcureItem({ item, onSubmitted, canApprove, buffer }) {
       if (record.status === 'NEEDS_APPROVAL') promptDecision(record);
     } catch (e) {
       // keep the entered value so they can retry, and tell them it failed
-      dispatch(showToast({ title: e?.message || 'Could not save price', tone: 'error' }));
+      dispatch(
+        showToast({ title: e?.message || t('staffProcSavePriceFailed', lang), tone: 'error' }),
+      );
     } finally {
       setBusy(false);
     }
@@ -285,12 +313,19 @@ function ProcureItem({ item, onSubmitted, canApprove, buffer }) {
         <View style={{ flex: 1 }}>
           <Text style={styles.itemName}>{item.name}</Text>
           <Text style={styles.itemSub}>
-            {item.farm} · {item.orders} order{item.orders > 1 ? 's' : ''}
+            {item.farm} ·{' '}
+            {t(item.orders > 1 ? 'staffOrderCountMany' : 'staffOrderCountOne', lang, {
+              n: item.orders ?? '',
+            })}
           </Text>
         </View>
         <View style={styles.qtyCol}>
-          <Text style={styles.procure}>Buy {qty(item.procureQty, item.unit)}</Text>
-          <Text style={styles.estCost}>est {inr(item.procureCostPaise)}</Text>
+          <Text style={styles.procure}>
+            {t('staffProcBuy', lang, { qty: qty(item.procureQty, item.unit, lang) })}
+          </Text>
+          <Text style={styles.estCost}>
+            {t('staffProcEst', lang, { amount: inr(item.procureCostPaise) })}
+          </Text>
         </View>
       </View>
 
@@ -301,7 +336,7 @@ function ProcureItem({ item, onSubmitted, canApprove, buffer }) {
             style={styles.input}
             value={paid}
             onChangeText={setPaid}
-            placeholder="what you paid"
+            placeholder={t('staffProcPaidPlaceholder', lang)}
             placeholderTextColor={colors.ink3}
             keyboardType="decimal-pad"
             returnKeyType="done"
@@ -313,19 +348,20 @@ function ProcureItem({ item, onSubmitted, canApprove, buffer }) {
           disabled={busy}
           onPress={save}
         >
-          <Text style={styles.saveText}>{busy ? '…' : 'Save'}</Text>
+          <Text style={styles.saveText}>{busy ? '…' : t('staffSave', lang)}</Text>
         </Pressable>
       </View>
 
       {st ? (
         <View style={styles.statusRow}>
           <View style={[styles.statusBadge, { backgroundColor: st.bg }]}>
-            <Text style={[styles.statusText, { color: st.fg }]}>{st.label}</Text>
+            <Text style={[styles.statusText, { color: st.fg }]}>{t(st.label, lang)}</Text>
           </View>
           {item.variancePct != null ? (
             <Text style={styles.variance}>
-              {item.variancePct > 0 ? '+' : ''}
-              {item.variancePct}% vs estimate
+              {t('staffProcVsEstimate', lang, {
+                pct: `${item.variancePct > 0 ? '+' : ''}${item.variancePct}`,
+              })}
             </Text>
           ) : null}
         </View>
@@ -353,11 +389,12 @@ function Kpi({ value, label, big }) {
   );
 }
 function Empty({ text, onRetry }) {
+  const lang = useSelector(selectLanguage);
   return (
     <View style={styles.emptyBox}>
       <Text style={styles.muted}>{text}</Text>
       <Pressable onPress={onRetry} style={styles.retry}>
-        <Text style={styles.retryText}>Try again</Text>
+        <Text style={styles.retryText}>{t('tryAgain', lang)}</Text>
       </Pressable>
     </View>
   );

@@ -15,6 +15,7 @@ import { useGetNudgesQuery, useSetNudgePrefsMutation } from '../api/api';
 import { selectLanguage, showToast } from '../features/ui/uiSlice';
 import { kv } from '../lib/kv';
 import { t } from '../lib/i18n';
+import { weekdayShort } from '../lib/dates';
 import { colors, radius } from '../theme';
 
 const K_ASKED = 'yourDays.notNow';
@@ -61,7 +62,10 @@ export function YourDays({ mode = 'settings', style = undefined }) {
           <Label style={{ flex: 1 }}>{t('ydTitle', lang)}</Label>
         </View>
         <Small muted>{t('ydSub', lang)}</Small>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        {/* One even row of seven (tracker 14 Dec, row 168): full day names wrapped 3 + 4 with
+            ragged widths. Short names in equal columns line up in every language; the full
+            name is still read out by the screen reader. */}
+        <View style={{ flexDirection: 'row', gap: 6 }}>
           {ORDER.map((d) => {
             const on = days.includes(d);
             return (
@@ -73,15 +77,26 @@ export function YourDays({ mode = 'settings', style = undefined }) {
                 accessibilityState={{ checked: on }}
                 accessibilityLabel={t(`wd${d}`, lang)}
                 style={{
-                  paddingHorizontal: 12,
-                  paddingVertical: 8,
-                  borderRadius: 999,
+                  flex: 1,
+                  minWidth: 0,
+                  minHeight: 44,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  borderRadius: 12,
                   borderWidth: 1.5,
                   borderColor: on ? colors.leaf : 'rgba(14,27,20,0.12)',
                   backgroundColor: on ? 'rgba(76,140,74,0.12)' : 'transparent',
                 }}
               >
-                <Small color={on ? colors.leafDeep : colors.ink}>{t(`wd${d}`, lang)}</Small>
+                <Small
+                  center
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.8}
+                  color={on ? colors.leafDeep : colors.ink}
+                >
+                  {weekdayShort(d, lang)}
+                </Small>
               </Pressy>
             );
           })}
@@ -103,6 +118,7 @@ export function YourDays({ mode = 'settings', style = undefined }) {
               }}
               haptics="select"
               accessibilityRole="button"
+              style={{ minHeight: 44, paddingHorizontal: 8, justifyContent: 'center' }}
             >
               <Small muted>{t('ydNotNow', lang)}</Small>
             </Pressy>

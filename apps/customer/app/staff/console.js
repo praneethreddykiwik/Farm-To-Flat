@@ -15,28 +15,32 @@ import { colors, fonts } from '../../src/theme';
 import { adminApi } from '../../src/lib/adminApi';
 import { useStaffRefresh } from '../../src/hooks/useStaffRefresh';
 import { selectEffectiveRole } from '../../src/features/role/roleSlice';
+import { selectLanguage } from '../../src/features/ui/uiSlice';
+import { t } from '../../src/lib/i18n';
 
 const inr = (paise) => `₹${(Number(paise) / 100).toLocaleString('en-IN')}`;
 
+// Titles and subtitles are KEYS into the string table, read in the staff member's language at
+// render time.
 const SECTIONS = [
   {
     key: 'orders',
-    title: 'Orders',
-    sub: 'Every order, live · search + filter by status',
+    title: 'staffOrders',
+    sub: 'staffConOrdersSub',
     icon: '🧾',
     href: '/staff/orders',
   },
   {
     key: 'procurement',
-    title: 'Procurement',
-    sub: 'What to buy · buy-list + download',
+    title: 'staffProcurement',
+    sub: 'staffConProcurementSub',
     icon: '🧺',
     href: '/staff/procurement',
   },
   {
     key: 'fulfilment',
-    title: 'Fulfilment',
-    sub: 'Packing & delivery details',
+    title: 'staffFulfilment',
+    sub: 'staffConFulfilmentSub',
     icon: '🚚',
     href: '/staff/fulfilment',
   },
@@ -44,6 +48,7 @@ const SECTIONS = [
 
 export default function StaffConsole() {
   const role = useSelector(selectEffectiveRole);
+  const lang = useSelector(selectLanguage);
   const router = useRouter();
   const [m, setM] = useState(null);
   const [approvalCount, setApprovalCount] = useState(0);
@@ -99,9 +104,9 @@ export default function StaffConsole() {
   return (
     <View style={styles.root}>
       <StaffHeader
-        title="Operations console"
-        subtitle="Everything from the web panel, in your pocket"
-        roleLabel={role.label || 'Admin'}
+        title={t('operationsConsole', lang)}
+        subtitle={t('staffConSub', lang)}
+        roleLabel={role.label || t('staffRoleAdmin', lang)}
       />
       <ScrollView
         refreshControl={
@@ -112,19 +117,19 @@ export default function StaffConsole() {
       >
         {m ? (
           <View style={styles.kpis}>
-            <Kpi value={String(m.today.orders)} label="Orders today" />
-            <Kpi big value={inr(m.today.revenuePaise)} label="Revenue today" />
-            <Kpi value={`${m.catalog.active}`} label="Products live" />
+            <Kpi value={String(m.today.orders)} label={t('staffConKpiOrders', lang)} />
+            <Kpi big value={inr(m.today.revenuePaise)} label={t('staffConKpiRevenue', lang)} />
+            <Kpi value={`${m.catalog.active}`} label={t('staffConKpiProducts', lang)} />
           </View>
         ) : null}
 
-        <Text style={styles.sectionLabel}>Your tools</Text>
+        <Text style={styles.sectionLabel}>{t('staffConTools', lang)}</Text>
         {cards.map((s) => (
           <Pressable key={s.key} style={styles.card} onPress={() => router.push(s.href)}>
             <Text style={styles.cardIcon}>{s.icon}</Text>
             <View style={{ flex: 1 }}>
-              <Text style={styles.cardTitle}>{s.title}</Text>
-              <Text style={styles.cardSub}>{s.sub}</Text>
+              <Text style={styles.cardTitle}>{t(s.title, lang)}</Text>
+              <Text style={styles.cardSub}>{t(s.sub, lang)}</Text>
             </View>
             <Text style={styles.chev}>›</Text>
           </Pressable>
@@ -161,11 +166,13 @@ export default function StaffConsole() {
           >
             <Text style={styles.cardIcon}>⚖️</Text>
             <View style={{ flex: 1 }}>
-              <Text style={styles.cardTitle}>Cost approvals</Text>
+              <Text style={styles.cardTitle}>{t('staffCostApprovals', lang)}</Text>
               <Text style={styles.cardSub}>
                 {approvalCount > 0
-                  ? `${approvalCount} buy${approvalCount > 1 ? 's' : ''} broke the buffer — decide`
-                  : 'Set the buffer · accept/reject over-budget buys'}
+                  ? t(approvalCount > 1 ? 'staffConApprovalsMany' : 'staffConApprovalsOne', lang, {
+                      n: approvalCount,
+                    })
+                  : t('staffConApprovalsSub', lang)}
               </Text>
             </View>
             {approvalCount > 0 ? (
@@ -185,11 +192,13 @@ export default function StaffConsole() {
           >
             <Text style={styles.cardIcon}>📮</Text>
             <View style={{ flex: 1 }}>
-              <Text style={styles.cardTitle}>Complaints</Text>
+              <Text style={styles.cardTitle}>{t('staffComplaints', lang)}</Text>
               <Text style={styles.cardSub}>
                 {openIssues > 0
-                  ? `${openIssues} report${openIssues > 1 ? 's' : ''} waiting — photos + decide`
-                  : 'What customers sent back · photos + decide'}
+                  ? t(openIssues > 1 ? 'staffConComplaintsMany' : 'staffConComplaintsOne', lang, {
+                      n: openIssues,
+                    })
+                  : t('staffConComplaintsSub', lang)}
               </Text>
             </View>
             {openIssues > 0 ? (
@@ -204,15 +213,15 @@ export default function StaffConsole() {
 
         {canShop ? (
           <>
-            <Text style={styles.sectionLabel}>Shortcuts</Text>
+            <Text style={styles.sectionLabel}>{t('staffConShortcuts', lang)}</Text>
             <Pressable
               style={[styles.card, styles.cardAccent]}
               onPress={() => router.replace('/(tabs)')}
             >
               <Text style={styles.cardIcon}>🛒</Text>
               <View style={{ flex: 1 }}>
-                <Text style={styles.cardTitle}>Open the shopping app</Text>
-                <Text style={styles.cardSub}>Home, basket, orders, wallet + the AI planner</Text>
+                <Text style={styles.cardTitle}>{t('staffConShop', lang)}</Text>
+                <Text style={styles.cardSub}>{t('staffConShopSub', lang)}</Text>
               </View>
               <Text style={styles.chev}>›</Text>
             </Pressable>
@@ -222,10 +231,8 @@ export default function StaffConsole() {
             >
               <Text style={styles.cardIcon}>🖥️</Text>
               <View style={{ flex: 1 }}>
-                <Text style={styles.cardTitle}>Full admin panel</Text>
-                <Text style={styles.cardSub}>
-                  Products, pricing, coupons, communities, statistics, access — opens the web panel
-                </Text>
+                <Text style={styles.cardTitle}>{t('staffConPanel', lang)}</Text>
+                <Text style={styles.cardSub}>{t('staffConPanelSub', lang)}</Text>
               </View>
               <Text style={styles.chev}>›</Text>
             </Pressable>
@@ -234,8 +241,10 @@ export default function StaffConsole() {
 
         <View style={styles.noteBox}>
           <Text style={styles.note}>
-            Signed in as a {role.label?.toLowerCase()} number. You only see the tools for your role
-            {role.aiAccess ? ' · AI planner enabled' : ''}.
+            {t('staffConNote', lang, {
+              role: role.label?.toLowerCase() ?? '',
+              ai: role.aiAccess ? t('staffConNoteAi', lang) : '',
+            })}
           </Text>
         </View>
         <View style={{ height: 40 }} />

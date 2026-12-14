@@ -13,8 +13,9 @@ import { StaffHeader } from '../../src/components/StaffHeader';
 import { colors, fonts } from '../../src/theme';
 import { adminApi } from '../../src/lib/adminApi';
 import { useStaffRefresh } from '../../src/hooks/useStaffRefresh';
-import { showToast } from '../../src/features/ui/uiSlice';
+import { selectLanguage, showToast } from '../../src/features/ui/uiSlice';
 import { selectEffectiveRole } from '../../src/features/role/roleSlice';
+import { t } from '../../src/lib/i18n';
 
 const inr = (paise) => `₹${(Number(paise) / 100).toLocaleString('en-IN')}`;
 
@@ -24,6 +25,7 @@ const PRESETS = [1, 2, 5, 10];
 
 export default function StaffApprovals() {
   const role = useSelector(selectEffectiveRole);
+  const lang = useSelector(selectLanguage);
   const dispatch = useDispatch();
   const [approvals, setApprovals] = useState(null);
   const [settings, setSettings] = useState(null);
@@ -43,9 +45,9 @@ export default function StaffApprovals() {
       setSettings(s.settings || null);
       setError(null);
     } catch (e) {
-      setError(e.message || 'Could not load approvals');
+      setError(e.message || t('staffApprLoadFailed', lang));
     }
-  }, []);
+  }, [lang]);
   const { refreshing, onRefresh } = useStaffRefresh(load);
 
   async function decide(item, decision) {
@@ -56,10 +58,14 @@ export default function StaffApprovals() {
         decision,
         item.dateKey && item.dateKey !== 'all' ? item.dateKey : undefined,
       );
-      dispatch(showToast({ title: decision === 'APPROVE' ? 'Cost accepted' : 'Cost rejected' }));
+      dispatch(
+        showToast({
+          title: t(decision === 'APPROVE' ? 'staffCostAccepted' : 'staffCostRejected', lang),
+        }),
+      );
       await load();
     } catch {
-      dispatch(showToast({ title: 'Could not update — try again', tone: 'error' }));
+      dispatch(showToast({ title: t('staffUpdateFailed', lang), tone: 'error' }));
     } finally {
       setBusy(null);
     }
@@ -70,9 +76,9 @@ export default function StaffApprovals() {
     try {
       const res = await adminApi.updateProcurementSettings({ costBufferPct: pct });
       setSettings(res.settings);
-      dispatch(showToast({ title: `Buffer set to ±${pct}%` }));
+      dispatch(showToast({ title: t('staffApprBufferSet', lang, { pct }) }));
     } catch {
-      dispatch(showToast({ title: 'Could not save buffer', tone: 'error' }));
+      dispatch(showToast({ title: t('staffApprBufferSaveFailed', lang), tone: 'error' }));
     } finally {
       setSavingBuffer(false);
     }
@@ -85,7 +91,7 @@ export default function StaffApprovals() {
       const res = await adminApi.updateProcurementSettings({ autoApprove: !settings.autoApprove });
       setSettings(res.settings);
     } catch {
-      dispatch(showToast({ title: 'Could not save', tone: 'error' }));
+      dispatch(showToast({ title: t('couldNotSave', lang), tone: 'error' }));
     } finally {
       setSavingBuffer(false);
     }
@@ -96,9 +102,9 @@ export default function StaffApprovals() {
   return (
     <View style={styles.root}>
       <StaffHeader
-        title="Cost approvals"
-        subtitle="Buys that broke the buffer — accept or reject"
-        roleLabel={role.label || 'Admin'}
+        title={t('staffCostApprovals', lang)}
+        subtitle={t('staffApprSub', lang)}
+        roleLabel={role.label || t('staffRoleAdmin', lang)}
       />
       <ScrollView
         contentContainerStyle={styles.scroll}
@@ -110,11 +116,11 @@ export default function StaffApprovals() {
         {/* Buffer tolerance control */}
         {settings ? (
           <View style={styles.settingsCard}>
-            <Text style={styles.settingsTitle}>Cost buffer</Text>
+            <Text style={styles.settingsTitle}>{t('staffApprBufferTitle', lang)}</Text>
             <Text style={styles.settingsSub}>
-              A buy within ±{settings.costBufferPct}% of the estimate
-              {settings.autoApprove ? ' clears automatically' : ' still asks you'}. Beyond that, it
-              lands here for a decision.
+              {t(settings.autoApprove ? 'staffApprBufferSubAuto' : 'staffApprBufferSubAsk', lang, {
+                pct: settings.costBufferPct ?? '',
+              })}
             </Text>
             <View style={styles.presets}>
               {PRESETS.map((p) => {
@@ -140,22 +146,21 @@ export default function StaffApprovals() {
               <View style={[styles.check, settings.autoApprove && styles.checkOn]}>
                 {settings.autoApprove ? <Text style={styles.checkMark}>✓</Text> : null}
               </View>
-              <Text style={styles.autoText}>
-                Auto-approve buys inside the buffer (no notification)
-              </Text>
+              <Text style={styles.autoText}>{t('staffApprAuto', lang)}</Text>
             </Pressable>
           </View>
         ) : null}
 
         <Text style={styles.sectionLabel}>
-          Waiting on you{approvals?.length ? ` · ${approvals.length}` : ''}
+          {t('staffApprWaiting', lang)}
+          {approvals?.length ? ` · ${approvals.length}` : ''}
         </Text>
 
         {error ? (
           <View style={styles.emptyBox}>
             <Text style={styles.muted}>{error}</Text>
             <Pressable onPress={load} style={styles.retry}>
-              <Text style={styles.retryText}>Try again</Text>
+              <Text style={styles.retryText}>{t('tryAgain', lang)}</Text>
             </Pressable>
           </View>
         ) : loading ? (
@@ -165,7 +170,7 @@ export default function StaffApprovals() {
         ) : approvals.length === 0 ? (
           <View style={styles.emptyBox}>
             <Text style={styles.emptyIcon}>✓</Text>
-            <Text style={styles.muted}>Nothing to approve. Every buy is within the buffer.</Text>
+            <Text style={styles.muted}>{t('staffApprEmpty', lang)}</Text>
           </View>
         ) : (
           approvals.map((item) => {
@@ -180,19 +185,19 @@ export default function StaffApprovals() {
                   </Text>
                   <View style={[styles.varBadge, over ? styles.varOver : styles.varUnder]}>
                     <Text style={[styles.varText, over ? styles.varTextOver : styles.varTextUnder]}>
-                      {over ? '▲' : '▼'} {pct} {over ? 'over' : 'under'}
+                      {t(over ? 'staffApprOver' : 'staffApprUnder', lang, { pct })}
                     </Text>
                   </View>
                 </View>
 
                 <View style={styles.jump}>
                   <View style={styles.jumpCol}>
-                    <Text style={styles.jumpLabel}>Estimated</Text>
+                    <Text style={styles.jumpLabel}>{t('staffApprEstimated', lang)}</Text>
                     <Text style={styles.jumpFrom}>{inr(item.estCostPaise)}</Text>
                   </View>
                   <Text style={styles.jumpArrow}>→</Text>
                   <View style={styles.jumpCol}>
-                    <Text style={styles.jumpLabel}>Paid</Text>
+                    <Text style={styles.jumpLabel}>{t('staffApprPaid', lang)}</Text>
                     <Text style={[styles.jumpTo, over ? styles.jumpToOver : styles.jumpToUnder]}>
                       {inr(item.actualCostPaise)}
                     </Text>
@@ -200,9 +205,11 @@ export default function StaffApprovals() {
                 </View>
 
                 <Text style={styles.explain}>
-                  Buffer exceeded {pct} {over ? 'over' : 'under'} the ±{item.bufferPctAtSubmit}%
-                  tolerance
-                  {item.dateKey && item.dateKey !== 'all' ? ` · ${item.dateKey}` : ''}.
+                  {t(over ? 'staffApprExplainOver' : 'staffApprExplainUnder', lang, {
+                    pct,
+                    buffer: item.bufferPctAtSubmit ?? '',
+                    date: item.dateKey && item.dateKey !== 'all' ? ` · ${item.dateKey}` : '',
+                  })}
                 </Text>
 
                 <View style={styles.actions}>
@@ -211,7 +218,7 @@ export default function StaffApprovals() {
                     disabled={busy === item.productId}
                     onPress={() => decide(item, 'REJECT')}
                   >
-                    <Text style={styles.rejectText}>Reject</Text>
+                    <Text style={styles.rejectText}>{t('staffReject', lang)}</Text>
                   </Pressable>
                   <Pressable
                     style={[styles.accept, busy === item.productId && styles.dim]}
@@ -219,7 +226,7 @@ export default function StaffApprovals() {
                     onPress={() => decide(item, 'APPROVE')}
                   >
                     <Text style={styles.acceptText}>
-                      {busy === item.productId ? '…' : 'Accept'}
+                      {busy === item.productId ? '…' : t('staffAccept', lang)}
                     </Text>
                   </Pressable>
                 </View>

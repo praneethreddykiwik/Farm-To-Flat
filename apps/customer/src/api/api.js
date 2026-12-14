@@ -332,6 +332,12 @@ export const api = createApi({
       // checkout — the customer saw an empty bag and had to pick everything out again.
       invalidatesTags: ['Wallet', 'Orders', 'Me', 'Cart'],
     }),
+    // The sheet closed with an error the app cannot read: the server checks the gateway and
+    // releases the payment (wallet, coupon and basket back) only if nothing was paid or is pending.
+    releasePayment: b.mutation({
+      query: (paymentId) => ({ url: '/payments/release', method: 'POST', body: { paymentId } }),
+      invalidatesTags: ['Wallet', 'Orders', 'Me', 'Cart'],
+    }),
     registerDevice: b.mutation({ query: (body) => ({ url: '/devices', method: 'POST', body }) }),
 
     // ---- notifications (the in-app notification centre) ----
@@ -599,6 +605,7 @@ export const {
   useGetWalletQuery,
   useCreateTopupMutation,
   useVerifyPaymentMutation,
+  useReleasePaymentMutation,
   useRegisterDeviceMutation,
   useGetNotificationsQuery,
   useGetUnreadCountQuery,

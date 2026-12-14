@@ -11,7 +11,10 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { useFocusEffect } from 'expo-router';
+import { useSelector } from 'react-redux';
 import { colors } from '../theme';
+import { selectLanguage } from '../features/ui/uiSlice';
+import { t } from '../lib/i18n';
 
 /**
  * A screen shown as a sheet: it rises over the page you came from, which stays in view above it,
@@ -49,6 +52,8 @@ export function PopupSheet({
   radius = 32,
   ref,
 }) {
+  // Only ever drawn by a screen (the basket), so the store's Provider is always above it.
+  const lang = useSelector(selectLanguage);
   const { height } = useWindowDimensions();
   const top = Math.round(height * (1 - cover));
   const travel = height - top;
@@ -108,7 +113,7 @@ export function PopupSheet({
           style={styles.fill}
           onPress={leave}
           accessibilityRole="button"
-          accessibilityLabel="Close"
+          accessibilityLabel={t('close', lang)}
         />
       </Animated.View>
       <Animated.View

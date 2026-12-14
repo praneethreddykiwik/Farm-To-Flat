@@ -1,5 +1,6 @@
 import { createSlice } from '@reduxjs/toolkit';
 import { KV_KEYS, kv } from '../../lib/kv';
+import { setDeviceLang } from '../../lib/lang';
 
 /**
  * The saved reading language, read lazily rather than at module scope.
@@ -50,6 +51,7 @@ const uiSlice = createSlice({
     setLanguage(state, action) {
       const next = ['en', 'hi', 'te'].includes(action.payload) ? action.payload : 'en';
       state.language = next;
+      setDeviceLang(next); // reminders and notification buttons follow the same choice
       try {
         kv.setString(KV_KEYS.language, next);
       } catch {
@@ -59,6 +61,7 @@ const uiSlice = createSlice({
     /** Restore the saved choice at startup. Never overwrites a choice made since. */
     hydrateLanguage(state, action) {
       if (state.language == null && action.payload) state.language = action.payload;
+      setDeviceLang(state.language);
     },
   },
   // dietPref is a per-account preference, not a device setting — reset it on sign-out so the
@@ -84,6 +87,7 @@ const uiSlice = createSlice({
       // it again. Back to null rather than 'en' so they are ASKED instead of silently switched.
       if (action?.payload?.reason !== 'user') return;
       state.language = initialState.language;
+      setDeviceLang(null);
       try {
         kv.remove(KV_KEYS.language);
       } catch {

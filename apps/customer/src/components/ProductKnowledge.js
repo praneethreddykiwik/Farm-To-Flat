@@ -23,6 +23,7 @@ import { track } from '../lib/tracking';
  * @param {{ productId: string, initialTab?: 'know'|'story'|'recipe', compact?: boolean }} props
  */
 export function ProductKnowledge({ productId, initialTab, compact = false }) {
+  const lang = useSelector(selectLanguage);
   // Asked again when a page opens if what we hold is more than a minute old. The words are edited
   // in the admin console, and an operator who has just fixed a recipe should see it when they
   // look — the cached copy still shows instantly while the fresh one arrives.
@@ -33,18 +34,19 @@ export function ProductKnowledge({ productId, initialTab, compact = false }) {
   const k = data?.knowledge;
 
   const tabs = useMemo(() => {
+    // `label` is a key, put into the reader's language where the tab is drawn.
     /** @type {{ key: string, label: string }[]} */
     const out = [];
     if (!k) return out;
-    if (k.goodToKnow?.length || k.nutrition) out.push({ key: 'know', label: 'Good to know' });
+    if (k.goodToKnow?.length || k.nutrition) out.push({ key: 'know', label: 'shopTabGoodToKnow' });
     // Any of the four, not only the story: this text is edited in the admin console now, and an
     // operator may write how to keep something without writing where it comes from.
-    if (k.story || k.best || k.keep || k.careful) out.push({ key: 'story', label: 'Its story' });
-    if (k.recipe) out.push({ key: 'recipe', label: 'Recipe' });
+    if (k.story || k.best || k.keep || k.careful) out.push({ key: 'story', label: 'shopTabStory' });
+    if (k.recipe) out.push({ key: 'recipe', label: 'shopTabRecipe' });
     return out;
   }, [k]);
   const [picked, setPicked] = useState(/** @type {string|null} */ (initialTab || null));
-  const tab = tabs.find((t) => t.key === picked) ? picked : tabs[0]?.key;
+  const tab = tabs.find((x) => x.key === picked) ? picked : tabs[0]?.key;
   // product_story_viewed (tracking brief, LATER): how long the story tab stayed open.
   useEffect(() => {
     if (tab !== 'story' || !productId) return undefined;
@@ -89,7 +91,7 @@ export function ProductKnowledge({ productId, initialTab, compact = false }) {
                   numberOfLines={1}
                   style={{ fontFamily: on ? fonts.bodySemi : fonts.bodyMedium }}
                 >
-                  {label}
+                  {t(label, lang)}
                 </Text>
               </Pressy>
             );
@@ -98,9 +100,9 @@ export function ProductKnowledge({ productId, initialTab, compact = false }) {
       ) : null}
 
       <Animated.View key={tab} entering={FadeIn.duration(220)} style={{ marginTop: 16 }}>
-        {tab === 'know' ? <GoodToKnow k={k} /> : null}
-        {tab === 'story' ? <Story k={k} /> : null}
-        {tab === 'recipe' ? <Recipe recipe={k.recipe} /> : null}
+        {tab === 'know' ? <GoodToKnow k={k} lang={lang} /> : null}
+        {tab === 'story' ? <Story k={k} lang={lang} /> : null}
+        {tab === 'recipe' ? <Recipe recipe={k.recipe} lang={lang} /> : null}
       </Animated.View>
     </View>
   );
@@ -205,7 +207,7 @@ function GoesWith({ product, from, lang }) {
   );
 }
 
-function GoodToKnow({ k }) {
+function GoodToKnow({ k, lang }) {
   return (
     <View>
       {k.goodToKnow.map((c) => (
@@ -215,7 +217,7 @@ function GoodToKnow({ k }) {
             <Text variant="bodyMedium">{c.text}</Text>
             <Small muted style={{ marginTop: 1 }}>
               {c.amount}
-              {c.pctDaily ? ` · ${c.pctDaily}% of an adult’s daily requirement` : ''}
+              {c.pctDaily ? ` · ${t('shopPctDaily', lang, { pct: c.pctDaily })}` : ''}
             </Small>
             {c.role ? (
               <Small color={colors.ink2} style={{ marginTop: 4 }}>
@@ -228,7 +230,7 @@ function GoodToKnow({ k }) {
 
       {k.nutrition ? (
         <View style={[styles.table, k.goodToKnow.length ? { marginTop: 14 } : null]}>
-          <Label>Per {k.nutrition.per}</Label>
+          <Label>{t('shopPerAmount', lang, { per: k.nutrition.per })}</Label>
           <View style={styles.cells}>
             {k.nutrition.rows.map((r) => (
               <View key={r.label} style={styles.cell}>
@@ -247,14 +249,14 @@ function GoodToKnow({ k }) {
       {k.footnote ? (
         <Small muted style={styles.footnote}>
           {k.footnote}
-          {k.nutrition?.source ? ` Source: ${k.nutrition.source}.` : ''}
+          {k.nutrition?.source ? ` ${t('shopSource', lang, { source: k.nutrition.source })}` : ''}
         </Small>
       ) : null}
     </View>
   );
 }
 
-function Story({ k }) {
+function Story({ k, lang }) {
   return (
     <View>
       {k.story ? (
@@ -264,7 +266,7 @@ function Story({ k }) {
       ) : null}
       {k.best ? (
         <View style={styles.fact}>
-          <Label>At its best</Label>
+          <Label>{t('shopAtItsBest', lang)}</Label>
           <Text variant="smallMedium" style={{ marginTop: 3 }}>
             {k.best}
           </Text>
@@ -272,7 +274,7 @@ function Story({ k }) {
       ) : null}
       {k.keep ? (
         <View style={styles.fact}>
-          <Label>How to keep it</Label>
+          <Label>{t('shopHowToKeep', lang)}</Label>
           <Small color={colors.ink2} style={{ marginTop: 3 }}>
             {k.keep}
           </Small>
@@ -290,7 +292,7 @@ function Story({ k }) {
   );
 }
 
-function Recipe({ recipe }) {
+function Recipe({ recipe, lang }) {
   return (
     <View>
       <Text style={styles.recipeName}>{recipe.name}</Text>
@@ -301,13 +303,13 @@ function Recipe({ recipe }) {
           {recipe.mins ? (
             <View style={styles.metaItem}>
               <Clock size={14} color={colors.ink3} />
-              <Small muted>{recipe.mins} min</Small>
+              <Small muted>{t('shopMins', lang, { mins: recipe.mins })}</Small>
             </View>
           ) : null}
           {recipe.serves ? (
             <View style={styles.metaItem}>
               <Users size={14} color={colors.ink3} />
-              <Small muted>Serves {recipe.serves}</Small>
+              <Small muted>{t('shopServes', lang, { n: recipe.serves })}</Small>
             </View>
           ) : null}
         </View>
@@ -315,7 +317,7 @@ function Recipe({ recipe }) {
 
       {recipe.needs?.length ? (
         <>
-          <Label style={{ marginTop: 16 }}>You’ll need</Label>
+          <Label style={{ marginTop: 16 }}>{t('shopYoullNeed', lang)}</Label>
           <View style={{ marginTop: 6, gap: 4 }}>
             {/* Keyed by position: two lines may say the same thing ("salt", then "salt" again). */}
             {recipe.needs.map((n, i) => (
@@ -330,7 +332,7 @@ function Recipe({ recipe }) {
         </>
       ) : null}
 
-      <Label style={{ marginTop: 16 }}>How</Label>
+      <Label style={{ marginTop: 16 }}>{t('shopHow', lang)}</Label>
       <View style={{ marginTop: 8, gap: 10 }}>
         {(recipe.steps || []).map((s, i) => (
           <View key={`${i}-${s}`} style={styles.step}>

@@ -77,7 +77,7 @@ export default function SupportRequests() {
       router.push({ pathname: '/support/[id]', params: { id: r.ticket.id } });
     } catch (e) {
       haptic.error();
-      setError(e?.message || 'Could not send. Please try again.');
+      setError(e?.message || t('acctSendFailed', lang));
     }
   };
 
@@ -95,7 +95,7 @@ export default function SupportRequests() {
         <Pressy
           onPress={() => goBack(router, '/(tabs)/account')}
           haptics="select"
-          accessibilityLabel="Back"
+          accessibilityLabel={t('back', lang)}
         >
           <Glass radius={radius.pill} innerStyle={styles.back}>
             <ArrowLeft size={20} color={colors.ink} />
