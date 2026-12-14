@@ -12,6 +12,7 @@
 import { addDaysISO, formatDateShort, parseISODate, windowLabel } from './dates';
 import { formatPaise } from './money';
 import { openWindowOn, orderForMeals, quoteLines } from './planOrder';
+import { t } from './i18n';
 
 /** The card comes up this long before ordering closes, and never later than 6 pm the day before. */
 export const LEAD_MS = 2 * 60 * 60 * 1000;
@@ -51,9 +52,9 @@ export function tomorrowsPlan({ scheduled, productsById, today }) {
  * The card's contents, or null when tomorrow's order cannot honestly be offered: no open window on
  * that day, no price from the server, an item that is gone, or a coupon checkout would refuse.
  *
- * @param {{ plan: any, windows: any[]|undefined, quote: any, now: number }} p
+ * @param {{ plan: any, windows: any[]|undefined, quote: any, now: number, lang?: string }} p
  */
-export function buildCard({ plan, windows, quote, now }) {
+export function buildCard({ plan, windows, quote, now, lang = 'en' }) {
   if (!plan || !quote) return null;
   const slot = openWindowOn(windows, plan.date);
   const cutoff = slot ? Date.parse(slot.cutoffAt) : NaN;
@@ -70,14 +71,19 @@ export function buildCard({ plan, windows, quote, now }) {
   const [rupees, frac] = formatPaise(total, { symbol: false, compact: false }).split('.');
   return {
     date: plan.date,
-    title: 'Tomorrow’s order',
-    when: `${formatDateShort(plan.date)} · ${windowLabel(slot.window, slot)}`,
-    items: `${quote.itemCount} ${quote.itemCount === 1 ? 'item' : 'items'}`,
+    title: t('libIslandTitle', lang),
+    when: `${formatDateShort(plan.date)} · ${windowLabel(slot.window, slot, lang)}`,
+    items: t(quote.itemCount === 1 ? 'libIslandItemOne' : 'libIslandItemMany', lang, {
+      n: quote.itemCount,
+    }),
     rupees,
     paise: `.${frac || '00'}`,
-    payLabel: due > 0 ? `Pay ${formatPaise(due)}` : 'Pay from wallet',
+    payLabel:
+      due > 0
+        ? t('libIslandPay', lang, { amount: formatPaise(due) })
+        : t('libIslandPayWallet', lang),
     cashAllowed: !!quote.codAllowed,
-    shortBy: short ? `Add ${formatPaise(gap)} more` : null,
+    shortBy: short ? t('libIslandShort', lang, { amount: formatPaise(gap) }) : null,
     closesAtMs,
     totalPaise: String(total),
   };
@@ -133,30 +139,30 @@ export function cardForLink(saved, { date, token }) {
 
 /**
  * The link was genuine. May it act on its own, or must the customer look first?
- * @param {{ action: string, card: any, quote: any, slotOnDay: boolean, ordered: boolean }} p
+ * @param {{ action: string, card: any, quote: any, slotOnDay: boolean, ordered: boolean, lang?: string }} p
  * @returns {{ go: boolean, title?: string, message?: string }}
  */
-export function mayAct({ action, card, quote, slotOnDay, ordered }) {
-  if (ordered) return { go: false, title: 'Already ordered for this day' };
+export function mayAct({ action, card, quote, slotOnDay, ordered, lang = 'en' }) {
+  if (ordered) return { go: false, title: t('libIslandOrdered', lang) };
   if (!slotOnDay)
     return {
       go: false,
-      title: 'Ordering for that day has closed',
-      message: 'Nothing was ordered and nothing was charged.',
+      title: t('libIslandClosed', lang),
+      message: t('libIslandNothing', lang),
     };
-  if (!quote) return { go: false, title: 'Check the order, then press the button below' };
+  if (!quote) return { go: false, title: t('libIslandCheck', lang) };
   if (String(quote.totalPaise) !== String(card.totalPaise))
     return {
       go: false,
-      title: 'The total has changed',
-      message: `It is now ${formatPaise(quote.totalPaise)}. Check it, then press the button below.`,
+      title: t('libIslandChanged', lang),
+      message: t('libIslandNow', lang, { amount: formatPaise(quote.totalPaise) }),
     };
-  if (!quote.meetsMinimum) return { go: false, title: 'This order is under the minimum' };
+  if (!quote.meetsMinimum) return { go: false, title: t('libIslandMinimum', lang) };
   if (action === 'cod' && !quote.codAllowed)
     return {
       go: false,
-      title: 'Cash on delivery is not available',
-      message: 'You can still pay online below.',
+      title: t('libIslandNoCash', lang),
+      message: t('libIslandOnline', lang),
     };
   return { go: true };
 }

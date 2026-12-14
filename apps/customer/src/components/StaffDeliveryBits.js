@@ -11,6 +11,9 @@
  */
 import React, { useEffect, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useSelector } from 'react-redux';
+import { selectLanguage } from '../features/ui/uiSlice';
+import { t } from '../lib/i18n';
 import { colors, fonts } from '../theme';
 import { adminApi } from '../lib/adminApi';
 import { sheetProblem } from '../lib/refundReason';
@@ -73,9 +76,9 @@ export function BagStepper({ label, value, onChange, max = 20, disabled = false 
 }
 
 const OUTCOMES = [
-  { key: 'REFUND', label: 'Refund' },
-  { key: 'REPLACEMENT', label: 'Replacement' },
-  { key: 'NONE', label: 'Neither' },
+  { key: 'REFUND', label: 'staffFixRefund' },
+  { key: 'REPLACEMENT', label: 'staffFixReplacement' },
+  { key: 'NONE', label: 'staffFixNeither' },
 ];
 
 /**
@@ -84,6 +87,7 @@ const OUTCOMES = [
  *   onSubmit: (body: object) => void }} props
  */
 export function RefundReasonSheet({ visible, reasons, busy = false, onClose, onSubmit }) {
+  const lang = useSelector(selectLanguage);
   const [outcome, setOutcome] = useState('REFUND');
   const [reason, setReason] = useState('');
   const [note, setNote] = useState('');
@@ -110,11 +114,15 @@ export function RefundReasonSheet({ visible, reasons, busy = false, onClose, onS
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={styles.wrap}>
-        <Pressable style={styles.scrim} onPress={onClose} accessibilityLabel="Close" />
+        <Pressable
+          style={styles.scrim}
+          onPress={onClose}
+          accessibilityLabel={t('staffClose', lang)}
+        />
         <View style={styles.sheet}>
           <View style={styles.sheetHead}>
-            <Text style={styles.sheetTitle}>How was it put right?</Text>
-            <Pressable onPress={onClose} hitSlop={12} accessibilityLabel="Close">
+            <Text style={styles.sheetTitle}>{t('staffFixTitle', lang)}</Text>
+            <Pressable onPress={onClose} hitSlop={12} accessibilityLabel={t('staffClose', lang)}>
               <Text style={styles.close}>✕</Text>
             </Pressable>
           </View>
@@ -127,14 +135,14 @@ export function RefundReasonSheet({ visible, reasons, busy = false, onClose, onS
                   style={[styles.chip, outcome === o.key && styles.chipOn]}
                 >
                   <Text style={[styles.chipText, outcome === o.key && styles.chipTextOn]}>
-                    {o.label}
+                    {t(o.label, lang)}
                   </Text>
                 </Pressable>
               ))}
             </View>
             {outcome !== 'NONE' ? (
               <>
-                <Text style={styles.label}>Reason</Text>
+                <Text style={styles.label}>{t('staffFixReason', lang)}</Text>
                 <View style={styles.chips}>
                   {(reasons || []).map((r) => (
                     <Pressable
@@ -148,25 +156,25 @@ export function RefundReasonSheet({ visible, reasons, busy = false, onClose, onS
                     </Pressable>
                   ))}
                 </View>
-                <Text style={styles.label}>Note</Text>
+                <Text style={styles.label}>{t('staffFixNote', lang)}</Text>
                 <TextInput
                   style={styles.input}
                   value={note}
                   onChangeText={setNote}
                   maxLength={200}
-                  placeholder="e.g. two tomatoes squashed"
+                  placeholder={t('staffFixNotePh', lang)}
                   placeholderTextColor="rgba(14,27,20,0.35)"
                 />
                 {outcome === 'REPLACEMENT' ? (
                   <>
-                    <Text style={styles.label}>Items replaced (one per line)</Text>
+                    <Text style={styles.label}>{t('staffFixItems', lang)}</Text>
                     <TextInput
                       style={[styles.input, { minHeight: 70 }]}
                       value={items}
                       onChangeText={setItems}
                       multiline
                       maxLength={1200}
-                      placeholder={'Coriander, 1 bunch'}
+                      placeholder={t('staffFixItemsPh', lang)}
                       placeholderTextColor="rgba(14,27,20,0.35)"
                     />
                   </>
@@ -179,10 +187,10 @@ export function RefundReasonSheet({ visible, reasons, busy = false, onClose, onS
               disabled={!!problem || busy}
               style={[styles.save, (!!problem || busy) && styles.off]}
             >
-              <Text style={styles.saveText}>{busy ? '…' : 'Next'}</Text>
+              <Text style={styles.saveText}>{busy ? '…' : t('staffFixNext', lang)}</Text>
             </Pressable>
             <Pressable onPress={onClose} style={{ paddingVertical: 12, alignItems: 'center' }}>
-              <Text style={styles.notNow}>Not now</Text>
+              <Text style={styles.notNow}>{t('staffFixNotNow', lang)}</Text>
             </Pressable>
           </ScrollView>
         </View>

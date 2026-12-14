@@ -1,9 +1,12 @@
 import React, { forwardRef, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, TextInput, View } from 'react-native';
+import { useSelector } from 'react-redux';
 import { Camera, Check, Images, Minus, Plus, Search, Utensils, X } from 'lucide-react-native';
 import { Button, Pressy, Sheet, Small, Text } from '../ui';
 import { useMealFoodsQuery } from '../api/api';
 import { colors, fonts, radius } from '../theme';
+import { selectLanguage } from '../features/ui/uiSlice';
+import { t } from '../lib/i18n';
 
 /**
  * "Log your food" — the one sheet behind every "+" on the tracker.
@@ -30,6 +33,7 @@ export const MealLogSheet = /** @type {any} */ (
     /** @type {any} */ { labelFor, plannedFor, busy, onPhoto, onPlanned, onPicks, onSkip },
     ref,
   ) {
+    const lang = useSelector(selectLanguage);
     const sheet = useRef(null);
     const [slot, setSlot] = useState(/** @type {string|null} */ (null));
     const [mode, setMode] = useState(/** @type {'menu'|'search'} */ ('menu'));
@@ -64,8 +68,12 @@ export const MealLogSheet = /** @type {any} */ (
     return (
       <Sheet
         ref={sheet}
-        title={slot ? `Log ${labelFor(slot).toLowerCase()}` : 'Log your food'}
-        subtitle={mode === 'menu' ? 'A photo is the quickest. We do the counting.' : undefined}
+        title={
+          slot
+            ? t('mealLogSlot', lang, { slot: labelFor(slot).toLowerCase() })
+            : t('mealLogYourFood', lang)
+        }
+        subtitle={mode === 'menu' ? t('mealLogSub', lang) : undefined}
         snapPoints={[mode === 'search' ? '86%' : '62%']}
         scroll
         keyboard
@@ -75,45 +83,52 @@ export const MealLogSheet = /** @type {any} */ (
             <Option
               icon={<Camera size={22} color={colors.inkOnDark} />}
               tone="dark"
-              title="Snap your plate"
-              sub="One photo, taken from above. Every dish on the plate is counted."
+              title={t('mealOptSnap', lang)}
+              sub={t('mealOptSnapSub', lang)}
               disabled={busy}
               onPress={() => slot && onPhoto(slot, 'camera')}
             />
             <Option
               icon={<Images size={20} color={colors.leafDeep} />}
-              title="Choose a photo"
-              sub="Already took one? Pick it from your gallery."
+              title={t('mealOptChoose', lang)}
+              sub={t('mealOptChooseSub', lang)}
               disabled={busy}
               onPress={() => slot && onPhoto(slot, 'library')}
             />
             {planned ? (
               <Option
                 icon={<Check size={20} color={colors.leafDeep} />}
-                title="I had my planned meal"
-                sub={`${planned.name}${planned.kcal ? ` · about ${Math.round(planned.kcal)} kcal` : ''}`}
+                title={t('mealOptPlanned', lang)}
+                sub={
+                  planned.kcal
+                    ? t('mealOptPlannedKcal', lang, {
+                        name: planned.name,
+                        kcal: Math.round(planned.kcal),
+                      })
+                    : planned.name
+                }
                 disabled={busy}
                 onPress={() => slot && onPlanned(slot)}
               />
             ) : null}
             <Option
               icon={<Search size={20} color={colors.leafDeep} />}
-              title="Search food"
-              sub="Roti, annam, pappu, perugu… counted in rotis and katoris."
+              title={t('mealOptSearch', lang)}
+              sub={t('mealOptSearchSub', lang)}
               disabled={busy}
               onPress={() => setMode('search')}
             />
             <Option
               icon={<X size={20} color={colors.ink3} />}
-              title="I skipped this meal"
-              sub="That counts as an answer too."
+              title={t('mealOptSkip', lang)}
+              sub={t('mealOptSkipSub', lang)}
               disabled={busy}
               onPress={() => slot && onSkip(slot)}
             />
             {busy ? (
               <View style={styles.busy}>
                 <ActivityIndicator color={colors.leaf} />
-                <Small muted>Reading your plate…</Small>
+                <Small muted>{t('mealReadingPlate', lang)}</Small>
               </View>
             ) : null}
           </View>
@@ -124,12 +139,12 @@ export const MealLogSheet = /** @type {any} */ (
               <TextInput
                 value={q}
                 onChangeText={setQ}
-                placeholder="Search — roti, pappu, sambar…"
+                placeholder={t('mealSearchPh', lang)}
                 placeholderTextColor={colors.ink3}
                 autoFocus
                 autoCorrect={false}
                 style={styles.input}
-                accessibilityLabel="Search food"
+                accessibilityLabel={t('mealOptSearch', lang)}
               />
             </View>
 
@@ -137,8 +152,7 @@ export const MealLogSheet = /** @type {any} */ (
               <ActivityIndicator color={colors.leaf} style={{ marginTop: 24 }} />
             ) : list.length === 0 ? (
               <Small muted center style={{ marginTop: 24 }}>
-                Nothing by that name yet. Try the photo instead — it reads dishes we have no entry
-                for.
+                {t('mealSearchEmpty', lang)}
               </Small>
             ) : (
               <View style={{ marginTop: 10 }}>
@@ -162,7 +176,7 @@ export const MealLogSheet = /** @type {any} */ (
                           <Pressy
                             onPress={() => bump(f.id, -0.5)}
                             haptics="select"
-                            accessibilityLabel={`Less ${f.name}`}
+                            accessibilityLabel={t('mealLessOf', lang, { name: f.name })}
                             style={styles.stepBtn}
                           >
                             <Minus size={16} color={colors.ink} />
@@ -173,7 +187,7 @@ export const MealLogSheet = /** @type {any} */ (
                           <Pressy
                             onPress={() => bump(f.id, 0.5)}
                             haptics="select"
-                            accessibilityLabel={`More ${f.name}`}
+                            accessibilityLabel={t('mealMoreOf', lang, { name: f.name })}
                             style={styles.stepBtn}
                           >
                             <Plus size={16} color={colors.ink} />
@@ -183,7 +197,7 @@ export const MealLogSheet = /** @type {any} */ (
                         <Pressy
                           onPress={() => bump(f.id, 1)}
                           haptics="select"
-                          accessibilityLabel={`Add ${f.name}`}
+                          accessibilityLabel={t('mealAddOf', lang, { name: f.name })}
                           style={styles.add}
                         >
                           <Plus size={18} color={colors.inkOnDark} />
@@ -198,8 +212,8 @@ export const MealLogSheet = /** @type {any} */ (
             <Button
               title={
                 chosen.length
-                  ? `Add ${chosen.length} · about ${Math.round(pickedKcal)} kcal`
-                  : 'Pick what you ate'
+                  ? t('mealAddPicked', lang, { n: chosen.length, kcal: Math.round(pickedKcal) })
+                  : t('mealPickWhat', lang)
               }
               disabled={!chosen.length || busy}
               loading={busy}
@@ -213,7 +227,7 @@ export const MealLogSheet = /** @type {any} */ (
               }
             />
             <Small muted center style={{ marginTop: 10, fontSize: 11.5 }}>
-              Typical home portions. Reference values, not a measurement of your plate.
+              {t('mealPortionNote', lang)}
             </Small>
           </View>
         )}

@@ -58,7 +58,7 @@ export function OrderSource({ onChange, highlight = false }) {
       report({ code });
     } catch (e) {
       haptic.warning();
-      setError(e?.message || 'That code isn’t recognised.');
+      setError(e?.message || t('shopCodeNotRecognised', lang));
     }
   };
 

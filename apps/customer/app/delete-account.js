@@ -26,6 +26,7 @@ import { ExitQuestion } from '../src/components/ExitQuestion';
 import { exitAnswer } from '../src/lib/exitReasons';
 import { useSignOut } from '../src/hooks/useSession';
 import { prettyNumber } from '../src/lib/phone';
+import { nextOtp } from '../src/lib/validators';
 import { haptic } from '../src/lib/haptics';
 import { t } from '../src/lib/i18n';
 import { env } from '../src/lib/env';
@@ -134,7 +135,7 @@ export default function DeleteAccount() {
           <Pressy
             onPress={() => (step === 'info' ? setStep('why') : goBack(router, '/profile'))}
             haptics="select"
-            accessibilityLabel="Back"
+            accessibilityLabel={t('back', lang)}
           >
             <Glass radius={radius.pill} innerStyle={styles.back}>
               <ArrowLeft size={20} color={colors.ink} />
@@ -259,13 +260,15 @@ export default function DeleteAccount() {
                 </Small>
                 <Input
                   value={otp}
+                  // No maxLength: nextOtp limits it, so a pasted message still gives its code.
                   onChangeText={(v) => {
-                    setOtp(v.replace(/\D/g, '').slice(0, 6));
+                    setOtp((prev) => nextOtp(prev, v));
                     setError(null);
                   }}
                   placeholder="••••••"
                   keyboardType="number-pad"
-                  maxLength={6}
+                  textContentType="oneTimeCode"
+                  autoComplete="sms-otp"
                   error={error}
                   mono
                 />

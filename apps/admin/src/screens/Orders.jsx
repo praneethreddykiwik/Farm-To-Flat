@@ -19,6 +19,7 @@ import {
 import { viewOnlyNow } from '../lib/nav-access.js';
 import { billRows, inr, shortDate, titleCase, ordinal, todayIST, unitWord } from '../lib/format.js';
 import { getCredential, getOperator } from '../lib/auth.js';
+import { isStepBack, moveLabel, moveToast } from '../lib/order-moves.js';
 
 /** Mirrors the server's fulfilment state machine (routes/admin/orders.js). */
 const NEXT = {
@@ -530,7 +531,7 @@ export function OrderDrawer({ id, onClose, onChanged }) {
     setBusy(true);
     try {
       await api.patch(`/admin/orders/${id}/status`, { status, ...(why || {}) });
-      toast(`Moved to ${titleCase(status)}`);
+      toast(moveToast(o?.status, status));
       reload();
       onChanged?.();
     } catch (e) {
@@ -678,17 +679,27 @@ export function OrderDrawer({ id, onClose, onChanged }) {
               style={{ fontSize: 12.5, marginRight: 'auto', alignSelf: 'center' }}
               title="Moves this order to the next fulfilment stage. The customer sees the change immediately."
             >
-              Move this order to
+              Next step
             </span>
-            {nexts.map((s) => (
+            {/* Forward steps first; a step back is a quiet "Undo" at the end, never a green
+                button named after the earlier status (row 162: "Confirmed" on a Packing order). */}
+            {[
+              ...nexts.filter((s) => !isStepBack(o.status, s)),
+              ...nexts.filter((s) => isStepBack(o.status, s)),
+            ].map((s) => (
               <button
                 key={s}
-                className={`btn btn--sm ${s === 'CANCELLED' || s === 'PAYMENT_FAILED' ? 'btn--ghost' : 'btn--primary'}`}
+                className={`btn btn--sm ${s === 'CANCELLED' || s === 'PAYMENT_FAILED' || isStepBack(o.status, s) ? 'btn--ghost' : 'btn--primary'}`}
                 disabled={busy}
                 onClick={() => move(s)}
                 style={s === 'CANCELLED' ? { color: 'var(--tomato)' } : undefined}
+                title={
+                  isStepBack(o.status, s)
+                    ? `Moves the order back a step, to ${titleCase(s)}`
+                    : undefined
+                }
               >
-                {titleCase(s)}
+                {moveLabel(o.status, s)}
               </button>
             ))}
           </>

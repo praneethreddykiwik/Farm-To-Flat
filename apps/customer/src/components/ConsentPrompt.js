@@ -41,7 +41,10 @@ export function ConsentPrompt() {
       await save({ version: NOTICE_VERSION, adult: true }).unwrap();
     } catch (e) {
       dispatch(
-        showToast({ title: /** @type {any} */ (e)?.message || 'Please try again', tone: 'error' }),
+        showToast({
+          title: /** @type {any} */ (e)?.message || t('authPleaseTryAgain', lang),
+          tone: 'error',
+        }),
       );
     }
   };

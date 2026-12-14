@@ -19,10 +19,11 @@ import { Platform } from 'react-native';
 import { coverWithIsland, mealIsland } from './mealIslandNative';
 import { SLOT_ORDER, SLOT_TIMES, slotInstant } from './mealSlots';
 import { CATEGORY } from './notificationRoutes';
+import { t } from './i18n';
+import { deviceLang } from './lang';
 
 export { SLOT_ORDER, SLOT_TIMES, slotInstant };
 
-const SLOT_LABEL = { breakfast: 'Breakfast', lunch: 'Lunch', snack: 'Snack', dinner: 'Dinner' };
 const REMINDER_CHANNEL = 'reminders';
 export const REMINDER_DAYS = 5;
 
@@ -45,6 +46,7 @@ export const reminderId = (dateISO, slot) => `meal_${dateISO}_${slot}`;
  * @property {Record<string, PlannedMeal[]>} [mealsByDate]  what the plan has on each date
  * @property {string[]} [defaultSlots]  used on dates the plan says nothing about ([] = stay silent)
  * @property {Record<string, string[]>} [logged]  slots already logged, by date
+ * @property {string} [lang]  language for the reminder text (English when left out)
  */
 
 /**
@@ -52,7 +54,14 @@ export const reminderId = (dateISO, slot) => `meal_${dateISO}_${slot}`;
  * @param {ReminderInput} input
  * @returns {{ id: string, date: string, slot: string, at: Date, title: string, body: string }[]}
  */
-export function planReminders({ now, dates, mealsByDate = {}, defaultSlots = [], logged = {} }) {
+export function planReminders({
+  now,
+  dates,
+  mealsByDate = {},
+  defaultSlots = [],
+  logged = {},
+  lang = 'en',
+}) {
   const out = [];
   for (const date of dates) {
     const planned = mealsByDate[date];
@@ -68,10 +77,13 @@ export function planReminders({ now, dates, mealsByDate = {}, defaultSlots = [],
         date,
         slot,
         at,
-        title: `${SLOT_LABEL[slot]} time — snap your plate`,
-        body: meal?.name
-          ? `Planned: ${meal.name}${meal.kcal ? ` (about ${Math.round(meal.kcal)} kcal)` : ''}. One photo and we do the counting.`
-          : 'One photo and we do the counting.',
+        // English reads exactly as before: "Breakfast time — snap your plate".
+        title: t('libMealTitle', lang, { slot: t(`libSlot_${slot}`, lang) }),
+        body: !meal?.name
+          ? t('libMealOnePhoto', lang)
+          : meal.kcal
+            ? t('libMealPlannedKcal', lang, { meal: meal.name, kcal: Math.round(meal.kcal) })
+            : t('libMealPlanned', lang, { meal: meal.name }),
       });
     }
   }
@@ -81,7 +93,7 @@ export function planReminders({ now, dates, mealsByDate = {}, defaultSlots = [],
 async function ensureReminderChannel() {
   if (Platform.OS !== 'android') return;
   await Notifications.setNotificationChannelAsync(REMINDER_CHANNEL, {
-    name: 'Meal & order reminders',
+    name: t('libChanReminders', deviceLang()),
     importance: Notifications.AndroidImportance.DEFAULT,
     lightColor: '#1E7A4C',
   });
@@ -115,7 +127,7 @@ export async function armMealReminders(input, { island = false } = {}) {
     if (status !== 'granted') return 0;
     await ensureReminderChannel();
     await clearMealReminders();
-    const reminders = planReminders(input);
+    const reminders = planReminders({ ...input, lang: deviceLang() });
     // iPhone, iOS 26+, super admin: the next few meals go up as Dynamic Island cards instead. A
     // meal a card answers for gets no notification; any meal whose card could not be put up keeps
     // its notification. Everywhere else this is an empty set and nothing below changes.

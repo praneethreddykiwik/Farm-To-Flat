@@ -4,6 +4,9 @@ The small image model that names the produce in a customer's photo (search → c
 and it answers on its own only when it is sure and the product is one its tests showed it gets right. Every other
 photo goes to Groq, as before. Server code: `apps/api/src/lib/lens-model.js`. Model files: `apps/api/models/lens/`.
 Switch it off without a deploy by setting `LENS_MODEL=off` on the server.
+`LENS_GROQ=off` does the opposite: Groq is never asked, and this model answers every photo by itself (marked a
+best guess when it is not sure, with its next likeliest products as related; a second look at the photo's middle
+is averaged in for those guesses). Unset, Groq stays on.
 
 ## Rebuild from scratch
 

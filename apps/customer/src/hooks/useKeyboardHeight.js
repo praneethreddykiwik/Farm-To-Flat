@@ -14,7 +14,12 @@ import { Dimensions, Keyboard, Platform } from 'react-native';
  * fires `didShow`.
  */
 export function useKeyboardHeight() {
-  const [height, setHeight] = useState(0);
+  // Start from a keyboard that is ALREADY up. Going from the number screen to the code screen keeps
+  // the keypad open, so Android sends no new `didShow` there: the code screen read 0 and left
+  // "Verify" under the keypad (15 Dec 2026).
+  const [height, setHeight] = useState(() =>
+    Keyboard.isVisible() ? (Keyboard.metrics()?.height ?? 0) : 0,
+  );
   useEffect(() => {
     const show = Keyboard.addListener(
       Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow',

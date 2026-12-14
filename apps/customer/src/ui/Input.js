@@ -59,6 +59,9 @@ export const Input = /** @type {any} */ (
                 ref={ref}
                 placeholderTextColor={colors.ink3}
                 selectionColor={colors.leaf}
+                // The same cap as Text (ui/Text.js). Uncapped, the largest iPhone text size drew the
+                // phone number at about three times its size and cut it to "90000…" (15 Dec 2026).
+                maxFontSizeMultiplier={1.4}
                 inputAccessoryViewID={
                   Platform.OS === 'ios' && NUMERIC_KEYBOARDS.has(rest.keyboardType)
                     ? KEYBOARD_DONE_ID

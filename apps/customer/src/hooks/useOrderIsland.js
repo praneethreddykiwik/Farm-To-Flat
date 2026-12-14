@@ -13,6 +13,8 @@ import { selectAiVisible, selectRoleState } from '../features/role/roleSlice';
 import { daySkipped, selectScheduled } from '../features/plan/planSlice';
 import { showToast } from '../features/ui/uiSlice';
 import { formatDateShort, todayISO } from '../lib/dates';
+import { t } from '../lib/i18n';
+import { deviceLang } from '../lib/lang';
 import {
   buildCard,
   cardSignature,
@@ -93,8 +95,8 @@ export function useOrderIsland() {
         dispatch(daySkipped({ id: p.id, date }));
         dispatch(
           showToast({
-            title: `Skipped ${formatDateShort(date)}`,
-            message: 'Nothing was ordered and nothing was charged.',
+            title: t('libIslandSkipped', deviceLang(), { date: formatDateShort(date) }),
+            message: t('libNothingCharged', deviceLang()),
             tone: 'neutral',
           }),
         );
@@ -127,7 +129,13 @@ export function useOrderIsland() {
         );
       const card = placed
         ? null
-        : buildCard({ plan, windows: windows?.windows, quote: priced?.quote, now });
+        : buildCard({
+            plan,
+            windows: windows?.windows,
+            quote: priced?.quote,
+            now,
+            lang: deviceLang(),
+          });
       const known =
         !!catalog && (!plan || (!!orders && !!windows && (!!priced || quoteFailed)) || placed);
       const saved = savedIsland();
@@ -144,8 +152,8 @@ export function useOrderIsland() {
       if (asked && known && !card)
         dispatch(
           showToast({
-            title: 'Nothing to show for tomorrow',
-            message: 'There is no order to confirm, or ordering has closed.',
+            title: t('libNothingTomorrow', deviceLang()),
+            message: t('libNothingTomorrowBody', deviceLang()),
             tone: 'neutral',
           }),
         );
@@ -170,8 +178,8 @@ export function useOrderIsland() {
       else if (asked)
         dispatch(
           showToast({
-            title: 'On your Dynamic Island',
-            message: 'Leave the app to see it. Hold the island to open it.',
+            title: t('libOnIsland', deviceLang()),
+            message: t('libOnIslandBody', deviceLang()),
             tone: 'success',
           }),
         );

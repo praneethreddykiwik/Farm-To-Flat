@@ -28,7 +28,13 @@ describe('customers never see reusable-bag counts (tracker 10 Dec)', () => {
         const full = path.join(dir, f.name);
         if (f.isDirectory()) {
           if (!['__tests__', 'staff', 'mock', 'node_modules'].includes(f.name)) walk(full);
-        } else if (/\.js$/.test(f.name) && !/^Staff/.test(f.name) && f.name !== 'adminApi.js') {
+        } else if (
+          /\.js$/.test(f.name) &&
+          !/^Staff/.test(f.name) &&
+          f.name !== 'adminApi.js' &&
+          // words for the staff screens only, which are exempt above
+          f.name !== 'i18n-staff.js'
+        ) {
           files.push(full);
         }
       }

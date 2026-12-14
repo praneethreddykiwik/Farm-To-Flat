@@ -2,23 +2,27 @@
  * The delivery round's day picker and search (app/staff/fulfilment.js), kept here so they can be
  * tested without the screen.
  */
-const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const MO = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+import { dayNumber, dayShort, monthShort } from './dates';
+import { t } from './i18n';
+
 /** Today in India, YYYY-MM-DD. */
 export const todayIST = () => new Date(Date.now() + 330 * 60 * 1000).toISOString().slice(0, 10);
-/** "2026-12-12" -> "Sat 12 Dec" */
-export const shortDate = (iso) => {
+/** "2026-12-12" -> "Sat 12 Dec" (in the reader's language when `lang` is given) */
+export const shortDate = (iso, lang = 'en') => {
   const d = new Date(`${iso}T00:00:00Z`);
   return Number.isNaN(d.getTime())
     ? String(iso || '')
-    : `${WD[d.getUTCDay()]} ${d.getUTCDate()} ${MO[d.getUTCMonth()]}`;
+    : `${dayShort(iso, lang)} ${dayNumber(iso)} ${monthShort(iso, lang)}`;
 };
-export const dayLabel = (iso, today) => {
-  const t = new Date(`${today}T00:00:00Z`);
-  t.setUTCDate(t.getUTCDate() + 1);
-  if (iso === today) return 'Today';
-  if (iso === t.toISOString().slice(0, 10)) return 'Tomorrow';
-  return iso < today ? `${shortDate(iso)} · overdue` : shortDate(iso);
+/** "Today", "Tomorrow", "Sat 12 Dec", or "Thu 10 Dec · overdue" for an open day in the past. */
+export const dayLabel = (iso, today, lang = 'en') => {
+  const tm = new Date(`${today}T00:00:00Z`);
+  tm.setUTCDate(tm.getUTCDate() + 1);
+  if (iso === today) return t('staffToday', lang);
+  if (iso === tm.toISOString().slice(0, 10)) return t('staffTomorrow', lang);
+  return iso < today
+    ? t('staffOverdue', lang, { day: shortDate(iso, lang) })
+    : shortDate(iso, lang);
 };
 
 /**

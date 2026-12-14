@@ -30,14 +30,31 @@ let failedOnce = false;
 
 export function lensModelEnabled(env = process.env) {
   // Forgiving about how the value was typed into a dashboard: ' on', "on" in quotes, ON, true, 1.
-  const v = String(env.LENS_MODEL || '')
+  const v = switchValue(env.LENS_MODEL);
+  if (v !== null) return v;
+  return env.NODE_ENV !== 'production';
+}
+
+/** A dashboard value read forgivingly: ' on', "on" in quotes, ON, true, 1 — and off, false, 0, no. */
+function switchValue(raw) {
+  const v = String(raw || '')
     .trim()
     .replace(/^["']+|["']+$/g, '')
     .trim()
     .toLowerCase();
   if (['off', 'false', '0', 'no'].includes(v)) return false;
   if (['on', 'true', '1', 'yes'].includes(v)) return true;
-  return env.NODE_ENV !== 'production';
+  return null;
+}
+
+/**
+ * May photo search ask Groq (or the next configured photo service) at all? LENS_GROQ=off pauses it
+ * (owner, 15 Dec 2026: "let us rely on Drishti to see the output behaviour"): every photo is then
+ * answered by our own model alone, and no photo leaves our server. Unset, or anything else, keeps
+ * today's behaviour (Groq on), so a deploy by itself changes nothing.
+ */
+export function lensGroqEnabled(env = process.env) {
+  return switchValue(env.LENS_GROQ) !== false;
 }
 
 let loadState = { state: 'not loaded yet', error: '' };
@@ -170,6 +187,58 @@ export async function classify(buffer) {
   return { ranked, gate };
 }
 
+/** How much of the photo's middle the second look takes (see withCentreLook). */
+export const CENTRE_CROP = 0.6;
+
+/**
+ * A second look at the middle of the photo, averaged with the first (whole-frame) look.
+ *
+ * The model learned from close-ups. A vegetable that fills only part of the frame — photographed
+ * from across the counter, or on a laptop or phone screen with the page around it — is often missed
+ * by the whole-frame look alone. Tested 15 Dec 2026 on 696 held-out produce photos at app-like
+ * JPEG q55: right first guess 73.0% -> 73.6% and in the top three 86.2% -> 88.6% as taken; with the
+ * produce small in the frame, 62.4% -> 70.3% and 75.1% -> 83.0%.
+ *
+ * Only for guesses: whether the model may answer ALONE is still decided on the whole-frame look,
+ * which is what the gate was calibrated on. Costs one more model run, so callers use it only when
+ * the first look was not sure.
+ *
+ * @returns {Promise<{ ranked: {key: string, productId: string|null, p: number}[], gate: any } | null>}
+ */
+export async function withCentreLook(buffer, first) {
+  if (!first?.ranked?.length) return first ?? null;
+  const m = await getLensModel();
+  if (!m) return first;
+  const { gate, session, ort } = m;
+  const { data, info } = await sharp(buffer, { failOn: 'none' })
+    .rotate()
+    .removeAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  const side = Math.max(1, Math.round(Math.min(info.width, info.height) * CENTRE_CROP));
+  const crop = await sharp(data, {
+    raw: { width: info.width, height: info.height, channels: info.channels },
+  })
+    .extract({
+      left: Math.floor((info.width - side) / 2),
+      top: Math.floor((info.height - side) / 2),
+      width: side,
+      height: side,
+    })
+    .jpeg({ quality: 90 })
+    .toBuffer();
+  const input = await preprocess(crop, gate);
+  const out = await session.run({
+    [session.inputNames[0]]: new ort.Tensor('float32', input, [1, 3, gate.size, gate.size]),
+  });
+  const second = softmax(out[session.outputNames[0]].data, gate.temperature || 1);
+  const pOf = new Map(gate.keys.map((k, i) => [k, second[i]]));
+  const ranked = first.ranked
+    .map((r) => ({ ...r, p: (r.p + (pOf.get(r.key) ?? 0)) / 2 }))
+    .sort((a, b) => b.p - a.p);
+  return { ranked, gate: first.gate };
+}
+
 /**
  * Decide whether the model's answer may be shown without asking Groq.
  *
@@ -254,4 +323,45 @@ export function withOwnAlternative(out, result, products) {
   if (!mine) return out;
   const rest = (out.alternatives || []).filter((p) => p.id !== mine.id);
   return { ...out, alternatives: [mine, ...rest].slice(0, 3) };
+}
+
+/** How far down our model's own ranking a related product may come from before name/category fill. */
+export const RELATED_FLOOR = 0.005;
+
+/**
+ * Our model's answer when it is the ONLY one asked (LENS_GROQ=off): its best product, always, with
+ * its next likeliest products as the related row. Below the gate it is marked a guess: confidence
+ * capped at 0.6, under the app's "sure" line of 0.75, so the app says "Best guess · Looks like …".
+ * The best PRODUCT is used even when "other" ranks first (see modelGuess). Null only when there is
+ * no result at all (model off, missing or crashed).
+ *
+ * `related` is our model's own ranking (down to RELATED_FLOOR) — never names or categories first;
+ * the caller fills any remaining places by name and category.
+ *
+ * When sure, the product is the first look's; the related row still comes from `result`.
+ */
+export function modelOnly(result, products, firstLook = result) {
+  // Sure-or-not is judged on the whole-frame look the gate was calibrated on (`firstLook`); the
+  // ranking shown may come from the two looks together (withCentreLook).
+  const sure = modelAnswer(firstLook, products);
+  const byId = new Map(products.map((p) => [p.id, p]));
+  const ours = (result?.ranked || []).filter(
+    (r) => r.productId && r.key !== 'other' && byId.has(r.productId),
+  );
+  const top = ours[0];
+  if (!top) return null;
+  const product = byId.get(top.productId);
+  const alternatives = ours
+    .slice(1)
+    .filter((r) => r.p >= RELATED_FLOOR)
+    .map((r) => byId.get(r.productId));
+  if (sure) return { ...sure, alternatives };
+  return {
+    product,
+    alternatives,
+    label: product.name,
+    confidence: Math.round(Math.min(0.6, top.p) * 100) / 100,
+    rawP: top.p,
+    via: 'model-guess',
+  };
 }

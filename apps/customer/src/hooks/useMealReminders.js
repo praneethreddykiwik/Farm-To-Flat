@@ -7,6 +7,8 @@ import { selectProfile, selectScheduled } from '../features/plan/planSlice';
 import { selectPlannerAllowed, selectEffectiveRole } from '../features/role/roleSlice';
 import { showToast } from '../features/ui/uiSlice';
 import { addDaysISO, todayISO } from '../lib/dates';
+import { t } from '../lib/i18n';
+import { deviceLang } from '../lib/lang';
 import { cardToShowNow, mealIslandRoleOk } from '../lib/mealIsland';
 import { mealIsland, onMealIslandAsked } from '../lib/mealIslandNative';
 import {
@@ -134,13 +136,13 @@ export function useMealReminders() {
           showToast(
             id
               ? {
-                  title: 'On your Dynamic Island',
-                  message: 'Leave the app to see it. Hold the island to open it.',
+                  title: t('libOnIsland', deviceLang()),
+                  message: t('libOnIslandBody', deviceLang()),
                   tone: 'success',
                 }
               : {
-                  title: 'Could not show it',
-                  message: 'Check that Live Activities are on for Fooducia in Settings.',
+                  title: t('libIslandFailed', deviceLang()),
+                  message: t('libIslandFailedBody', deviceLang()),
                   tone: 'neutral',
                 },
           ),

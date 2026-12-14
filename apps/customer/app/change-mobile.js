@@ -15,9 +15,10 @@ import Animated, { FadeInDown } from 'react-native-reanimated';
 import { ArrowLeft, Phone } from 'lucide-react-native';
 import { Ambient, Body, Button, Display, Glass, Input, Pressy, Small } from '../src/ui';
 import { useRequestMobileChangeMutation, useVerifyMobileChangeMutation } from '../src/api/api';
-import { showToast } from '../src/features/ui/uiSlice';
+import { selectLanguage, showToast } from '../src/features/ui/uiSlice';
+import { t, tMsg } from '../src/lib/i18n';
 import { customerUpdated } from '../src/features/auth/authSlice';
-import { checkMobile } from '../src/lib/validators';
+import { checkMobile, nextOtp } from '../src/lib/validators';
 import { useSlowHint, WAKING_MESSAGE } from '../src/hooks/useSlowHint';
 import { colors, fonts, radius } from '../src/theme';
 
@@ -34,6 +35,7 @@ export default function ChangeMobile() {
   const insets = useSafeAreaInsets();
   const dispatch = useDispatch();
   const current = useSelector((/** @type {any} */ s) => s.auth.customer?.mobile);
+  const lang = useSelector(selectLanguage);
 
   const [step, setStep] = useState('NUMBER'); // NUMBER → CODE
   const [next, setNext] = useState('');
@@ -49,15 +51,15 @@ export default function ChangeMobile() {
 
   const send = async () => {
     const err = checkMobile(next);
-    if (err) return setError(err);
-    if (next === current) return setError('That is already your number.');
+    if (err) return setError(tMsg(err, lang));
+    if (next === current) return setError(t('authAlreadyYourNumber', lang));
     setError(null);
     try {
       await requestChange({ mobile: next }).unwrap();
       setStep('CODE');
       setTimeout(() => codeRef.current?.focus(), 120);
     } catch (e) {
-      setError(e?.message || 'Could not send the code. Try again.');
+      setError(e?.message || t('authSendCodeFailedRetry', lang));
     }
   };
 
@@ -71,15 +73,15 @@ export default function ChangeMobile() {
       if (res?.customer?.mobile) dispatch(customerUpdated({ mobile: res.customer.mobile }));
       dispatch(
         showToast({
-          title: 'Number updated',
-          message: 'Sign in with this number from now on.',
+          title: t('authNumberUpdated', lang),
+          message: t('authNumberUpdatedBody', lang),
           tone: 'success',
         }),
       );
       goBack(router, '/profile');
     } catch (e) {
       setCode('');
-      setError(e?.message || 'That code is not right.');
+      setError(e?.message || t('authCodeWrongDot', lang));
     }
   };
 
@@ -102,7 +104,7 @@ export default function ChangeMobile() {
           <Pressy
             onPress={() => goBack(router, '/profile')}
             haptics="select"
-            accessibilityLabel="Back"
+            accessibilityLabel={t('back', lang)}
             style={{ alignSelf: 'flex-start' }}
           >
             <Glass radius={radius.pill} innerStyle={styles.iconBtn}>
@@ -111,24 +113,26 @@ export default function ChangeMobile() {
           </Pressy>
 
           <Animated.View entering={FadeInDown.duration(380)} style={{ marginTop: 22 }}>
-            <Small muted>{step === 'NUMBER' ? 'STEP 1 OF 2' : 'STEP 2 OF 2'}</Small>
+            <Small muted>
+              {step === 'NUMBER' ? t('authStep1of2', lang) : t('authStep2of2', lang)}
+            </Small>
             <Display style={{ marginTop: 6 }}>
-              {step === 'NUMBER' ? 'New mobile number' : 'Enter the code'}
+              {step === 'NUMBER' ? t('authNewMobileTitle', lang) : t('deleteCodeLabel', lang)}
             </Display>
             <Body muted style={{ marginTop: 8 }}>
               {step === 'NUMBER'
-                ? 'Your orders, addresses and wallet all stay exactly where they are — only the number you sign in with changes.'
-                : `We sent a 6-digit code to +91 ${next}.`}
+                ? t('authNewMobileBody', lang)
+                : t('authCodeSentTo', lang, { number: next })}
             </Body>
           </Animated.View>
 
           {step === 'NUMBER' ? (
             <Animated.View entering={FadeInDown.delay(80).duration(380)} style={{ marginTop: 28 }}>
               <Input
-                label="Mobile number"
+                label={t('mobileNumber', lang)}
                 value={next}
-                onChangeText={(t) => {
-                  setNext(t.replace(/\D/g, '').slice(0, 10));
+                onChangeText={(text) => {
+                  setNext(text.replace(/\D/g, '').slice(0, 10));
                   if (error) setError(null);
                 }}
                 placeholder="9876543210"
@@ -139,14 +143,14 @@ export default function ChangeMobile() {
                 autoFocus
               />
               <Button
-                title="Send code"
+                title={t('authSendCode', lang)}
                 onPress={send}
                 loading={sending}
                 disabled={!valid}
                 style={{ marginTop: 20 }}
               />
               <Small muted center style={{ marginTop: 10 }}>
-                Currently +91 {current}
+                {t('authCurrently', lang, { number: current ?? '' })}
               </Small>
             </Animated.View>
           ) : (
@@ -154,18 +158,21 @@ export default function ChangeMobile() {
               <TextInput
                 ref={codeRef}
                 value={code}
-                onChangeText={(t) => {
-                  const v = t.replace(/\D/g, '').slice(0, 6);
+                // No maxLength: nextOtp limits it, so a pasted message still gives its code.
+                onChangeText={(text) => {
+                  const v = nextOtp(code, text);
                   setCode(v);
                   if (error) setError(null);
-                  if (v.length === 6) verify(v);
+                  if (v.length === 6 && v !== code) verify(v);
                 }}
                 keyboardType="number-pad"
-                maxLength={6}
+                textContentType="oneTimeCode"
+                autoComplete="sms-otp"
+                maxFontSizeMultiplier={1.4}
                 style={styles.codeInput}
                 placeholder="······"
                 placeholderTextColor={colors.ink3}
-                accessibilityLabel="Verification code"
+                accessibilityLabel={t('authVerificationCode', lang)}
               />
               {error ? (
                 <Small style={{ color: colors.tomato, marginTop: 10 }} center>
@@ -173,7 +180,7 @@ export default function ChangeMobile() {
                 </Small>
               ) : null}
               <Button
-                title="Confirm"
+                title={t('authConfirm', lang)}
                 onPress={() => verify()}
                 loading={verifying}
                 disabled={code.length !== 6}
@@ -189,7 +196,7 @@ export default function ChangeMobile() {
                 style={{ paddingVertical: 14 }}
               >
                 <Small center color={colors.leafDeep}>
-                  Use a different number
+                  {t('authDifferentNumber', lang)}
                 </Small>
               </Pressy>
             </Animated.View>
@@ -197,7 +204,7 @@ export default function ChangeMobile() {
 
           {slow ? (
             <Small muted center style={{ marginTop: 12 }}>
-              {WAKING_MESSAGE}
+              {tMsg(WAKING_MESSAGE, lang)}
             </Small>
           ) : null}
         </ScrollView>

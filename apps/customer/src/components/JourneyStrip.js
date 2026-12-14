@@ -13,13 +13,15 @@ import { useIsFocused } from 'expo-router';
 import { Sprout, Scissors, Package, Home } from 'lucide-react-native';
 import { Glass, Small, Text } from '../ui';
 import { colors, radius } from '../theme';
-import { selectReducedMotion } from '../features/ui/uiSlice';
+import { selectLanguage, selectReducedMotion } from '../features/ui/uiSlice';
+import { t } from '../lib/i18n';
 
+// Labels are keys, put into the reader's language where they are drawn.
 const STAGES = [
-  { icon: Sprout, label: 'Our farms' },
-  { icon: Scissors, label: 'Harvested' },
-  { icon: Package, label: 'Packed' },
-  { icon: Home, label: 'Your flat' },
+  { icon: Sprout, label: 'shopStageFarms' },
+  { icon: Scissors, label: 'shopStageHarvested' },
+  { icon: Package, label: 'stepPacked' },
+  { icon: Home, label: 'shopStageFlat' },
 ];
 
 /**
@@ -28,6 +30,7 @@ const STAGES = [
  */
 export function JourneyStrip({ style }) {
   const reduced = useSelector(selectReducedMotion);
+  const lang = useSelector(selectLanguage);
   const focused = useIsFocused();
   const [w, setW] = useState(0);
   const p = useSharedValue(0);
@@ -58,7 +61,7 @@ export function JourneyStrip({ style }) {
   return (
     <Glass tone="dark" radius={radius.lg} innerStyle={styles.inner} style={style}>
       <Text variant="bodyMedium" color={colors.inkOnDark} style={{ marginBottom: 12 }}>
-        Fresh from our farms to your flat
+        {t('shopJourneyTitle', lang)}
       </Text>
       <View style={styles.track} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
         <View style={styles.line} />
@@ -70,7 +73,7 @@ export function JourneyStrip({ style }) {
                 <Icon size={16} color={i === STAGES.length - 1 ? colors.ink : colors.sprout} />
               </View>
               <Small color="rgba(243,245,239,0.72)" style={styles.stageLabel}>
-                {label}
+                {t(label, lang)}
               </Small>
             </View>
           ))}

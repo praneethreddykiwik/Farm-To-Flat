@@ -13,12 +13,16 @@ import { t } from '../lib/i18n';
 import { track } from '../lib/tracking';
 import { colors, radius } from '../theme';
 
-/** "2h 15m", "45m", "under a minute". */
-export function timeLeft(ms) {
+/**
+ * "2h 15m", "45m", "under a minute" — in the reader's language when one is given.
+ * @param {number} ms
+ * @param {string} [lang]
+ */
+export function timeLeft(ms, lang = 'en') {
   const m = Math.max(0, Math.floor(ms / 60000));
-  if (m < 1) return '<1m';
+  if (m < 1) return t('shopTimeUnderMinute', lang);
   const h = Math.floor(m / 60);
-  return h > 0 ? `${h}h ${m % 60}m` : `${m}m`;
+  return h > 0 ? t('shopTimeHm', lang, { h, m: m % 60 }) : t('shopTimeM', lang, { m });
 }
 
 /**
@@ -87,7 +91,7 @@ export function HomeNudges({ nextWindow, style }) {
       dispatch(showToast({ title: t('repeatBasketDone', lang), tone: 'success' }));
       router.push('/cart');
     } catch (e) {
-      dispatch(showToast({ title: e?.message || 'Could not add all items', tone: 'error' }));
+      dispatch(showToast({ title: e?.message || t('ordReorderFail', lang), tone: 'error' }));
     } finally {
       setBusy(false);
     }
@@ -108,7 +112,7 @@ export function HomeNudges({ nextWindow, style }) {
             color={urgent ? colors.tomato : colors.ink}
             style={{ flex: 1 }}
           >
-            {t(urgent ? 'cutoffSoon' : 'cutoffIn', lang, { time: timeLeft(cutoffMs) })}
+            {t(urgent ? 'cutoffSoon' : 'cutoffIn', lang, { time: timeLeft(cutoffMs, lang) })}
           </Text>
         </Glass>
       ) : null}

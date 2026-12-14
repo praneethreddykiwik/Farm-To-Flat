@@ -9,10 +9,11 @@ import { Body, Button, Display, Glass, Input, Pressy, Screen, Small, Text } from
 import { colors, fonts, radius } from '../../src/theme';
 import { useRequestOtpMutation } from '../../src/api/api';
 import { useKeyboardHeight } from '../../src/hooks/useKeyboardHeight';
+import { keyboardLift } from '../../src/lib/keyboardLift';
 import { useSlowHint, WAKING_MESSAGE } from '../../src/hooks/useSlowHint';
 import { setPendingMobile } from '../../src/features/auth/authSlice';
 import { selectLanguage, showToast } from '../../src/features/ui/uiSlice';
-import { t } from '../../src/lib/i18n';
+import { t, tMsg } from '../../src/lib/i18n';
 import { NOTICE_VERSION, setSignupConsent } from '../../src/lib/consent';
 import { ConsentTicks } from '../../src/components/ConsentTicks';
 import { haptic } from '../../src/lib/haptics';
@@ -36,7 +37,7 @@ export default function PhoneScreen() {
   const submit = async () => {
     const problem = checkMobile(mobile);
     if (problem) {
-      setError(problem);
+      setError(tMsg(problem, lang));
       haptic.warning();
       return;
     }
@@ -52,8 +53,8 @@ export default function PhoneScreen() {
       if (res?.devOtp)
         dispatch(
           showToast({
-            title: `Your code: ${res.devOtp}`,
-            message: 'Test number — no message is sent to it',
+            title: t('authDevCode', lang, { code: res.devOtp }),
+            message: t('authDevCodeNote', lang),
             tone: 'neutral',
             duration: 5000,
           }),
@@ -61,16 +62,16 @@ export default function PhoneScreen() {
       router.push('/(auth)/otp');
     } catch (e) {
       haptic.error();
-      setError(e?.message || 'Could not send the code');
+      setError(e?.message || t('authSendCodeFailed', lang));
     }
   };
 
   // Lift the content above the keypad ourselves. React Native's KeyboardAvoidingView measured
   // this screen while the keypad was already opening (autoFocus) and on iPhones left the bottom
-  // line under it. A tap on any empty space puts the number pad away (it has no key for that).
+  // line under it, and on Android nothing lifted at all (see keyboardLift). A tap on any empty space puts the number pad away (it has no key for that).
   const kb = useKeyboardHeight();
   const insets = useSafeAreaInsets();
-  const lift = Platform.OS === 'ios' && kb > 0 ? Math.max(0, kb - insets.bottom) + 12 : 0;
+  const lift = keyboardLift({ kb, insetBottom: insets.bottom, os: Platform.OS });
   const scroller = useRef(/** @type {ScrollView | null} */ (null));
   useEffect(() => {
     if (kb > 0) setTimeout(() => scroller.current?.scrollToEnd({ animated: true }), 60);
@@ -94,7 +95,7 @@ export default function PhoneScreen() {
             onPress={() => router.back()}
             haptics="select"
             style={styles.back}
-            accessibilityLabel="Back"
+            accessibilityLabel={t('back', lang)}
           >
             <Glass radius={radius.pill} innerStyle={styles.backInner}>
               <ArrowLeft size={20} color={colors.ink} />
@@ -105,11 +106,10 @@ export default function PhoneScreen() {
             entering={FadeInDown.duration(420).springify().damping(18)}
             style={{ marginTop: 32 }}
           >
-            <Small muted>STEP 1 OF 2</Small>
-            <Display style={{ marginTop: 6 }}>What’s your number?</Display>
+            <Small muted>{t('authStep1of2', lang)}</Small>
+            <Display style={{ marginTop: 6 }}>{t('authPhoneTitle', lang)}</Display>
             <Body muted style={{ marginTop: 8 }}>
-              We’ll send a 6-digit code to this number on WhatsApp. It is also the number our
-              delivery partner will call from the gate.
+              {t('authPhoneBody', lang)}
             </Body>
           </Animated.View>
 
@@ -119,7 +119,7 @@ export default function PhoneScreen() {
           >
             <Input
               ref={input}
-              label="Mobile number"
+              label={t('mobileNumber', lang)}
               // Shown as 98480 00000, like the hint, so the typed number lines up with it.
               value={mobile.length > 5 ? `${mobile.slice(0, 5)} ${mobile.slice(5)}` : mobile}
               onChangeText={(t) => {
@@ -156,7 +156,7 @@ export default function PhoneScreen() {
               lang={lang}
             />
             <Button
-              title="Send code"
+              title={t('authSendCode', lang)}
               onPress={submit}
               loading={isLoading}
               disabled={!valid || !agreed || !adult}
@@ -164,7 +164,7 @@ export default function PhoneScreen() {
             />
             {slow ? (
               <Small muted center style={{ marginTop: 12 }}>
-                {WAKING_MESSAGE}
+                {tMsg(WAKING_MESSAGE, lang)}
               </Small>
             ) : null}
             <View style={styles.links}>

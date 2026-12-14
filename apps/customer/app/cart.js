@@ -57,7 +57,6 @@ import { CookingGuide } from '../src/components/CookingGuide';
 import { FamilyHint } from '../src/components/FamilyHint';
 import { HouseholdSheet } from '../src/components/HouseholdSheet';
 import { TomorrowBasketPrompt } from '../src/components/TomorrowBasket';
-import { householdLabel } from '../src/lib/household';
 import { selectHousehold } from '../src/features/household/householdSlice';
 
 /**
@@ -194,6 +193,13 @@ function LineImpl({ item, catalogProduct }) {
       </View>
     </Animated.View>
   );
+}
+
+/** "2 adults, 1 child", in the shopper's language. English reads as lib/household's label does. */
+function householdWords(h, lang) {
+  const a = t(h.adults === 1 ? 'buyAdultOne' : 'buyAdultMany', lang, { n: h.adults });
+  if (!h.children) return a;
+  return `${a}, ${t(h.children === 1 ? 'buyChildOne' : 'buyChildMany', lang, { n: h.children })}`;
 }
 
 /**
@@ -341,8 +347,10 @@ export default function Cart() {
       const minR = Math.round(Number(cart?.minOrderValuePaise || 0) / 100);
       dispatch(
         showToast({
-          title: minR ? `Minimum basket is ₹${minR}` : 'Minimum basket not reached',
-          message: 'Add a little more and you’re there.',
+          title: minR
+            ? t('buyMinBasketIs', lang, { amount: minR })
+            : t('buyMinBasketNotReached', lang),
+          message: t('buyAddLittleMore', lang),
           tone: 'neutral',
         }),
       );
@@ -439,16 +447,16 @@ export default function Cart() {
               haptics="select"
               scale={0.985}
               style={styles.family}
-              accessibilityLabel="Who is eating at home"
+              accessibilityLabel={t('buyWhoEatsA11y', lang)}
             >
               <UsersRound size={15} color={colors.leafDeep} strokeWidth={2.2} />
               <Small color={colors.leafDeep} style={{ flex: 1 }} numberOfLines={1}>
                 {household
-                  ? `Shopping for ${householdLabel(household)}`
-                  : 'Tell us who’s eating — we’ll flag what looks light'}
+                  ? t('buyShoppingFor', lang, { who: householdWords(household, lang) })
+                  : t('buyTellWhoEats', lang)}
               </Small>
               <Small color={colors.leafDeep} style={{ textDecorationLine: 'underline' }}>
-                {household ? 'Change' : 'Add'}
+                {household ? t('change', lang) : t('buyAdd', lang)}
               </Small>
             </Pressy>
 

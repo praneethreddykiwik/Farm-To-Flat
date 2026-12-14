@@ -16,18 +16,24 @@ import { Body, Button, Display, Glass, Pressy, Screen, Small, Text } from '../..
 import { colors, fonts, radius } from '../../src/theme';
 import { useRequestOtpMutation, useVerifyOtpMutation } from '../../src/api/api';
 import { useKeyboardHeight } from '../../src/hooks/useKeyboardHeight';
+import { keyboardLift } from '../../src/lib/keyboardLift';
 import { signupConsent } from '../../src/lib/consent';
 import { selectAuth, signedIn } from '../../src/features/auth/authSlice';
 import { saveRefreshToken } from '../../src/features/auth/secure';
-import { showToast } from '../../src/features/ui/uiSlice';
+import { selectLanguage, showToast } from '../../src/features/ui/uiSlice';
+import { t } from '../../src/lib/i18n';
 import { haptic } from '../../src/lib/haptics';
+import { nextOtp } from '../../src/lib/validators';
 
 const LEN = 6;
+// How long after the phone moves the hidden cursor we put it back after the last digit.
+const CARET_FIX_MS = 80;
 
 export default function OtpScreen() {
   const router = useRouter();
   const dispatch = useDispatch();
   const { pendingMobile } = useSelector(selectAuth);
+  const lang = useSelector(selectLanguage);
   // Signing in clears pendingMobile a beat before this screen leaves, and for that beat the line
   // below read "Sent to +91 ." Remember the number we were opened with and keep showing that.
   const [shownMobile] = useState(pendingMobile);
@@ -52,8 +58,8 @@ export default function OtpScreen() {
 
   useEffect(() => {
     if (seconds <= 0) return undefined;
-    const t = setTimeout(() => setSeconds((s) => s - 1), 1000);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setSeconds((s) => s - 1), 1000);
+    return () => clearTimeout(timer);
   }, [seconds]);
 
   useEffect(() => {
@@ -87,15 +93,15 @@ export default function OtpScreen() {
       if (res.deletionCancelled)
         dispatch(
           showToast({
-            title: 'Welcome back — your account is kept',
-            message: 'Signing in cancelled the deletion you asked for. Nothing was removed.',
+            title: t('authWelcomeBackTitle', lang),
+            message: t('authWelcomeBackBody', lang),
             tone: 'success',
           }),
         );
       // AuthGate routes to address capture or home
     } catch (e) {
       haptic.error();
-      setError(e?.message || 'That code is not right');
+      setError(e?.message || t('authCodeWrong', lang));
       shake.value = withSequence(
         withTiming(-10, { duration: 50 }),
         withTiming(10, { duration: 50 }),
@@ -117,26 +123,45 @@ export default function OtpScreen() {
       if (res?.devOtp)
         dispatch(
           showToast({
-            title: `Your code: ${res.devOtp}`,
-            message: 'Test number — no message is sent to it',
+            title: t('authDevCode', lang, { code: res.devOtp }),
+            message: t('authDevCodeNote', lang),
             tone: 'neutral',
             duration: 5000,
           }),
         );
-      else dispatch(showToast({ title: 'Code sent again', tone: 'success' }));
+      else dispatch(showToast({ title: t('authCodeSentAgain', lang), tone: 'success' }));
     } catch (e) {
-      dispatch(showToast({ title: e?.message || 'Could not resend', tone: 'error' }));
+      dispatch(showToast({ title: e?.message || t('authResendFailed', lang), tone: 'error' }));
     }
   };
 
   const digits = Array.from({ length: LEN }, (_, i) => code[i] || '');
+  // The hidden field's cursor belongs after the last digit. A tap on the boxes moved it (before the
+  // digits when the left half was tapped), so the next digit went in FIRST ("12", tap, "9" → "912")
+  // and Delete did nothing (15 Dec 2026). Put it back — a beat later, because iOS finishes its own
+  // tap handling after telling us and would undo an immediate correction (a controlled `selection`
+  // did not hold). nextOtp also puts a digit typed in that beat on the end.
+  const codeLength = useRef(0);
+  useEffect(() => {
+    codeLength.current = code.length;
+  }, [code]);
+  const caretFix = useRef(/** @type {any} */ (null));
+  useEffect(() => () => clearTimeout(caretFix.current), []);
+  const keepCaretAtEnd = (e) => {
+    const { start, end } = e.nativeEvent.selection;
+    clearTimeout(caretFix.current);
+    caretFix.current = setTimeout(() => {
+      const n = codeLength.current;
+      if (start !== n || end !== n) input.current?.setSelection?.(n, n);
+    }, CARET_FIX_MS);
+  };
 
   // Lift the content above the keypad ourselves. React Native's KeyboardAvoidingView measured
   // this screen while the keypad was already opening (autoFocus) and on iPhones left the bottom
-  // line under it. A tap on any empty space puts the number pad away (it has no key for that).
+  // line under it, and on Android nothing lifted at all (see keyboardLift). A tap on any empty space puts the number pad away (it has no key for that).
   const kb = useKeyboardHeight();
   const insets = useSafeAreaInsets();
-  const lift = Platform.OS === 'ios' && kb > 0 ? Math.max(0, kb - insets.bottom) + 12 : 0;
+  const lift = keyboardLift({ kb, insetBottom: insets.bottom, os: Platform.OS });
 
   return (
     <Screen edges={['top', 'bottom']}>
@@ -149,7 +174,7 @@ export default function OtpScreen() {
           onPress={() => router.back()}
           haptics="select"
           style={styles.back}
-          accessibilityLabel="Back"
+          accessibilityLabel={t('back', lang)}
         >
           <Glass radius={radius.pill} innerStyle={styles.backInner}>
             <ArrowLeft size={20} color={colors.ink} />
@@ -160,12 +185,14 @@ export default function OtpScreen() {
           entering={FadeInDown.duration(420).springify().damping(18)}
           style={{ marginTop: 32 }}
         >
-          <Small muted>STEP 2 OF 2</Small>
-          <Display style={{ marginTop: 6 }}>Enter the code</Display>
+          <Small muted>{t('authStep2of2', lang)}</Small>
+          <Display style={{ marginTop: 6 }}>{t('deleteCodeLabel', lang)}</Display>
           <Body muted style={{ marginTop: 8 }}>
-            Sent to +91 {(pendingMobile || shownMobile)?.replace(/(\d{5})(\d{5})/, '$1 $2')}.{' '}
+            {t('authSentTo', lang, {
+              number: (pendingMobile || shownMobile)?.replace(/(\d{5})(\d{5})/, '$1 $2') ?? '',
+            })}{' '}
             <Text variant="bodyMedium" color={colors.leafDeep} onPress={() => router.back()}>
-              Change
+              {t('change', lang)}
             </Text>
           </Body>
         </Animated.View>
@@ -175,7 +202,7 @@ export default function OtpScreen() {
           haptics="none"
           scale={1}
           style={{ marginTop: 28 }}
-          accessibilityLabel="One-time code"
+          accessibilityLabel={t('authOneTimeCode', lang)}
         >
           <View style={styles.boxRow}>
             <Animated.View style={[styles.boxes, shakeStyle]}>
@@ -196,19 +223,21 @@ export default function OtpScreen() {
             </Animated.View>
             {/* Invisible input laid OVER the boxes: transparent text + hidden native caret so
                 Android never shows its blinking cursor (caretHidden alone is unreliable there).
-                Covering the whole row also makes every box tappable. */}
+                Covering the whole row also makes every box tappable.
+                No maxLength: nextOtp does the limiting, so a pasted message still yields its code
+                (a native limit cut "Your Fooducia code is 123456" to "Your F"). */}
             <TextInput
               ref={input}
               value={code}
-              onChangeText={(t) => {
+              onChangeText={(text) => {
                 setError(null);
-                setCode(t.replace(/\D/g, '').slice(0, LEN));
+                setCode((prev) => nextOtp(prev, text, LEN));
               }}
               keyboardType="number-pad"
               textContentType="oneTimeCode"
               autoComplete="sms-otp"
               autoFocus
-              maxLength={LEN}
+              onSelectionChange={keepCaretAtEnd}
               caretHidden
               selectionColor="transparent"
               cursorColor="transparent"
@@ -226,18 +255,18 @@ export default function OtpScreen() {
         <View style={{ flex: 1 }} />
         <Animated.View entering={FadeInDown.delay(160).duration(420).springify().damping(18)}>
           <Button
-            title="Verify"
+            title={t('authVerify', lang)}
             onPress={() => submit(code)}
             loading={isLoading}
             disabled={code.length !== LEN}
           />
           <View style={styles.resendRow}>
             {seconds > 0 ? (
-              <Small muted>Resend in {seconds}s</Small>
+              <Small muted>{t('authResendIn', lang, { seconds })}</Small>
             ) : (
               <Pressy onPress={doResend} haptics="select" disabled={resending}>
                 <Text variant="smallMedium" color={colors.leafDeep}>
-                  {resending ? 'Sending…' : 'Resend code'}
+                  {resending ? t('authSending', lang) : t('authResendCode', lang)}
                 </Text>
               </Pressy>
             )}
@@ -286,6 +315,8 @@ const styles = StyleSheet.create({
   },
   // Fills the boxes exactly; text is transparent (digits render in the boxes behind) and the caret
   // is hidden, so there is no stray blinking line on Android.
+  // The cursor is kept after the last digit (keepCaretAtEnd); left-aligned text puts most taps
+  // there in the first place.
   overlayInput: {
     position: 'absolute',
     top: 0,
@@ -294,7 +325,7 @@ const styles = StyleSheet.create({
     bottom: 0,
     padding: 0,
     color: 'transparent',
-    textAlign: 'center',
+    textAlign: 'left',
     fontSize: 1,
   },
   resendRow: { alignItems: 'center', marginTop: 14 },

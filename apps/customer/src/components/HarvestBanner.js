@@ -5,21 +5,30 @@ import Animated, { FadeInDown } from 'react-native-reanimated';
 import { ArrowRight, Sprout } from 'lucide-react-native';
 import { Glass, Pressy, Small, Text } from '../ui';
 import { colors, fonts, radius } from '../theme';
+import { useSelector } from 'react-redux';
+import { selectLanguage } from '../features/ui/uiSlice';
 import { relativeDayLabel, windowLabel } from '../lib/dates';
+import { t } from '../lib/i18n';
 
 /**
  * The "harvest" card: what is being picked tonight and when it lands. Dark glass over a green field.
  * @param {{ nextWindow?: { date: string, window: string }|null, onPress: () => void }} props
  */
 export function HarvestBanner({ nextWindow, onPress }) {
+  const lang = useSelector(selectLanguage);
   // Lower-cased because it reads as part of a sentence ("delivered tomorrow morning"), and taken
   // from the window itself so a community that runs an afternoon slot doesn't get called an evening
   // one. Today reads "this morning" (never "today morning"); "Tomorrow" drops its capital
   // mid-sentence; a weekday ("Sat 15") keeps its own.
   const day = nextWindow ? relativeDayLabel(nextWindow.date) : '';
-  const when = nextWindow
-    ? `${day === 'Today' ? 'this' : day === 'Tomorrow' ? 'tomorrow' : day} ${windowLabel(nextWindow.window, nextWindow).toLowerCase()}`
-    : 'this week';
+  const slot = nextWindow ? windowLabel(nextWindow.window, nextWindow, lang).toLowerCase() : '';
+  const when = !nextWindow
+    ? t('shopHarvestWhenWeek', lang)
+    : day === 'Today'
+      ? t('shopHarvestWhenToday', lang, { window: slot })
+      : day === 'Tomorrow'
+        ? t('shopHarvestWhenTomorrow', lang, { window: slot })
+        : t('shopHarvestWhenDay', lang, { day, window: slot });
   return (
     <Animated.View entering={FadeInDown.duration(420).springify().damping(18)} style={styles.wrap}>
       <Pressy onPress={onPress} haptics="soft" scale={0.985}>
@@ -37,20 +46,20 @@ export function HarvestBanner({ nextWindow, onPress }) {
               <Glass tone="dark" radius={radius.pill} elevated={false} innerStyle={styles.pill}>
                 <Sprout size={14} color={colors.sprout} />
                 <Small color={colors.sprout} style={{ fontFamily: fonts.bodyMedium }}>
-                  Harvested overnight
+                  {t('shopPickedTonight', lang)}
                 </Small>
               </Glass>
             </View>
-            <Text style={styles.title}>Farm-fresh, delivered {when}.</Text>
+            <Text style={styles.title}>{t('shopHarvestTitle', lang, { when })}</Text>
             <Small color="rgba(243,245,239,0.78)" style={{ marginTop: 6, maxWidth: 240 }}>
               {/* Says what we do. "Never from a cold room" said what others do, by implication.
                   "Picked" and "cut" are off the copy list (Rapture7 positioning, WP-5). */}
-              On partner farms, then packed at dawn for your flat.
+              {t('shopNothingPickedUntil', lang)}
             </Small>
             <View style={[styles.row, { marginTop: 14 }]}>
               <View style={styles.cta}>
                 <Text variant="smallMedium" color={colors.ink}>
-                  Build a basket
+                  {t('shopBuildBasket', lang)}
                 </Text>
                 <ArrowRight size={16} color={colors.ink} />
               </View>
