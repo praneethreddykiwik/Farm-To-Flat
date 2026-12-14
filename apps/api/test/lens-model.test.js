@@ -122,6 +122,41 @@ describe('the gate (pure)', () => {
     ).toBeNull();
   });
 
+  it("a product's own lower line replaces the general one (proved on test photos)", () => {
+    const gate = { ...GATE, productThreshold: { onion: 0.7 } };
+    const r = (p) => ({
+      ...ranked([
+        ['onion', p],
+        ['tomato', 1 - p],
+      ]),
+      gate,
+    });
+    expect(lens.modelAnswer(r(0.72), products()).product.id).toBe('p_onion');
+    expect(lens.modelAnswer(r(0.65), products())).toBeNull();
+    // Others keep the general line (0.8 here).
+    const t = {
+      ...ranked([
+        ['tomato', 0.75],
+        ['onion', 0.25],
+      ]),
+      gate,
+    };
+    expect(lens.modelAnswer(t, products())).toBeNull();
+  });
+
+  it("when Groq answered, our model's different guess becomes the first alternative", () => {
+    const ps = products();
+    const groq = { product: ps.find((p) => p.id === 'p_okra'), alternatives: [], label: 'Okra' };
+    const out = lens.withOwnAlternative(groq, ranked([['tomato', 0.7]]), ps);
+    expect(out.product.id).toBe('p_okra');
+    expect(out.alternatives.map((p) => p.id)).toEqual(['p_tomato']);
+    // Same product, unsure, "other", or no result: unchanged.
+    expect(lens.withOwnAlternative(groq, ranked([['okra', 0.9]]), ps)).toBe(groq);
+    expect(lens.withOwnAlternative(groq, ranked([['tomato', 0.4]]), ps)).toBe(groq);
+    expect(lens.withOwnAlternative(groq, ranked([['other', 0.9]]), ps)).toBe(groq);
+    expect(lens.withOwnAlternative(groq, null, ps)).toBe(groq);
+  });
+
   it('refuses a product that is not on the allowlist, however sure', () => {
     expect(lens.modelAnswer(ranked([['okra', 0.99]]), products())).toBeNull();
   });
@@ -238,7 +273,8 @@ describe('maths', () => {
     }
     for (const [k, t] of Object.entries(gate.productThreshold || {})) {
       expect(gate.keys).toContain(k);
-      expect(t).toBeGreaterThanOrEqual(gate.threshold);
+      // Never below 0.7: a product's own line is only ever loosened that far, on test evidence.
+      expect(t).toBeGreaterThanOrEqual(0.7);
       expect(t).toBeLessThan(1);
     }
   });
@@ -285,6 +321,13 @@ describe('POST /ai/identify: own model first, Groq as fallback', () => {
     const r = await identify();
     expect(r.body.via).toBe('id');
     expect(groqCalls).toBe(1);
+  });
+
+  it("Groq's answer carries our model's different guess as the first alternative", async () => {
+    modelResult = ranked([['tomato', 0.7]]); // unsure, so Groq answers (okra)
+    const r = await identify();
+    expect(r.body.product.id).toBe('p_okra');
+    expect(r.body.alternatives[0].id).toBe('p_tomato');
   });
 
   it('no model (files missing / switched off) goes to Groq', async () => {
