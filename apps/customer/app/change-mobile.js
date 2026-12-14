@@ -18,7 +18,7 @@ import { useRequestMobileChangeMutation, useVerifyMobileChangeMutation } from '.
 import { selectLanguage, showToast } from '../src/features/ui/uiSlice';
 import { t, tMsg } from '../src/lib/i18n';
 import { customerUpdated } from '../src/features/auth/authSlice';
-import { checkMobile } from '../src/lib/validators';
+import { checkMobile, nextOtp } from '../src/lib/validators';
 import { useSlowHint, WAKING_MESSAGE } from '../src/hooks/useSlowHint';
 import { colors, fonts, radius } from '../src/theme';
 
@@ -158,14 +158,17 @@ export default function ChangeMobile() {
               <TextInput
                 ref={codeRef}
                 value={code}
+                // No maxLength: nextOtp limits it, so a pasted message still gives its code.
                 onChangeText={(text) => {
-                  const v = text.replace(/\D/g, '').slice(0, 6);
+                  const v = nextOtp(code, text);
                   setCode(v);
                   if (error) setError(null);
-                  if (v.length === 6) verify(v);
+                  if (v.length === 6 && v !== code) verify(v);
                 }}
                 keyboardType="number-pad"
-                maxLength={6}
+                textContentType="oneTimeCode"
+                autoComplete="sms-otp"
+                maxFontSizeMultiplier={1.4}
                 style={styles.codeInput}
                 placeholder="······"
                 placeholderTextColor={colors.ink3}

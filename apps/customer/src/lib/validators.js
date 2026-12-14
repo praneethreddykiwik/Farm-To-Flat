@@ -34,6 +34,46 @@ export const cleanOtp = (raw, len = 6) =>
     .replace(/\D/g, '')
     .slice(0, len);
 
+/**
+ * The code a code field should hold after its text changed from `prev` to `raw` (15 Dec 2026).
+ *
+ * A plain "keep the digits, cut to six" was wrong in four ways seen on the OTP screen:
+ *  - Pasting the whole WhatsApp message ("Your Fooducia code is 123456") gave nothing: the field's
+ *    native six-character limit cut it to "Your F" before the digits were picked out. Fields that
+ *    use this rule must not set `maxLength`; this does the limiting.
+ *  - Pasting or auto-filling a code after a digit or two were already typed kept those digits and
+ *    sent a wrong code ("12" + "123456" → "121234"), using up one of the three tries.
+ *  - iOS sometimes inserts an auto-filled code twice ("123456123456").
+ *  - A tap on the boxes could move the hidden cursor before the digits, so the next digit went in
+ *    first ("12", tap, "9" → "912").
+ *
+ * So: when what was just added holds a whole code (six digits standing on their own, or exactly six
+ * digits in all, as in "123 456"), it replaces whatever was there. Otherwise typed digits go on the
+ * END, wherever the cursor was (the boxes fill left to right), and anything past the length is
+ * dropped.
+ *
+ * @param {string} prev  the code the field held (digits only)
+ * @param {string} raw   the field's new text
+ * @param {number} [len]
+ */
+export function nextOtp(prev, raw, len = 6) {
+  const before = String(prev || '');
+  const text = String(raw ?? '');
+  if (text.length <= before.length) return cleanOtp(text, len); // a deletion, or nothing added
+  // Find what was inserted: `before` is still there, split around one new piece (at its end when
+  // the cursor was where it should be). If not (a selection typed or pasted over), all of it is new.
+  let at = 0;
+  while (at < before.length && text[at] === before[at]) at += 1;
+  const rest = before.slice(at);
+  const inserted = text.endsWith(rest);
+  const added = inserted ? text.slice(at, text.length - rest.length) : text;
+  const whole = added.match(new RegExp(`(?<!\\d)\\d{${len}}(?!\\d)`));
+  if (whole) return whole[0];
+  const addedDigits = added.replace(/\D/g, '');
+  if (addedDigits.length === len) return addedDigits;
+  return cleanOtp((inserted ? before : '') + addedDigits, len);
+}
+
 // ── Person name ───────────────────────────────────────────────────────────────
 // Letters, spaces and the few marks real names use. No digits, no symbols, no emoji.
 export function cleanName(raw, max = 40) {

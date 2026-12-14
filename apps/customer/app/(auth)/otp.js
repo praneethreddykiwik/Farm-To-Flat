@@ -16,14 +16,18 @@ import { Body, Button, Display, Glass, Pressy, Screen, Small, Text } from '../..
 import { colors, fonts, radius } from '../../src/theme';
 import { useRequestOtpMutation, useVerifyOtpMutation } from '../../src/api/api';
 import { useKeyboardHeight } from '../../src/hooks/useKeyboardHeight';
+import { keyboardLift } from '../../src/lib/keyboardLift';
 import { signupConsent } from '../../src/lib/consent';
 import { selectAuth, signedIn } from '../../src/features/auth/authSlice';
 import { saveRefreshToken } from '../../src/features/auth/secure';
 import { selectLanguage, showToast } from '../../src/features/ui/uiSlice';
 import { t } from '../../src/lib/i18n';
 import { haptic } from '../../src/lib/haptics';
+import { nextOtp } from '../../src/lib/validators';
 
 const LEN = 6;
+// How long after the phone moves the hidden cursor we put it back after the last digit.
+const CARET_FIX_MS = 80;
 
 export default function OtpScreen() {
   const router = useRouter();
@@ -132,13 +136,32 @@ export default function OtpScreen() {
   };
 
   const digits = Array.from({ length: LEN }, (_, i) => code[i] || '');
+  // The hidden field's cursor belongs after the last digit. A tap on the boxes moved it (before the
+  // digits when the left half was tapped), so the next digit went in FIRST ("12", tap, "9" → "912")
+  // and Delete did nothing (15 Dec 2026). Put it back — a beat later, because iOS finishes its own
+  // tap handling after telling us and would undo an immediate correction (a controlled `selection`
+  // did not hold). nextOtp also puts a digit typed in that beat on the end.
+  const codeLength = useRef(0);
+  useEffect(() => {
+    codeLength.current = code.length;
+  }, [code]);
+  const caretFix = useRef(/** @type {any} */ (null));
+  useEffect(() => () => clearTimeout(caretFix.current), []);
+  const keepCaretAtEnd = (e) => {
+    const { start, end } = e.nativeEvent.selection;
+    clearTimeout(caretFix.current);
+    caretFix.current = setTimeout(() => {
+      const n = codeLength.current;
+      if (start !== n || end !== n) input.current?.setSelection?.(n, n);
+    }, CARET_FIX_MS);
+  };
 
   // Lift the content above the keypad ourselves. React Native's KeyboardAvoidingView measured
   // this screen while the keypad was already opening (autoFocus) and on iPhones left the bottom
-  // line under it. A tap on any empty space puts the number pad away (it has no key for that).
+  // line under it, and on Android nothing lifted at all (see keyboardLift). A tap on any empty space puts the number pad away (it has no key for that).
   const kb = useKeyboardHeight();
   const insets = useSafeAreaInsets();
-  const lift = Platform.OS === 'ios' && kb > 0 ? Math.max(0, kb - insets.bottom) + 12 : 0;
+  const lift = keyboardLift({ kb, insetBottom: insets.bottom, os: Platform.OS });
 
   return (
     <Screen edges={['top', 'bottom']}>
@@ -200,19 +223,21 @@ export default function OtpScreen() {
             </Animated.View>
             {/* Invisible input laid OVER the boxes: transparent text + hidden native caret so
                 Android never shows its blinking cursor (caretHidden alone is unreliable there).
-                Covering the whole row also makes every box tappable. */}
+                Covering the whole row also makes every box tappable.
+                No maxLength: nextOtp does the limiting, so a pasted message still yields its code
+                (a native limit cut "Your Fooducia code is 123456" to "Your F"). */}
             <TextInput
               ref={input}
               value={code}
               onChangeText={(text) => {
                 setError(null);
-                setCode(text.replace(/\D/g, '').slice(0, LEN));
+                setCode((prev) => nextOtp(prev, text, LEN));
               }}
               keyboardType="number-pad"
               textContentType="oneTimeCode"
               autoComplete="sms-otp"
               autoFocus
-              maxLength={LEN}
+              onSelectionChange={keepCaretAtEnd}
               caretHidden
               selectionColor="transparent"
               cursorColor="transparent"
@@ -290,6 +315,8 @@ const styles = StyleSheet.create({
   },
   // Fills the boxes exactly; text is transparent (digits render in the boxes behind) and the caret
   // is hidden, so there is no stray blinking line on Android.
+  // The cursor is kept after the last digit (keepCaretAtEnd); left-aligned text puts most taps
+  // there in the first place.
   overlayInput: {
     position: 'absolute',
     top: 0,
@@ -298,7 +325,7 @@ const styles = StyleSheet.create({
     bottom: 0,
     padding: 0,
     color: 'transparent',
-    textAlign: 'center',
+    textAlign: 'left',
     fontSize: 1,
   },
   resendRow: { alignItems: 'center', marginTop: 14 },

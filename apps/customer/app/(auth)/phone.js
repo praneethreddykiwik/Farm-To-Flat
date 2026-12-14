@@ -9,6 +9,7 @@ import { Body, Button, Display, Glass, Input, Pressy, Screen, Small, Text } from
 import { colors, fonts, radius } from '../../src/theme';
 import { useRequestOtpMutation } from '../../src/api/api';
 import { useKeyboardHeight } from '../../src/hooks/useKeyboardHeight';
+import { keyboardLift } from '../../src/lib/keyboardLift';
 import { useSlowHint, WAKING_MESSAGE } from '../../src/hooks/useSlowHint';
 import { setPendingMobile } from '../../src/features/auth/authSlice';
 import { selectLanguage, showToast } from '../../src/features/ui/uiSlice';
@@ -67,10 +68,10 @@ export default function PhoneScreen() {
 
   // Lift the content above the keypad ourselves. React Native's KeyboardAvoidingView measured
   // this screen while the keypad was already opening (autoFocus) and on iPhones left the bottom
-  // line under it. A tap on any empty space puts the number pad away (it has no key for that).
+  // line under it, and on Android nothing lifted at all (see keyboardLift). A tap on any empty space puts the number pad away (it has no key for that).
   const kb = useKeyboardHeight();
   const insets = useSafeAreaInsets();
-  const lift = Platform.OS === 'ios' && kb > 0 ? Math.max(0, kb - insets.bottom) + 12 : 0;
+  const lift = keyboardLift({ kb, insetBottom: insets.bottom, os: Platform.OS });
   const scroller = useRef(/** @type {ScrollView | null} */ (null));
   useEffect(() => {
     if (kb > 0) setTimeout(() => scroller.current?.scrollToEnd({ animated: true }), 60);

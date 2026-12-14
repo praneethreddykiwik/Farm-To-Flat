@@ -582,6 +582,8 @@ export default function StaffFulfilment() {
                 <Text style={styles.doorAsk}>{t('staffFulAskCode', lang)}</Text>
                 <TextInput
                   style={styles.otpInput}
+                  // Fixed-width box: uncapped, a large phone text size pushed "0000" out of it.
+                  maxFontSizeMultiplier={1.4}
                   value={door.otp}
                   onChangeText={(v) => {
                     const otp = v.replace(/\D/g, '').slice(0, 4);
