@@ -70,7 +70,7 @@ function docFor(day) {
 /**
  * Record one model call. Never throws.
  * @param {{ e: string, m?: string, k?: string, ms?: number, ok: boolean, st?: string|number,
- *   ti?: number, to?: number, win?: boolean, g?: boolean, gp?: number, f?: string }} ev
+ *   ti?: number, to?: number, win?: boolean, g?: boolean, gp?: number, go?: boolean, f?: string }} ev
  */
 export function recordAi(ev) {
   try {
@@ -96,6 +96,8 @@ export function recordAi(ev) {
     }
     if (ev.g) e.g = true;
     // Our own model's confidence in its best guess, 0-1 (not the guess itself).
+    // Its top class was "not one of our products" (a flag, not a product name).
+    if (ev.go) e.go = true;
     if (typeof ev.gp === 'number' && Number.isFinite(ev.gp)) e.gp = Math.round(ev.gp * 100) / 100;
     const cid = c.req?.customerId;
     if (cid) e.c = String(cid);

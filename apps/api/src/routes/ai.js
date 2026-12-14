@@ -50,6 +50,16 @@ import { familyClause, householdForReply } from '../lib/planner-household.js';
 export const aiRouter = Router();
 
 /**
+ * After Groq says "rate limited", photos skip it for a minute and get our own model's answer at
+ * once, instead of a wait and a "please try again" (Groq allows only a few photos a minute).
+ */
+const GROQ_REST_MS = 60_000;
+let groqRestUntil = 0;
+export const __resetGroqRest = () => {
+  groqRestUntil = 0;
+};
+
+/**
  * Hard access gate for the AI planner. The route already runs behind requireAuth (any signed-in
  * number), but the planner is for AI-enabled staff (super admin) only — a normal customer must never
  * reach it, even by deep-linking the screen or crafting the request by hand. We resolve the caller's
@@ -387,6 +397,7 @@ aiRouter.post(
         win,
         g: guess,
         gp: top?.p,
+        go: top?.key === 'other',
       });
     };
     const sendGuess = (guess) => {
@@ -421,6 +432,10 @@ aiRouter.post(
       );
       throw fail(501, 'NOT_IMPLEMENTED', 'Photo search is not available just now.');
     }
+    if (own && Date.now() < groqRestUntil) {
+      const guess = modelGuess(own, products);
+      if (guess) return sendGuess(guess);
+    }
     if (!takeDaily('ai')) {
       const guess = modelGuess(own, products);
       if (guess) return sendGuess(guess);
@@ -442,6 +457,7 @@ aiRouter.post(
     try {
       raw = await callVision({ prompt: visionPrompt(products), dataUrl, signal: ac.signal });
     } catch (e) {
+      if (isRateLimited(e)) groqRestUntil = Date.now() + GROQ_REST_MS;
       // Groq could not answer: our model's tentative guess beats an error, when it has one.
       const guess = modelGuess(own, products);
       if (guess) {
@@ -459,10 +475,14 @@ aiRouter.post(
       clearTimeout(timer);
     }
 
+    const theirs = resolve(products, parseReply(raw));
+    // Groq recognised nothing we sell: our model's best guess beats "not found", when it has one.
+    // (A firmer floor here: Groq may be right that the photo is not produce at all.)
+    if (!theirs.product) {
+      const guess = modelGuess(own, products);
+      if (guess && guess.rawP >= 0.3) return sendGuess(guess);
+    }
     logOwn(false);
-    send(
-      withOwnAlternative(resolve(products, parseReply(raw)), own, products),
-      letterOf(lastWinner()),
-    );
+    send(withOwnAlternative(theirs, own, products), letterOf(lastWinner()));
   }),
 );

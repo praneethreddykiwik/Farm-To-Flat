@@ -147,7 +147,7 @@ export function aiUsageReport(all, overflow, q = {}) {
   ];
   const lens = { photos: lensReqs.length, own: 0, ownGuess: 0, outside: 0, none: 0, ownAsked: 0 };
   // How sure Drishti was on each photo it saw (its best guess), to show how close it came.
-  const sure = { notLoaded: 0, under50: 0, from50: 0, from80: 0, from95: 0 };
+  const sure = { notLoaded: 0, under50: 0, from50: 0, from80: 0, from95: 0, notOurs: 0 };
   const ownMs = [];
   for (const list of lensReqs) {
     const w = list.find((e) => e.win);
@@ -155,6 +155,7 @@ export function aiUsageReport(all, overflow, q = {}) {
     if (own) {
       lens.ownAsked += 1;
       ownMs.push(own.ms);
+      if (own.go) sure.notOurs += 1;
       if (!own.ok || typeof own.gp !== 'number') sure.notLoaded += 1;
       else if (own.gp >= 0.95) sure.from95 += 1;
       else if (own.gp >= 0.8) sure.from80 += 1;
@@ -254,6 +255,7 @@ export function aiUsageReport(all, overflow, q = {}) {
       shown: !!e.win,
       guess: !!e.g,
       ownSure: typeof e.gp === 'number' ? e.gp : null,
+      ownSawOther: !!e.go,
       request: e.r,
       customer: customerLabel(e.c || null),
     }));

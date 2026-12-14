@@ -35,6 +35,7 @@ let modelResult = null;
 let modelThrows = false;
 let groqCalls = 0;
 let groqFails = false;
+let groqMode = ''; // '' normal | 'ratelimit' | 'nothing'
 
 vi.mock('../src/lib/lens-model.js', async (orig) => {
   const real = await orig();
@@ -50,6 +51,12 @@ vi.mock('../src/lib/identify.js', async (orig) => ({
   ...(await orig()),
   callVision: async () => {
     groqCalls++;
+    if (groqMode === 'ratelimit') {
+      const e = new Error('groq 429: Rate limit reached');
+      e.status = 429;
+      throw e;
+    }
+    if (groqMode === 'nothing') return '{"label":"a person","productId":null,"confidence":0}';
     if (groqFails) {
       const e = new Error('groq 500: upstream');
       e.status = 500;
@@ -79,11 +86,13 @@ beforeAll(async () => {
       .toBuffer()
   ).toString('base64');
 });
-beforeEach(() => {
+beforeEach(async () => {
   modelResult = null;
   modelThrows = false;
   groqCalls = 0;
   groqFails = false;
+  groqMode = '';
+  (await import('../src/routes/ai.js')).__resetGroqRest();
 });
 
 const identify = () =>
@@ -201,12 +210,26 @@ describe('the gate (pure)', () => {
     ).toBeNull();
   });
 
-  it('a guess is never shown as sure (capped at 0.6) and needs at least 0.5', () => {
+  it('a guess is never shown as sure (capped at 0.6) and needs at least 0.15', () => {
     const g = lens.modelGuess(ranked([['okra', 0.9]]), products());
     expect(g.via).toBe('model-guess');
     expect(g.confidence).toBeLessThan(0.75);
-    expect(lens.modelGuess(ranked([['okra', 0.4]]), products())).toBeNull();
+    expect(lens.modelGuess(ranked([['okra', 0.4]]), products()).product.id).toBe('p_okra');
+    expect(lens.modelGuess(ranked([['okra', 0.1]]), products())).toBeNull();
     expect(lens.modelGuess(ranked([['other', 0.9]]), products())).toBeNull();
+  });
+
+  it('when "other" comes first, the best of OUR products is still the guess', () => {
+    const g = lens.modelGuess(
+      ranked([
+        ['other', 0.6],
+        ['onion', 0.3],
+        ['tomato', 0.1],
+      ]),
+      products(),
+    );
+    expect(g.product.id).toBe('p_onion');
+    expect(g.alternatives.map((p) => p.id)).toEqual(['p_tomato']);
   });
 });
 
@@ -356,6 +379,41 @@ describe('POST /ai/identify: own model first, Groq as fallback', () => {
     expect(r.body.via).toBe('model-guess');
     expect(r.body.product.id).toBe('p_okra');
     expect(r.body.confidence).toBeLessThan(0.75);
+  });
+
+  it('Groq rate-limited: Drishti answers, and Groq is skipped for the next minute', async () => {
+    groqMode = 'ratelimit';
+    modelResult = ranked([
+      ['other', 0.6],
+      ['onion', 0.3],
+    ]);
+    const a = await identify();
+    expect(a.status).toBe(200);
+    expect(a.body.by).toBe('Drishti');
+    expect(a.body.product.id).toBe('p_onion');
+    expect(groqCalls).toBe(1);
+    groqMode = '';
+    const b = await identify();
+    expect(b.body.by).toBe('Drishti');
+    expect(groqCalls).toBe(1); // resting: not asked again
+  });
+
+  it('Groq recognised nothing we sell: a fair Drishti guess is offered, a faint one is not', async () => {
+    groqMode = 'nothing';
+    modelResult = ranked([
+      ['onion', 0.4],
+      ['other', 0.3],
+    ]);
+    const a = await identify();
+    expect(a.body.by).toBe('Drishti');
+    expect(a.body.via).toBe('model-guess');
+    modelResult = ranked([
+      ['other', 0.8],
+      ['onion', 0.2],
+    ]);
+    const b = await identify();
+    expect(b.body.product).toBeNull(); // Groq may be right that it is not produce
+    expect(b.body.by).toBe('G');
   });
 
   it('when Groq fails and the model has nothing, the old error stands', async () => {
