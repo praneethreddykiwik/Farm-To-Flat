@@ -83,6 +83,10 @@ export const Sheet = /** @type {any} */ (
         ref={ref}
         snapPoints={points}
         enableDynamicSizing={dynamic && !points}
+        // A scrolling sheet stops below the status bar: at full height its first row (a label, a
+        // close button) otherwise slid under the clock and battery. Non-scrolling sheets keep their
+        // old reach, so a tall one never loses its bottom button instead.
+        topInset={scroll ? insets.top : 0}
         enablePanDownToClose
         backdropComponent={renderBackdrop}
         backgroundComponent={/** @type {any} */ (GlassBackground)}
