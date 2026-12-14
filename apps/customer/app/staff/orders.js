@@ -14,6 +14,8 @@ import { colors, fonts } from '../../src/theme';
 import { adminApi } from '../../src/lib/adminApi';
 import { useStaffRefresh } from '../../src/hooks/useStaffRefresh';
 import { selectEffectiveRole } from '../../src/features/role/roleSlice';
+import { selectLanguage } from '../../src/features/ui/uiSlice';
+import { t } from '../../src/lib/i18n';
 
 // Paise always shown as two digits: "₹717.1" for ₹717.10 read as a different amount.
 const inr = (paise) => {
@@ -33,34 +35,40 @@ const fmtDate = (iso) => {
   return d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
 };
 
-// Badge look per order status — mirrors the web Orders panel.
+// Badge look per order status — mirrors the web Orders panel. `label` is a KEY into the string
+// table, read in the staff member's language at render time.
 const STATUS = {
-  CONFIRMED: { label: 'Confirmed', tint: colors.leafSoft, fg: colors.leafDeep },
-  PACKING: { label: 'Packing', tint: '#d9ecfb', fg: '#1c5a8a' },
-  OUT_FOR_DELIVERY: { label: 'Out for delivery', tint: '#ece4fb', fg: '#6a3fb0' },
-  DELIVERED: { label: 'Delivered', tint: 'rgba(14,27,20,0.06)', fg: colors.ink2 },
-  CANCELLED: { label: 'Cancelled', tint: '#fbe4e4', fg: '#b0322f' },
-  PENDING_PAYMENT: { label: 'Pending payment', tint: '#fdf1d6', fg: '#8a6a1c' },
-  PAYMENT_FAILED: { label: 'Payment failed', tint: '#fbe4e4', fg: '#b0322f' },
+  CONFIRMED: { label: 'ordPill_CONFIRMED', tint: colors.leafSoft, fg: colors.leafDeep },
+  PACKING: { label: 'ordPill_PACKING', tint: '#d9ecfb', fg: '#1c5a8a' },
+  OUT_FOR_DELIVERY: { label: 'staffOutForDelivery', tint: '#ece4fb', fg: '#6a3fb0' },
+  DELIVERED: { label: 'ordPill_DELIVERED', tint: 'rgba(14,27,20,0.06)', fg: colors.ink2 },
+  CANCELLED: { label: 'ordPill_CANCELLED', tint: '#fbe4e4', fg: '#b0322f' },
+  PENDING_PAYMENT: { label: 'staffOrdPendingPayment', tint: '#fdf1d6', fg: '#8a6a1c' },
+  PAYMENT_FAILED: { label: 'ordPill_PAYMENT_FAILED', tint: '#fbe4e4', fg: '#b0322f' },
 };
 
-// The filter chips, in the same order as the web panel.
+// The filter chips, in the same order as the web panel. `label` is a string-table KEY here too.
 const FILTERS = [
-  { key: 'all', label: 'All', match: () => true },
-  { key: 'CONFIRMED', label: 'Confirmed', match: (o) => o.status === 'CONFIRMED' },
-  { key: 'PACKING', label: 'Packing', match: (o) => o.status === 'PACKING' },
+  { key: 'all', label: 'staffAll', match: () => true },
+  { key: 'CONFIRMED', label: 'ordPill_CONFIRMED', match: (o) => o.status === 'CONFIRMED' },
+  { key: 'PACKING', label: 'ordPill_PACKING', match: (o) => o.status === 'PACKING' },
   {
     key: 'OUT_FOR_DELIVERY',
-    label: 'Out for delivery',
+    label: 'staffOutForDelivery',
     match: (o) => o.status === 'OUT_FOR_DELIVERY',
   },
-  { key: 'PENDING_PAYMENT', label: 'Pending', match: (o) => o.status === 'PENDING_PAYMENT' },
-  { key: 'DELIVERED', label: 'Delivered', match: (o) => o.status === 'DELIVERED' },
-  { key: 'CANCELLED', label: 'Cancelled', match: (o) => o.status === 'CANCELLED' },
+  {
+    key: 'PENDING_PAYMENT',
+    label: 'staffOrdPending',
+    match: (o) => o.status === 'PENDING_PAYMENT',
+  },
+  { key: 'DELIVERED', label: 'ordPill_DELIVERED', match: (o) => o.status === 'DELIVERED' },
+  { key: 'CANCELLED', label: 'ordPill_CANCELLED', match: (o) => o.status === 'CANCELLED' },
 ];
 
 export default function StaffOrders() {
   const role = useSelector(selectEffectiveRole);
+  const lang = useSelector(selectLanguage);
   const [orders, setOrders] = useState(null);
   const [error, setError] = useState(null);
   const [filter, setFilter] = useState('all');
@@ -71,8 +79,8 @@ export default function StaffOrders() {
     return adminApi
       .orders()
       .then((d) => setOrders(d.orders || []))
-      .catch((e) => setError(e.message || 'Could not load orders'));
-  }, []);
+      .catch((e) => setError(e.message || t('staffOrdLoadFailed', lang)));
+  }, [lang]);
   const { refreshing, onRefresh } = useStaffRefresh(load);
 
   const counts = useMemo(() => {
@@ -101,16 +109,16 @@ export default function StaffOrders() {
   return (
     <View style={styles.root}>
       <StaffHeader
-        title="Orders"
-        subtitle="Every order, live — search and filter by status"
-        roleLabel={role.label || 'Admin'}
+        title={t('staffOrders', lang)}
+        subtitle={t('staffOrdSub', lang)}
+        roleLabel={role.label || t('staffRoleAdmin', lang)}
       />
 
       <View style={styles.searchWrap}>
         <TextInput
           value={query}
           onChangeText={setQuery}
-          placeholder="Search order, name, mobile, flat…"
+          placeholder={t('staffOrdSearch', lang)}
           placeholderTextColor={colors.ink3}
           style={styles.search}
           autoCapitalize="none"
@@ -123,7 +131,7 @@ export default function StaffOrders() {
           {FILTERS.map((f) => (
             <Chip
               key={f.key}
-              label={f.label}
+              label={t(f.label, lang)}
               count={counts[f.key] || 0}
               active={filter === f.key}
               onPress={() => setFilter(f.key)}
@@ -143,19 +151,19 @@ export default function StaffOrders() {
           <View style={styles.emptyBox}>
             <Text style={styles.muted}>{error}</Text>
             <Pressable onPress={load} style={styles.retry}>
-              <Text style={styles.retryText}>Try again</Text>
+              <Text style={styles.retryText}>{t('tryAgain', lang)}</Text>
             </Pressable>
           </View>
         ) : !orders ? (
-          <Text style={styles.muted}>Loading…</Text>
+          <Text style={styles.muted}>{t('staffLoading', lang)}</Text>
         ) : visible.length === 0 ? (
-          <Text style={styles.muted}>No orders match.</Text>
+          <Text style={styles.muted}>{t('staffOrdNoMatch', lang)}</Text>
         ) : (
           visible.map((o) => {
             const st = STATUS[o.status] || STATUS.CONFIRMED;
             const where = [
               o.address?.communityName,
-              o.address?.block && `Blk ${o.address.block}`,
+              o.address?.block && t('staffBlk', lang, { block: o.address.block }),
               o.address?.flat,
             ]
               .filter(Boolean)
@@ -165,7 +173,7 @@ export default function StaffOrders() {
                 <View style={styles.cardTop}>
                   <Text style={styles.orderNo}>{o.orderNumber}</Text>
                   <View style={[styles.badge, { backgroundColor: st.tint }]}>
-                    <Text style={[styles.badgeText, { color: st.fg }]}>{st.label}</Text>
+                    <Text style={[styles.badgeText, { color: st.fg }]}>{t(st.label, lang)}</Text>
                   </View>
                 </View>
                 <Text style={styles.name}>{o.customerName}</Text>
@@ -176,7 +184,9 @@ export default function StaffOrders() {
                     {o.window ? ` · ${cap(o.window)}` : ''}
                   </Text>
                   <Text style={styles.meta}>
-                    {o.itemCount} item{o.itemCount === 1 ? '' : 's'}
+                    {t(o.itemCount === 1 ? 'ordItemOne' : 'ordItemMany', lang, {
+                      n: o.itemCount ?? '',
+                    })}
                   </Text>
                   <Text style={styles.total}>{inr(o.totalPaise)}</Text>
                 </View>

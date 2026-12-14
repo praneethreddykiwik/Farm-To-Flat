@@ -35,6 +35,7 @@ import {
   usePlaceOrderMutation,
   useRemoveCouponMutation,
   useVerifyPaymentMutation,
+  useReleasePaymentMutation,
   useGetCatalogQuery,
 } from '../src/api/api';
 import { selectCustomer } from '../src/features/auth/authSlice';
@@ -45,6 +46,7 @@ import { selectLanguage } from '../src/features/ui/uiSlice';
 import { productLabel, t } from '../src/lib/i18n';
 import { idempotencyKey } from '../src/lib/ids';
 import { classifyGatewayError, openRazorpay, paymentPathFor } from '../src/lib/razorpay';
+import { outcomeAfterSheetError } from '../src/lib/paymentRelease';
 import { haptic } from '../src/lib/haptics';
 import { notifyLocal } from '../src/lib/notifications';
 import { couponState } from '../src/lib/coupon';
@@ -127,6 +129,7 @@ export default function Checkout() {
   const wallet = useGetWalletQuery();
   const [placeOrder, { isLoading: placing }] = usePlaceOrderMutation();
   const [verifyPayment] = useVerifyPaymentMutation();
+  const [releasePayment] = useReleasePaymentMutation();
   const [removeCoupon] = useRemoveCouponMutation();
   const [addressId, setAddressId] = useState(null);
   const [slot, setSlot] = useState(null);
@@ -405,16 +408,20 @@ export default function Checkout() {
             res.order,
           );
         } catch (gatewayError) {
-          const kind = classifyGatewayError(gatewayError);
-          if (kind === 'unknown') {
+          const kind = await outcomeAfterSheetError(
+            classifyGatewayError(gatewayError),
+            (paymentId) => releasePayment(paymentId).unwrap(),
+            res.paymentIntent.paymentId,
+          );
+          if (kind === 'checking') {
             // The connection dropped mid-payment: the money may have gone. Do NOT report a failure
             // (that would cancel an order the bank is still paying for) — the server settles it from
             // Razorpay's own record; show the customer the order so they can watch it (review #3).
             haptic.warning();
             dispatch(
               showToast({
-                title: 'Checking your payment',
-                message: 'If money left your account, this order confirms in a few minutes.',
+                title: t('buyCheckingPayment', lang),
+                message: t('buyCheckingPaymentBody', lang),
                 tone: 'neutral',
               }),
             );
@@ -425,7 +432,7 @@ export default function Checkout() {
           }
           await settle(
             res.paymentIntent,
-            { success: false, declined: kind === 'failed' },
+            { success: false, declined: kind === 'declined' },
             res.order,
           );
         }
@@ -437,7 +444,7 @@ export default function Checkout() {
         dispatch(
           showToast({
             title: t('paymentUnavailableTitle', lang),
-            message: 'We couldn’t start the payment. Your basket is safe — try again shortly.',
+            message: t('buyPayStartFailBasketSafe', lang),
             tone: 'error',
           }),
         );
@@ -623,8 +630,8 @@ export default function Checkout() {
                 onPress={() =>
                   dispatch(
                     showToast({
-                      title: 'Your wallet is empty',
-                      message: 'Add money to your wallet to pay with it.',
+                      title: t('buyWalletEmpty', lang),
+                      message: t('buyWalletEmptyBody', lang),
                       tone: 'neutral',
                     }),
                   )
@@ -933,7 +940,10 @@ export default function Checkout() {
         subtitle={
           address
             ? deliveryDayCount > 0
-              ? `${address.communityName} delivers ${deliveryDayCount} day${deliveryDayCount > 1 ? 's' : ''} a week`
+              ? t(deliveryDayCount > 1 ? 'buyDeliversDayMany' : 'buyDeliversDayOne', lang, {
+                  community: address.communityName,
+                  n: deliveryDayCount,
+                })
               : address.communityName
             : undefined
         }

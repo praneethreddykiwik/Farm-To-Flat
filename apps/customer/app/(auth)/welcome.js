@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { Image, Dimensions, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useSelector } from 'react-redux';
 import { StatusBar } from 'expo-status-bar';
 import { useScreenFocused } from '../../src/hooks/useScreenFocused';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -31,6 +32,8 @@ import {
   useReducedMotion,
 } from '../../src/components/VillageRidge';
 import { useGetCommunitiesQuery } from '../../src/api/api';
+import { selectLanguage } from '../../src/features/ui/uiSlice';
+import { t as tr } from '../../src/lib/i18n';
 import { colors, fonts, radius } from '../../src/theme';
 
 /** The brand mark, shared with the app icon. */
@@ -213,6 +216,7 @@ export default function Welcome() {
   const focused = useScreenFocused();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const lang = useSelector(selectLanguage);
   // Live serviceable-community count (public endpoint) — this was a hard-coded "3" while the admin
   // panel already listed five. Shows the real number once loaded.
   const communities = useGetCommunitiesQuery();
@@ -245,7 +249,7 @@ export default function Welcome() {
           <GlassPill tone="dark">
             <Image source={MARK} style={{ width: 16, height: 16 }} resizeMode="contain" />
             <Small color={colors.sprout} style={{ fontFamily: fonts.bodyMedium }}>
-              Fooducia · Hyderabad
+              {tr('authBrandCity', lang)}
             </Small>
           </GlassPill>
         </Animated.View>
@@ -253,15 +257,12 @@ export default function Welcome() {
         <View style={{ flex: 1 }} />
 
         <Animated.View entering={FadeInUp.delay(120).duration(560).springify().damping(18)}>
-          <Text style={styles.hero}>
-            Harvested overnight.{'\n'}At your door{'\n'}in the morning.
-          </Text>
+          <Text style={styles.hero}>{tr('authHero', lang)}</Text>
           <Small
             color="rgba(243,245,239,0.72)"
             style={{ marginTop: 14, maxWidth: 300, lineHeight: 20 }}
           >
-            Vegetables and greens from partner farms, harvested overnight and packed at dawn for
-            your flat.
+            {tr('authHeroSub', lang)}
           </Small>
         </Animated.View>
 
@@ -274,9 +275,15 @@ export default function Welcome() {
           <Glass tone="dark" radius={radius.xl} liquid innerStyle={styles.card}>
             <View style={styles.stats}>
               {[
-                [communityCount != null ? String(communityCount) : '–', 'communities'],
-                ['40+', 'farm items'],
-                [String(windowCount), `daily window${windowCount === 1 ? '' : 's'}`],
+                [
+                  communityCount != null ? String(communityCount) : '–',
+                  tr('authStatCommunities', lang),
+                ],
+                ['40+', tr('authStatFarmItems', lang)],
+                [
+                  String(windowCount),
+                  tr(windowCount === 1 ? 'authStatWindowOne' : 'authStatWindowMany', lang),
+                ],
               ].map(([n, l]) => (
                 <View key={l} style={{ flex: 1 }}>
                   <Text style={styles.stat}>{n}</Text>
@@ -286,14 +293,14 @@ export default function Welcome() {
             </View>
             <CtaGlow>
               <Button
-                title="Ready? Let's go"
+                title={tr('authLetsGo', lang)}
                 variant="accent"
                 onPress={() => router.push('/(auth)/phone')}
                 trailing={<ArrowRight size={18} color={colors.ink} />}
               />
             </CtaGlow>
             <Small center color="rgba(243,245,239,0.5)" style={{ marginTop: 12 }}>
-              Sign in with your mobile number. No password, ever.
+              {tr('authNoPassword', lang)}
             </Small>
           </Glass>
         </Animated.View>

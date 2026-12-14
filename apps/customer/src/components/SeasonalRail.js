@@ -8,7 +8,7 @@ import { ProductCard } from './ProductCard';
 import { ProductKnowledge } from './ProductKnowledge';
 import { Button, Pressy, Sheet, Small } from '../ui';
 import { selectLanguage } from '../features/ui/uiSlice';
-import { productLabel } from '../lib/i18n';
+import { productLabel, t } from '../lib/i18n';
 import { colors, fonts, radius } from '../theme';
 
 const CARD_W = 156;
@@ -37,8 +37,8 @@ export function SeasonalRail({ products }) {
     <View style={styles.wrap}>
       <View style={styles.head}>
         <View style={{ flex: 1 }}>
-          <Text style={styles.eyebrow}>Peak season</Text>
-          <Text style={styles.title}>In season now</Text>
+          <Text style={styles.eyebrow}>{t('shopPeakSeason', lang)}</Text>
+          <Text style={styles.title}>{t('shopInSeasonNow', lang)}</Text>
         </View>
         <View style={styles.count}>
           <Text style={styles.countText}>{products.length}</Text>
@@ -47,6 +47,7 @@ export function SeasonalRail({ products }) {
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
+        style={styles.strip}
         contentContainerStyle={styles.rail}
       >
         {products.map((p, i) => {
@@ -58,7 +59,7 @@ export function SeasonalRail({ products }) {
                 onPress={() => open(p)}
                 haptics="select"
                 accessibilityRole="button"
-                accessibilityLabel={`About ${productLabel(p, lang)}: good to know, its story and a recipe`}
+                accessibilityLabel={t('shopAboutA11y', lang, { name: productLabel(p, lang) })}
                 style={styles.know}
               >
                 {badge ? (
@@ -67,7 +68,7 @@ export function SeasonalRail({ products }) {
                   <BookOpen size={13} color={colors.leafDeep} />
                 )}
                 <Small numberOfLines={2} color={colors.leafDeep} style={styles.knowText}>
-                  {badge || 'Its story & a recipe'}
+                  {badge || t('shopStoryAndRecipe', lang)}
                 </Small>
               </Pressy>
             </View>
@@ -80,7 +81,7 @@ export function SeasonalRail({ products }) {
       <Sheet
         ref={sheet}
         title={peek ? productLabel(peek, lang) : ''}
-        subtitle={peek?.farm ? `From ${farmShort(peek.farm)}` : undefined}
+        subtitle={peek?.farm ? t('shopFromFarm', lang, { farm: farmShort(peek.farm) }) : undefined}
         snapPoints={['72%']}
         scroll
       >
@@ -88,7 +89,7 @@ export function SeasonalRail({ products }) {
           <View style={{ paddingBottom: 24 }}>
             <ProductKnowledge productId={peek.id} compact />
             <Button
-              title="See the full page"
+              title={t('shopSeeFullPage', lang)}
               variant="glass"
               style={{ marginTop: 20 }}
               onPress={() => {
@@ -104,6 +105,8 @@ export function SeasonalRail({ products }) {
 }
 
 const styles = StyleSheet.create({
+  // Keeps its own height: a horizontal ScrollView otherwise grows like flex: 1 (tracker 15 Dec).
+  strip: { flexGrow: 0, flexShrink: 0 },
   wrap: { marginTop: 6, marginBottom: 8 },
   head: {
     flexDirection: 'row',

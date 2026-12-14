@@ -55,7 +55,7 @@ export default function SupportThread() {
       setText('');
     } catch (e) {
       haptic.error();
-      setError(e?.message || 'Could not send. Please try again.');
+      setError(e?.message || t('acctSendFailed', lang));
     }
   };
 
@@ -76,7 +76,7 @@ export default function SupportThread() {
         <Pressy
           onPress={() => goBack(router, '/support')}
           haptics="select"
-          accessibilityLabel="Back"
+          accessibilityLabel={t('back', lang)}
         >
           <Glass radius={radius.pill} innerStyle={styles.back}>
             <ArrowLeft size={20} color={colors.ink} />
@@ -88,8 +88,7 @@ export default function SupportThread() {
           // leaving the loading placeholder up for ever — the same fault the order page had.
           <View style={{ marginTop: 48, alignItems: 'center', gap: 12 }}>
             <Small muted center>
-              We couldn’t open this request. It may belong to another account, or the connection
-              dropped.
+              {t('libSupportCouldNotOpen', lang)}
             </Small>
             <Pressy onPress={refetch} haptics="select">
               <Small color={colors.leafDeep}>{t('tryAgain', lang)}</Small>

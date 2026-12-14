@@ -57,14 +57,14 @@ import {
 import { withdrawPlannerConsent } from '../src/components/PlannerConsent';
 import { YourDays } from '../src/components/YourDays';
 import { showToast, selectLanguage } from '../src/features/ui/uiSlice';
-import { HouseholdSheet } from '../src/components/HouseholdSheet';
+import { HouseholdSheet, householdText } from '../src/components/HouseholdSheet';
 import { InviteCard } from '../src/components/InviteCard';
 import { LeaderboardSettings } from '../src/components/LeaderboardOptIn';
-import { householdLabel } from '../src/lib/household';
 import { selectHousehold } from '../src/features/household/householdSlice';
 import { useSignOut } from '../src/hooks/useSession';
 import { LanguagePicker } from '../src/components/LanguagePicker';
-import { t } from '../src/lib/i18n';
+import { t, tMsg } from '../src/lib/i18n';
+import { ACCT_DIET_KEYS } from '../src/lib/i18n-acct';
 import { colors, fonts, radius } from '../src/theme';
 import { notificationPermission, registerForPush } from '../src/lib/notifications';
 import { env } from '../src/lib/env';
@@ -214,6 +214,10 @@ export default function Profile() {
         ? t('floorGround', lang)
         : t('floorN', lang, { n: floor });
 
+  // The diet is stored as its English word; this is the word shown for it. An unknown value is
+  // shown as it is rather than as a key.
+  const dietWord = (d) => (ACCT_DIET_KEYS[d] ? t(ACCT_DIET_KEYS[d], lang) : d);
+
   const edit = (f) => {
     setField(f);
     setTimeout(() => editSheet.current?.present(), 60);
@@ -315,7 +319,7 @@ export default function Profile() {
           <Pressy
             onPress={() => goBack(router, '/(tabs)/account')}
             haptics="select"
-            accessibilityLabel="Back"
+            accessibilityLabel={t('back', lang)}
           >
             <Glass radius={radius.pill} innerStyle={styles.iconBtn}>
               <ArrowLeft size={20} color={colors.ink} />
@@ -361,7 +365,7 @@ export default function Profile() {
                 autoCapitalize: 'words',
                 maxLength: 40,
                 hint: t('nameAtDoor', lang),
-                validate: checkName,
+                validate: (v) => tMsg(checkName(v), lang),
               })
             }
           />
@@ -381,9 +385,9 @@ export default function Profile() {
           />
           <Row
             icon={<UsersRound size={18} color={colors.ink} />}
-            label="Who’s eating at home"
-            value={household ? householdLabel(household) : null}
-            hint="Add adults and children"
+            label={t('acctHouseholdRow', lang)}
+            value={household ? householdText(household, lang) : null}
+            hint={t('acctHouseholdRowHint', lang)}
             onPress={() => householdSheet.current?.present()}
           />
           <Row
@@ -401,7 +405,7 @@ export default function Profile() {
                 autoCapitalize: 'none',
                 maxLength: 120,
                 hint: t('invoicesHere', lang),
-                validate: checkEmail,
+                validate: (v) => tMsg(checkEmail(v), lang),
               })
             }
           />
@@ -411,14 +415,19 @@ export default function Profile() {
             // Stored lower-case; shown like every other value on this screen.
             value={
               dietProfile.diet
-                ? dietProfile.diet[0].toUpperCase() + dietProfile.diet.slice(1)
+                ? dietWord(dietProfile.diet)[0].toUpperCase() + dietWord(dietProfile.diet).slice(1)
                 : null
             }
             onPress={() => {
               const i = DIETS.indexOf(dietProfile.diet);
               const next = DIETS[(i + 1) % DIETS.length];
               dispatch(profileUpdated({ diet: next }));
-              dispatch(showToast({ title: `Preference set to ${next}`, tone: 'success' }));
+              dispatch(
+                showToast({
+                  title: t('acctDietSet', lang, { diet: dietWord(next) }),
+                  tone: 'success',
+                }),
+              );
             }}
             last
           />
@@ -656,7 +665,11 @@ export default function Profile() {
               label={t('dietitianProfile', lang)}
               value={
                 dietProfile.age
-                  ? `${dietProfile.age} y · ${dietProfile.goal} · ${dietProfile.mealsPerDay} meals a day`
+                  ? t('acctPlannerSummary', lang, {
+                      age: dietProfile.age,
+                      goal: dietProfile.goal,
+                      meals: dietProfile.mealsPerDay,
+                    })
                   : null
               }
               hint={t('dietitianProfileHint', lang)}

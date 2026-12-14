@@ -19,7 +19,8 @@ import { useKeyboardHeight } from '../../src/hooks/useKeyboardHeight';
 import { signupConsent } from '../../src/lib/consent';
 import { selectAuth, signedIn } from '../../src/features/auth/authSlice';
 import { saveRefreshToken } from '../../src/features/auth/secure';
-import { showToast } from '../../src/features/ui/uiSlice';
+import { selectLanguage, showToast } from '../../src/features/ui/uiSlice';
+import { t } from '../../src/lib/i18n';
 import { haptic } from '../../src/lib/haptics';
 
 const LEN = 6;
@@ -28,6 +29,7 @@ export default function OtpScreen() {
   const router = useRouter();
   const dispatch = useDispatch();
   const { pendingMobile } = useSelector(selectAuth);
+  const lang = useSelector(selectLanguage);
   // Signing in clears pendingMobile a beat before this screen leaves, and for that beat the line
   // below read "Sent to +91 ." Remember the number we were opened with and keep showing that.
   const [shownMobile] = useState(pendingMobile);
@@ -52,8 +54,8 @@ export default function OtpScreen() {
 
   useEffect(() => {
     if (seconds <= 0) return undefined;
-    const t = setTimeout(() => setSeconds((s) => s - 1), 1000);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setSeconds((s) => s - 1), 1000);
+    return () => clearTimeout(timer);
   }, [seconds]);
 
   useEffect(() => {
@@ -87,15 +89,15 @@ export default function OtpScreen() {
       if (res.deletionCancelled)
         dispatch(
           showToast({
-            title: 'Welcome back — your account is kept',
-            message: 'Signing in cancelled the deletion you asked for. Nothing was removed.',
+            title: t('authWelcomeBackTitle', lang),
+            message: t('authWelcomeBackBody', lang),
             tone: 'success',
           }),
         );
       // AuthGate routes to address capture or home
     } catch (e) {
       haptic.error();
-      setError(e?.message || 'That code is not right');
+      setError(e?.message || t('authCodeWrong', lang));
       shake.value = withSequence(
         withTiming(-10, { duration: 50 }),
         withTiming(10, { duration: 50 }),
@@ -117,15 +119,15 @@ export default function OtpScreen() {
       if (res?.devOtp)
         dispatch(
           showToast({
-            title: `Your code: ${res.devOtp}`,
-            message: 'Test number — no message is sent to it',
+            title: t('authDevCode', lang, { code: res.devOtp }),
+            message: t('authDevCodeNote', lang),
             tone: 'neutral',
             duration: 5000,
           }),
         );
-      else dispatch(showToast({ title: 'Code sent again', tone: 'success' }));
+      else dispatch(showToast({ title: t('authCodeSentAgain', lang), tone: 'success' }));
     } catch (e) {
-      dispatch(showToast({ title: e?.message || 'Could not resend', tone: 'error' }));
+      dispatch(showToast({ title: e?.message || t('authResendFailed', lang), tone: 'error' }));
     }
   };
 
@@ -149,7 +151,7 @@ export default function OtpScreen() {
           onPress={() => router.back()}
           haptics="select"
           style={styles.back}
-          accessibilityLabel="Back"
+          accessibilityLabel={t('back', lang)}
         >
           <Glass radius={radius.pill} innerStyle={styles.backInner}>
             <ArrowLeft size={20} color={colors.ink} />
@@ -160,12 +162,14 @@ export default function OtpScreen() {
           entering={FadeInDown.duration(420).springify().damping(18)}
           style={{ marginTop: 32 }}
         >
-          <Small muted>STEP 2 OF 2</Small>
-          <Display style={{ marginTop: 6 }}>Enter the code</Display>
+          <Small muted>{t('authStep2of2', lang)}</Small>
+          <Display style={{ marginTop: 6 }}>{t('deleteCodeLabel', lang)}</Display>
           <Body muted style={{ marginTop: 8 }}>
-            Sent to +91 {(pendingMobile || shownMobile)?.replace(/(\d{5})(\d{5})/, '$1 $2')}.{' '}
+            {t('authSentTo', lang, {
+              number: (pendingMobile || shownMobile)?.replace(/(\d{5})(\d{5})/, '$1 $2') ?? '',
+            })}{' '}
             <Text variant="bodyMedium" color={colors.leafDeep} onPress={() => router.back()}>
-              Change
+              {t('change', lang)}
             </Text>
           </Body>
         </Animated.View>
@@ -175,7 +179,7 @@ export default function OtpScreen() {
           haptics="none"
           scale={1}
           style={{ marginTop: 28 }}
-          accessibilityLabel="One-time code"
+          accessibilityLabel={t('authOneTimeCode', lang)}
         >
           <View style={styles.boxRow}>
             <Animated.View style={[styles.boxes, shakeStyle]}>
@@ -200,9 +204,9 @@ export default function OtpScreen() {
             <TextInput
               ref={input}
               value={code}
-              onChangeText={(t) => {
+              onChangeText={(text) => {
                 setError(null);
-                setCode(t.replace(/\D/g, '').slice(0, LEN));
+                setCode(text.replace(/\D/g, '').slice(0, LEN));
               }}
               keyboardType="number-pad"
               textContentType="oneTimeCode"
@@ -226,18 +230,18 @@ export default function OtpScreen() {
         <View style={{ flex: 1 }} />
         <Animated.View entering={FadeInDown.delay(160).duration(420).springify().damping(18)}>
           <Button
-            title="Verify"
+            title={t('authVerify', lang)}
             onPress={() => submit(code)}
             loading={isLoading}
             disabled={code.length !== LEN}
           />
           <View style={styles.resendRow}>
             {seconds > 0 ? (
-              <Small muted>Resend in {seconds}s</Small>
+              <Small muted>{t('authResendIn', lang, { seconds })}</Small>
             ) : (
               <Pressy onPress={doResend} haptics="select" disabled={resending}>
                 <Text variant="smallMedium" color={colors.leafDeep}>
-                  {resending ? 'Sending…' : 'Resend code'}
+                  {resending ? t('authSending', lang) : t('authResendCode', lang)}
                 </Text>
               </Pressy>
             )}

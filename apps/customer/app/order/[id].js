@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useDispatch } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { ArrowLeft, Download, MapPin, Plus, RotateCcw, Share2 } from 'lucide-react-native';
 import {
@@ -45,8 +45,9 @@ import {
   useGetCatalogQuery,
   useSetCartItemMutation,
   useVerifyPaymentMutation,
+  useReleasePaymentMutation,
 } from '../../src/api/api';
-import { showToast } from '../../src/features/ui/uiSlice';
+import { showToast, selectLanguage } from '../../src/features/ui/uiSlice';
 import { downloadAndShare } from '../../src/lib/downloadFile';
 import { selectAccessToken, selectCustomer } from '../../src/features/auth/authSlice';
 import { API_BASE } from '../../src/lib/env';
@@ -54,14 +55,13 @@ import { colors, radius } from '../../src/theme';
 import { formatDateShort, windowHours, windowLabel } from '../../src/lib/dates';
 import { formatQty } from '../../src/ui/Stepper';
 import { notifyLocal } from '../../src/lib/notifications';
-import { selectLanguage } from '../../src/features/ui/uiSlice';
-import { productLabel } from '../../src/lib/i18n';
+import { productLabel, t, tMsg } from '../../src/lib/i18n';
 import { classifyGatewayError, openRazorpay, paymentPathFor } from '../../src/lib/razorpay';
+import { outcomeAfterSheetError } from '../../src/lib/paymentRelease';
 import { haptic } from '../../src/lib/haptics';
 import { orderBillRows, orderPaymentRow, reorderLines } from '../../src/lib/bill';
 import { issueStatusLabel } from '../../src/lib/orderStatus';
 import { itemsAddedCopy, itemsNotAddedCopy, verifyOutcome } from '../../src/lib/paymentOutcome';
-import { useSelector } from 'react-redux';
 import { track } from '../../src/lib/tracking';
 
 // In-app banner shown when the ops board advances THIS order while the screen is open. Works with no
@@ -93,6 +93,7 @@ export default function OrderDetail() {
   const [addItems, { isLoading: addingItems }] = useAddItemsToOrderMutation();
   const [removeItems, { isLoading: removing }] = useRemoveItemsFromOrderMutation();
   const [verifyPayment] = useVerifyPaymentMutation();
+  const [releasePayment] = useReleasePaymentMutation();
   const catalog = useGetCatalogQuery();
   const customer = useSelector(selectCustomer);
   const [reordering, setReordering] = useState(false);
@@ -115,11 +116,11 @@ export default function OrderDetail() {
         token: accessToken,
         mime: 'application/pdf',
         uti: 'com.adobe.pdf',
-        dialogTitle: 'Your Fooducia invoice',
+        dialogTitle: t('buyInvoiceDialog', lang),
       });
       if (!shared && reason) dispatch(showToast({ title: reason, tone: 'neutral' }));
     } catch (e) {
-      dispatch(showToast({ title: e?.message || 'Could not download the invoice', tone: 'error' }));
+      dispatch(showToast({ title: e?.message || t('ordInvoiceFail', lang), tone: 'error' }));
     } finally {
       setInvoiceBusy(false);
     }
@@ -143,11 +144,14 @@ export default function OrderDetail() {
     const s = order?.status;
     if (!s) return;
     if (prevStatus.current && prevStatus.current !== s && STATUS_ALERT[s]) {
-      const [title, body] = STATUS_ALERT[s];
-      notifyLocal(title, body, { orderId: order.id, status: s });
+      // In the customer's language; English reads exactly as the table above.
+      notifyLocal(t(`ordAlert_${s}`, lang), t(`ordAlertBody_${s}`, lang), {
+        orderId: order.id,
+        status: s,
+      });
     }
     prevStatus.current = s;
-  }, [order?.status, order?.id]);
+  }, [order?.status, order?.id, lang]);
 
   // Finished orders (cancelled, delivered, or failed) can be re-ordered: refill the basket with the
   // same items at today's prices, then drop the customer into the basket to review and check out.
@@ -204,14 +208,14 @@ export default function OrderDetail() {
         order_id: order.id,
         items_count: lines.length,
       });
-      dispatch(showToast({ title: 'Added to your basket', tone: 'success' }));
+      dispatch(showToast({ title: t('ordAddedBasket', lang), tone: 'success' }));
       // Leave this old order behind: Back from the basket used to land on it again (tracker row
       // 144). Home underneath, the basket on top.
       if (router.canDismiss()) router.dismissAll();
       router.replace('/(tabs)');
       router.push('/cart');
     } catch (e) {
-      dispatch(showToast({ title: e?.message || 'Could not add all items', tone: 'error' }));
+      dispatch(showToast({ title: e?.message || t('ordReorderFail', lang), tone: 'error' }));
     } finally {
       setReordering(false);
     }
@@ -234,16 +238,16 @@ export default function OrderDetail() {
       const outcome = verifyOutcome(res);
       if (result.success && outcome.placed) {
         haptic.success();
-        dispatch(showToast({ title: 'Items added to your order', tone: 'success' }));
+        dispatch(showToast({ title: t('ordItemsAdded', lang), tone: 'success' }));
       } else if (result.success) {
         haptic.warning();
-        dispatch(showToast({ ...itemsNotAddedCopy(outcome), tone: 'error' }));
+        dispatch(showToast({ ...itemsNotAddedCopy(outcome, lang), tone: 'error' }));
       } else {
         haptic.error();
-        dispatch(showToast({ title: 'Payment cancelled — nothing was added', tone: 'neutral' }));
+        dispatch(showToast({ title: t('ordPayCancelled', lang), tone: 'neutral' }));
       }
     } catch (e) {
-      dispatch(showToast({ title: e?.message || 'Could not confirm the payment', tone: 'error' }));
+      dispatch(showToast({ title: e?.message || t('ordPayConfirmFail', lang), tone: 'error' }));
     } finally {
       simSheet.current?.dismiss();
       setIntent(null);
@@ -261,7 +265,7 @@ export default function OrderDetail() {
       if (!pi) {
         // COD — nothing to collect online. Say what the door amount grew by, when the server did.
         haptic.success();
-        dispatch(showToast({ ...itemsAddedCopy(res), tone: 'success' }));
+        dispatch(showToast({ ...itemsAddedCopy(res, lang), tone: 'success' }));
         refetch();
         return;
       }
@@ -281,14 +285,18 @@ export default function OrderDetail() {
           // Same rule as checkout (review #3): a connection that dropped mid-payment may have taken
           // the money, so it is neither reported to the server as failed nor to the customer as
           // "nothing was added". The server settles it from the gateway's own record.
-          if (classifyGatewayError(gatewayError) === 'unknown') {
+          const kind = await outcomeAfterSheetError(
+            classifyGatewayError(gatewayError),
+            (paymentId) => releasePayment(paymentId).unwrap(),
+            pi.paymentId,
+          );
+          if (kind === 'checking') {
             haptic.warning();
             setIntent(null);
             dispatch(
               showToast({
-                title: 'Checking your payment',
-                message:
-                  'If money left your account, the items are added to this order in a few minutes.',
+                title: t('buyCheckingPayment', lang),
+                message: t('ordCheckingAddBody', lang),
                 tone: 'neutral',
               }),
             );
@@ -305,7 +313,7 @@ export default function OrderDetail() {
         setIntent(null);
         dispatch(
           showToast({
-            title: 'Couldn’t start the payment. Please try again shortly.',
+            title: t('ordPayStartFail', lang),
             tone: 'error',
           }),
         );
@@ -316,10 +324,10 @@ export default function OrderDetail() {
       // The window may have closed, or an item sold out, while the sheet was open — say which.
       const msg =
         e?.code === 'ORDER_CUTOFF_PASSED'
-          ? 'This order’s window just closed, so items can’t be added anymore.'
+          ? t('ordWindowClosed', lang)
           : e?.code === 'NOT_EDITABLE'
-            ? 'This order is already being prepared and can’t be edited.'
-            : e?.message || 'Could not add those items';
+            ? t('ordBeingPrepared', lang)
+            : e?.message || t('ordAddItemsFail', lang);
       dispatch(showToast({ title: msg, tone: 'error' }));
       refetch();
     }
@@ -339,12 +347,12 @@ export default function OrderDetail() {
 
   const confirmRemove = (it) => {
     Alert.alert(
-      `Remove ${productLabel(it, lang)}?`,
-      'It comes off this order and the total goes down.',
+      t('ordRemoveAsk', lang, { name: productLabel(it, lang) }),
+      t('ordRemoveBody', lang),
       [
-        { text: 'Keep it', style: 'cancel' },
+        { text: t('ordKeepIt', lang), style: 'cancel' },
         {
-          text: 'Remove',
+          text: t('ordRemove', lang),
           style: 'destructive',
           onPress: async () => {
             try {
@@ -355,17 +363,19 @@ export default function OrderDetail() {
               const back = Number(res?.refundedPaise || 0);
               dispatch(
                 showToast({
-                  title: 'Item removed',
+                  title: t('ordItemRemoved', lang),
                   message:
                     back > 0
-                      ? `₹${Math.round(back / 100)} is back in your Fooducia wallet.`
+                      ? t('ordRemovedBack', lang, { amount: Math.round(back / 100) })
                       : undefined,
                   tone: 'success',
                 }),
               );
               refetch();
             } catch (e) {
-              dispatch(showToast({ title: e?.message || 'Could not remove it', tone: 'error' }));
+              dispatch(
+                showToast({ title: e?.message || t('ordRemoveFailed', lang), tone: 'error' }),
+              );
             }
           },
         },
@@ -380,8 +390,8 @@ export default function OrderDetail() {
       await cancel(id).unwrap();
       dispatch(
         showToast({
-          title: 'Your basket is back',
-          message: 'Pay again or choose cash on delivery.',
+          title: t('ordBasketBack', lang),
+          message: t('ordPayAgainOrCod', lang),
           tone: 'success',
         }),
       );
@@ -402,16 +412,16 @@ export default function OrderDetail() {
     // has to say so, or a customer walks away believing the order is already cancelled.
     const isRequest = !!order?.canRequestCancel;
     Alert.alert(
-      isRequest ? 'Ask us to cancel this order?' : 'Cancel this order?',
+      isRequest ? t('ordAskCancelQ', lang) : t('ordCancelQ', lang),
       isRequest
         ? order?.status === 'CONFIRMED'
-          ? 'Orders are fixed at the cut-off and the list has gone to the farms, so our team has to approve this. Nothing is charged or refunded until they do — we’ll message you either way.'
-          : 'Your order is already being packed, so our team has to approve this. Nothing is charged or refunded until they do — we’ll message you either way.'
-        : 'Anything paid from your wallet is returned instantly. Gateway payments are refunded to the original method.',
+          ? t('ordAskCancelBodyCutoff', lang)
+          : t('ordAskCancelBody', lang)
+        : t('ordCancelBody', lang),
       [
-        { text: 'Keep order', style: 'cancel' },
+        { text: t('ordKeep', lang), style: 'cancel' },
         {
-          text: isRequest ? 'Request cancellation' : 'Cancel order',
+          text: isRequest ? t('ordRequestCancel', lang) : t('ordCancelOrder', lang),
           style: 'destructive',
           onPress: async () => {
             try {
@@ -419,17 +429,17 @@ export default function OrderDetail() {
               if (res?.requested || res?.cancelRequested) {
                 dispatch(
                   showToast({
-                    title: 'Cancellation requested',
-                    message: 'Our team is reviewing it — you’ll get a message once it’s confirmed.',
+                    title: t('ordCancelRequested', lang),
+                    message: t('ordCancelRequestedBody', lang),
                     tone: 'success',
                   }),
                 );
               } else {
-                dispatch(showToast({ title: 'Order cancelled', tone: 'success' }));
+                dispatch(showToast({ title: t('ordCancelled', lang), tone: 'success' }));
               }
               refetch();
             } catch (e) {
-              dispatch(showToast({ title: e?.message || 'Could not cancel', tone: 'error' }));
+              dispatch(showToast({ title: e?.message || t('ordCancelFail', lang), tone: 'error' }));
             }
           },
         },
@@ -467,7 +477,7 @@ export default function OrderDetail() {
           <Pressy
             onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)/orders'))}
             haptics="select"
-            accessibilityLabel="Back"
+            accessibilityLabel={t('back', lang)}
           >
             <Glass radius={radius.pill} innerStyle={styles.iconBtn}>
               <ArrowLeft size={20} color={colors.ink} />
@@ -477,7 +487,11 @@ export default function OrderDetail() {
             <View style={styles.headerRight}>
               <Mono muted>{order.orderNumber}</Mono>
               {hasInvoice ? (
-                <Pressy onPress={shareInvoice} haptics="select" accessibilityLabel="Share invoice">
+                <Pressy
+                  onPress={shareInvoice}
+                  haptics="select"
+                  accessibilityLabel={t('ordShareInvoice', lang)}
+                >
                   <Glass radius={radius.pill} innerStyle={styles.iconBtn}>
                     <Share2 size={18} color={colors.ink} />
                   </Glass>
@@ -491,11 +505,11 @@ export default function OrderDetail() {
           // The order could not be loaded (not this account's order, or no connection). Say so,
           // rather than leaving the loading placeholders up for ever.
           <View style={{ marginTop: 48, alignItems: 'center', gap: 12 }}>
-            <Title>We couldn’t open this order</Title>
+            <Title>{t('ordCouldNotOpen', lang)}</Title>
             <Small muted center>
-              It may belong to another account, or the connection dropped.
+              {t('ordCouldNotOpenBody', lang)}
             </Small>
-            <Button title="Try again" variant="glass" onPress={refetch} full={false} />
+            <Button title={t('tryAgain', lang)} variant="glass" onPress={refetch} full={false} />
           </View>
         ) : isLoading || !order ? (
           <View style={{ gap: 12, marginTop: 12 }}>
@@ -508,7 +522,7 @@ export default function OrderDetail() {
               entering={FadeInDown.duration(360).springify().damping(18)}
               style={{ marginTop: 8 }}
             >
-              <StatusPill status={order.status} />
+              <StatusPill status={order.status} lang={lang} />
               <Title style={{ marginTop: 10 }}>
                 {formatDateShort(order.deliveryDate)} · {windowLabel(order.window, null, lang)}
               </Title>
@@ -529,13 +543,19 @@ export default function OrderDetail() {
                 style={{ marginTop: 16 }}
               >
                 <Glass radius={radius.lg} innerStyle={{ padding: 16, gap: 10 }}>
-                  <Label style={{ color: colors.leafDeep }}>Payment not finished</Label>
-                  <Small muted>
-                    If money left your account, this order confirms by itself in a few minutes. If
-                    you didn’t pay, go back to your basket to pay again or choose cash on delivery.
-                  </Small>
+                  <Label style={{ color: colors.leafDeep }}>{t('ordPayNotFinished', lang)}</Label>
+                  <Small muted>{t('ordPayNotFinishedBody', lang)}</Small>
+                  {/* Tracker 15 Dec, row 167: the wallet money looked "deducted" with no word on
+                      where it was. It is set aside for this order and comes back with the basket. */}
+                  {Number(order.walletAppliedPaise) > 0 ? (
+                    <Small muted>
+                      {t('ordWalletHeld', lang, {
+                        amount: Math.round(Number(order.walletAppliedPaise) / 100),
+                      })}
+                    </Small>
+                  ) : null}
                   <Button
-                    title="Back to basket"
+                    title={t('ordBackToBasket', lang)}
                     variant="glass"
                     onPress={abandonPayment}
                     loading={cancelling}
@@ -556,7 +576,7 @@ export default function OrderDetail() {
               entering={FadeInDown.delay(60).duration(360).springify().damping(18)}
               style={{ marginTop: 20 }}
             >
-              <Label style={{ marginBottom: 8 }}>Status</Label>
+              <Label style={{ marginBottom: 8 }}>{t('ordStatus', lang)}</Label>
               <Glass radius={radius.lg} innerStyle={{ padding: 18, paddingBottom: 4 }}>
                 <OrderStatusTimeline
                   status={order.status}
@@ -572,7 +592,7 @@ export default function OrderDetail() {
               entering={FadeInDown.delay(120).duration(360).springify().damping(18)}
               style={{ marginTop: 20 }}
             >
-              <Label style={{ marginBottom: 8 }}>Items</Label>
+              <Label style={{ marginBottom: 8 }}>{t('ordItems', lang)}</Label>
               <Glass radius={radius.lg} innerStyle={{ paddingHorizontal: 14 }}>
                 {order.items.map((it) => (
                   <View key={it.id} style={styles.item}>
@@ -587,8 +607,8 @@ export default function OrderDetail() {
                     <View style={{ flex: 1 }}>
                       <Text variant="bodyMedium">{productLabel(it, lang)}</Text>
                       <Small muted>
-                        {formatQty(it.quantity, it.unit)}
-                        {it.variableWeight ? ' · billed on packed weight' : ''}
+                        {formatQty(it.quantity, it.unit, lang)}
+                        {it.variableWeight ? ` · ${t('buyBilledPackedWeight', lang)}` : ''}
                       </Small>
                       {/* The note the shopper typed for this line. The operator has always seen it
                           on the ops board; the customer could not see their own instruction back,
@@ -607,10 +627,12 @@ export default function OrderDetail() {
                           disabled={removing}
                           hitSlop={10}
                           accessibilityRole="button"
-                          accessibilityLabel={`Remove ${productLabel(it, lang)}`}
+                          accessibilityLabel={t('ordRemoveA11y', lang, {
+                            name: productLabel(it, lang),
+                          })}
                         >
                           <Small color={colors.tomato} style={{ marginTop: 4 }}>
-                            Remove
+                            {t('ordRemove', lang)}
                           </Small>
                         </Pressable>
                       ) : null}
@@ -618,10 +640,14 @@ export default function OrderDetail() {
                   </View>
                 ))}
                 <View style={{ paddingVertical: 12, gap: 6 }}>
-                  <Row label="Subtotal" paise={order.subtotalPaise} />
+                  <Row label={t('subtotal', lang)} paise={order.subtotalPaise} />
                   {Number(order.couponDiscountPaise) > 0 ? (
                     <Row
-                      label={order.couponCode ? `Coupon ${order.couponCode}` : 'Launch offer'}
+                      label={
+                        order.couponCode
+                          ? t('ordCoupon', lang, { code: order.couponCode })
+                          : t('ordLaunchOffer', lang)
+                      }
                       paise={-Number(order.couponDiscountPaise)}
                       color={colors.leafDeep}
                     />
@@ -629,11 +655,11 @@ export default function OrderDetail() {
                   {/* Every fee the shop has set and the tax, by the names it gave them — the same
                       rows the basket showed before this order was placed. */}
                   {orderBillRows(order).map((r) => (
-                    <Row key={r.key} label={r.label} paise={r.paise} />
+                    <Row key={r.key} label={tMsg(r.label, lang)} paise={r.paise} />
                   ))}
                   {Number(order.walletAppliedPaise) > 0 ? (
                     <Row
-                      label="Paid from wallet"
+                      label={t('ordPaidWallet', lang)}
                       paise={-Number(order.walletAppliedPaise)}
                       color={colors.leafDeep}
                     />
@@ -642,9 +668,9 @@ export default function OrderDetail() {
                       "Paid via Razorpay ₹0" under a ₹520 total read as though nothing was owed. */}
                   {/* And a card order says "paid" only when something was: "To pay" while it waits
                       for its payment, and no row at all when the wallet covered it (lib/bill.js). */}
-                  {payRow ? <Row label={payRow.label} paise={payRow.paise} /> : null}
+                  {payRow ? <Row label={tMsg(payRow.label, lang)} paise={payRow.paise} /> : null}
                   <View style={[styles.row, { marginTop: 4 }]}>
-                    <Text variant="bodyMedium">Total</Text>
+                    <Text variant="bodyMedium">{t('total', lang)}</Text>
                     <Money paise={order.totalPaise} variant="h3" />
                   </View>
                 </View>
@@ -659,7 +685,7 @@ export default function OrderDetail() {
                 style={{ marginTop: 16 }}
               >
                 <Button
-                  title="Download invoice"
+                  title={t('ordDownloadInvoice', lang)}
                   variant="glass"
                   onPress={downloadInvoice}
                   loading={invoiceBusy}
@@ -677,15 +703,15 @@ export default function OrderDetail() {
                 style={{ marginTop: 16 }}
               >
                 <Button
-                  title="Add items to this order"
+                  title={t('ordAddItems', lang)}
                   variant="glass"
                   onPress={() => addSheet.current?.present()}
                   icon={<Plus size={18} color={colors.ink} />}
                 />
                 <Small muted center style={{ marginTop: 8 }}>
                   {untilClock
-                    ? `You can add or remove items until ${untilClock} tonight.`
-                    : 'You can keep adding until this delivery window closes.'}
+                    ? t('ordAddItemsUntil', lang, { time: untilClock })
+                    : t('ordAddItemsHint', lang)}
                 </Small>
               </Animated.View>
             ) : null}
@@ -697,7 +723,7 @@ export default function OrderDetail() {
                 style={{ marginTop: 24 }}
               >
                 <Button
-                  title={order.canCancel ? 'Cancel order' : 'Request cancellation'}
+                  title={order.canCancel ? t('ordCancelOrder', lang) : t('ordRequestCancel', lang)}
                   variant="danger"
                   onPress={confirmCancel}
                   loading={cancelling}
@@ -705,11 +731,11 @@ export default function OrderDetail() {
                 <Small muted center style={{ marginTop: 8 }}>
                   {order.canCancel
                     ? untilClock
-                      ? `Free to cancel until ${untilClock}.`
-                      : 'Free to cancel until the cut-off.'
+                      ? t('ordFreeCancelUntil', lang, { time: untilClock })
+                      : t('ordFreeCancel', lang)
                     : order.status === 'CONFIRMED'
-                      ? 'Past the cut-off — our team will review your request.'
-                      : 'Already being packed — our team will review your request.'}
+                      ? t('ordPastCutoffReview', lang)
+                      : t('ordPackedReview', lang)}
                 </Small>
               </Animated.View>
             ) : order.cancelRequested && !['CANCELLED', 'DELIVERED'].includes(order.status) ? (
@@ -720,10 +746,9 @@ export default function OrderDetail() {
                 {/* Padding belongs on innerStyle: Glass's `style` is the OUTER wrapper, so putting
                     it there left the text hard against the card edge and clipped the heading. */}
                 <Glass radius={radius.lg} innerStyle={styles.reviewBanner}>
-                  <Label style={{ color: colors.leafDeep }}>Cancellation under review</Label>
+                  <Label style={{ color: colors.leafDeep }}>{t('ordUnderReview', lang)}</Label>
                   <Small muted style={{ marginTop: 6 }}>
-                    Our team is reviewing your cancellation request. You’ll get a message the moment
-                    it’s confirmed — no charge until then.
+                    {t('ordUnderReviewBody', lang)}
                   </Small>
                 </Glass>
               </Animated.View>
@@ -744,12 +769,12 @@ export default function OrderDetail() {
             {/* WP-3: the photo the driver took when the bag was left at the door. */}
             {order.leftAtDoor && order.doorPhoto ? (
               <Glass radius={radius.lg} innerStyle={{ padding: 14 }} style={{ marginTop: 20 }}>
-                <Label style={{ color: colors.leafDeep }}>Left at your door</Label>
+                <Label style={{ color: colors.leafDeep }}>{t('ordLeftAtDoor', lang)}</Label>
                 <Image
                   source={{ uri: order.doorPhoto }}
                   style={{ width: '100%', height: 220, borderRadius: 12, marginTop: 10 }}
                   resizeMode="cover"
-                  accessibilityLabel="Photo of your bag at the door"
+                  accessibilityLabel={t('ordDoorPhotoA11y', lang)}
                 />
               </Glass>
             ) : null}
@@ -763,8 +788,8 @@ export default function OrderDetail() {
                   await reportIssue({ id, ...body }).unwrap();
                   dispatch(
                     showToast({
-                      title: 'Sent to the team',
-                      message: 'We review every photo and come back to you.',
+                      title: t('ordIssueSent', lang),
+                      message: t('ordIssueSentBody', lang),
                       tone: 'success',
                     }),
                   );
@@ -775,7 +800,7 @@ export default function OrderDetail() {
 
             {(order.issues || []).length ? (
               <Animated.View entering={FadeInDown.duration(320)} style={{ marginTop: 20 }}>
-                <Label style={{ marginBottom: 8 }}>What you reported</Label>
+                <Label style={{ marginBottom: 8 }}>{t('ordReported', lang)}</Label>
                 {order.issues.map((iss) => (
                   <Glass key={iss.id} radius={radius.lg} innerStyle={styles.issueCard}>
                     <Small muted>
@@ -784,7 +809,7 @@ export default function OrderDetail() {
                         month: 'short',
                       })}
                       {' · '}
-                      {issueStatusLabel(iss.status)}
+                      {tMsg(issueStatusLabel(iss.status), lang)}
                     </Small>
                     {iss.note ? <Text style={{ marginTop: 4 }}>{iss.note}</Text> : null}
                     {iss.photos?.length ? (
@@ -810,14 +835,14 @@ export default function OrderDetail() {
                 style={{ marginTop: 24 }}
               >
                 <Button
-                  title="Reorder these items"
+                  title={t('ordReorder', lang)}
                   variant="accent"
                   onPress={reorder}
                   loading={reordering}
                   icon={<RotateCcw size={18} color={colors.ink} />}
                 />
                 <Small muted center style={{ marginTop: 8 }}>
-                  Adds the same items to your basket at today&apos;s prices.
+                  {t('ordReorderHint', lang)}
                 </Small>
               </Animated.View>
             ) : null}

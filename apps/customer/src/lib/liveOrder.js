@@ -11,6 +11,9 @@ export const LIVE_STEPS = ['CONFIRMED', 'PACKING', 'OUT_FOR_DELIVERY', 'DELIVERE
 /** Short labels under the progress track. */
 export const STEP_LABELS = ['Confirmed', 'Packed', 'On its way', 'Delivered'];
 
+/** The same four labels as translation keys, for screens that show them in the customer's language. */
+export const STEP_KEYS = ['stepConfirmed', 'stepPacked', 'stepOnItsWay', 'stepDelivered'];
+
 /** What to say about each moving status: a headline, and what happens next. */
 export const LIVE_HEADLINE = {
   CONFIRMED: ['Order confirmed', 'Your produce is booked for harvest.'],
@@ -55,10 +58,11 @@ export function orderListRows(orders) {
   const live = all.filter((o) => isLiveStatus(o.status));
   const earlier = all.filter((o) => !isLiveStatus(o.status));
   const rows = [];
-  if (live.length) rows.push({ kind: 'label', key: 'label:live', text: 'On its way' });
+  if (live.length)
+    rows.push({ kind: 'label', key: 'label:live', text: 'On its way', textKey: 'ordGroupLive' });
   live.forEach((o, i) => rows.push({ kind: 'order', key: o.id, order: o, index: i }));
   if (earlier.length && live.length)
-    rows.push({ kind: 'label', key: 'label:earlier', text: 'Earlier' });
+    rows.push({ kind: 'label', key: 'label:earlier', text: 'Earlier', textKey: 'ordGroupEarlier' });
   earlier.forEach((o, i) =>
     rows.push({ kind: 'order', key: o.id, order: o, index: live.length + i }),
   );
