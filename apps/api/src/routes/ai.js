@@ -30,7 +30,14 @@ import {
 import { aiReady, chatJSON } from '../lib/ai-providers.js';
 import { plannerAccessFor } from '../lib/planner-access.js';
 import { productPublic } from '../serialize.js';
-import { classify, modelAnswer, modelGuess } from '../lib/lens-model.js';
+import { classify, lensModelEnabled, modelAnswer, modelGuess } from '../lib/lens-model.js';
+import { OWN_MODEL_ID, OWN_MODEL_NAME, lastWinner, recordAi } from '../lib/ai-usage.js';
+
+/** The letter shown for an answer from an outside service: G for Groq (and Gemini), T for Together. */
+const letterOf = (provider) =>
+  String(provider || 'groq')
+    .charAt(0)
+    .toUpperCase();
 import { getOps, getSettings } from '../ops-store.js';
 import { familyClause, householdForReply } from '../lib/planner-household.js';
 
@@ -345,31 +352,59 @@ aiRouter.post(
       throw fail(422, 'VALIDATION', 'That file is not a valid image.');
     }
     const products = listProducts();
-    const send = (out) =>
+    // `by` is what the app prints under the answer: our own model's name, or the first letter of
+    // the service that answered instead (G for Groq).
+    const send = (out, by) =>
       res.json({
         label: out.label,
         confidence: out.confidence,
         via: out.via,
+        by,
         product: out.product ? productPublic(out.product) : null,
         alternatives: out.alternatives.map(productPublic),
       });
+    // One record of our model's own call, once we know whether its answer was the one shown.
+    let ownMs = 0;
+    let ownErr = '';
+    const logOwn = (win, guess = false) =>
+      lensModelEnabled() &&
+      recordAi({
+        e: 'own',
+        m: OWN_MODEL_ID,
+        k: 'local',
+        ms: ownMs,
+        ok: !ownErr && !!own,
+        st: ownErr || undefined,
+        win,
+        g: guess,
+      });
+    const sendGuess = (guess) => {
+      logOwn(true, true);
+      return send(guess, OWN_MODEL_NAME);
+    };
 
     // 1. Our own model first (lib/lens-model.js). It answers by itself only when it is sure AND the
     //    product is one its tests showed it gets right; otherwise the photo goes on to Groq below.
     //    Any failure here is logged and ignored: Groq is the safety net.
     let own = null;
+    const t0 = Date.now();
     try {
       own = await classify(buffer);
     } catch (e) {
+      ownErr = 'error';
       req.log?.warn({ err: e }, '[identify] own model failed; asking Groq');
     }
+    ownMs = Date.now() - t0;
     const mine = modelAnswer(own, products);
-    if (mine) return send(mine);
+    if (mine) {
+      logOwn(true);
+      return send(mine, OWN_MODEL_NAME);
+    }
 
     // 2. Groq (or the next configured photo service).
     if (!aiReady('vision')) {
       const guess = modelGuess(own, products);
-      if (guess) return send(guess);
+      if (guess) return sendGuess(guess);
       console.error(
         '[ai] photo search refused: no AI key with a photo model is set on the server (GROQ_API_KEY or GEMINI_API_KEY)',
       );
@@ -377,7 +412,7 @@ aiRouter.post(
     }
     if (!takeDaily('ai')) {
       const guess = modelGuess(own, products);
-      if (guess) return send(guess);
+      if (guess) return sendGuess(guess);
       throw fail(
         503,
         'DAILY_LIMIT',
@@ -400,8 +435,9 @@ aiRouter.post(
       const guess = modelGuess(own, products);
       if (guess) {
         req.log?.warn({ err: e }, '[identify] Groq failed; answered with the own model guess');
-        return send(guess);
+        return sendGuess(guess);
       }
+      logOwn(false);
       if (e.name === 'AbortError')
         throw fail(504, 'UPSTREAM_TIMEOUT', 'That took too long. Please try again.');
       if (isRateLimited(e))
@@ -412,6 +448,7 @@ aiRouter.post(
       clearTimeout(timer);
     }
 
-    send(resolve(products, parseReply(raw)));
+    logOwn(false);
+    send(resolve(products, parseReply(raw)), letterOf(lastWinner()));
   }),
 );

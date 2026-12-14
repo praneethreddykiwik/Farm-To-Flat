@@ -122,6 +122,8 @@ export const OPS_KINDS = [
   // Rapture7 WP-14: an item on a 4-week trial, then the keep / reprice / drop decision.
   'itemTrial',
   'lateNotice',
+  // 14 Dec 2026: every AI model call (ours and Groq's), one record per IST day (lib/ai-usage.js)
+  'aiUsage',
 ];
 
 /**

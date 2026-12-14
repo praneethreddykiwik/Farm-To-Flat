@@ -39,6 +39,8 @@ const NAV = [
   { section: 'Overview' },
   { to: '/admin', label: 'Dashboard', icon: IconDash, end: true },
   { to: '/customer-analytics', label: 'Customer analytics', icon: IconUsers },
+  // Every AI model the app uses: our own (Drishti) and the outside services.
+  { to: '/ai-usage', label: 'AI usage', icon: IconBulb },
   { section: 'Catalog' },
   { to: '/catalog', label: 'Products', icon: IconCatalog },
   { to: '/pricing', label: 'Pricing & margins', icon: IconTag },

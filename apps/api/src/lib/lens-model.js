@@ -64,6 +64,24 @@ export async function getLensModel() {
   return loading;
 }
 
+/**
+ * Load the model at start-up and run one blank photo through it, so the first customer's photo does
+ * not wait for the 87 MB file to load (about 0.4 s) or for the first, slowest, run.
+ */
+export async function warmLensModel() {
+  if (!lensModelEnabled()) return false;
+  const t0 = Date.now();
+  const m = await getLensModel();
+  if (!m) return false;
+  const { gate, session, ort } = m;
+  const z = new Float32Array(3 * gate.size * gate.size);
+  await session.run({
+    [session.inputNames[0]]: new ort.Tensor('float32', z, [1, 3, gate.size, gate.size]),
+  });
+  console.log(`[lens-model] ready in ${Date.now() - t0} ms`);
+  return true;
+}
+
 /** Test hook: forget the loaded model. */
 export function _resetLensModel() {
   loading = null;

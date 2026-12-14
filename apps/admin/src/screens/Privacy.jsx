@@ -143,6 +143,10 @@ export const SECTIONS = (CONTACT) => [
         'when you photograph a vegetable to find it, the photo is sent to our server, where our own image-recognition model identifies the item. Only when our model is not sure is the photo also sent to an AI image-recognition service (Groq). We use it only to answer that search and do not keep it. We do not scan your photo library; you pick or take each photo yourself. Where else we use AI, and where we do not, is set out in our AI notice at fooducia.in/ai-notice.',
       ],
       [
+        'Records of AI use',
+        'each time you use an AI feature (photo search today), we note which feature, which model answered (our own or Groq), when, how long it took, how much text the outside service processed, and your account. Used to keep the feature fast and within its service limits and to see how it is used. The photo, the question and the answer are not part of it.',
+      ],
+      [
         'Voice search',
         'when you tap the microphone, your phone’s own speech recognition (Apple on iPhone, Google on Android) turns your speech into text; depending on your phone this may happen on the device or on Apple’s or Google’s servers, under their privacy terms. We receive only the text of your search, never the recording.',
       ],
@@ -288,6 +292,7 @@ export const SECTIONS = (CONTACT) => [
         'hold no personal data; kept as long as they help us plan where to deliver.',
       ],
       ['Notification centre', 'your latest 100 updates; deleted with your account.'],
+      ['Records of AI use', '60 days, then deleted.'],
       ['Help requests', 'while your account is open; deleted with your account.'],
       [
         'Meal plans and meal logs',

@@ -29,8 +29,11 @@ export function LensResult({ result, onClose, onSearch }) {
 
   if (!result) return null;
 
-  const { product, alternatives = [], label, confidence } = result;
+  const { product, alternatives = [], label, confidence, by } = result;
   const sure = confidence >= 0.75;
+  // Who answered, in small type: our own model's name (Drishti), or "G" when Groq answered instead.
+  // Older servers send nothing, and then nothing is shown.
+  const byLine = typeof by === 'string' && by.trim() ? by.trim().slice(0, 16) : null;
 
   return (
     <Sheet ref={ref} onDismiss={onClose}>
@@ -39,6 +42,16 @@ export function LensResult({ result, onClose, onSearch }) {
           <Sparkles size={14} color={colors.leafDeep} strokeWidth={2.4} />
         </View>
         <Small muted>{sure ? 'Found it' : 'Best guess'}</Small>
+        {byLine ? (
+          <Small
+            muted
+            style={styles.by}
+            allowFontScaling={false}
+            accessibilityLabel={byLine.length === 1 ? 'Answered by Groq' : `Answered by ${byLine}`}
+          >
+            {byLine}
+          </Small>
+        ) : null}
       </View>
 
       {product ? (
@@ -92,6 +105,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: colors.leafSoft,
   },
+  by: { marginLeft: 'auto', fontSize: 11, letterSpacing: 0.3, opacity: 0.7 },
   title: { marginBottom: 14 },
   body: { marginBottom: 18, color: colors.ink2 },
   card: { borderRadius: radius?.md ?? 16, overflow: 'hidden' },

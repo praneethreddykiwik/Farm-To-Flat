@@ -60,6 +60,8 @@ import { imgRouter } from './routes/img.js';
 import { devicesRouter } from './routes/devices.js';
 import { notificationsRouter } from './routes/notifications.js';
 import { aiRouter } from './routes/ai.js';
+import { aiFeature, flushAiUsage, pruneAiUsage, withAi } from './lib/ai-usage.js';
+import { warmLensModel } from './lib/lens-model.js';
 import { mealsRouter } from './routes/meals.js';
 import { demandRouter } from './routes/demand.js';
 import { growthRouter } from './routes/growth.js';
@@ -91,6 +93,7 @@ import { ticketsRouter, adminTicketsRouter } from './routes/tickets.js';
 import { adminChargesRouter } from './routes/admin/charges.js';
 import { adminEmailsRouter } from './routes/admin/admin-emails.js';
 import { adminBusinessRouter } from './routes/admin/business.js';
+import { adminAiUsageRouter } from './routes/admin/ai-usage.js';
 import { adminLeaderboardRouter } from './routes/admin/leaderboard.js';
 import { leaderboardRouter } from './routes/leaderboard.js';
 import { startLeaderboardMonthEnd } from './lib/leaderboard.js';
@@ -371,8 +374,16 @@ app.use(`${v1}/wallet`, requireAuth, walletRouter);
 app.use(`${v1}/payments`, requireAuth, paymentsRouter);
 app.use(`${v1}/devices`, requireAuth, devicesRouter);
 app.use(`${v1}/notifications`, requireAuth, notificationsRouter);
-app.use(`${v1}/ai`, requireAuth, aiRouter);
-app.use(`${v1}/meals`, requireAuth, mealsRouter);
+const aiTagByPath = (req, res, next) =>
+  withAi(
+    /^\/identify/.test(req.path) ? 'lens' : /^\/plan/.test(req.path) ? 'planner' : 'other',
+    req,
+    next,
+  );
+// Every AI call made while answering is tagged with its feature for the admin's AI usage page
+// (lib/ai-usage.js). After requireAuth and body parsing, so the customer id is known.
+app.use(`${v1}/ai`, requireAuth, aiTagByPath, aiRouter);
+app.use(`${v1}/meals`, requireAuth, aiFeature('calories'), mealsRouter);
 app.use(`${v1}/demand`, requireAuth, demandRouter);
 app.use(`${v1}/growth`, requireAuth, growthRouter);
 app.use(`${v1}/leaderboard`, requireAuth, leaderboardRouter);
@@ -422,6 +433,7 @@ admin.use(adminSupportRouter);
 admin.use(adminChargesRouter);
 admin.use(adminEmailsRouter);
 admin.use(adminBusinessRouter);
+admin.use(adminAiUsageRouter);
 admin.use(adminLeaderboardRouter);
 admin.use(adminBagsRouter);
 admin.use(adminManageRouter);
@@ -611,6 +623,13 @@ async function boot() {
     // Which AI services this process can see, by name and model, never by key.
     // eslint-disable-next-line no-console
     console.log(describeAi());
+    // Our photo model (Drishti) loads now, not on the first customer's photo. Off = nothing happens.
+    void warmLensModel().catch((e) =>
+      console.warn('[lens-model] warm-up failed:', e?.message || e),
+    );
+    // AI usage records older than 60 days go; checked at start and once a day.
+    void pruneAiUsage().catch(() => {});
+    setInterval(() => void pruneAiUsage().catch(() => {}), 24 * 3600_000).unref();
   });
 
   /**
@@ -640,6 +659,7 @@ async function boot() {
     server.close(async () => {
       try {
         await flushSentry(2000);
+        flushAiUsage();
         await drainPersistence(4000);
       } catch (e) {
         // eslint-disable-next-line no-console

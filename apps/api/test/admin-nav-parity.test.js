@@ -11,6 +11,7 @@ import { mayOpenPage } from '../../admin/src/lib/nav-access.js';
 const PAGE_API = {
   '/admin': '/metrics',
   '/customer-analytics': '/insights/customers',
+  '/ai-usage': '/ai-usage',
   '/catalog': '/products',
   '/pricing': '/products',
   '/coupons': '/coupons',
