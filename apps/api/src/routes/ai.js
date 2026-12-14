@@ -30,7 +30,13 @@ import {
 import { aiReady, chatJSON } from '../lib/ai-providers.js';
 import { plannerAccessFor } from '../lib/planner-access.js';
 import { productPublic } from '../serialize.js';
-import { classify, lensModelEnabled, modelAnswer, modelGuess } from '../lib/lens-model.js';
+import {
+  classify,
+  lensModelEnabled,
+  modelAnswer,
+  modelGuess,
+  withOwnAlternative,
+} from '../lib/lens-model.js';
 import { OWN_MODEL_ID, OWN_MODEL_NAME, lastWinner, recordAi } from '../lib/ai-usage.js';
 
 /** The letter shown for an answer from an outside service: G for Groq (and Gemini), T for Together. */
@@ -454,6 +460,9 @@ aiRouter.post(
     }
 
     logOwn(false);
-    send(resolve(products, parseReply(raw)), letterOf(lastWinner()));
+    send(
+      withOwnAlternative(resolve(products, parseReply(raw)), own, products),
+      letterOf(lastWinner()),
+    );
   }),
 );

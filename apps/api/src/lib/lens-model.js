@@ -186,9 +186,10 @@ export function modelAnswer(result, products, gate = result?.gate) {
   const top = result.ranked[0];
   if (!top.productId || top.key === 'other') return null;
   if (!(gate.allow || []).includes(top.key)) return null;
-  if (!(top.p >= gate.threshold)) return null;
+  // A product's own line, where tests set one (higher for lookalikes, lower where the model has
+  // proved itself), replaces the general threshold.
   const own = gate.productThreshold?.[top.key];
-  if (own != null && !(top.p >= own)) return null;
+  if (!(top.p >= (own ?? gate.threshold))) return null;
   const byId = new Map(products.map((p) => [p.id, p]));
   const product = byId.get(top.productId);
   if (!product) return null;
@@ -230,4 +231,19 @@ export function modelGuess(result, products) {
     confidence: Math.round(Math.min(0.6, top.p) * 100) / 100,
     via: 'model-guess',
   };
+}
+
+/**
+ * When an outside service answered, put our model's own best guess first among the alternatives if
+ * it names a different product and is at least half sure. Groq sometimes names the wrong produce with
+ * confidence; the right one is then a tap away under "Not it? It might be".
+ */
+export function withOwnAlternative(out, result, products) {
+  const top = result?.ranked?.[0];
+  if (!out || !top?.productId || top.key === 'other' || !(top.p >= 0.5)) return out;
+  if (out.product?.id === top.productId) return out;
+  const mine = products.find((p) => p.id === top.productId);
+  if (!mine) return out;
+  const rest = (out.alternatives || []).filter((p) => p.id !== mine.id);
+  return { ...out, alternatives: [mine, ...rest].slice(0, 3) };
 }
