@@ -1,0 +1,191 @@
+/**
+ * Our own camera-lens model: a small image classifier trained on our products (ml/lens/), asked
+ * FIRST when a customer points the camera at produce. Groq is asked only when this model is not
+ * sure enough (14 Dec 2026).
+ *
+ * The model files live in apps/api/models/lens/:
+ *   lens.onnx  — OpenAI CLIP ViT-B/16 image encoder (MIT licence, frozen) + a head trained on ~16,000 openly
+ *                licensed produce photos, compressed to 8-bit (87 MB). Built by ml/lens/scripts/build_clip.py.
+ *   gate.json  — class keys, their product ids, preprocessing, and the GATE: the confidence
+ *                threshold and the allowlist of products whose test photos it got right often enough
+ *                (see ml/lens/scripts/evaluate.py). A product off the list always goes to Groq.
+ *
+ * Safety:
+ *   - Loaded lazily on the first photo, once; if the files are missing or the runtime fails to load,
+ *     every photo simply goes to Groq as before (logged once).
+ *   - Production runs it only when LENS_MODEL=on is set. Loaded, it adds about 160 MB of memory (measured 14 Dec:
+ *     171 MB -> 331 MB), so turn it on only once Render's memory graph shows the room, or after moving to the
+ *     1 CPU / 2 GB plan. LENS_MODEL=off switches it off anywhere, without a deploy. Local runs and tests have it on.
+ *   - The photo stays in memory on our server; nothing is stored or sent anywhere by this step.
+ */
+import { readFileSync, existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import sharp from 'sharp';
+
+const DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'models', 'lens');
+
+let loading = null;
+let failedOnce = false;
+
+export function lensModelEnabled(env = process.env) {
+  const v = String(env.LENS_MODEL || '').toLowerCase();
+  if (v === 'off') return false;
+  if (v === 'on') return true;
+  return env.NODE_ENV !== 'production';
+}
+
+async function load() {
+  const gatePath = join(DIR, 'gate.json');
+  const modelPath = join(DIR, 'lens.onnx');
+  if (!existsSync(gatePath) || !existsSync(modelPath)) throw new Error('lens model files missing');
+  const gate = JSON.parse(readFileSync(gatePath, 'utf8'));
+  const ort = await import('onnxruntime-node');
+  const session = await ort.InferenceSession.create(modelPath, {
+    executionProviders: ['cpu'],
+    // One thread: the server has half a CPU, and orders must not wait behind a photo.
+    intraOpNumThreads: 1,
+    interOpNumThreads: 1,
+    graphOptimizationLevel: 'all',
+  });
+  return { gate, session, ort };
+}
+
+/** The loaded model, or null when it cannot be used (then the caller goes to Groq). */
+export async function getLensModel() {
+  if (!lensModelEnabled()) return null;
+  if (!loading) {
+    loading = load().catch((e) => {
+      if (!failedOnce) console.error('[lens-model] not available, photos go to Groq:', e.message);
+      failedOnce = true;
+      return null;
+    });
+  }
+  return loading;
+}
+
+/** Test hook: forget the loaded model. */
+export function _resetLensModel() {
+  loading = null;
+  failedOnce = false;
+}
+
+/**
+ * The same preprocessing the model was tested with (torchvision eval transform): shorter side to
+ * `resize`, centre crop `size` x `size`, RGB scaled to 0-1, normalised by ImageNet mean/std, CHW.
+ */
+export async function preprocess(buffer, gate) {
+  const { size, resize, mean, std } = gate;
+  // Same as the timm eval transform the gate was set with: shorter side to `resize`, centre crop `size`.
+  const { data, info } = await sharp(buffer, { failOn: 'none' })
+    .rotate()
+    .resize({
+      width: resize,
+      height: resize,
+      fit: 'outside',
+      kernel: gate.interp === 'cubic' ? 'cubic' : 'linear',
+    })
+    .removeAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  const left = Math.max(0, Math.floor((info.width - size) / 2));
+  const top = Math.max(0, Math.floor((info.height - size) / 2));
+  const out = new Float32Array(3 * size * size);
+  const plane = size * size;
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const src = ((top + y) * info.width + (left + x)) * info.channels;
+      const dst = y * size + x;
+      for (let c = 0; c < 3; c++) out[c * plane + dst] = (data[src + c] / 255 - mean[c]) / std[c];
+    }
+  }
+  return out;
+}
+
+export function softmax(logits, temperature = 1) {
+  const z = Array.from(logits, (v) => v / temperature);
+  const m = Math.max(...z);
+  const e = z.map((v) => Math.exp(v - m));
+  const s = e.reduce((a, b) => a + b, 0);
+  return e.map((v) => v / s);
+}
+
+/**
+ * Run the model on one photo.
+ * @returns {Promise<{ ranked: {key: string, productId: string|null, p: number}[], gate: any } | null>}
+ */
+export async function classify(buffer) {
+  const m = await getLensModel();
+  if (!m) return null;
+  const { gate, session, ort } = m;
+  const input = await preprocess(buffer, gate);
+  const tensor = new ort.Tensor('float32', input, [1, 3, gate.size, gate.size]);
+  const out = await session.run({ [session.inputNames[0]]: tensor });
+  const probs = softmax(out[session.outputNames[0]].data, gate.temperature || 1);
+  const ranked = probs
+    .map((p, i) => ({ key: gate.keys[i], productId: gate.productIds[gate.keys[i]] ?? null, p }))
+    .sort((a, b) => b.p - a.p);
+  return { ranked, gate };
+}
+
+/**
+ * Decide whether the model's answer may be shown without asking Groq.
+ *
+ * Yes only when ALL hold: the top class is a product (not "other"), it is on the gate's allowlist,
+ * its confidence reaches the gate's threshold (or the stricter per-product one in
+ * gate.productThreshold, used for products with lookalikes we don't sell: apples look like
+ * pomegranate, capsicum like chilli), and its product id is in today's live catalogue.
+ * Pure function, so the rule is unit-tested without the model.
+ *
+ * @returns {{ product: any, alternatives: any[], label: string, confidence: number, via: 'model' } | null}
+ */
+export function modelAnswer(result, products, gate = result?.gate) {
+  if (!result || !gate || !result.ranked?.length) return null;
+  const top = result.ranked[0];
+  if (!top.productId || top.key === 'other') return null;
+  if (!(gate.allow || []).includes(top.key)) return null;
+  if (!(top.p >= gate.threshold)) return null;
+  const own = gate.productThreshold?.[top.key];
+  if (own != null && !(top.p >= own)) return null;
+  const byId = new Map(products.map((p) => [p.id, p]));
+  const product = byId.get(top.productId);
+  if (!product) return null;
+  const alternatives = result.ranked
+    .slice(1)
+    .filter((r) => r.productId && r.p >= 0.03 && byId.has(r.productId))
+    .slice(0, 3)
+    .map((r) => byId.get(r.productId));
+  return {
+    product,
+    alternatives,
+    label: product.name,
+    confidence: Math.round(top.p * 100) / 100,
+    via: 'model',
+  };
+}
+
+/**
+ * When Groq could not answer (busy, down, timed out), offer the model's best guess rather than an
+ * error — but only as a tentative guess (confidence capped below the app's "sure" line of 0.75), and
+ * only when the model is at least half sure it is one of our products.
+ */
+export function modelGuess(result, products) {
+  if (!result?.ranked?.length) return null;
+  const top = result.ranked[0];
+  if (!top.productId || top.key === 'other' || top.p < 0.5) return null;
+  const byId = new Map(products.map((p) => [p.id, p]));
+  const product = byId.get(top.productId);
+  if (!product) return null;
+  const alternatives = result.ranked
+    .slice(1)
+    .filter((r) => r.productId && r.p >= 0.05 && byId.has(r.productId))
+    .slice(0, 3)
+    .map((r) => byId.get(r.productId));
+  return {
+    product,
+    alternatives,
+    label: product.name,
+    confidence: Math.round(Math.min(0.6, top.p) * 100) / 100,
+    via: 'model-guess',
+  };
+}

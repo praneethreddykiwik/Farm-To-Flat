@@ -49,6 +49,9 @@ allowBuilds:
   '@prisma/engines': true
   '@sentry/cli': true
   esbuild: true
+  # onnxruntime-node (camera-lens model) ships its CPU binaries for linux/mac/windows in the
+  # package; its install script only fetches optional GPU/CUDA files we never use.
+  onnxruntime-node: false
   prisma: true
   # sharp ships prebuilt binaries (@img/sharp-*) for every platform we run on; its install script
   # would only build from source, which we never want on a server.

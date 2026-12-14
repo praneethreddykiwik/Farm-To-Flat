@@ -30,6 +30,7 @@ import {
 import { aiReady, chatJSON } from '../lib/ai-providers.js';
 import { plannerAccessFor } from '../lib/planner-access.js';
 import { productPublic } from '../serialize.js';
+import { classify, modelAnswer, modelGuess } from '../lib/lens-model.js';
 import { getOps, getSettings } from '../ops-store.js';
 import { familyClause, householdForReply } from '../lib/planner-household.js';
 
@@ -334,13 +335,6 @@ aiRouter.post(
   identifyLimiter,
   validateBody(IdentifyBody),
   asyncHandler(async (req, res) => {
-    if (!aiReady('vision')) {
-      console.error(
-        '[ai] photo search refused: no AI key with a photo model is set on the server (GROQ_API_KEY or GEMINI_API_KEY)',
-      );
-      throw fail(501, 'NOT_IMPLEMENTED', 'Photo search is not available just now.');
-    }
-
     // Verify the bytes really are the declared image (security pentest 21 Nov 2026), as /meals/log
     // does: the schema alone let any bytes — SVG/script, base64 garbage — through to a paid vision
     // call. Rebuild the data URL from the decoded buffer so only clean base64 is ever forwarded.
@@ -350,14 +344,47 @@ aiRouter.post(
     } catch {
       throw fail(422, 'VALIDATION', 'That file is not a valid image.');
     }
-    if (!takeDaily('ai'))
+    const products = listProducts();
+    const send = (out) =>
+      res.json({
+        label: out.label,
+        confidence: out.confidence,
+        via: out.via,
+        product: out.product ? productPublic(out.product) : null,
+        alternatives: out.alternatives.map(productPublic),
+      });
+
+    // 1. Our own model first (lib/lens-model.js). It answers by itself only when it is sure AND the
+    //    product is one its tests showed it gets right; otherwise the photo goes on to Groq below.
+    //    Any failure here is logged and ignored: Groq is the safety net.
+    let own = null;
+    try {
+      own = await classify(buffer);
+    } catch (e) {
+      req.log?.warn({ err: e }, '[identify] own model failed; asking Groq');
+    }
+    const mine = modelAnswer(own, products);
+    if (mine) return send(mine);
+
+    // 2. Groq (or the next configured photo service).
+    if (!aiReady('vision')) {
+      const guess = modelGuess(own, products);
+      if (guess) return send(guess);
+      console.error(
+        '[ai] photo search refused: no AI key with a photo model is set on the server (GROQ_API_KEY or GEMINI_API_KEY)',
+      );
+      throw fail(501, 'NOT_IMPLEMENTED', 'Photo search is not available just now.');
+    }
+    if (!takeDaily('ai')) {
+      const guess = modelGuess(own, products);
+      if (guess) return send(guess);
       throw fail(
         503,
         'DAILY_LIMIT',
         'Photo search is resting for today. Please try again tomorrow.',
       );
+    }
 
-    const products = listProducts();
     // A 640 px copy for the model (lib/vision-image.js): ~10× less to send and a faster reply.
     const dataUrl = toDataUrl(await shrinkForVision(buffer, req.body.contentType));
 
@@ -369,6 +396,12 @@ aiRouter.post(
     try {
       raw = await callVision({ prompt: visionPrompt(products), dataUrl, signal: ac.signal });
     } catch (e) {
+      // Groq could not answer: our model's tentative guess beats an error, when it has one.
+      const guess = modelGuess(own, products);
+      if (guess) {
+        req.log?.warn({ err: e }, '[identify] Groq failed; answered with the own model guess');
+        return send(guess);
+      }
       if (e.name === 'AbortError')
         throw fail(504, 'UPSTREAM_TIMEOUT', 'That took too long. Please try again.');
       if (isRateLimited(e))
@@ -379,13 +412,6 @@ aiRouter.post(
       clearTimeout(timer);
     }
 
-    const out = resolve(products, parseReply(raw));
-    res.json({
-      label: out.label,
-      confidence: out.confidence,
-      via: out.via,
-      product: out.product ? productPublic(out.product) : null,
-      alternatives: out.alternatives.map(productPublic),
-    });
+    send(resolve(products, parseReply(raw)));
   }),
 );

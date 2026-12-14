@@ -1,0 +1,436 @@
+{
+  "_note": "One class per active catalogue product (live catalogue, 14 Dec 2026) plus 'other' (not one of our products). q = Openverse search phrases; taxon = iNaturalist species/genus whose CC photos show the leaves/pods we sell; ds = folder names in the downloaded datasets that are this product.",
+  "classes": [
+    {
+      "key": "menthi",
+      "productId": "p_menthi",
+      "q": ["fenugreek leaves", "methi leaves", "fresh methi bunch", "fenugreek greens"],
+      "taxon": ["Trigonella foenum-graecum"],
+      "ds": []
+    },
+    {
+      "key": "coriander",
+      "productId": "p_coriander",
+      "q": ["coriander leaves", "cilantro bunch", "fresh coriander"],
+      "taxon": [],
+      "ds": ["Coriander"]
+    },
+    {
+      "key": "curry",
+      "productId": "p_curry",
+      "q": ["curry leaves", "curry leaf", "kadi patta"],
+      "taxon": ["Murraya koenigii", "Bergera koenigii"],
+      "ds": []
+    },
+    {
+      "key": "okra",
+      "productId": "p_okra",
+      "q": ["okra", "lady finger vegetable", "bhindi"],
+      "taxon": [],
+      "ds": ["Okra"]
+    },
+    {
+      "key": "tomato",
+      "productId": "p_tomato",
+      "q": ["tomatoes", "fresh tomatoes market", "tomato vegetable"],
+      "taxon": [],
+      "ds": ["Tomato", "Regular-Tomato", "Vine-Tomato", "Beef-Tomato"]
+    },
+    {
+      "key": "spring",
+      "productId": "p_spring",
+      "q": ["spring onions", "scallions bunch", "green onions"],
+      "taxon": [],
+      "ds": ["Chives Onion"]
+    },
+    {
+      "key": "ginger",
+      "productId": "p_ginger",
+      "q": ["ginger root", "fresh ginger"],
+      "taxon": [],
+      "ds": ["Ginger"]
+    },
+    {
+      "key": "garlic",
+      "productId": "p_garlic",
+      "q": ["garlic bulbs", "garlic cloves"],
+      "taxon": [],
+      "ds": ["Garlic"]
+    },
+    {
+      "key": "chilli",
+      "productId": "p_chilli",
+      "q": ["green chillies", "green chili peppers", "green chilli"],
+      "taxon": [],
+      "ds": ["Chili"]
+    },
+    {
+      "key": "onion",
+      "productId": "p_onion",
+      "q": ["red onions", "onions market", "onion vegetable"],
+      "taxon": [],
+      "ds": ["Onion", "Red-Onion", "Yellow-Onion"]
+    },
+    {
+      "key": "lemon",
+      "productId": "p_lemon",
+      "q": ["lemons", "lime fruit", "lemon fruit"],
+      "taxon": [],
+      "ds": ["Lime", "Lemon", "Lime-grocery"]
+    },
+    {
+      "key": "brinjal",
+      "productId": "p_brinjal",
+      "q": ["brinjal", "eggplant", "aubergine"],
+      "taxon": [],
+      "ds": ["Eggplant", "Aubergine"]
+    },
+    {
+      "key": "thota",
+      "productId": "p_thota",
+      "q": ["amaranth leaves", "amaranth greens", "red amaranth", "chaulai"],
+      "taxon": [
+        "Amaranthus tricolor",
+        "Amaranthus dubius",
+        "Amaranthus viridis",
+        "Amaranthus blitum"
+      ],
+      "ds": ["Red Amaranth"]
+    },
+    {
+      "key": "carrot",
+      "productId": "p_carrot",
+      "q": ["carrots", "fresh carrots"],
+      "taxon": [],
+      "ds": ["Carrot", "Carrots"]
+    },
+    {
+      "key": "beet",
+      "productId": "p_beet",
+      "q": ["beetroot", "beets vegetable"],
+      "taxon": [],
+      "ds": ["Beetroot"]
+    },
+    {
+      "key": "cabbage",
+      "productId": "p_cabbage",
+      "q": ["cabbage", "green cabbage head"],
+      "taxon": [],
+      "ds": ["Cabbage"]
+    },
+    {
+      "key": "mint",
+      "productId": "p_mint",
+      "q": ["mint leaves", "fresh mint", "pudina"],
+      "taxon": ["Mentha spicata", "Mentha arvensis"],
+      "ds": []
+    },
+    {
+      "key": "radish",
+      "productId": "p_radish",
+      "q": ["white radish", "daikon", "mooli"],
+      "taxon": [],
+      "ds": ["Radish"]
+    },
+    {
+      "key": "cucumber",
+      "productId": "p_cucumber",
+      "q": ["cucumbers", "cucumber vegetable"],
+      "taxon": [],
+      "ds": ["Cucumber"]
+    },
+    {
+      "key": "pumpkin",
+      "productId": "p_pumpkin",
+      "q": ["pumpkin vegetable", "cut pumpkin", "pumpkins market"],
+      "taxon": [],
+      "ds": ["Pumpkin"]
+    },
+    {
+      "key": "drumstick",
+      "productId": "p_drumstick",
+      "q": ["drumstick vegetable", "moringa pods", "drumsticks moringa"],
+      "taxon": [],
+      "ds": []
+    },
+    {
+      "key": "gongura",
+      "productId": "p_gongura",
+      "q": ["gongura", "roselle leaves", "gongura leaves"],
+      "taxon": ["Hibiscus sabdariffa", "Hibiscus cannabinus"],
+      "ds": []
+    },
+    {
+      "key": "karela",
+      "productId": "p_karela",
+      "q": ["bitter gourd", "bitter melon", "karela"],
+      "taxon": ["Momordica charantia"],
+      "ds": ["Bitter Melon"]
+    },
+    {
+      "key": "potato",
+      "productId": "p_potato",
+      "q": ["potatoes", "potato vegetable"],
+      "taxon": [],
+      "ds": ["Potato", "Floury-Potato", "Solid-Potato", "Sweet-Potato-NO"]
+    },
+    {
+      "key": "cauli",
+      "productId": "p_cauli",
+      "q": ["cauliflower"],
+      "taxon": [],
+      "ds": ["Cauliflower"]
+    },
+    {
+      "key": "bottle",
+      "productId": "p_bottle",
+      "q": ["bottle gourd", "lauki", "calabash vegetable"],
+      "taxon": ["Lagenaria siceraria"],
+      "ds": ["Bottle Gourd"]
+    },
+    {
+      "key": "snake",
+      "productId": "p_snake",
+      "q": ["snake gourd", "snake gourd vegetable"],
+      "taxon": ["Trichosanthes cucumerina"],
+      "ds": ["Snake Gourd"]
+    },
+    {
+      "key": "cluster",
+      "productId": "p_cluster",
+      "q": ["cluster beans", "guar beans", "gavar beans"],
+      "taxon": ["Cyamopsis tetragonoloba"],
+      "ds": []
+    },
+    {
+      "key": "frenchbean",
+      "productId": "p_frenchbean",
+      "q": ["green beans", "french beans", "string beans"],
+      "taxon": [],
+      "ds": []
+    },
+    {
+      "key": "broadbean",
+      "productId": "p_broadbean",
+      "q": ["flat beans", "lablab beans", "hyacinth bean pods", "avarakkai"],
+      "taxon": ["Lablab purpureus"],
+      "ds": ["Flat Bean"]
+    },
+    {
+      "key": "banana",
+      "productId": "p_banana",
+      "q": ["bananas", "banana bunch"],
+      "taxon": [],
+      "ds": ["Banana"]
+    },
+    {
+      "key": "papaya",
+      "productId": "p_papaya",
+      "q": ["papaya fruit", "cut papaya"],
+      "taxon": [],
+      "ds": ["Papaya", "Green Papaya"]
+    },
+    {
+      "key": "guava",
+      "productId": "p_guava",
+      "q": ["guava fruit", "guavas"],
+      "taxon": [],
+      "ds": []
+    },
+    {
+      "key": "grapes",
+      "productId": "p_grapes",
+      "q": ["green grapes", "white grapes bunch"],
+      "taxon": [],
+      "ds": []
+    },
+    {
+      "key": "palak",
+      "productId": "p_palak",
+      "q": ["spinach leaves", "fresh spinach", "palak"],
+      "taxon": ["Spinacia oleracea"],
+      "ds": ["Green Spinach"]
+    },
+    {
+      "key": "ponnaganti",
+      "productId": "p_ponnaganti",
+      "q": ["ponnaganti", "sessile joyweed", "alternanthera sessilis"],
+      "taxon": ["Alternanthera sessilis", "Alternanthera philoxeroides"],
+      "ds": []
+    },
+    {
+      "key": "ridge",
+      "productId": "p_ridge",
+      "q": ["ridge gourd", "luffa acutangula", "beerakaya"],
+      "taxon": ["Luffa acutangula"],
+      "ds": []
+    },
+    {
+      "key": "pomegranate",
+      "productId": "p_pomegranate",
+      "q": ["pomegranate", "pomegranate fruit"],
+      "taxon": [],
+      "ds": ["Pomegranate"]
+    },
+    {
+      "key": "kale",
+      "productId": "p_T9kUdr37",
+      "q": ["kale", "kale leaves"],
+      "taxon": [],
+      "ds": []
+    },
+    {
+      "key": "bathua",
+      "productId": "p_8rKeJHow",
+      "q": ["bathua", "chenopodium album", "lambsquarters"],
+      "taxon": ["Chenopodium album"],
+      "ds": []
+    },
+    {
+      "key": "agathi",
+      "productId": "p_MTPUGfjy",
+      "q": ["agathi leaves", "sesbania grandiflora", "hummingbird tree leaves"],
+      "taxon": ["Sesbania grandiflora"],
+      "ds": []
+    },
+    {
+      "key": "colocasia",
+      "productId": "p_xYChV0nx",
+      "q": ["colocasia leaves", "taro leaves", "arbi leaves"],
+      "taxon": ["Colocasia esculenta"],
+      "ds": ["Arum lobe"]
+    },
+    {
+      "key": "peas",
+      "productId": "p_amnLU8Tg",
+      "q": ["green peas", "pea pods", "fresh peas"],
+      "taxon": [],
+      "ds": []
+    },
+    {
+      "key": "moringaleaf",
+      "productId": "p_sZhb92So",
+      "q": ["moringa leaves", "drumstick leaves"],
+      "taxon": ["Moringa oleifera"],
+      "ds": []
+    },
+    {
+      "key": "purslane",
+      "productId": "p_58YjCHlZ",
+      "q": ["purslane", "portulaca oleracea"],
+      "taxon": ["Portulaca oleracea"],
+      "ds": []
+    },
+    {
+      "key": "dill",
+      "productId": "p_Rdn9LDW6",
+      "q": ["dill", "dill herb", "fresh dill"],
+      "taxon": ["Anethum graveolens"],
+      "ds": []
+    },
+    {
+      "key": "sorrel",
+      "productId": "p_6fE13mM0",
+      "q": ["sorrel leaves", "rumex acetosa", "garden sorrel"],
+      "taxon": ["Rumex acetosa"],
+      "ds": []
+    },
+    {
+      "key": "mustard",
+      "productId": "p_8nrHsblx",
+      "q": ["mustard greens", "sarson saag leaves"],
+      "taxon": ["Brassica juncea"],
+      "ds": []
+    },
+    {
+      "key": "basella",
+      "productId": "p_smi5TObL",
+      "q": ["malabar spinach", "basella alba"],
+      "taxon": ["Basella alba"],
+      "ds": []
+    },
+    {
+      "key": "lettuce",
+      "productId": "p_b1Rvj3IN",
+      "q": ["lettuce", "lettuce head"],
+      "taxon": [],
+      "ds": []
+    },
+    {
+      "key": "avocado",
+      "productId": "p_g85MJ297",
+      "q": ["avocado", "avocados"],
+      "taxon": [],
+      "ds": ["Avocado", "Avocado-grocery"]
+    },
+    {
+      "key": "other",
+      "productId": null,
+      "q": [
+        "person portrait",
+        "dog",
+        "cat",
+        "office desk",
+        "document paper",
+        "street",
+        "living room",
+        "car",
+        "shoes",
+        "laptop",
+        "thali meal",
+        "curry dish",
+        "rice plate",
+        "bread loaf",
+        "milk bottle",
+        "snack packet",
+        "hand",
+        "flowers bouquet",
+        "kitchen",
+        "tree"
+      ],
+      "taxon": [],
+      "ds": [
+        "Apple",
+        "Orange",
+        "Kiwi",
+        "Mango",
+        "Melon",
+        "Pineapple",
+        "Pear",
+        "Peach",
+        "Plum",
+        "Nectarine",
+        "Passion-Fruit",
+        "Satsumas",
+        "Zucchini",
+        "Mushroom",
+        "Pepper",
+        "Asparagus",
+        "Juice",
+        "Milk",
+        "Oatghurt",
+        "Oat-Milk",
+        "Sour-Cream",
+        "Sour-Milk",
+        "Soyghurt",
+        "Soy-Milk",
+        "Yoghurt",
+        "Broccoli",
+        "Capsicum",
+        "Coconut",
+        "Elephant Foot Yam",
+        "Gooseberry",
+        "Jicama",
+        "Kohlrabi",
+        "Plantain",
+        "Pointed Gourd",
+        "Shaluk",
+        "Taro",
+        "Yardlong Bean",
+        "Ash Gourd",
+        "Radish Leaves",
+        "Malabar Spinach Seed"
+      ]
+    }
+  ]
+}

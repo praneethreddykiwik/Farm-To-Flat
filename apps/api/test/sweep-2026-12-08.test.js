@@ -653,16 +653,26 @@ describe('F. an error names the field, and never a server setting', () => {
     const s = await shopper();
     const kept = process.env.GROQ_API_KEY;
     delete process.env.GROQ_API_KEY;
+    // 14 Dec: the photo is checked before the key now (our own lens model can answer without
+    // Groq), so send a real photo, with our model switched off, to reach the "no key" answer.
+    process.env.LENS_MODEL = 'off';
+    const sharp = (await import('sharp')).default;
+    const photo = await sharp({
+      create: { width: 32, height: 32, channels: 3, background: '#3a3' },
+    })
+      .jpeg()
+      .toBuffer();
     try {
       const r = await request(app)
         .post('/api/v1/ai/identify')
         .set(auth(s.token))
-        .send({ imageBase64: 'A'.repeat(64), contentType: 'image/jpeg' });
+        .send({ imageBase64: photo.toString('base64'), contentType: 'image/jpeg' });
       expect(r.status).toBe(501);
       expect(JSON.stringify(r.body)).not.toMatch(/GROQ|API_KEY|server key/i);
       expect(r.body.error.message).toMatch(/not available/);
     } finally {
       if (kept !== undefined) process.env.GROQ_API_KEY = kept;
+      delete process.env.LENS_MODEL;
     }
   });
 });
