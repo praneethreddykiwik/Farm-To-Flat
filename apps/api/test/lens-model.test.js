@@ -125,6 +125,28 @@ describe('the gate (pure)', () => {
     expect(lens.modelAnswer(ranked([['okra', 0.99]]), products())).toBeNull();
   });
 
+  it('a product with lookalikes needs its own, higher confidence', () => {
+    const gate = { ...GATE, productThreshold: { tomato: 0.98 } };
+    const r = (p) => ({
+      ...ranked([
+        ['tomato', p],
+        ['onion', 1 - p],
+      ]),
+      gate,
+    });
+    expect(lens.modelAnswer(r(0.95), products())).toBeNull();
+    expect(lens.modelAnswer(r(0.985), products()).product.id).toBe('p_tomato');
+    // Products without their own threshold keep the gate's.
+    const o = {
+      ...ranked([
+        ['onion', 0.85],
+        ['tomato', 0.15],
+      ]),
+      gate,
+    };
+    expect(lens.modelAnswer(o, products()).product.id).toBe('p_onion');
+  });
+
   it('refuses "other" and products missing from today\'s catalogue', () => {
     expect(lens.modelAnswer(ranked([['other', 0.99]]), products())).toBeNull();
     const notLive = products().filter((p) => p.id !== 'p_tomato');
@@ -194,6 +216,11 @@ describe('maths', () => {
     for (const k of gate.allow) {
       expect(gate.keys).toContain(k);
       expect(gate.productIds[k]).toMatch(/^p_/);
+    }
+    for (const [k, t] of Object.entries(gate.productThreshold || {})) {
+      expect(gate.keys).toContain(k);
+      expect(t).toBeGreaterThanOrEqual(gate.threshold);
+      expect(t).toBeLessThan(1);
     }
   });
 

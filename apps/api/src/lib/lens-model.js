@@ -132,7 +132,9 @@ export async function classify(buffer) {
  * Decide whether the model's answer may be shown without asking Groq.
  *
  * Yes only when ALL hold: the top class is a product (not "other"), it is on the gate's allowlist,
- * its confidence reaches the gate's threshold, and its product id is in today's live catalogue.
+ * its confidence reaches the gate's threshold (or the stricter per-product one in
+ * gate.productThreshold, used for products with lookalikes we don't sell: apples look like
+ * pomegranate, capsicum like chilli), and its product id is in today's live catalogue.
  * Pure function, so the rule is unit-tested without the model.
  *
  * @returns {{ product: any, alternatives: any[], label: string, confidence: number, via: 'model' } | null}
@@ -143,6 +145,8 @@ export function modelAnswer(result, products, gate = result?.gate) {
   if (!top.productId || top.key === 'other') return null;
   if (!(gate.allow || []).includes(top.key)) return null;
   if (!(top.p >= gate.threshold)) return null;
+  const own = gate.productThreshold?.[top.key];
+  if (own != null && !(top.p >= own)) return null;
   const byId = new Map(products.map((p) => [p.id, p]));
   const product = byId.get(top.productId);
   if (!product) return null;
