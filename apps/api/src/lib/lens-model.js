@@ -112,7 +112,7 @@ export function softmax(logits, temperature = 1) {
 
 /**
  * Run the model on one photo.
- * @returns {Promise<{ ranked: {key: string, productId: string|null, p: number}[] } | null>}
+ * @returns {Promise<{ ranked: {key: string, productId: string|null, p: number}[], gate: any } | null>}
  */
 export async function classify(buffer) {
   const m = await getLensModel();
