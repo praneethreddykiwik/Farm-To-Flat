@@ -133,6 +133,10 @@ export const LIB_STRINGS = {
     // lib/mealIsland.js NOT_YET, shown as a toast from three places (found by tMsg)
     libNotYet: 'Not yet',
     libNotYetBody: 'You can log this meal once the day comes.',
+    // lib/lensPhoto.js: the photo-search menu and its checks (found by tMsg)
+    libLensGallery: 'Choose from gallery',
+    libLensFileType: 'That kind of file can’t be read. Choose a JPEG or PNG photo, or take one.',
+    libLensTooLarge: 'That photo is too large. Choose a smaller one, or take a photo instead.',
   },
 
   hi: {
@@ -246,6 +250,9 @@ export const LIB_STRINGS = {
     libIssueDeclined: 'अस्वीकार',
     libNotYet: 'अभी नहीं',
     libNotYetBody: 'यह खाना आप उसी दिन दर्ज कर सकेंगे।',
+    libLensGallery: 'गैलरी से चुनें',
+    libLensFileType: 'यह फ़ाइल पढ़ी नहीं जा सकती। JPEG या PNG फ़ोटो चुनें, या फ़ोटो लें।',
+    libLensTooLarge: 'यह फ़ोटो बहुत बड़ी है। छोटी फ़ोटो चुनें, या फ़ोटो लें।',
   },
 
   te: {
@@ -362,5 +369,8 @@ export const LIB_STRINGS = {
     libIssueDeclined: 'తిరస్కరించబడింది',
     libNotYet: 'ఇంకా కాదు',
     libNotYetBody: 'ఆ రోజు వచ్చాక ఈ భోజనం నమోదు చేయవచ్చు.',
+    libLensGallery: 'గ్యాలరీ నుండి ఎంచుకోండి',
+    libLensFileType: 'ఈ ఫైల్‌ను చదవలేము. JPEG లేదా PNG ఫోటోను ఎంచుకోండి, లేదా ఫోటో తీయండి.',
+    libLensTooLarge: 'ఈ ఫోటో చాలా పెద్దది. చిన్న ఫోటోను ఎంచుకోండి, లేదా ఫోటో తీయండి.',
   },
 };

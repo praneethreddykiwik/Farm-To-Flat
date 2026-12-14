@@ -5,8 +5,9 @@
 
 /** The choices offered when the button is tapped (owner, 15 Dec 2026: "provide option to upload images"). */
 export const LENS_SOURCES = /** @type {const} */ ([
-  { label: 'Take a photo', source: 'camera' },
-  { label: 'Choose from gallery', source: 'library' },
+  // `key` is the translation the menu shows; `label` is the English, kept for tests and logs.
+  { key: 'buyTakePhoto', label: 'Take a photo', source: 'camera' },
+  { key: 'libLensGallery', label: 'Choose from gallery', source: 'library' },
 ]);
 
 /** What the server takes for photo search (apps/api/src/routes/ai.js, IdentifyBody). */
@@ -15,7 +16,8 @@ export const LENS_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
 /**
  * A gallery photo can be something the camera never makes: a large screenshot, or a type the
- * server does not read. Said plainly here rather than as the server's generic refusal.
+ * server does not read. Said plainly here rather than as the server's generic refusal. Returned in
+ * English; the screen shows it through `tMsg` (i18n.js), which finds the Hindi or Telugu line.
  * @param {{ contentType?: string, dataBase64?: string } | null | undefined} shot
  * @returns {string} empty when the photo can be sent
  */

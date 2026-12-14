@@ -71,7 +71,7 @@ describe('the code fields themselves', () => {
       otp.indexOf('/>', otp.indexOf('<TextInput')),
     );
     expect(field).not.toMatch(/maxLength/);
-    expect(field).toMatch(/nextOtp\(prev, t, LEN\)/);
+    expect(field).toMatch(/nextOtp\(prev, \w+, LEN\)/);
     expect(field).toMatch(/textContentType="oneTimeCode"/);
   });
   it('its cursor is held after the last digit, so a tap on a box cannot move it', () => {

@@ -15,6 +15,9 @@ import { canTakePhotos, pickPhoto } from '../lib/photoPicker';
 import { LENS_SOURCES, lensPhotoProblem } from '../lib/lensPhoto';
 import { useAiIdentifyMutation } from '../api/api';
 import { haptic } from '../lib/haptics';
+import { useSelector } from 'react-redux';
+import { selectLanguage } from '../features/ui/uiSlice';
+import { t, tMsg } from '../lib/i18n';
 
 /**
  * Lens — point the camera at a vegetable and we find it in the catalogue.
@@ -37,6 +40,7 @@ import { haptic } from '../lib/haptics';
 export function LensButton({ onResult, onError }) {
   const [identify] = useAiIdentifyMutation();
   const [busy, setBusy] = useState(false);
+  const lang = useSelector(selectLanguage);
   if (!canTakePhotos()) return null;
 
   async function run(source) {
@@ -54,7 +58,7 @@ export function LensButton({ onResult, onError }) {
       }
       if (!shot) return; // cancelled — say nothing
       const problem = lensPhotoProblem(shot);
-      if (problem) throw new Error(problem);
+      if (problem) throw new Error(tMsg(problem, lang));
       const r = await identify({
         imageBase64: shot.dataBase64,
         contentType: shot.contentType,
@@ -62,7 +66,7 @@ export function LensButton({ onResult, onError }) {
       haptic.success();
       onResult(r);
     } catch (e) {
-      onError?.(e?.data?.error?.message || e?.message || 'Could not read that photo.');
+      onError?.(e?.data?.error?.message || e?.message || t('shopLensFail', lang));
     } finally {
       setBusy(false);
     }
@@ -73,7 +77,7 @@ export function LensButton({ onResult, onError }) {
     if (Platform.OS === 'ios') {
       ActionSheetIOS.showActionSheetWithOptions(
         {
-          options: [...LENS_SOURCES.map((o) => o.label), 'Cancel'],
+          options: [...LENS_SOURCES.map((o) => t(o.key, lang)), t('lbCancel', lang)],
           cancelButtonIndex: LENS_SOURCES.length,
         },
         (i) => {
@@ -82,9 +86,9 @@ export function LensButton({ onResult, onError }) {
       );
       return;
     }
-    Alert.alert('Search by photo', undefined, [
-      ...LENS_SOURCES.map((o) => ({ text: o.label, onPress: () => run(o.source) })),
-      { text: 'Cancel', style: 'cancel' },
+    Alert.alert(t('shopSearchByPhoto', lang), undefined, [
+      ...LENS_SOURCES.map((o) => ({ text: t(o.key, lang), onPress: () => run(o.source) })),
+      { text: t('lbCancel', lang), style: 'cancel' },
     ]);
   }
 
@@ -92,7 +96,7 @@ export function LensButton({ onResult, onError }) {
     <Pressy
       onPress={choose}
       haptics="tap"
-      accessibilityLabel="Search by photo"
+      accessibilityLabel={t('shopSearchByPhoto', lang)}
       accessibilityRole="button"
       accessibilityHint="Take a photo or choose one from your gallery to identify a vegetable or fruit"
     >
