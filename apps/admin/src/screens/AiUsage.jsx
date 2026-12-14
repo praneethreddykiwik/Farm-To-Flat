@@ -167,6 +167,7 @@ export function AiUsage() {
   );
 }
 
+/** @param {{ label: string, value: string, set: (v: string) => void, all?: string, children: any }} props */
 function Pick({ label, value, set, all, children }) {
   return (
     <label className="ca-filter">
