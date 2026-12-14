@@ -97,7 +97,11 @@ export default function Leaderboard() {
           />
         }
       >
-        <Pressy onPress={() => goBack(router)} haptics="select" accessibilityLabel="Back">
+        <Pressy
+          onPress={() => goBack(router)}
+          haptics="select"
+          accessibilityLabel={t('back', lang)}
+        >
           <Glass radius={radius.pill} innerStyle={styles.back}>
             <ArrowLeft size={20} color={colors.ink} />
           </Glass>

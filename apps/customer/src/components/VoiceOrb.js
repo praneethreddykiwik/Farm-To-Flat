@@ -20,7 +20,10 @@ import Animated, {
 import { Sparkle } from 'lucide-react-native';
 import { Glass, Pressy } from '../ui';
 import { colors, radius } from '../theme';
+import { useSelector } from 'react-redux';
 import { openVoice, useVoiceOpen } from '../lib/voice/listen';
+import { selectLanguage } from '../features/ui/uiSlice';
+import { t } from '../lib/i18n';
 
 /** Bar heights as a share of the mark, left to right. */
 const BARS = [0.42, 0.74, 1, 0.86, 0.66];
@@ -93,13 +96,14 @@ export function VoiceMark({ size = 20, tone = 'light', active = false }) {
  */
 export function VoiceOrb({ size = 52, style }) {
   const open = useVoiceOpen();
+  const lang = useSelector(selectLanguage);
   return (
     <Pressy
       onPress={openVoice}
       haptics="tap"
       scale={0.92}
       accessibilityRole="button"
-      accessibilityLabel="Talk to Fooducia: fill your basket by voice"
+      accessibilityLabel={t('libVoiceOrbA11y', lang)}
       style={style}
     >
       <Glass radius={radius.pill} innerStyle={[styles.orb, { width: size, height: size }]}>

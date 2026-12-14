@@ -27,6 +27,7 @@ import { refundOrderWallet } from '../lib/order-lifecycle.js';
 import { capturePayment } from '../lib/capture.js';
 import {
   createRazorpayOrder,
+  fetchPaymentsForOrder,
   fetchRazorpayPayment,
   razorpayEnabled,
   razorpayKeyId,
@@ -115,6 +116,27 @@ const alreadyCaptured = (pay, cid) => {
   };
 };
 
+/**
+ * The customer walked away from a payment: mark it failed and, for an order still waiting on it,
+ * return the wallet money, the coupon and the basket. Idempotent — only the not-yet-returned
+ * wallet portion is credited. A payment that lands later anyway is kept in the wallet (orphan).
+ */
+function abandonPayment(pay, cid) {
+  pay.status = 'FAILED';
+  savePayment(pay);
+  if (pay.purpose !== 'ORDER') return;
+  const o = getOrder(pay.orderId);
+  if (!o || o.status !== 'PENDING_PAYMENT') return;
+  patchOrder(pay.orderId, (ord) => {
+    ord.status = 'PAYMENT_FAILED';
+    ord.timeline.push({ status: 'PAYMENT_FAILED', at: new Date().toISOString() });
+  });
+  refundOrderWallet(o, 'Payment abandoned, wallet returned');
+  if (o.couponCode) releaseCoupon(cid, o.couponCode);
+  // Give the basket back, so "try again" does not mean "pick it all out again".
+  restoreCartFromOrder(cid, o);
+}
+
 paymentsRouter.post(
   '/verify',
   validateBody(
@@ -134,22 +156,7 @@ paymentsRouter.post(
     if (pay.status === 'CAPTURED') return res.json(alreadyCaptured(pay, cid));
 
     if (success === false) {
-      pay.status = 'FAILED';
-      savePayment(pay);
-      if (pay.purpose === 'ORDER') {
-        const o = getOrder(pay.orderId);
-        if (o && o.status === 'PENDING_PAYMENT') {
-          patchOrder(pay.orderId, (ord) => {
-            ord.status = 'PAYMENT_FAILED';
-            ord.timeline.push({ status: 'PAYMENT_FAILED', at: new Date().toISOString() });
-          });
-          // Idempotent: only the not-yet-returned wallet portion is credited.
-          refundOrderWallet(o, 'Payment abandoned, wallet returned');
-          if (o.couponCode) releaseCoupon(cid, o.couponCode);
-          // Give the basket back, so "try again" does not mean "pick it all out again".
-          restoreCartFromOrder(cid, o);
-        }
-      }
+      abandonPayment(pay, cid);
       return res.json({ status: 'FAILED' });
     }
 
@@ -257,5 +264,50 @@ paymentsRouter.post(
         walletBalancePaise: money(getWallet(cid).balancePaise),
       });
     res.json({ status: 'CAPTURED', order: r.order ? orderCustomer(r.order) : null });
+  }),
+);
+
+/**
+ * Tracker 15 Dec 2026 (rows 167, 169): the checkout sheet closed with an error the app cannot read
+ * as "cancelled" or "declined" (Android's Back, a UPI app closed). The app used to treat that as
+ * "the money may have gone" every time: the order sat waiting for payment, the wallet money stayed
+ * held for up to 30 minutes, and the customer landed on the order page — while the same action at
+ * another moment returned them to the basket.
+ *
+ * Instead the app asks here, and the GATEWAY's record decides. Only when Razorpay can be reached
+ * and shows no attempt that is paid or still in progress is the payment released, exactly as a
+ * cancel would be. Anything else — an attempt authorised, captured or still pending, or the
+ * gateway unreachable — leaves the order waiting, as before, for the webhook or the
+ * reconciliation pass. A payment that completes after a release is kept in the wallet (orphan).
+ */
+paymentsRouter.post(
+  '/release',
+  validateBody(z.object({ paymentId: z.string().min(1) })),
+  asyncHandler(async (req, res) => {
+    const cid = req.customerId;
+    const pay = getPayment(req.body.paymentId);
+    if (!pay || pay.customerId !== cid) throw fail(404, 'NOT_FOUND', 'Payment not found');
+    if (pay.status === 'CAPTURED')
+      return res.json({ released: false, ...alreadyCaptured(pay, cid) });
+    if (pay.status === 'FAILED') return res.json({ released: true, status: 'FAILED' });
+    if (razorpayEnabled) {
+      const attempts = pay.razorpayOrderId
+        ? await fetchPaymentsForOrder(pay.razorpayOrderId)
+        : null;
+      if (!attempts) return res.json({ released: false, status: 'PENDING' });
+      const live = attempts.some((a) => a?.status !== 'failed');
+      if (live) return res.json({ released: false, status: 'PENDING' });
+    } else if (IS_PROD) {
+      return res.json({ released: false, status: 'PENDING' });
+    }
+    abandonPayment(pay, cid);
+    await flushWallet(cid);
+    const order = pay.orderId ? getOrder(pay.orderId) : null;
+    res.json({
+      released: true,
+      status: 'FAILED',
+      order: order ? orderCustomer(order) : null,
+      walletBalancePaise: money(getWallet(cid).balancePaise),
+    });
   }),
 );

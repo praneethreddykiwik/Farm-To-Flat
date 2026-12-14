@@ -1277,6 +1277,34 @@ async function route(method, path, body, headers = {}) {
       201,
     );
   }
+  // Like the server's /payments/release with no gateway: nothing can have been paid, so release.
+  if (method === 'POST' && p === '/payments/release') {
+    const pay = state.payments[body?.paymentId];
+    if (!pay) return err(404, 'NOT_FOUND', 'Payment not found');
+    if (pay.status === 'CAPTURED') return ok({ released: false, status: 'CAPTURED' });
+    if (pay.status !== 'FAILED') {
+      pay.status = 'FAILED';
+      const o = pay.purpose === 'ORDER' ? state.orders.find((x) => x.id === pay.orderId) : null;
+      if (o && o.status === 'PENDING_PAYMENT') {
+        o.status = 'PAYMENT_FAILED';
+        o.timeline.push({ status: 'PAYMENT_FAILED', at: new Date().toISOString() });
+        if (o.walletApplied > 0)
+          ledgerPush(
+            'CREDIT',
+            o.walletApplied,
+            'REFUND',
+            o.orderNumber,
+            'Payment abandoned, wallet returned',
+          );
+        if (o.couponCode) state.redemptions.delete(o.couponCode);
+      }
+    }
+    return ok({
+      released: true,
+      status: 'FAILED',
+      walletBalancePaise: money(state.wallet.balancePaise),
+    });
+  }
   if (method === 'POST' && p === '/payments/verify') {
     // Advisory in production. In the mock it also plays the role of the webhook so the flow completes.
     const { paymentId, razorpayPaymentId, success } = body || {};

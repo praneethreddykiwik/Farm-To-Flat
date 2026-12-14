@@ -63,6 +63,21 @@ export function boardDays(orders, today) {
   return [...m.values()].sort((a, b) => a.date.localeCompare(b.date));
 }
 
+/**
+ * Open cancellation requests for the day the board shows, and how many sit on other days.
+ * Cancellation requests can come from any stage, so this filters on the flag, not on status. A
+ * request on an order already CANCELLED or DELIVERED is settled and never shown: approving one on a
+ * delivered order would refund goods the customer already has. Same predicate as the Orders screen.
+ * @param {any[]} orders @param {string} day a YYYY-MM-DD date, or 'all'
+ */
+export function cancelRequestsFor(orders, day) {
+  const open = orders.filter(
+    (o) => o.cancelRequested === true && !['CANCELLED', 'DELIVERED'].includes(o.status),
+  );
+  const shown = day === 'all' ? open : open.filter((o) => o.deliveryDate === day);
+  return { shown, elsewhere: open.length - shown.length };
+}
+
 /** The day the board opens on: the soonest day with work left (an overdue one first), else today. */
 export function defaultBoardDay(days, today) {
   return days.find((d) => d.open > 0)?.date || today;
@@ -140,17 +155,10 @@ export function Fulfilment() {
     return map;
   }, [data, day]);
 
-  // Cancellation requests can come from any stage — filter on the boolean, not on status. But a
-  // request on an order that is already CANCELLED or DELIVERED is settled: the board used to keep
-  // offering Approve on delivered orders, and approving one would have refunded goods the customer
-  // already has. Same predicate the Orders screen uses, so the two counts agree.
-  const cancelReqs = useMemo(
-    () =>
-      (data?.orders || []).filter(
-        (o) => o.cancelRequested === true && !['CANCELLED', 'DELIVERED'].includes(o.status),
-      ),
-    [data],
-  );
+  // Cancellation requests for the day on screen (tracker 14 Dec, row 172: the column used to list
+  // every day's requests whatever day was picked). The rest are counted so none is forgotten.
+  const cancelSplit = useMemo(() => cancelRequestsFor(data?.orders || [], day), [data, day]);
+  const cancelReqs = cancelSplit.shown;
 
   // detect newly-arrived orders and flash them
   useEffect(() => {
@@ -700,9 +708,21 @@ export function Fulfilment() {
               <span className="board__count">{cancelReqs.length}</span>
             </div>
             {cancelReqs.length === 0 ? (
-              <div className="board__empty">No requests</div>
+              <div className="board__empty">
+                {day === 'all' ? 'No requests' : `No requests for ${shortDate(day)}`}
+              </div>
             ) : (
               cancelReqs.map((o) => renderCancelCard(o))
+            )}
+            {cancelSplit.elsewhere > 0 && (
+              <button
+                type="button"
+                className="btn btn--sm btn--ghost"
+                style={{ marginTop: 8 }}
+                onClick={() => setPickedDay('all')}
+              >
+                {cancelSplit.elsewhere} more on other days · show all days
+              </button>
             )}
           </div>
         </div>

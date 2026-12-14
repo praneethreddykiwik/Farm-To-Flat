@@ -6,7 +6,8 @@
 import { api } from '../api/api';
 import { selectProfile, selectScheduled } from '../features/plan/planSlice';
 import { selectEffectiveRole } from '../features/role/roleSlice';
-import { showToast } from '../features/ui/uiSlice';
+import { selectLanguage, showToast } from '../features/ui/uiSlice';
+import { t } from './i18n';
 import { todayISO } from './dates';
 import {
   NOT_YET,
@@ -17,8 +18,6 @@ import {
 } from './mealIsland';
 import { settleMealReminder } from './mealReminders';
 
-const SLOT_LABEL = { breakfast: 'Breakfast', lunch: 'Lunch', snack: 'Snack', dinner: 'Dinner' };
-
 /**
  * @param {{ id: string, value: string }} answer
  * @returns {(dispatch: any, getState: () => any) => Promise<'done'|'retry'>}
@@ -27,6 +26,7 @@ const SLOT_LABEL = { breakfast: 'Breakfast', lunch: 'Lunch', snack: 'Snack', din
 export const recordMealAnswer = (answer) => async (dispatch, getState) => {
   const meal = parseMealCardId(answer.id);
   const state = getState();
+  const lang = selectLanguage(state);
   // Not a meal, not someone who has the tracker, or tracking no longer agreed to: nothing to record.
   if (
     !meal ||
@@ -56,11 +56,10 @@ export const recordMealAnswer = (answer) => async (dispatch, getState) => {
       await dispatch(api.endpoints.mealLog.initiate(body)).unwrap();
       dispatch(
         showToast({
-          title:
-            answer.value === 'had'
-              ? `${SLOT_LABEL[meal.slot]} logged as planned`
-              : `${SLOT_LABEL[meal.slot]} marked as skipped`,
-          message: 'From your Dynamic Island.',
+          title: t(answer.value === 'had' ? 'libMealLoggedPlanned' : 'libMealMarkedSkipped', lang, {
+            slot: t(`libSlot_${meal.slot}`, lang),
+          }),
+          message: t('libFromIsland', lang),
           tone: 'success',
         }),
       );
