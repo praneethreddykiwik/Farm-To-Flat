@@ -22,7 +22,7 @@ import {
 } from '../../lib/ai-usage.js';
 import { getCustomer, getCustomerIdByMobile } from '../../customer-store.js';
 import { maskMobile } from '../../lib/customer-history.js';
-import { lensModelEnabled, lensModelStatus } from '../../lib/lens-model.js';
+import { lensGroqEnabled, lensModelEnabled, lensModelStatus } from '../../lib/lens-model.js';
 import { describeAi } from '../../lib/ai-providers.js';
 
 export const adminAiUsageRouter = Router();
@@ -300,6 +300,9 @@ export function aiUsageReport(all, overflow, q = {}) {
           return { state: s.state, error: s.error || null };
         })(),
       },
+      // LENS_GROQ: may photo search ask Groq when our model is not sure? Off = our model answers
+      // every photo by itself.
+      lensGroq: lensGroqEnabled(),
       chain: describeAi(),
       groqLimits: latestLimits(),
       groqCallsToday: groqToday,

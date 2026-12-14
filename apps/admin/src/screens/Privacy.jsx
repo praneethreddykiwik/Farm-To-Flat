@@ -16,7 +16,7 @@ import { useSupportEmail } from '../lib/publicSupport.js';
 import * as HI from './privacy/i18n-hi.js';
 import * as TE from './privacy/i18n-te.js';
 
-const UPDATED = '14 December 2026';
+const UPDATED = '15 December 2026';
 
 // Registered legal entity, office address, and named Grievance Officer (DPDP Act / IT Rules).
 const ENTITY = 'Kiwik Consulting Services';
@@ -140,7 +140,7 @@ export const SECTIONS = (CONTACT) => [
       ],
       [
         'Photo search',
-        'when you photograph a vegetable to find it, the photo is sent to our server, where our own image-recognition model identifies the item. Only when our model is not sure is the photo also sent to an AI image-recognition service (Groq). We use it only to answer that search and do not keep it. We do not scan your photo library; you pick or take each photo yourself. Where else we use AI, and where we do not, is set out in our AI notice at fooducia.in/ai-notice.',
+        'when you photograph a vegetable to find it, the photo is sent to our server, where our own image-recognition model identifies the item. When our model is not sure, the photo may also be sent to an AI image-recognition service (Groq); at times we switch that off, and our own model then answers every photo with its best guess. We use it only to answer that search and do not keep it. We do not scan your photo library; you pick or take each photo yourself. Where else we use AI, and where we do not, is set out in our AI notice at fooducia.in/ai-notice.',
       ],
       [
         'Records of AI use',
@@ -233,7 +233,7 @@ export const SECTIONS = (CONTACT) => [
       ],
       [
         'Groq',
-        'AI image recognition for photo search; receives only the photo you take for that search.',
+        'AI image recognition for photo search; receives only the photo you take or pick for that search, and only when our own model is not sure.',
       ],
       ['Supabase', 'database and secure file storage (for example, complaint photos).'],
       ['Render', 'the servers that run our app’s back end.'],

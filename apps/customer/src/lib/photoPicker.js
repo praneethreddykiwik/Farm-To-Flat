@@ -73,7 +73,15 @@ export async function pickPhoto(source = 'camera') {
   const res =
     from === 'camera'
       ? await p.launchCameraAsync(OPTS)
-      : await p.launchImageLibraryAsync({ ...OPTS, mediaTypes: ['images'] });
+      : await p.launchImageLibraryAsync({
+          ...OPTS,
+          mediaTypes: ['images'],
+          // iOS: an iPhone's own photos are HEIC, and the picker's default hands them over as HEIC
+          // untouched — a type our server does not read. 'compatible' has iOS turn them into JPEG,
+          // which then gets the same 0.55 compression as a camera photo. Android ignores it.
+          preferredAssetRepresentationMode:
+            p.UIImagePickerPreferredAssetRepresentationMode?.Compatible ?? 'compatible',
+        });
   if (res.canceled || !res.assets?.length) return null;
   const a = res.assets[0];
   if (!a.base64) throw new Error('Could not read that photo. Try another one.');

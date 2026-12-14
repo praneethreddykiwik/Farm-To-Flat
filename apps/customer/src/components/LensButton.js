@@ -1,9 +1,18 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import {
+  ActionSheetIOS,
+  ActivityIndicator,
+  Alert,
+  Platform,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { Camera } from 'lucide-react-native';
 import { Pressy } from '../ui';
 import { colors, fonts } from '../theme';
 import { canTakePhotos, pickPhoto } from '../lib/photoPicker';
+import { LENS_SOURCES, lensPhotoProblem } from '../lib/lensPhoto';
 import { useAiIdentifyMutation } from '../api/api';
 import { haptic } from '../lib/haptics';
 
@@ -18,6 +27,11 @@ import { haptic } from '../lib/haptics';
  * simply absent. That is what keeps this safe to send as an
  * over-the-air update: an older install loses nothing and crashes on nothing.
  *
+ * Tapping it asks where the photo comes from (owner, 15 Dec 2026: "provide option to upload
+ * images"): take one now, or choose one already in the gallery. Both go through the same picker
+ * options (quality 0.55, no location data) and the same server checks. On a device with no camera
+ * (the iOS Simulator) "Take a photo" opens the gallery too (photoPicker.js).
+ *
  * @param {{ onResult: (r: any) => void, onError?: (m: string) => void }} props
  */
 export function LensButton({ onResult, onError }) {
@@ -25,13 +39,13 @@ export function LensButton({ onResult, onError }) {
   const [busy, setBusy] = useState(false);
   if (!canTakePhotos()) return null;
 
-  async function run() {
+  async function run(source) {
     if (busy) return;
     setBusy(true);
     try {
       let shot;
       try {
-        shot = await pickPhoto('camera');
+        shot = await pickPhoto(source);
       } catch (e) {
         // No camera permission in this build, or the customer said no. The gallery needs neither,
         // so offer it rather than dead-ending.
@@ -39,6 +53,8 @@ export function LensButton({ onResult, onError }) {
         else throw e;
       }
       if (!shot) return; // cancelled — say nothing
+      const problem = lensPhotoProblem(shot);
+      if (problem) throw new Error(problem);
       const r = await identify({
         imageBase64: shot.dataBase64,
         contentType: shot.contentType,
@@ -52,13 +68,33 @@ export function LensButton({ onResult, onError }) {
     }
   }
 
+  function choose() {
+    if (busy) return;
+    if (Platform.OS === 'ios') {
+      ActionSheetIOS.showActionSheetWithOptions(
+        {
+          options: [...LENS_SOURCES.map((o) => o.label), 'Cancel'],
+          cancelButtonIndex: LENS_SOURCES.length,
+        },
+        (i) => {
+          if (i < LENS_SOURCES.length) run(LENS_SOURCES[i].source);
+        },
+      );
+      return;
+    }
+    Alert.alert('Search by photo', undefined, [
+      ...LENS_SOURCES.map((o) => ({ text: o.label, onPress: () => run(o.source) })),
+      { text: 'Cancel', style: 'cancel' },
+    ]);
+  }
+
   return (
     <Pressy
-      onPress={run}
+      onPress={choose}
       haptics="tap"
       accessibilityLabel="Search by photo"
       accessibilityRole="button"
-      accessibilityHint="Opens the camera to identify a vegetable or fruit"
+      accessibilityHint="Take a photo or choose one from your gallery to identify a vegetable or fruit"
     >
       <View style={styles.lens}>
         {busy ? (

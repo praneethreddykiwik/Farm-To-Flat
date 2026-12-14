@@ -134,6 +134,17 @@ describe('several items in one photo', async () => {
     expect(rel.length).toBe(4); // filled from the same category
   });
 
+  it("our model's own ranking comes before name and category, even across categories", () => {
+    // 15 Dec 2026 (owner's papaya photo answered as potato): the row under the answer was the
+    // model's own next guesses, cucumber and garlic, not a category fill (garlic is a herb).
+    const ps = listProducts();
+    const potato = ps.find((p) => p.id === 'p_potato');
+    const rel = relatedFor(ps, potato, { ids: ['p_cucumber', 'p_garlic'], label: 'Potato' });
+    expect(rel.slice(0, 2).map((p) => p.id)).toEqual(['p_cucumber', 'p_garlic']);
+    const plain = relatedFor(ps, potato, { ids: [], label: 'Potato' });
+    expect(plain.map((p) => p.id)).not.toContain('p_garlic');
+  });
+
   it('the same thing listed twice is shown once; two different things keep their sections', () => {
     const ps = listProducts();
     const items = resolveItems(ps, [

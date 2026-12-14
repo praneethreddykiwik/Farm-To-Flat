@@ -14,7 +14,7 @@
 import { useSupportEmail } from '../lib/publicSupport.js';
 import { LegalDoc } from './Privacy.jsx';
 
-const UPDATED = '14 December 2026';
+const UPDATED = '15 December 2026';
 
 const SECTIONS = (CONTACT) => [
   {
@@ -25,7 +25,7 @@ const SECTIONS = (CONTACT) => [
     list: [
       [
         'Photo search (customers)',
-        'when you tap the camera in search and photograph or pick a vegetable, the photo is sent to our server, where our own image-recognition model, running on our server, tells us what the item is so we can show it from our catalogue. Only when our model is not sure is the photo also sent to Groq, an AI image-recognition service. It runs only when you start it. We use the photo only to answer that search and do not keep it. Under each answer the app shows, in small letters, which one replied: Drishti (our own model) or G (Groq).',
+        'when you tap the camera in search and photograph or pick a vegetable, the photo is sent to our server, where our own image-recognition model, running on our server, tells us what the item is so we can show it from our catalogue. When our model is not sure, the photo may also be sent to Groq, an AI image-recognition service; at times we switch that off, and our own model then answers every photo with its best guess. It runs only when you start it. We use the photo only to answer that search and do not keep it. Under each answer the app shows, in small letters, which one replied: Drishti (our own model) or G (Groq).',
       ],
       [
         'Records of AI use',
