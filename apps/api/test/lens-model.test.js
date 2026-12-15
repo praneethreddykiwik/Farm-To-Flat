@@ -684,7 +684,7 @@ describe('who answered: shown in the app, recorded for the admin', () => {
     expect(r.body.by).toBe('Drishti');
     const ev = usage().filter((e) => e.f === 'lens');
     expect(ev).toHaveLength(1);
-    expect(ev[0]).toMatchObject({ e: 'own', m: 'Drishti v2', k: 'local', ok: true, win: true });
+    expect(ev[0]).toMatchObject({ e: 'own', m: 'Drishti v3', k: 'local', ok: true, win: true });
     expect(ev[0].c).toBeTruthy(); // which customer
     expect(ev[0].ms).toBeGreaterThanOrEqual(0);
   });
