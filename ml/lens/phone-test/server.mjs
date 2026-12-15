@@ -201,6 +201,17 @@ const server = createServer(async (req, res) => {
       const out = await answer(buffer);
       const id = randomBytes(6).toString('hex');
       photos.set(id, { buffer, out });
+      // Every answer, marked or not (never the photo), so "did it respond?" can always be checked.
+      appendFileSync(
+        join(RUNS, 'phone-seen.jsonl'),
+        JSON.stringify({
+          at: new Date().toISOString(),
+          id,
+          said: out.label,
+          confidence: out.confidence,
+          ms: out.ms,
+        }) + '\n',
+      );
       if (photos.size > 20) photos.delete(photos.keys().next().value);
       return json(200, { id, ...out });
     }

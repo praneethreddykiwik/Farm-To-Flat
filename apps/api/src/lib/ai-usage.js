@@ -5,7 +5,7 @@
  *
  * One event per model call:
  *   t   time (ms)            f   feature: lens | calories | planner | names
- *   e   engine: own | groq | gemini | together | custom        m   model id (ours: "Drishti v2")
+ *   e   engine: own | groq | gemini | together | custom        m   model id (ours: "Drishti v3")
  *   k   vision | text | local          ms  time taken     ok  it answered
  *   st  why not (HTTP status or a short code)               ti/to  tokens in / out (services only)
  *   c   customer id (none for operators)                    r   one id per customer request
@@ -25,7 +25,7 @@ import { getOps, listOps, putOpsSoft, removeOps } from '../ops-store.js';
 import { addDaysISO, todayISO } from './dates.js';
 
 export const OWN_MODEL_NAME = 'Drishti';
-export const OWN_MODEL_ID = 'Drishti v2';
+export const OWN_MODEL_ID = 'Drishti v3';
 export const KEEP_DAYS = 60;
 const MAX_EVENTS = 2000;
 const FLUSH_MS = 30_000;
