@@ -1,0 +1,1117 @@
+[
+  {
+    "key": "ivygourd",
+    "name": "Ivy gourd (dondakaya, tindora)",
+    "word": "ivy gourd",
+    "q": ["ivy gourd", "tindora vegetable", "kovakkai"],
+    "commons": ["Coccinia grandis"],
+    "taxon": ["Coccinia grandis"],
+    "new": true
+  },
+  {
+    "key": "pointedgourd",
+    "name": "Pointed gourd (parwal)",
+    "word": "pointed gourd",
+    "q": ["pointed gourd", "parwal vegetable", "potol"],
+    "commons": ["Trichosanthes dioica"],
+    "taxon": ["Trichosanthes dioica"],
+    "new": true
+  },
+  {
+    "key": "ashgourd",
+    "name": "Ash gourd (boodida gummadi)",
+    "word": "ash gourd, a large pale waxy melon",
+    "q": ["ash gourd", "winter melon vegetable", "wax gourd"],
+    "commons": ["Benincasa hispida"],
+    "taxon": ["Benincasa hispida"],
+    "new": true
+  },
+  {
+    "key": "spongegourd",
+    "name": "Sponge gourd (nethi beera, gilki)",
+    "word": "sponge gourd",
+    "q": ["sponge gourd", "luffa cylindrica", "smooth luffa"],
+    "commons": ["Luffa aegyptiaca"],
+    "taxon": ["Luffa aegyptiaca"],
+    "new": true
+  },
+  {
+    "key": "spinegourd",
+    "name": "Spine gourd (boda kakara, kantola)",
+    "word": "spiny gourd",
+    "q": ["spine gourd", "kantola", "teasel gourd", "momordica dioica"],
+    "commons": ["Momordica dioica", "Momordica cochinchinensis"],
+    "taxon": ["Momordica dioica"],
+    "new": true
+  },
+  {
+    "key": "capsicum",
+    "name": "Capsicum",
+    "word": "bell pepper",
+    "q": ["capsicum vegetable", "bell peppers market"],
+    "commons": ["Bell peppers", "Capsicum annuum (Bell pepper)"],
+    "taxon": [],
+    "new": true
+  },
+  {
+    "key": "zucchini",
+    "name": "Zucchini",
+    "word": "zucchini",
+    "q": ["zucchini vegetable"],
+    "commons": ["Zucchini", "Courgettes"],
+    "taxon": [],
+    "new": true
+  },
+  {
+    "key": "broccoli",
+    "name": "Broccoli",
+    "word": "broccoli",
+    "q": ["broccoli head"],
+    "commons": ["Broccoli"],
+    "taxon": [],
+    "new": true
+  },
+  {
+    "key": "chayote",
+    "name": "Chow chow (chayote)",
+    "word": "chayote",
+    "q": ["chayote", "chow chow vegetable"],
+    "commons": ["Sechium edule", "Chayote"],
+    "taxon": ["Sechium edule"],
+    "new": true
+  },
+  {
+    "key": "corn",
+    "name": "Sweet corn",
+    "word": "corn on the cob",
+    "q": ["sweet corn cob", "bhutta corn"],
+    "commons": ["Maize cobs", "Corn cobs", "Sweet corn"],
+    "taxon": [],
+    "new": true
+  },
+  {
+    "key": "babycorn",
+    "name": "Baby corn",
+    "word": "baby corn",
+    "q": ["baby corn"],
+    "commons": ["Baby corn"],
+    "taxon": [],
+    "new": true
+  },
+  {
+    "key": "plantain",
+    "name": "Raw banana (aratikaya)",
+    "word": "green plantain bananas",
+    "q": ["raw banana vegetable", "green plantains"],
+    "commons": ["Plantains", "Cooking bananas"],
+    "taxon": [],
+    "new": true
+  },
+  {
+    "key": "bananaflower",
+    "name": "Banana flower (arati puvvu)",
+    "word": "banana flower",
+    "q": ["banana blossom", "banana flower vegetable"],
+    "commons": ["Banana flowers", "Musa (inflorescences)"],
+    "taxon": [],
+    "new": true
+  },
+  {
+    "key": "jackfruit",
+    "name": "Jackfruit (panasa)",
+    "word": "jackfruit",
+    "q": ["jackfruit", "jackfruit cut open", "raw jackfruit"],
+    "commons": ["Artocarpus heterophyllus", "Jackfruit", "Artocarpus heterophyllus (fruit)"],
+    "taxon": ["Artocarpus heterophyllus"],
+    "new": true
+  },
+  {
+    "key": "yardlong",
+    "name": "Yardlong beans (bobbarlu, karamani)",
+    "word": "yardlong beans",
+    "q": ["yardlong beans", "long beans vegetable", "chinese long beans"],
+    "commons": ["Vigna unguiculata subsp. sesquipedalis", "Vigna unguiculata"],
+    "taxon": ["Vigna unguiculata"],
+    "new": true
+  },
+  {
+    "key": "swordbean",
+    "name": "Sword beans (tamma kaya)",
+    "word": "sword bean pods",
+    "q": ["sword beans", "canavalia gladiata", "jack bean pods"],
+    "commons": ["Canavalia gladiata", "Canavalia ensiformis"],
+    "taxon": ["Canavalia gladiata", "Canavalia ensiformis"],
+    "new": true
+  },
+  {
+    "key": "wingedbean",
+    "name": "Winged beans",
+    "word": "winged beans",
+    "q": ["winged beans", "psophocarpus tetragonolobus"],
+    "commons": ["Psophocarpus tetragonolobus"],
+    "taxon": ["Psophocarpus tetragonolobus"],
+    "new": true
+  },
+  {
+    "key": "sweetpotato",
+    "name": "Sweet potato (chilagada dumpa)",
+    "word": "sweet potatoes",
+    "q": ["sweet potatoes", "shakarkandi"],
+    "commons": ["Ipomoea batatas (tubers)", "Sweet potatoes", "Ipomoea batatas"],
+    "taxon": [],
+    "new": true
+  },
+  {
+    "key": "yam",
+    "name": "Elephant foot yam (kanda, suran)",
+    "word": "elephant foot yam tuber",
+    "q": ["elephant foot yam", "suran yam tuber"],
+    "commons": ["Amorphophallus paeoniifolius", "Amorphophallus paeoniifolius (tubers)"],
+    "taxon": [],
+    "new": true
+  },
+  {
+    "key": "taroroot",
+    "name": "Taro root (chamagadda, arbi)",
+    "word": "taro root tubers",
+    "q": ["taro root", "arbi vegetable", "eddoe taro corms"],
+    "commons": ["Taro corms", "Colocasia esculenta (corms)", "Eddoes"],
+    "taxon": [],
+    "new": true
+  },
+  {
+    "key": "purpleyam",
+    "name": "Yam (ratalu)",
+    "word": "yam tubers",
+    "q": ["dioscorea alata tuber", "purple yam tuber", "yam tubers market"],
+    "commons": ["Dioscorea alata", "Yams (Dioscorea)"],
+    "taxon": [],
+    "new": true
+  },
+  {
+    "key": "cassava",
+    "name": "Tapioca (karra pendalam)",
+    "word": "cassava roots",
+    "q": ["cassava root", "tapioca root"],
+    "commons": ["Manihot esculenta (roots)", "Cassava roots", "Cassava tubers"],
+    "taxon": [],
+    "new": true
+  },
+  {
+    "key": "lotusroot",
+    "name": "Lotus root (kamal kakdi)",
+    "word": "lotus root",
+    "q": ["lotus root", "lotus root slices"],
+    "commons": ["Lotus roots", "Nelumbo nucifera (rhizomes)"],
+    "taxon": [],
+    "new": true
+  },
+  {
+    "key": "turnip",
+    "name": "Turnip (shalgam)",
+    "word": "turnips",
+    "q": ["turnips vegetable", "shalgam"],
+    "commons": ["Turnips", "Brassica rapa subsp. rapa"],
+    "taxon": [],
+    "new": true
+  },
+  {
+    "key": "kohlrabi",
+    "name": "Knol khol (kohlrabi)",
+    "word": "kohlrabi",
+    "q": ["kohlrabi", "knol khol"],
+    "commons": ["Kohlrabi"],
+    "taxon": [],
+    "new": true
+  },
+  {
+    "key": "turmericroot",
+    "name": "Fresh turmeric (pasupu)",
+    "word": "fresh turmeric root",
+    "q": ["fresh turmeric root", "turmeric rhizome"],
+    "commons": ["Turmeric rhizomes", "Curcuma longa (rhizomes)", "Turmeric", "Curcuma longa"],
+    "taxon": [],
+    "new": true
+  },
+  {
+    "key": "shallot",
+    "name": "Shallots (sambar onion)",
+    "word": "shallots",
+    "q": ["shallots", "small onions shallot"],
+    "commons": ["Shallots"],
+    "taxon": [],
+    "new": true
+  },
+  {
+    "key": "mushroom",
+    "name": "Mushroom",
+    "word": "edible button mushrooms",
+    "q": ["button mushrooms", "oyster mushrooms food"],
+    "commons": ["Agaricus bisporus", "Pleurotus ostreatus", "Agaricus bisporus as food"],
+    "taxon": [],
+    "new": true
+  },
+  {
+    "key": "asparagus",
+    "name": "Asparagus",
+    "word": "asparagus spears",
+    "q": ["asparagus spears"],
+    "commons": ["Asparagus as food", "Asparagus officinalis (spears)", "Green asparagus"],
+    "taxon": [],
+    "new": true
+  },
+  {
+    "key": "leek",
+    "name": "Leek",
+    "word": "leeks",
+    "q": ["leeks vegetable"],
+    "commons": ["Leeks", "Allium ampeloprasum (Leek Group)"],
+    "taxon": [],
+    "new": true
+  },
+  {
+    "key": "celery",
+    "name": "Celery",
+    "word": "celery stalks",
+    "q": ["celery stalks"],
+    "commons": ["Celery", "Apium graveolens var. dulce"],
+    "taxon": [],
+    "new": true
+  },
+  {
+    "key": "tamarind",
+    "name": "Tamarind (chintapandu)",
+    "word": "tamarind pods",
+    "q": ["tamarind pods", "tamarind fruit"],
+    "commons": ["Tamarindus indica (fruit)", "Tamarinds", "Tamarindus indica"],
+    "taxon": ["Tamarindus indica"],
+    "new": true
+  },
+  {
+    "key": "amla",
+    "name": "Amla (usirikaya)",
+    "word": "Indian gooseberry amla",
+    "q": ["amla fruit", "indian gooseberry", "phyllanthus emblica"],
+    "commons": ["Phyllanthus emblica", "Phyllanthus emblica (fruit)"],
+    "taxon": ["Phyllanthus emblica"],
+    "new": true
+  },
+  {
+    "key": "turkeyberry",
+    "name": "Turkey berry (usthikaya, sundakkai)",
+    "word": "turkey berry",
+    "q": ["turkey berry", "solanum torvum fruit"],
+    "commons": ["Solanum torvum", "Solanum torvum (fruit)"],
+    "taxon": ["Solanum torvum"],
+    "new": true
+  },
+  {
+    "key": "greenchickpea",
+    "name": "Green chickpeas (hara chana)",
+    "word": "green chickpea pods",
+    "q": ["green chickpeas", "hara chana", "chickpea pods"],
+    "commons": ["Cicer arietinum", "Chickpea pods"],
+    "taxon": ["Cicer arietinum"],
+    "new": true
+  },
+  {
+    "key": "pigeonpea",
+    "name": "Fresh tur pods (kandikaya)",
+    "word": "pigeon pea pods",
+    "q": ["pigeon pea pods", "cajanus cajan pods"],
+    "commons": ["Cajanus cajan", "Cajanus cajan (fruit)"],
+    "taxon": ["Cajanus cajan"],
+    "new": true
+  },
+  {
+    "key": "waterchestnut",
+    "name": "Water chestnut (singhara)",
+    "word": "water caltrop",
+    "q": ["water caltrop", "singhara fruit", "trapa natans fruit"],
+    "commons": [
+      "Trapa natans (fruit)",
+      "Trapa natans",
+      "Trapa bicornis",
+      "Trapa natans var. bispinosa"
+    ],
+    "taxon": [],
+    "new": true
+  },
+  {
+    "key": "bambooshoot",
+    "name": "Bamboo shoots",
+    "word": "bamboo shoots",
+    "q": ["bamboo shoots food"],
+    "commons": ["Bamboo shoots"],
+    "taxon": [],
+    "new": true
+  },
+  {
+    "key": "waterspinach",
+    "name": "Water spinach (kalmi, thooti koora)",
+    "word": "water spinach",
+    "q": ["water spinach", "kangkong", "ipomoea aquatica"],
+    "commons": ["Ipomoea aquatica", "Ipomoea aquatica (food)"],
+    "taxon": ["+Ipomoea aquatica"],
+    "new": true
+  },
+  {
+    "key": "betelleaf",
+    "name": "Betel leaves (tamalapaku)",
+    "word": "betel leaves",
+    "q": ["betel leaves", "paan leaves", "piper betle"],
+    "commons": ["Piper betle", "Betel leaves"],
+    "taxon": ["+Piper betle"],
+    "new": true
+  },
+  {
+    "key": "tulsi",
+    "name": "Tulsi (holy basil)",
+    "word": "holy basil plant",
+    "q": ["tulsi plant", "holy basil", "thai basil leaves"],
+    "commons": ["Ocimum tenuiflorum", "Ocimum basilicum"],
+    "taxon": ["+Ocimum tenuiflorum"],
+    "new": true
+  },
+  {
+    "key": "parsley",
+    "name": "Parsley",
+    "word": "parsley",
+    "q": ["parsley bunch"],
+    "commons": ["Petroselinum crispum", "Parsley"],
+    "taxon": [],
+    "new": true
+  },
+  {
+    "key": "lemongrass",
+    "name": "Lemongrass (nimma gaddi)",
+    "word": "lemongrass stalks",
+    "q": ["lemongrass stalks", "lemongrass"],
+    "commons": ["Cymbopogon citratus", "Lemongrass"],
+    "taxon": [],
+    "new": true
+  },
+  {
+    "key": "neem",
+    "name": "Neem leaves (vepaku)",
+    "word": "neem leaves",
+    "q": ["neem leaves", "azadirachta indica"],
+    "commons": ["Azadirachta indica (leaves)", "Azadirachta indica"],
+    "taxon": ["+Azadirachta indica"],
+    "new": true
+  },
+  {
+    "key": "brahmi",
+    "name": "Gotu kola (saraswathi aaku)",
+    "word": "gotu kola leaves",
+    "q": ["gotu kola", "centella asiatica", "pennywort leaves"],
+    "commons": ["Centella asiatica"],
+    "taxon": ["+Centella asiatica"],
+    "new": true
+  },
+  {
+    "key": "mango",
+    "name": "Mango (mamidi)",
+    "word": "mangoes",
+    "q": ["mangoes market", "raw green mango", "ripe mango cut", "alphonso mango"],
+    "commons": ["Mangifera indica (fruit)", "Mangoes", "Mangifera indica", "Mango cultivars"],
+    "taxon": ["Mangifera indica"],
+    "new": true
+  },
+  {
+    "key": "apple",
+    "name": "Apple",
+    "word": "apples",
+    "q": ["red apples", "apples market", "cut apple"],
+    "commons": ["Apples", "Malus domestica (fruit)", "Apple cross sections"],
+    "taxon": [],
+    "new": true
+  },
+  {
+    "key": "orange",
+    "name": "Orange (kamala)",
+    "word": "oranges",
+    "q": ["oranges fruit", "nagpur orange", "orange segments"],
+    "commons": ["Oranges (fruit)", "Mandarin oranges", "Citrus ×sinensis (fruit)"],
+    "taxon": [],
+    "new": true
+  },
+  {
+    "key": "mosambi",
+    "name": "Sweet lime (battayi, mosambi)",
+    "word": "green sweet limes",
+    "q": ["mosambi sweet lime", "sweet lime fruit"],
+    "commons": ["Citrus limetta", "Citrus ×limetta"],
+    "taxon": [],
+    "new": true
+  },
+  {
+    "key": "pomelo",
+    "name": "Pomelo (pampara panasa)",
+    "word": "pomelo",
+    "q": ["pomelo fruit", "grapefruit"],
+    "commons": ["Pomelos", "Citrus maxima", "Grapefruits"],
+    "taxon": ["Citrus maxima"],
+    "new": true
+  },
+  {
+    "key": "watermelon",
+    "name": "Watermelon (puchakaya)",
+    "word": "watermelon",
+    "q": ["watermelon", "watermelon slices"],
+    "commons": ["Watermelons", "Citrullus lanatus", "Watermelon slices"],
+    "taxon": [],
+    "new": true
+  },
+  {
+    "key": "muskmelon",
+    "name": "Muskmelon (kharbuja)",
+    "word": "muskmelon",
+    "q": ["muskmelon", "cantaloupe melon"],
+    "commons": ["Cucumis melo", "Cantaloupes", "Muskmelons"],
+    "taxon": [],
+    "new": true
+  },
+  {
+    "key": "pineapple",
+    "name": "Pineapple (anasa)",
+    "word": "pineapple",
+    "q": ["pineapple fruit", "pineapple slices"],
+    "commons": ["Pineapples", "Ananas comosus (fruit)", "Sliced pineapples"],
+    "taxon": [],
+    "new": true
+  },
+  {
+    "key": "sapota",
+    "name": "Sapota (chikoo)",
+    "word": "sapodilla fruit",
+    "q": ["sapodilla fruit", "chikoo", "sapota fruit"],
+    "commons": ["Manilkara zapota", "Manilkara zapota (fruit)", "Sapodilla"],
+    "taxon": ["Manilkara zapota"],
+    "new": true
+  },
+  {
+    "key": "custardapple",
+    "name": "Custard apple (seethaphal)",
+    "word": "custard apple",
+    "q": ["custard apple fruit", "sitaphal", "sugar apple annona"],
+    "commons": ["Annona squamosa", "Annona squamosa (fruit)", "Annona reticulata"],
+    "taxon": ["Annona squamosa"],
+    "new": true
+  },
+  {
+    "key": "coconut",
+    "name": "Coconut (kobbari)",
+    "word": "coconuts",
+    "q": ["coconuts", "tender coconut", "coconut half"],
+    "commons": ["Coconuts", "Cocos nucifera (fruit)", "Coconuts as food"],
+    "taxon": [],
+    "new": true
+  },
+  {
+    "key": "iceapple",
+    "name": "Ice apple (thati munjalu)",
+    "word": "ice apple palm fruit",
+    "q": ["ice apple palmyra", "nungu fruit", "borassus flabellifer fruit"],
+    "commons": ["Borassus flabellifer", "Borassus flabellifer (fruit)"],
+    "taxon": ["Borassus flabellifer"],
+    "new": true
+  },
+  {
+    "key": "fig",
+    "name": "Fig (anjeer)",
+    "word": "figs",
+    "q": ["fresh figs", "fig fruit cut"],
+    "commons": ["Figs", "Ficus carica (fruit)", "Ficus carica"],
+    "taxon": [],
+    "new": true
+  },
+  {
+    "key": "dates",
+    "name": "Dates (kharjuram)",
+    "word": "dates fruit",
+    "q": ["dates fruit", "fresh dates"],
+    "commons": ["Dates (fruit)", "Phoenix dactylifera (fruit)"],
+    "taxon": [],
+    "new": true
+  },
+  {
+    "key": "litchi",
+    "name": "Litchi",
+    "word": "lychees",
+    "q": ["lychee fruit", "litchi"],
+    "commons": ["Litchi chinensis", "Lychees", "Litchi chinensis (fruit)"],
+    "taxon": ["Litchi chinensis"],
+    "new": true
+  },
+  {
+    "key": "jamun",
+    "name": "Jamun (neredu)",
+    "word": "jamun java plum fruit",
+    "q": ["jamun fruit", "java plum", "syzygium cumini"],
+    "commons": ["Syzygium cumini", "Syzygium cumini (fruit)"],
+    "taxon": ["Syzygium cumini"],
+    "new": true
+  },
+  {
+    "key": "ber",
+    "name": "Ber (regi pandu)",
+    "word": "jujube fruit",
+    "q": ["ber fruit", "jujube fruit", "indian jujube"],
+    "commons": ["Ziziphus mauritiana", "Ziziphus jujuba (fruit)", "Ziziphus jujuba"],
+    "taxon": ["Ziziphus mauritiana"],
+    "new": true
+  },
+  {
+    "key": "strawberry",
+    "name": "Strawberry",
+    "word": "strawberries",
+    "q": ["strawberries"],
+    "commons": ["Strawberries", "Fragaria ×ananassa (fruit)"],
+    "taxon": [],
+    "new": true
+  },
+  {
+    "key": "starfruit",
+    "name": "Star fruit (kamrakh)",
+    "word": "star fruit",
+    "q": ["star fruit carambola"],
+    "commons": ["Averrhoa carambola", "Averrhoa carambola (fruit)", "Carambola"],
+    "taxon": ["Averrhoa carambola"],
+    "new": true
+  },
+  {
+    "key": "dragonfruit",
+    "name": "Dragon fruit",
+    "word": "dragon fruit",
+    "q": ["dragon fruit", "pitaya fruit"],
+    "commons": ["Pitayas", "Hylocereus undatus (fruit)", "Dragon fruit"],
+    "taxon": [],
+    "new": true
+  },
+  {
+    "key": "kiwi",
+    "name": "Kiwi",
+    "word": "kiwi fruit",
+    "q": ["kiwifruit"],
+    "commons": ["Kiwifruit", "Actinidia deliciosa (fruit)"],
+    "taxon": [],
+    "new": true
+  },
+  {
+    "key": "pear",
+    "name": "Pear",
+    "word": "pears",
+    "q": ["pears fruit"],
+    "commons": ["Pears", "Pyrus communis (fruit)"],
+    "taxon": [],
+    "new": true
+  },
+  {
+    "key": "plum",
+    "name": "Plum",
+    "word": "plums",
+    "q": ["plums fruit"],
+    "commons": ["Plums", "Prunus domestica (fruit)"],
+    "taxon": [],
+    "new": true
+  },
+  {
+    "key": "peach",
+    "name": "Peach",
+    "word": "peaches",
+    "q": ["peaches fruit"],
+    "commons": ["Peaches", "Prunus persica (fruit)"],
+    "taxon": [],
+    "new": true
+  },
+  {
+    "key": "cherry",
+    "name": "Cherry",
+    "word": "cherries",
+    "q": ["cherries fruit"],
+    "commons": ["Cherries", "Prunus avium (fruit)"],
+    "taxon": [],
+    "new": true
+  },
+  {
+    "key": "bael",
+    "name": "Bael (maredu)",
+    "word": "bael fruit",
+    "q": ["bael fruit", "wood apple fruit", "aegle marmelos"],
+    "commons": ["Aegle marmelos", "Aegle marmelos (fruit)"],
+    "taxon": ["Aegle marmelos"],
+    "new": true
+  },
+  {
+    "key": "woodapple",
+    "name": "Wood apple (velaga pandu)",
+    "word": "wood apple",
+    "q": ["limonia acidissima", "wood apple india"],
+    "commons": ["Limonia acidissima"],
+    "taxon": ["Limonia acidissima"],
+    "new": true
+  },
+  {
+    "key": "passionfruit",
+    "name": "Passion fruit",
+    "word": "passion fruit",
+    "q": ["passion fruit"],
+    "commons": ["Passiflora edulis (fruit)", "Passion fruits"],
+    "taxon": ["Passiflora edulis"],
+    "new": true
+  },
+  {
+    "key": "mulberry",
+    "name": "Mulberry",
+    "word": "mulberries",
+    "q": ["mulberry fruit"],
+    "commons": ["Morus (fruit)", "Morus nigra", "Morus alba (fruit)"],
+    "taxon": ["Morus alba"],
+    "new": true
+  },
+  {
+    "key": "roseapple",
+    "name": "Rose apple (gulabi jamun fruit)",
+    "word": "rose apple wax apple",
+    "q": ["rose apple fruit", "wax apple", "water apple fruit"],
+    "commons": ["Syzygium samarangense", "Syzygium jambos", "Syzygium aqueum"],
+    "taxon": ["Syzygium samarangense", "Syzygium jambos"],
+    "new": true
+  },
+  {
+    "key": "karonda",
+    "name": "Karonda (vakkaya)",
+    "word": "karonda fruit",
+    "q": ["karonda", "carissa carandas"],
+    "commons": ["Carissa carandas"],
+    "taxon": ["Carissa carandas"],
+    "new": true
+  },
+  {
+    "key": "bilimbi",
+    "name": "Bilimbi",
+    "word": "bilimbi fruit",
+    "q": ["bilimbi"],
+    "commons": ["Averrhoa bilimbi"],
+    "taxon": ["Averrhoa bilimbi"],
+    "new": true
+  },
+  {
+    "key": "dryredchilli",
+    "name": "Dry red chilli (endu mirchi)",
+    "word": "dried red chillies",
+    "q": ["dried red chillies", "red chillies drying"],
+    "commons": ["Dried chili peppers", "Dried chillies"],
+    "taxon": [],
+    "new": true
+  },
+  {
+    "key": "cluster",
+    "word": "cluster beans guar pods",
+    "q": ["cluster beans", "gavar", "guar pods", "goru chikkudu"],
+    "commons": ["Cyamopsis tetragonoloba"],
+    "taxon": ["Cyamopsis tetragonoloba"],
+    "new": false
+  },
+  {
+    "key": "snake",
+    "word": "snake gourd",
+    "q": ["snake gourd", "chichinda", "padwal", "potlakaya"],
+    "commons": ["Trichosanthes cucumerina", "Trichosanthes cucumerina (fruit)"],
+    "taxon": ["Trichosanthes cucumerina"],
+    "new": false
+  },
+  {
+    "key": "bottle",
+    "word": "bottle gourd",
+    "q": ["bottle gourd market", "lauki", "sorakaya", "opo squash"],
+    "commons": ["Lagenaria siceraria", "Lagenaria siceraria (fruit)"],
+    "taxon": [],
+    "new": false
+  },
+  {
+    "key": "ridge",
+    "word": "ridge gourd",
+    "q": ["ridge gourd", "turai vegetable", "angled luffa"],
+    "commons": ["Luffa acutangula"],
+    "taxon": ["Luffa acutangula"],
+    "new": false
+  },
+  {
+    "key": "cucumber",
+    "word": "cucumber",
+    "q": ["sliced cucumber", "indian cucumber", "yellow cucumber"],
+    "commons": ["Cucumbers", "Cucumis sativus (fruit)", "Sliced cucumbers"],
+    "taxon": [],
+    "new": false
+  },
+  {
+    "key": "okra",
+    "word": "okra pods",
+    "q": ["okra market", "cut okra", "bhindi"],
+    "commons": ["Okra", "Abelmoschus esculentus", "Abelmoschus esculentus (fruit)"],
+    "taxon": ["Abelmoschus esculentus"],
+    "new": false
+  },
+  {
+    "key": "menthi",
+    "word": "fenugreek leaves",
+    "q": ["methi", "fenugreek plant"],
+    "commons": ["Trigonella foenum-graecum", "Fenugreek leaves"],
+    "taxon": ["+Trigonella foenum-graecum"],
+    "new": false
+  },
+  {
+    "key": "coriander",
+    "word": "coriander leaves",
+    "q": ["coriander bunch market"],
+    "commons": ["Coriandrum sativum", "Coriander leaves"],
+    "taxon": ["+Coriandrum sativum"],
+    "new": false
+  },
+  {
+    "key": "palak",
+    "word": "spinach leaves",
+    "q": ["palak", "spinach bunch market"],
+    "commons": ["Spinacia oleracea", "Spinach"],
+    "taxon": ["+Spinacia oleracea"],
+    "new": false
+  },
+  {
+    "key": "gongura",
+    "word": "roselle leaves",
+    "q": ["gongura", "ambadi leaves"],
+    "commons": ["Hibiscus sabdariffa", "Hibiscus cannabinus"],
+    "taxon": ["+Hibiscus sabdariffa"],
+    "new": false
+  },
+  {
+    "key": "colocasia",
+    "word": "taro leaves",
+    "q": ["taro leaf", "colocasia leaf"],
+    "commons": ["Colocasia esculenta", "Colocasia esculenta (leaves)"],
+    "taxon": ["+Colocasia esculenta"],
+    "new": false
+  },
+  {
+    "key": "moringaleaf",
+    "word": "moringa leaves",
+    "q": ["moringa leaves"],
+    "commons": ["Moringa oleifera (leaves)"],
+    "taxon": ["+Moringa oleifera"],
+    "new": false
+  },
+  {
+    "key": "drumstick",
+    "word": "moringa pods",
+    "q": ["moringa pods", "drumstick vegetable india"],
+    "commons": ["Moringa oleifera (fruit)", "Moringa oleifera"],
+    "taxon": ["Moringa oleifera"],
+    "new": false
+  },
+  {
+    "key": "curry",
+    "word": "curry leaves",
+    "q": ["curry leaves", "kadi patta"],
+    "commons": ["Murraya koenigii", "Bergera koenigii"],
+    "taxon": ["+Bergera koenigii"],
+    "new": false
+  },
+  {
+    "key": "agathi",
+    "word": "agathi leaves",
+    "q": ["agathi", "sesbania grandiflora leaves"],
+    "commons": ["Sesbania grandiflora"],
+    "taxon": ["+Sesbania grandiflora"],
+    "new": false
+  },
+  {
+    "key": "bathua",
+    "word": "bathua goosefoot leaves",
+    "q": ["bathua"],
+    "commons": ["Chenopodium album"],
+    "taxon": ["+Chenopodium album"],
+    "new": false
+  },
+  {
+    "key": "basella",
+    "word": "malabar spinach",
+    "q": ["malabar spinach", "basella"],
+    "commons": ["Basella alba", "Basella rubra"],
+    "taxon": ["+Basella alba"],
+    "new": false
+  },
+  {
+    "key": "purslane",
+    "word": "purslane",
+    "q": ["purslane salad"],
+    "commons": ["Portulaca oleracea"],
+    "taxon": ["+Portulaca oleracea"],
+    "new": false
+  },
+  {
+    "key": "sorrel",
+    "word": "sorrel leaves",
+    "q": ["sorrel leaves", "green sorrel chukka"],
+    "commons": ["Rumex acetosa", "Rumex vesicarius"],
+    "taxon": ["+Rumex vesicarius"],
+    "new": false
+  },
+  {
+    "key": "thota",
+    "word": "amaranth leaves",
+    "q": ["amaranth leaves market", "thotakura"],
+    "commons": ["Amaranthus tricolor", "Amaranthus viridis", "Amaranthus dubius"],
+    "taxon": ["+Amaranthus tricolor"],
+    "new": false
+  },
+  {
+    "key": "ponnaganti",
+    "word": "sessile joyweed leaves",
+    "q": ["sessile joyweed"],
+    "commons": ["Alternanthera sessilis"],
+    "taxon": ["+Alternanthera sessilis"],
+    "new": false
+  },
+  {
+    "key": "mustard",
+    "word": "mustard greens",
+    "q": ["mustard greens bunch"],
+    "commons": ["Brassica juncea", "Brassica juncea (leaves)"],
+    "taxon": [],
+    "new": false
+  },
+  {
+    "key": "mint",
+    "word": "mint leaves",
+    "q": ["pudina", "mint bunch"],
+    "commons": ["Mentha spicata", "Mint leaves"],
+    "taxon": [],
+    "new": false
+  },
+  {
+    "key": "frenchbean",
+    "word": "french beans",
+    "q": ["french beans", "green beans cut"],
+    "commons": ["Green beans", "Phaseolus vulgaris (green beans)"],
+    "taxon": [],
+    "new": false
+  },
+  {
+    "key": "broadbean",
+    "word": "flat lablab bean pods",
+    "q": ["lablab beans", "sem beans", "chikkudukaya"],
+    "commons": ["Lablab purpureus", "Lablab purpureus (fruit)"],
+    "taxon": ["Lablab purpureus"],
+    "new": false
+  },
+  {
+    "key": "peas",
+    "word": "green peas in pods",
+    "q": ["green peas shelled", "pea pods market"],
+    "commons": ["Peas", "Pisum sativum (fruit)", "Pea pods"],
+    "taxon": [],
+    "new": false
+  },
+  {
+    "key": "karela",
+    "word": "bitter gourd",
+    "q": ["bitter gourd cut", "karela"],
+    "commons": ["Momordica charantia", "Momordica charantia (fruit)"],
+    "taxon": ["Momordica charantia"],
+    "new": false
+  },
+  {
+    "key": "brinjal",
+    "word": "eggplant brinjal",
+    "q": ["green brinjal", "small round brinjal", "white eggplant", "brinjal market"],
+    "commons": ["Eggplants", "Solanum melongena", "Solanum melongena (fruit)"],
+    "taxon": ["Solanum melongena"],
+    "new": false
+  },
+  {
+    "key": "pumpkin",
+    "word": "pumpkin",
+    "q": ["indian pumpkin", "pumpkin slice", "kaddu"],
+    "commons": ["Cucurbita moschata", "Cut pumpkins", "Cucurbita moschata (fruit)"],
+    "taxon": [],
+    "new": false
+  },
+  {
+    "key": "radish",
+    "word": "white radish",
+    "q": ["mooli radish", "white radish market", "daikon sliced"],
+    "commons": ["Daikon", "Raphanus sativus", "Raphanus sativus var. longipinnatus"],
+    "taxon": [],
+    "new": false
+  },
+  {
+    "key": "chilli",
+    "word": "green chillies",
+    "q": ["green chillies market", "cut green chilli"],
+    "commons": ["Green chili peppers", "Chili peppers in India"],
+    "taxon": [],
+    "new": false
+  },
+  {
+    "key": "tomato",
+    "word": "tomatoes",
+    "q": ["green unripe tomato", "tomato sliced", "cut tomato half"],
+    "commons": ["Tomatoes", "Sliced tomatoes", "Unripe tomatoes", "Rotten tomatoes"],
+    "taxon": [],
+    "new": false
+  },
+  {
+    "key": "potato",
+    "word": "potatoes",
+    "q": ["potato cut half", "sprouted potatoes", "red potatoes"],
+    "commons": ["Potatoes", "Sprouting potatoes", "Potato cross sections"],
+    "taxon": [],
+    "new": false
+  },
+  {
+    "key": "onion",
+    "word": "onions",
+    "q": ["onion cut half", "white onions", "sprouted onion"],
+    "commons": ["Onions", "Red onions", "Sliced onions"],
+    "taxon": [],
+    "new": false
+  },
+  {
+    "key": "carrot",
+    "word": "carrots",
+    "q": ["carrot sliced", "red carrots india"],
+    "commons": ["Carrots", "Sliced carrots"],
+    "taxon": [],
+    "new": false
+  },
+  {
+    "key": "beet",
+    "word": "beetroot",
+    "q": ["beetroot sliced", "beetroot cut"],
+    "commons": ["Beetroots", "Beta vulgaris subsp. vulgaris (Conditiva Group)"],
+    "taxon": [],
+    "new": false
+  },
+  {
+    "key": "cabbage",
+    "word": "cabbage",
+    "q": ["cabbage cut half", "purple cabbage"],
+    "commons": ["Cabbages", "Red cabbages", "Cut cabbages"],
+    "taxon": [],
+    "new": false
+  },
+  {
+    "key": "cauli",
+    "word": "cauliflower",
+    "q": ["cauliflower florets", "cauliflower market"],
+    "commons": ["Cauliflowers"],
+    "taxon": [],
+    "new": false
+  },
+  {
+    "key": "ginger",
+    "word": "ginger root",
+    "q": ["ginger cut", "ginger market"],
+    "commons": ["Ginger", "Zingiber officinale (rhizomes)"],
+    "taxon": [],
+    "new": false
+  },
+  {
+    "key": "garlic",
+    "word": "garlic",
+    "q": ["garlic cloves peeled", "garlic market"],
+    "commons": ["Garlic", "Garlic cloves", "Garlic bulbs"],
+    "taxon": [],
+    "new": false
+  },
+  {
+    "key": "lemon",
+    "word": "lemons and limes",
+    "q": ["lemon cut half", "nimbu", "key lime"],
+    "commons": ["Limes", "Lemons", "Citrus ×aurantiifolia", "Sliced lemons"],
+    "taxon": [],
+    "new": false
+  },
+  {
+    "key": "banana",
+    "word": "bananas",
+    "q": ["elaichi banana", "red banana", "peeled banana"],
+    "commons": ["Bananas", "Musa (fruit)", "Peeled bananas"],
+    "taxon": [],
+    "new": false
+  },
+  {
+    "key": "papaya",
+    "word": "papaya",
+    "q": ["papaya cut half seeds", "raw green papaya"],
+    "commons": ["Papayas", "Carica papaya (fruit)", "Cut papayas"],
+    "taxon": ["Carica papaya"],
+    "new": false
+  },
+  {
+    "key": "guava",
+    "word": "guava",
+    "q": ["guava cut pink", "white guava", "guavas india"],
+    "commons": ["Guavas", "Psidium guajava", "Psidium guajava (fruit)"],
+    "taxon": ["Psidium guajava"],
+    "new": false
+  },
+  {
+    "key": "grapes",
+    "word": "green grapes",
+    "q": ["green grapes bunch", "grapes market"],
+    "commons": ["Green grapes", "White grapes", "Grapes"],
+    "taxon": [],
+    "new": false
+  },
+  {
+    "key": "pomegranate",
+    "word": "pomegranate",
+    "q": ["pomegranate seeds arils", "pomegranate cut open"],
+    "commons": ["Pomegranates", "Punica granatum (fruit)", "Opened pomegranates"],
+    "taxon": ["Punica granatum"],
+    "new": false
+  },
+  {
+    "key": "avocado",
+    "word": "avocado",
+    "q": ["avocado cut half"],
+    "commons": ["Avocados", "Persea americana (fruit)"],
+    "taxon": [],
+    "new": false
+  },
+  {
+    "key": "spring",
+    "word": "spring onions",
+    "q": ["spring onion bunch market"],
+    "commons": ["Scallions", "Allium fistulosum"],
+    "taxon": [],
+    "new": false
+  },
+  {
+    "key": "dill",
+    "word": "dill leaves",
+    "q": ["dill bunch", "shepu"],
+    "commons": ["Anethum graveolens", "Dill"],
+    "taxon": [],
+    "new": false
+  },
+  {
+    "key": "kale",
+    "word": "kale leaves",
+    "q": ["kale bunch"],
+    "commons": ["Kale"],
+    "taxon": [],
+    "new": false
+  },
+  {
+    "key": "lettuce",
+    "word": "lettuce",
+    "q": ["lettuce market"],
+    "commons": ["Lettuce", "Lactuca sativa"],
+    "taxon": [],
+    "new": false
+  }
+]

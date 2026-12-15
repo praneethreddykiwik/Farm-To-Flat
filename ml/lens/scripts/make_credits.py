@@ -9,9 +9,14 @@ used = {i["file"] for i in json.load(open("data/index.json"))}
 for extra in ("data/index_extra.json", "data/index_extra2.json"):
     if os.path.exists(extra):
         used |= {i["file"] for i in json.load(open(extra))}
+# All-India coverage, 15 Dec 2026: scripts/fetch_india.py, cleaned by scripts/prepare_india.py.
+if os.path.exists("data/index_india.json"):
+    used |= {i["file"] for i in json.load(open("data/index_india.json"))}
 rows = []
 lines = []
-for m in ("data/web/manifest.jsonl", "data/web_extra/manifest.jsonl", "data/web_extra/manifest2.jsonl"):
+for m in ("data/web/manifest.jsonl", "data/web_extra/manifest.jsonl", "data/web_extra/manifest2.jsonl",
+          "data/web_india/manifest_commons.jsonl", "data/web_india/manifest_openverse.jsonl",
+          "data/web_india/manifest_inat.jsonl"):
     if os.path.exists(m):
         lines += open(m).read().splitlines()
 seen = set()

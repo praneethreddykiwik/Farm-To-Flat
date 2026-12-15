@@ -5,6 +5,9 @@ import { Body, Button, Sheet, Small, Title } from '../ui';
 import { ProductCard } from './ProductCard';
 import { colors, radius } from '../theme';
 
+/** "Mango (mamidi)" → "Mango": search looks for every word typed, so the bracketed name finds nothing. */
+const plainName = (label) => label.replace(/\s*\(.*\)\s*$/, '') || label;
+
 /**
  * What the lens saw.
  *
@@ -127,7 +130,10 @@ export function LensResult({ result, onClose, onSearch }) {
               <Rail products={one.related} />
             </>
           ) : null}
-          <Button title={`Search for ${one.label}`} onPress={() => onSearch(one.label)} />
+          <Button
+            title={`Search for ${plainName(one.label)}`}
+            onPress={() => onSearch(plainName(one.label))}
+          />
         </>
       ) : (
         <>

@@ -8,6 +8,36 @@ Switch it off without a deploy by setting `LENS_MODEL=off` on the server.
 best guess when it is not sure, with its next likeliest products as related; a second look at the photo's middle
 is averaged in for those guesses). Unset, Groq stays on.
 
+## Drishti v3 (15 Dec 2026): all-India coverage, and learning from feedback
+
+Two files instead of one. `lens.onnx`, the eyes: SigLIP 2 ViT-B/16 (`vit_base_patch16_siglip_224.v2_webli`,
+Apache-2.0), never changed by us. `head.bin` (0.4 MB), the knowledge: 130 classes = 51 products, 78 vegetables and
+fruits we do not sell (named as such), and "other". Teaching it replaces only `head.bin` and `gate.json`.
+
+```bash
+python scripts/india_classes.py                                  # the list of classes and what to search for
+python scripts/fetch_india.py commons|inat|openverse             # CC0, public domain, CC BY, CC BY-SA only
+PYTHONPATH=scripts python scripts/prepare_india.py               # cleaning, views, split by photographer
+export LENS_ENC=vit_base_patch16_siglip_224.v2_webli HF_HUB_OFFLINE=1 PYTHONPATH=scripts
+python scripts/drishti_train.py build runs/drishti               # head, rules, exam (written into gate.json)
+python scripts/build_eyes.py runs/drishti                        # lens.onnx, under GitHub's 100 MiB
+node phone-test/server.mjs                                       # try it with a phone on the same Wi-Fi, and teach it
+python scripts/drishti_train.py learn runs/drishti               # what the phone page runs after every 5 lessons
+```
+
+Exam, half B of photos nobody trained on (right first time): our products as photographed 84.4%, small in the
+photo 73.3%, worst camera 48.2%; Indian market, old and rotten produce 91.0%; not sold, named 85.4%. Lone "sure"
+answers are right 98.5% or more. Catalogue photos through the server code: 42 of 50 (the model before: 39).
+
+Learning: 9 correct lessons took it from 1 to 9 of 9 on those photos with no exam score down. The exam does NOT
+reliably catch wrong lessons: 40 tomatoes taught as potato were accepted and cost 3 of 159 tomatoes. So the phone
+page asks again when the model was 90% sure of something else, and a taught version is only shipped by hand.
+
+`base/gate.json` is the list of the 51 products and their ids; the trainer must never read the shipped gate for it.
+Tinda is left out: free photos under that name are mostly melons.
+
+The sections below describe v1 and v2.
+
 ## Rebuild from scratch
 
 ```bash

@@ -325,7 +325,86 @@ describe('Groq paused (LENS_GROQ=off): our model answers alone (pure)', () => {
   });
 });
 
+describe('produce we know but do not sell (gate.names)', () => {
+  const G = {
+    ...GATE,
+    keys: ['tomato', 'okra', 'onion', 'ivygourd', 'other'],
+    names: { ivygourd: 'Ivy gourd (dondakaya, tindora)' },
+    unsoldThreshold: 0.6,
+  };
+  const r = (pairs) => ({
+    gate: G,
+    ranked: pairs.map(([key, p]) => ({ key, productId: GATE.productIds[key] ?? null, p })),
+  });
+  const products = [
+    { id: 'p_tomato', name: 'Tomato' },
+    { id: 'p_okra', name: "Lady's Finger" },
+  ];
+  const sure = r([
+    ['ivygourd', 0.9],
+    ['okra', 0.06],
+    ['tomato', 0.03],
+  ]);
+
+  it('is named, with no product, our closest products beside it, and worded as a best guess', () => {
+    for (const out of [
+      lens.unsoldAnswer(sure, products),
+      lens.modelAnswer(sure, products),
+      lens.modelGuess(sure, products),
+      lens.modelOnly(sure, products),
+    ]) {
+      expect(out).toMatchObject({
+        product: null,
+        label: 'Ivy gourd (dondakaya, tindora)',
+        via: 'model-unsold',
+      });
+      expect(out.confidence).toBeLessThan(0.75);
+      expect(out.alternatives.map((p) => p.id)).toEqual(['p_okra', 'p_tomato']);
+    }
+  });
+
+  it('below its line, the best of OUR products is the guess, as before', () => {
+    const weak = r([
+      ['ivygourd', 0.5],
+      ['okra', 0.4],
+    ]);
+    expect(lens.unsoldAnswer(weak, products)).toBeNull();
+    expect(lens.modelOnly(weak, products)).toMatchObject({ product: { id: 'p_okra' } });
+  });
+
+  it('once we sell it (same name or other name), that product is offered as a guess', () => {
+    const now = [...products, { id: 'p_new', name: 'Tindora fresh', aliases: ['Dondakaya'] }];
+    expect(lens.modelOnly(sure, now)).toMatchObject({
+      product: { id: 'p_new' },
+      via: 'model-guess',
+    });
+    // A product that only shares a word is not the same thing.
+    const other = [...products, { id: 'p_bottle', name: 'Bottle gourd', aliases: ['gourd'] }];
+    expect(lens.modelOnly(sure, other).product).toBeNull();
+  });
+
+  it('never for "other", an unnamed class, or a gate without names or a line', () => {
+    expect(lens.unsoldAnswer(r([['other', 0.99]]), products)).toBeNull();
+    expect(lens.unsoldAnswer(sure, products, GATE)).toBeNull();
+    expect(lens.unsoldAnswer(sure, products, { ...G, unsoldThreshold: undefined })).toBeNull();
+    expect(lens.unsoldAnswer(null, products)).toBeNull();
+  });
+});
+
 describe('maths', () => {
+  it('the learned head: features scaled to length 1, then weights and offsets', () => {
+    const head = {
+      n: 2,
+      dim: 2,
+      weights: Float32Array.from([1, 0, 0, 2]),
+      bias: Float32Array.from([0, 0.5]),
+    };
+    const z = lens.applyHead(Float32Array.from([3, 4]), head);
+    expect(z[0]).toBeCloseTo(0.6);
+    expect(z[1]).toBeCloseTo(2.1);
+    expect(() => lens.applyHead(Float32Array.from([1, 2, 3]), head)).toThrow(/expects 2/);
+  });
+
   it('softmax sums to 1 and respects temperature', () => {
     const p = lens.softmax([2, 1, 0]);
     expect(p.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 6);
@@ -392,6 +471,11 @@ describe('maths', () => {
       expect(t).toBeGreaterThanOrEqual(0.7);
       expect(t).toBeLessThan(1);
     }
+    // Every class is either a product, a named thing we do not sell, or "other".
+    for (const k of gate.keys)
+      if (k !== 'other')
+        expect(Boolean(gate.productIds[k]) !== Boolean(gate.names?.[k])).toBe(true);
+    for (const n of Object.values(gate.names || {})) expect(n.length).toBeLessThanOrEqual(60);
   });
 
   it('the real model loads and does not answer a blank photo by itself', async () => {
@@ -600,7 +684,7 @@ describe('who answered: shown in the app, recorded for the admin', () => {
     expect(r.body.by).toBe('Drishti');
     const ev = usage().filter((e) => e.f === 'lens');
     expect(ev).toHaveLength(1);
-    expect(ev[0]).toMatchObject({ e: 'own', m: 'Drishti v2', k: 'local', ok: true, win: true });
+    expect(ev[0]).toMatchObject({ e: 'own', m: 'Drishti v3', k: 'local', ok: true, win: true });
     expect(ev[0].c).toBeTruthy(); // which customer
     expect(ev[0].ms).toBeGreaterThanOrEqual(0);
   });
@@ -729,6 +813,25 @@ describe('POST /ai/identify with Groq paused (LENS_GROQ=off)', () => {
     expect(r.body.items[0].related.slice(0, 2).map((p) => p.id)).toEqual(['p_onion', 'p_tomato']);
     expect(r.body.items[0].related.length).toBeGreaterThanOrEqual(3);
     expect(r.body.items[0].related.length).toBeLessThanOrEqual(4);
+  });
+
+  it('produce we do not sell is named, with similar products and no product of its own', async () => {
+    const gate = { ...GATE, names: { mango: 'Mango (mamidi)' }, unsoldThreshold: 0.6 };
+    modelResult = {
+      gate,
+      ranked: [
+        { key: 'mango', productId: null, p: 0.8 },
+        { key: 'tomato', productId: 'p_tomato', p: 0.1 },
+      ],
+    };
+    const r = await identify();
+    expect(r.status).toBe(200);
+    expect(groqCalls).toBe(0);
+    expect(r.body).toMatchObject({ label: 'Mango (mamidi)', product: null, by: 'Drishti' });
+    expect(r.body.items[0].product).toBeNull();
+    expect(r.body.items[0].related[0].id).toBe('p_tomato');
+    // The usage record still never says what the photo showed.
+    expect(JSON.stringify(usage())).not.toMatch(/mango/i);
   });
 
   it('not sure: a second look at the middle reorders the guess; a sure answer skips it', async () => {
