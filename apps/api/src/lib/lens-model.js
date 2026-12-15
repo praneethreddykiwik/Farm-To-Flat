@@ -5,7 +5,8 @@
  *
  * The model files live in apps/api/models/lens/:
  *   lens.onnx  — OpenAI CLIP ViT-B/16 image encoder (MIT licence, frozen) + a head trained on ~16,000 openly
- *                licensed produce photos, compressed to 8-bit (87 MB). Built by ml/lens/scripts/build_clip.py.
+ *                licensed produce photos. Weights stored in 8 bits, maths done in float (MatMulNBits, 99 MB),
+ *                so every processor gives the same answer. Built by ml/lens/scripts/build_nbits.py.
  *   gate.json  — class keys, their product ids, preprocessing, and the GATE: the confidence
  *                threshold and the allowlist of products whose test photos it got right often enough
  *                (see ml/lens/scripts/evaluate.py). A product off the list always goes to Groq.
@@ -14,9 +15,13 @@
  *   - Loaded lazily on the first photo, once; if the files are missing or the runtime fails to load,
  *     every photo simply goes to Groq as before (logged once).
  *   - Production runs it only when LENS_MODEL=on is set. Loaded, it adds about 160 MB of memory (measured 14 Dec:
- *     171 MB -> 331 MB), so turn it on only once Render's memory graph shows the room, or after moving to the
+ *     171 MB -> 331 MB; the 15 Dec rebuild adds ~25 MB more), so turn it on only once Render's memory graph shows the room, or after moving to the
  *     1 CPU / 2 GB plan. LENS_MODEL=off switches it off anywhere, without a deploy. Local runs and tests have it on.
  *   - The photo stays in memory on our server; nothing is stored or sent anywhere by this step.
+ *   - On loading it names five of our own catalogue photos (models/lens/selfcheck/). If it gets any
+ *     wrong, the model is treated as failed (admin AI usage page says why) rather than answering:
+ *     15 Dec 2026, the first int8 build was right on a Mac but read every photo as potato or garlic
+ *     on x86 servers without VNNI (see ml/lens/scripts/build_nbits.py).
  */
 import { readFileSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -81,7 +86,32 @@ async function load() {
     interOpNumThreads: 1,
     graphOptimizationLevel: 'all',
   });
-  return { gate, session, ort };
+  const model = { gate, session, ort };
+  await selfCheck(model);
+  return model;
+}
+
+/** Our own catalogue photos the model must name, each with the key it must give. */
+export const SELF_CHECK = ['pomegranate', 'tomato', 'potato', 'banana', 'lemon'];
+
+/**
+ * Throws when the model, on THIS machine, gets one of our catalogue photos wrong. Its maths can
+ * differ by processor, and a model that has gone wrong does not fail: it answers confidently with
+ * nonsense. Better to say "not available" (or ask Groq) than to call every fruit a potato.
+ */
+async function selfCheck({ gate, session, ort }) {
+  const wrong = [];
+  for (const key of SELF_CHECK) {
+    const input = await preprocess(readFileSync(join(DIR, 'selfcheck', `${key}.jpg`)), gate);
+    const out = await session.run({
+      [session.inputNames[0]]: new ort.Tensor('float32', input, [1, 3, gate.size, gate.size]),
+    });
+    const p = softmax(out[session.outputNames[0]].data, gate.temperature || 1);
+    const best = p.indexOf(Math.max(...p));
+    if (gate.keys[best] !== key || p[best] < 0.5)
+      wrong.push(`${key} read as ${gate.keys[best]} ${Math.round(p[best] * 100)}%`);
+  }
+  if (wrong.length) throw new Error(`self-check failed on this processor: ${wrong.join('; ')}`);
 }
 
 /** The loaded model, or null when it cannot be used (then the caller goes to Groq). */
@@ -106,7 +136,7 @@ export async function getLensModel() {
 
 /**
  * Load the model at start-up and run one blank photo through it, so the first customer's photo does
- * not wait for the 87 MB file to load (about 0.4 s) or for the first, slowest, run.
+ * not wait for the 99 MB file to load and self-check (about 1.7 s) or for the first, slowest, run.
  */
 export async function warmLensModel() {
   if (!lensModelEnabled()) return false;
