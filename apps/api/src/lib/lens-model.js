@@ -312,7 +312,7 @@ export async function withCentreLook(buffer, first) {
  * pomegranate, capsicum like chilli), and its product id is in today's live catalogue.
  * Pure function, so the rule is unit-tested without the model.
  *
- * @returns {{ product: any, alternatives: any[], label: string, confidence: number, via: 'model' } | null}
+ * @returns {{ product: any, alternatives: any[], label: string, confidence: number, rawP?: number, via: string } | null}
  */
 export function modelAnswer(result, products, gate = result?.gate) {
   if (!result || !gate || !result.ranked?.length) return null;
