@@ -1,5 +1,6 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import {
+  Image,
   Keyboard,
   Linking,
   Platform,
@@ -22,7 +23,15 @@ import { selectEffectiveRole } from '../../src/features/role/roleSlice';
 import { selectLanguage } from '../../src/features/ui/uiSlice';
 import { t, tMsg } from '../../src/lib/i18n';
 import { BagStepper, useStaffOptions } from '../../src/components/StaffDeliveryBits';
-import { dayLabel, deliveryDays, matchesSearch, todayIST } from '../../src/lib/deliveryBoard';
+import {
+  dayLabel,
+  deliveryDays,
+  matchesSearch,
+  todayIST,
+  wantsDoor,
+} from '../../src/lib/deliveryBoard';
+import { PackList } from '../../src/components/PackList';
+import { pickPhoto } from '../../src/lib/photoPicker';
 
 const inr = (paise) => `₹${(Number(paise) / 100).toLocaleString('en-IN')}`;
 const title = (s) =>
@@ -123,7 +132,16 @@ export default function StaffFulfilment() {
    */
   async function advance(o, next) {
     if (next === 'DELIVERED') {
-      setDoor({ id: o.id, order: o, otp: '', bagsOut: bagStart(o), bagsBack: 0 });
+      setDoor({
+        id: o.id,
+        order: o,
+        otp: '',
+        bagsOut: bagStart(o),
+        bagsBack: 0,
+        // Left at the door: a photo is the proof, unless it was handed over after all.
+        atDoor: wantsDoor(o),
+        photo: null,
+      });
       return;
     }
     setBusy(o.id);
@@ -149,6 +167,31 @@ export default function StaffFulfilment() {
     }
   }
 
+  /** An item that cannot be supplied. True once the server has taken it. */
+  async function markShort(o, productId, body) {
+    setBusy(o.id);
+    try {
+      await adminApi.short(o.id, { productId, ...body });
+      await load();
+      return true;
+    } catch (e) {
+      setNotice(`${o.orderNumber}: ${e?.message || t('staffPackShortFailed', lang)}`);
+      return false;
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  /** The bag at the door. A refusal (no camera permission) is said in the panel. */
+  async function takeDoorPhoto() {
+    try {
+      const photo = await pickPhoto('camera');
+      if (photo) setDoor((d) => (d ? { ...d, photo, error: null } : d));
+    } catch (e) {
+      setDoor((d) => (d ? { ...d, error: e?.message || t('staffFulCompleteFailed', lang) } : d));
+    }
+  }
+
   /** Hand-over at the door: the code the customer reads out, plus the cash if it is a cash order. */
   async function completeDelivery(otpOverride) {
     if (!door) return;
@@ -158,7 +201,16 @@ export default function StaffFulfilment() {
     setBusy(o.id);
     try {
       await adminApi.deliver(o.id, {
-        ...(o.deliveryOtpPending ? { otp } : {}),
+        ...(door.atDoor
+          ? {
+              doorPhoto: {
+                contentType: door.photo.contentType,
+                dataBase64: door.photo.dataBase64,
+              },
+            }
+          : o.deliveryOtpPending
+            ? { otp }
+            : {}),
         ...(due > 0 ? { collectedPaise: due } : {}),
         ...(bagsOn ? { bagsOut: door.bagsOut, bagsReturned: door.bagsBack } : {}),
       });
@@ -285,6 +337,11 @@ export default function StaffFulfilment() {
           })),
       }));
   }, [deliverable, community, searching, lang]);
+
+  // The proof this hand-over needs: the photo, or the four digits when the order carries a code.
+  const doorReady =
+    !!door &&
+    (door.atDoor ? !!door.photo : !door.order.deliveryOtpPending || door.otp.length === 4);
 
   const totalVisible = groups.reduce((n, g) => n + g.total, 0);
 
@@ -454,6 +511,13 @@ export default function StaffFulfilment() {
                           ) : null}
                         </View>
 
+                        {wantsDoor(o) && o.status !== 'DELIVERED' ? (
+                          <View style={styles.leaveRow}>
+                            <Text style={styles.leaveLabel}>{t('staffDoorLeave', lang)}</Text>
+                            <Text style={styles.leaveText}>{t('staffDoorLeaveHint', lang)}</Text>
+                          </View>
+                        ) : null}
+
                         {/* What to take at the door. Blank on a prepaid order and blank once
                             settled, so nobody collects twice. */}
                         {Number(o.codDuePaise) > 0 ? (
@@ -485,6 +549,15 @@ export default function StaffFulfilment() {
                                 </Text>
                               ))}
                           </View>
+                        ) : null}
+
+                        {o.status === 'PACKING' ? (
+                          <PackList
+                            order={o}
+                            lang={lang}
+                            busy={busy === o.id}
+                            onShort={(productId, body) => markShort(o, productId, body)}
+                          />
                         ) : null}
 
                         {bagsOn && o.status === 'PACKING' ? (
@@ -577,7 +650,39 @@ export default function StaffFulfilment() {
               </View>
             ) : null}
 
-            {door.order.deliveryOtpPending ? (
+            {door.atDoor ? (
+              <>
+                <Text style={styles.doorAsk}>
+                  {t(door.photo ? 'staffDoorPhotoTaken' : 'staffDoorAskPhoto', lang)}
+                </Text>
+                {door.photo ? (
+                  <Image
+                    source={{ uri: door.photo.uri }}
+                    style={styles.doorPhoto}
+                    accessibilityLabel={t('staffDoorPhotoTaken', lang)}
+                  />
+                ) : null}
+                <Pressable
+                  style={styles.doorPhotoBtn}
+                  accessibilityRole="button"
+                  disabled={busy === door.id}
+                  onPress={takeDoorPhoto}
+                >
+                  <Text style={styles.doorPhotoBtnText}>
+                    {t(door.photo ? 'staffDoorRetake' : 'staffDoorTakePhoto', lang)}
+                  </Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  hitSlop={8}
+                  onPress={() =>
+                    setDoor((d) => ({ ...d, atDoor: false, photo: null, error: null }))
+                  }
+                >
+                  <Text style={styles.doorUseCode}>{t('staffDoorUseCode', lang)}</Text>
+                </Pressable>
+              </>
+            ) : door.order.deliveryOtpPending ? (
               <>
                 <Text style={styles.doorAsk}>{t('staffFulAskCode', lang)}</Text>
                 <TextInput
@@ -611,21 +716,21 @@ export default function StaffFulfilment() {
             <Pressable
               style={[
                 styles.doorConfirm,
-                (busy === door.id || (door.order.deliveryOtpPending && door.otp.length !== 4)) && {
+                (busy === door.id || !doorReady) && {
                   opacity: 0.45,
                 },
               ]}
-              disabled={
-                busy === door.id || (door.order.deliveryOtpPending && door.otp.length !== 4)
-              }
+              disabled={busy === door.id || !doorReady}
               onPress={() => completeDelivery()}
             >
               <Text style={styles.doorConfirmText}>
                 {busy === door.id
                   ? '…'
-                  : Number(door.order.codDuePaise) > 0
-                    ? t('staffFulCollectedMark', lang, { amount: inr(door.order.codDuePaise) })
-                    : t('staffFulMarkDelivered', lang)}
+                  : door.atDoor
+                    ? t('staffDoorLeftMark', lang)
+                    : Number(door.order.codDuePaise) > 0
+                      ? t('staffFulCollectedMark', lang, { amount: inr(door.order.codDuePaise) })
+                      : t('staffFulMarkDelivered', lang)}
               </Text>
             </Pressable>
             {/* The server's own words when the hand-over was refused (wrong code, short cash).
@@ -812,6 +917,20 @@ const styles = StyleSheet.create({
   },
   cashLabel: { fontFamily: fonts.bodySemi, fontSize: 11, letterSpacing: 0.4, color: colors.ink2 },
   cashAmount: { fontFamily: fonts.bodySemi, fontSize: 15, color: colors.tomato },
+  leaveRow: {
+    marginTop: 10,
+    paddingVertical: 8,
+    paddingHorizontal: 11,
+    borderRadius: 9,
+    backgroundColor: colors.leafSoft,
+  },
+  leaveLabel: {
+    fontFamily: fonts.bodySemi,
+    fontSize: 11.5,
+    letterSpacing: 0.4,
+    color: colors.leafDeep,
+  },
+  leaveText: { fontFamily: fonts.body, fontSize: 12.5, lineHeight: 18, color: colors.ink },
   noteBox: {
     marginTop: 10,
     padding: 10,
@@ -903,6 +1022,24 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: 'rgba(14,27,20,0.18)',
     backgroundColor: 'rgba(14,27,20,0.03)',
+  },
+  doorPhoto: { width: 150, height: 150, borderRadius: 12, marginTop: 12 },
+  doorPhotoBtn: {
+    alignSelf: 'stretch',
+    marginTop: 12,
+    paddingVertical: 13,
+    borderRadius: 13,
+    borderWidth: 1.5,
+    borderColor: colors.leafDeep,
+    alignItems: 'center',
+  },
+  doorPhotoBtnText: { fontFamily: fonts.bodySemi, fontSize: 14.5, color: colors.leafDeep },
+  doorUseCode: {
+    fontFamily: fonts.body,
+    fontSize: 13,
+    color: colors.ink2,
+    textDecorationLine: 'underline',
+    marginTop: 14,
   },
   doorConfirm: {
     alignSelf: 'stretch',

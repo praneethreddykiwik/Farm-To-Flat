@@ -129,6 +129,13 @@ export const adminApi = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     }),
+  /** An item that cannot be supplied, before the order leaves: { productId, replacement? | refund? }. */
+  short: (id, body) =>
+    j(`${ADMIN}/orders/${id}/short`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
   /** Bag settings and the refund reasons list (Build List rows 4 + 5). */
   options: () => j(`${ADMIN}/orders/options`),
   /** The packer's bag count, or a correction of the door count: { packed?, out?, returned? }. */

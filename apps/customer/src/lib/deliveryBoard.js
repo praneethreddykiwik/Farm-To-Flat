@@ -65,3 +65,27 @@ export function matchesSearch(o, query) {
     .toLowerCase();
   return hay.includes(q);
 }
+
+/** The customer asked for the bag to be left at the door: the proof is a photo, not a code. */
+export const wantsDoor = (o) => o?.handover === 'DOOR';
+
+/**
+ * The lines to pack. A line can be marked short once, only before the order leaves, and never a
+ * coupon's free gift: the same rules the server applies (routes/admin/tracker.js).
+ */
+export function packLines(o) {
+  const shorts = o?.shorts || [];
+  const open = ['CONFIRMED', 'PACKING'].includes(o?.status);
+  return (o?.items || []).map((i) => {
+    const short = shorts.find((s) => s.productId === i.productId);
+    return {
+      key: i.id || i.productId,
+      productId: i.productId,
+      name: i.name,
+      unit: i.unit,
+      quantity: Number(i.quantity),
+      replacedWith: short?.outcome === 'REPLACED' ? short.replacedWith : null,
+      canShort: open && !i.free && !short,
+    };
+  });
+}

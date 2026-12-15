@@ -45,6 +45,15 @@ describe('who sees contact details', () => {
     }
   });
 
+  it('the door and short-item choices stay visible when the flat is hidden', () => {
+    const o = order({ deliveryDate: '2026-11-24' });
+    o.address = { ...o.address, handover: 'DOOR', onShort: 'REPLACE' };
+    const v = redactForStaff(o, DRIVER, TODAY);
+    expect(v.address).toMatchObject({ handover: 'DOOR', onShort: 'REPLACE' });
+    expect(v.address.flat).toBeUndefined();
+    expect(v.mobile).toBe('98xxxxxx10');
+  });
+
   it('an admin sees everything, except an erased customer', () => {
     expect(redactForStaff(order({ status: 'DELIVERED' }), ADMIN, TODAY).mobile).toBe('9876543210');
     const gone = redactForStaff(order({ customerId: 'c_gone' }), ADMIN, TODAY);
