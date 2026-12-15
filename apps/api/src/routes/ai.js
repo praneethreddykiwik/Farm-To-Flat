@@ -474,7 +474,7 @@ aiRouter.post(
       }
       const only = modelOnly(looks, products, own);
       if (only) {
-        logOwn(true, only.via === 'model-guess');
+        logOwn(true, only.via !== 'model');
         return send(only, OWN_MODEL_NAME);
       }
       logOwn(false);
@@ -487,7 +487,7 @@ aiRouter.post(
 
     const mine = modelAnswer(own, products);
     if (mine) {
-      logOwn(true);
+      logOwn(true, mine.via !== 'model');
       return send(mine, OWN_MODEL_NAME);
     }
 

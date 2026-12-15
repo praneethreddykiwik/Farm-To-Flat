@@ -4,18 +4,19 @@
  * sure enough (14 Dec 2026).
  *
  * The model files live in apps/api/models/lens/:
- *   lens.onnx  — OpenAI CLIP ViT-B/16 image encoder (MIT licence, frozen) + a head trained on ~16,000 openly
- *                licensed produce photos. Weights stored in 8 bits, maths done in float (MatMulNBits, 99 MB),
- *                so every processor gives the same answer. Built by ml/lens/scripts/build_nbits.py.
- *   gate.json  — class keys, their product ids, preprocessing, and the GATE: the confidence
- *                threshold and the allowlist of products whose test photos it got right often enough
- *                (see ml/lens/scripts/evaluate.py). A product off the list always goes to Groq.
+ *   lens.onnx  — the "eyes": Google's SigLIP 2 ViT-B/16 image encoder (Apache-2.0), never trained by us. Weights
+ *                in 8 bits, maths in float (MatMulNBits, 98 MB), so every processor gives the same answer.
+ *                Built by ml/lens/scripts/build_eyes.py.
+ *   head.bin   — the "knowledge" (0.4 MB): what the eyes' 768 numbers mean, learned from ~37,000 openly licensed
+ *                photos. Learning from feedback replaces only this file and gate.json (ml/lens/scripts/drishti_train.py).
+ *   gate.json  — class keys, the product ids of the 51 things we sell, the names of the 78 we do not, and the rules:
+ *                how sure is sure (per product) and when to say "we do not sell that".
  *
  * Safety:
  *   - Loaded lazily on the first photo, once; if the files are missing or the runtime fails to load,
  *     every photo simply goes to Groq as before (logged once).
- *   - Production runs it only when LENS_MODEL=on is set. Loaded, it adds about 160 MB of memory (measured 14 Dec:
- *     171 MB -> 331 MB; the 15 Dec rebuild adds ~25 MB more), so turn it on only once Render's memory graph shows the room, or after moving to the
+ *   - Production runs it only when LENS_MODEL=on is set. Loaded, it adds about 200 MB of memory (measured
+ *     15 Dec on a Mac, about the same as the model before it), so turn it on only once Render's memory graph shows the room, or after moving to the
  *     1 CPU / 2 GB plan. LENS_MODEL=off switches it off anywhere, without a deploy. Local runs and tests have it on.
  *   - The photo stays in memory on our server; nothing is stored or sent anywhere by this step.
  *   - On loading it names five of our own catalogue photos (models/lens/selfcheck/). If it gets any
@@ -28,7 +29,10 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 
-const DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'models', 'lens');
+// LENS_MODEL_DIR: try another model folder (the phone test page does); never set on the server.
+const DIR =
+  process.env.LENS_MODEL_DIR ||
+  join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'models', 'lens');
 
 let loading = null;
 let failedOnce = false;
@@ -86,9 +90,52 @@ async function load() {
     interOpNumThreads: 1,
     graphOptimizationLevel: 'all',
   });
-  const model = { gate, session, ort };
+  const model = {
+    gate,
+    session,
+    ort,
+    head: gate.head ? readHead(join(DIR, gate.head), gate) : null,
+  };
   await selfCheck(model);
   return model;
+}
+
+/**
+ * What the model has learned (gate.head, under 1 MB): one row of numbers per class, then one offset
+ * per class. Kept apart from lens.onnx, the 100 MB image reader that never changes, so teaching the
+ * model from feedback replaces only this small file.
+ */
+function readHead(path, gate) {
+  const raw = readFileSync(path);
+  const n = gate.keys.length;
+  const dim = raw.length / 4 / n - 1;
+  if (!Number.isInteger(dim) || dim < 1) throw new Error('head file does not match gate.json');
+  const all = new Float32Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length));
+  return { n, dim, weights: all.subarray(0, n * dim), bias: all.subarray(n * dim) };
+}
+
+/** One preprocessed photo -> a probability per class. */
+async function probabilities({ gate, session, ort, head }, input) {
+  const out = await session.run({
+    [session.inputNames[0]]: new ort.Tensor('float32', input, [1, 3, gate.size, gate.size]),
+  });
+  const x = out[session.outputNames[0]].data;
+  return softmax(head ? applyHead(x, head) : x, gate.temperature || 1);
+}
+
+/** Image features (scaled to length 1, as in training) through the learned numbers. Exported for tests. */
+export function applyHead(x, { n, dim, weights, bias }) {
+  if (x.length !== dim) throw new Error(`model gives ${x.length} numbers, head expects ${dim}`);
+  let len = 0;
+  for (let i = 0; i < dim; i++) len += x[i] * x[i];
+  len = Math.sqrt(len) || 1;
+  const z = new Float32Array(n);
+  for (let k = 0; k < n; k++) {
+    let v = 0;
+    for (let i = 0; i < dim; i++) v += weights[k * dim + i] * x[i];
+    z[k] = v / len + bias[k];
+  }
+  return z;
 }
 
 /** Our own catalogue photos the model must name, each with the key it must give. */
@@ -99,14 +146,12 @@ export const SELF_CHECK = ['pomegranate', 'tomato', 'potato', 'banana', 'lemon']
  * differ by processor, and a model that has gone wrong does not fail: it answers confidently with
  * nonsense. Better to say "not available" (or ask Groq) than to call every fruit a potato.
  */
-async function selfCheck({ gate, session, ort }) {
+async function selfCheck(model) {
+  const { gate } = model;
   const wrong = [];
   for (const key of SELF_CHECK) {
     const input = await preprocess(readFileSync(join(DIR, 'selfcheck', `${key}.jpg`)), gate);
-    const out = await session.run({
-      [session.inputNames[0]]: new ort.Tensor('float32', input, [1, 3, gate.size, gate.size]),
-    });
-    const p = softmax(out[session.outputNames[0]].data, gate.temperature || 1);
+    const p = await probabilities(model, input);
     const best = p.indexOf(Math.max(...p));
     if (gate.keys[best] !== key || p[best] < 0.5)
       wrong.push(`${key} read as ${gate.keys[best]} ${Math.round(p[best] * 100)}%`);
@@ -143,11 +188,7 @@ export async function warmLensModel() {
   const t0 = Date.now();
   const m = await getLensModel();
   if (!m) return false;
-  const { gate, session, ort } = m;
-  const z = new Float32Array(3 * gate.size * gate.size);
-  await session.run({
-    [session.inputNames[0]]: new ort.Tensor('float32', z, [1, 3, gate.size, gate.size]),
-  });
+  await probabilities(m, new Float32Array(3 * m.gate.size * m.gate.size));
   console.log(`[lens-model] ready in ${Date.now() - t0} ms`);
   return true;
 }
@@ -206,11 +247,8 @@ export function softmax(logits, temperature = 1) {
 export async function classify(buffer) {
   const m = await getLensModel();
   if (!m) return null;
-  const { gate, session, ort } = m;
-  const input = await preprocess(buffer, gate);
-  const tensor = new ort.Tensor('float32', input, [1, 3, gate.size, gate.size]);
-  const out = await session.run({ [session.inputNames[0]]: tensor });
-  const probs = softmax(out[session.outputNames[0]].data, gate.temperature || 1);
+  const { gate } = m;
+  const probs = await probabilities(m, await preprocess(buffer, gate));
   const ranked = probs
     .map((p, i) => ({ key: gate.keys[i], productId: gate.productIds[gate.keys[i]] ?? null, p }))
     .sort((a, b) => b.p - a.p);
@@ -239,7 +277,7 @@ export async function withCentreLook(buffer, first) {
   if (!first?.ranked?.length) return first ?? null;
   const m = await getLensModel();
   if (!m) return first;
-  const { gate, session, ort } = m;
+  const { gate } = m;
   const { data, info } = await sharp(buffer, { failOn: 'none' })
     .rotate()
     .removeAlpha()
@@ -257,11 +295,7 @@ export async function withCentreLook(buffer, first) {
     })
     .jpeg({ quality: 90 })
     .toBuffer();
-  const input = await preprocess(crop, gate);
-  const out = await session.run({
-    [session.inputNames[0]]: new ort.Tensor('float32', input, [1, 3, gate.size, gate.size]),
-  });
-  const second = softmax(out[session.outputNames[0]].data, gate.temperature || 1);
+  const second = await probabilities(m, await preprocess(crop, gate));
   const pOf = new Map(gate.keys.map((k, i) => [k, second[i]]));
   const ranked = first.ranked
     .map((r) => ({ ...r, p: (r.p + (pOf.get(r.key) ?? 0)) / 2 }))
@@ -283,6 +317,8 @@ export async function withCentreLook(buffer, first) {
 export function modelAnswer(result, products, gate = result?.gate) {
   if (!result || !gate || !result.ranked?.length) return null;
   const top = result.ranked[0];
+  const notSold = unsoldAnswer(result, products, gate);
+  if (notSold) return notSold;
   if (!top.productId || top.key === 'other') return null;
   if (!(gate.allow || []).includes(top.key)) return null;
   // A product's own line, where tests set one (higher for lookalikes, lower where the model has
@@ -306,6 +342,47 @@ export function modelAnswer(result, products, gate = result?.gate) {
   };
 }
 
+/**
+ * Produce the model knows by name but we do not sell (ivy gourd, mango, jackfruit...; gate.names).
+ * Naming it beats forcing the photo onto our nearest product: the app then says "That looks like
+ * ivy gourd", that we do not have it just now, and shows our closest products.
+ *
+ * Only above its own line (gate.unsoldThreshold, set on test photos so that a photo of something we
+ * DO sell is almost never turned away). Once we start selling it, a catalogue product whose name or
+ * other name is the same is offered instead, with no new model needed.
+ *
+ * Confidence is capped below the app's "sure" line, so it is always worded as a best guess.
+ */
+export function unsoldAnswer(result, products, gate = result?.gate) {
+  const top = result?.ranked?.[0];
+  const name = top && !top.productId ? gate?.names?.[top.key] : null;
+  if (!name || !(top.p >= (gate.unsoldThreshold ?? 1))) return null;
+  const byId = new Map(products.map((p) => [p.id, p]));
+  const ours = result.ranked
+    .filter((r) => r.productId && r.p >= RELATED_FLOOR && byId.has(r.productId))
+    .map((r) => byId.get(r.productId));
+  const product = products.find((p) => sameProduce(p, name)) || null;
+  return {
+    product,
+    alternatives: ours,
+    label: product ? product.name : name,
+    confidence: Math.round(Math.min(0.6, top.p) * 100) / 100,
+    rawP: top.p,
+    via: product ? 'model-guess' : 'model-unsold',
+  };
+}
+
+/** "Ivy gourd (dondakaya, tindora)" is the same thing as a product called Dondakaya or Ivy Gourd. */
+function sameProduce(product, name) {
+  const plain = (v) =>
+    String(v || '')
+      .toLowerCase()
+      .replace(/[^a-z]+/g, ' ')
+      .trim();
+  const words = new Set(name.split(/[(),]/).map(plain).filter(Boolean));
+  return [product.name, ...(product.aliases || [])].some((n) => words.has(plain(n)));
+}
+
 /** The lowest confidence at which the model's best product is still offered as a guess. */
 export const GUESS_FLOOR = 0.15;
 
@@ -318,6 +395,8 @@ export const GUESS_FLOOR = 0.15;
  */
 export function modelGuess(result, products) {
   if (!result?.ranked?.length) return null;
+  const notSold = unsoldAnswer(result, products);
+  if (notSold) return notSold;
   const byId = new Map(products.map((p) => [p.id, p]));
   const ours = result.ranked.filter(
     (r) => r.productId && r.key !== 'other' && byId.has(r.productId),
@@ -374,6 +453,8 @@ export function modelOnly(result, products, firstLook = result) {
   // Sure-or-not is judged on the whole-frame look the gate was calibrated on (`firstLook`); the
   // ranking shown may come from the two looks together (withCentreLook).
   const sure = modelAnswer(firstLook, products);
+  const notSold = unsoldAnswer(result, products);
+  if (notSold && sure?.via !== 'model') return notSold;
   const byId = new Map(products.map((p) => [p.id, p]));
   const ours = (result?.ranked || []).filter(
     (r) => r.productId && r.key !== 'other' && byId.has(r.productId),

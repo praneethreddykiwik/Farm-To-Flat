@@ -30,7 +30,7 @@ OV_LICENCES = "cc0,pdm,by,by-sa"
 INAT_LICENCES = "cc0,cc-by,cc-by-sa"
 
 S = requests.Session()
-S.headers["User-Agent"] = "fooducia-lens-dataset/1.0 (training a produce classifier)"
+S.headers["User-Agent"] = "produce-photo-dataset/1.0"
 
 
 def save_small(data, dest):

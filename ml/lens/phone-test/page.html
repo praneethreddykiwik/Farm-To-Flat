@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drishti camera test</title>
+<style>
+:root{--ink:#1c2a1e;--soft:#5d6b5f;--line:#d9e0d6;--leaf:#2f6b3a;--bg:#f6f8f3;--card:#fff;--bad:#a33a2a}
+@media(prefers-color-scheme:dark){:root{--ink:#eaf1e7;--soft:#a3b1a4;--line:#34423a;--leaf:#7cc48a;--bg:#131a15;--card:#1b241e;--bad:#e58a7a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 -apple-system,system-ui,Roboto,sans-serif}
+main{max-width:520px;margin:auto;padding:20px 16px 48px}
+h1{font-size:20px;margin:0}
+.top{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:16px}
+.soft{color:var(--soft);font-size:15px}
+.btn{display:block;width:100%;min-height:52px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-family:inherit;font-size:17px;font-weight:600;text-align:center;padding:14px;margin-top:10px}
+.main{background:var(--leaf);border-color:var(--leaf);color:var(--bg)}
+input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
+img{width:100%;max-height:46vh;object-fit:contain;border-radius:12px;background:var(--card);margin-top:16px}
+h2{font-size:26px;line-height:1.2;margin:16px 0 4px;text-wrap:balance}
+.row{display:flex;gap:10px}.row .btn{margin-top:14px}
+.bad{color:var(--bad)}
+table{width:100%;border-collapse:collapse;margin-top:12px;font-size:15px}
+td{padding:6px 0;border-top:1px solid var(--line)}td:last-child{text-align:right;font-variant-numeric:tabular-nums}
+select,input[type=text]{width:100%;min-height:48px;font:inherit;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 12px;margin-top:10px}
+label.keep{display:flex;gap:10px;align-items:flex-start;margin-top:14px;font-size:15px}
+label.keep input{width:22px;height:22px;flex:none}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <div class="top"><h1>Drishti camera test</h1><span class="soft" id="score"></span></div>
+  <p class="soft" id="learn" role="status"></p>
+  <label class="btn main" for="cam">Take a photo</label>
+  <input id="cam" type="file" accept="image/*" capture="environment">
+  <label class="btn" for="gal">Choose from gallery</label>
+  <input id="gal" type="file" accept="image/*">
+  <img id="pic" alt="Your photo" hidden>
+  <p id="wait" class="soft" role="status" hidden>Drishti is looking…</p>
+  <section id="out" hidden>
+    <h2 id="name"></h2>
+    <div class="soft" id="note"></div>
+    <table id="ranks"></table>
+    <div class="row" id="ask">
+      <button class="btn" id="yes">Right</button>
+      <button class="btn" id="no">Wrong</button>
+    </div>
+    <div id="fix" hidden>
+      <select id="truth" aria-label="What is it really?"></select>
+      <input type="text" id="other" placeholder="Type its name" maxlength="60" hidden>
+      <button class="btn main" id="save">Save</button>
+    </div>
+  </section>
+  <label class="keep"><input type="checkbox" id="keep" checked><span>Teach Drishti with my photos. They are kept on the Mac, nowhere else.</span></label>
+</main>
+<script>
+const BASE='__BASE__',CHOICES=__CHOICES__,$=(i)=>document.getElementById(i);let cur=null;
+$('truth').innerHTML='<option value="">What is it really?</option>';
+for(const c of [...CHOICES,'Something else']){const o=document.createElement('option');o.textContent=c;$('truth').append(o)}
+let timer;
+const showScore=(s)=>{$('score').textContent=s.total?`${s.right} of ${s.total} right`:'';
+  $('learn').textContent=s.learning?'Drishti is learning from your photos. You can carry on.':[s.note,s.next?`Learns again after ${s.next} more photo${s.next===1?'':'s'}.`:s.waiting?`${s.waiting} lesson${s.waiting===1?'':'s'} saved.`:''].filter(Boolean).join('. ');
+  clearTimeout(timer);if(s.learning)timer=setTimeout(refresh,5000)};
+const refresh=()=>fetch(BASE+'/score').then(r=>r.json()).then(showScore).catch(()=>{});
+refresh();
+// The app sends the photo as a JPEG at quality 0.55; do the same here.
+async function shrink(file){
+  const u=URL.createObjectURL(file);
+  const im=new Image();im.src=u;await im.decode();
+  const k=Math.min(1,4000/Math.max(im.naturalWidth,im.naturalHeight));
+  const c=document.createElement('canvas');c.width=im.naturalWidth*k;c.height=im.naturalHeight*k;
+  c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);
+  return new Promise(ok=>c.toBlob(ok,'image/jpeg',0.55));
+}
+async function go(e){
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  $('out').hidden=true;$('wait').hidden=false;$('wait').className='soft';$('wait').textContent='Drishti is looking…';
+  try{
+    const b=await shrink(f);$('pic').src=URL.createObjectURL(b);$('pic').hidden=false;
+    const r=await fetch(BASE+'/photo',{method:'POST',body:b});const d=await r.json();
+    if(!r.ok)throw new Error(d.error);
+    cur=d;$('wait').hidden=true;$('out').hidden=false;$('ask').hidden=false;$('fix').hidden=true;$('truth').value='';$('other').value='';$('other').hidden=true;
+    $('name').textContent=d.sold?(d.sure?'That’s ':'Looks like ')+d.label:'That looks like '+d.label;
+    $('note').textContent=(d.sold?(d.sure?'Sure':'Best guess'):'We don’t sell it right now')+(d.related.length?'. Similar: '+d.related.join(', '):'')+'. '+d.ms+' ms';
+    $('ranks').replaceChildren(...d.ranked.map(x=>{const t=document.createElement('tr');for(const v of [x.name,x.p.toFixed(1)+'%']){const c=document.createElement('td');c.textContent=v;t.append(c)}return t}));
+  }catch(x){$('wait').textContent=x.message||'Could not send that photo.';$('wait').className='bad'}
+}
+$('cam').onchange=go;$('gal').onchange=go;
+async function verdict(right){
+  const r=await fetch(BASE+'/verdict',{method:'POST',body:JSON.stringify({id:cur.id,right,truth:$('truth').value==='Something else'?$('other').value:$('truth').value,keep:$('keep').checked})});
+  const d=await r.json();
+  if(r.ok){$('ask').hidden=true;$('fix').hidden=true;$('wait').hidden=true;showScore(d)}else{$('wait').hidden=false;$('wait').textContent=d.error;$('wait').className='bad'}
+}
+$('yes').onclick=()=>verdict(true);
+$('no').onclick=()=>{$('ask').hidden=true;$('fix').hidden=false};
+$('truth').onchange=()=>{$('other').hidden=$('truth').value!=='Something else'};
+$('save').onclick=()=>{
+  const said=cur.ranked[0],other=$('truth').value==='Something else'?$('other').value:$('truth').value;
+  if(said.p>=90&&other&&other!==said.name&&!confirm(`Drishti was ${Math.round(said.p)}% sure this is ${said.name}. Are you certain it is ${other}?`))return;
+  verdict(false)};
+</script>
+</body>
+</html>
