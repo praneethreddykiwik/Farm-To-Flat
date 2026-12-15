@@ -55,6 +55,11 @@ export function redactForStaff(o, staff, today) {
           communityId: a.communityId,
           communityName: a.communityName,
           ...(erased ? {} : { block: a.block }),
+          // How to hand it over and what to do about a short item are instructions, not contact
+          // details. Dropped, a leave-at-door order read as "hand over" and "send something
+          // similar" as "refund" to anyone packing two days ahead or clearing an overdue order.
+          ...(a.handover ? { handover: a.handover } : {}),
+          ...(a.onShort ? { onShort: a.onShort } : {}),
         }
       : null,
   };
