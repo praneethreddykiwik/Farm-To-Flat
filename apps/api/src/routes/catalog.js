@@ -81,7 +81,7 @@ catalogRouter.get(
 );
 
 const SearchQuery = z.object({
-  q: z.string().optional(),
+  q: z.string().max(100).optional(),
   diet: z.enum(['VEG', 'NONVEG']).optional(),
   seasonal: z.enum(['0', '1']).optional(),
 });

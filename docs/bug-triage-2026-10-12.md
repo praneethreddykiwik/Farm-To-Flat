@@ -156,7 +156,7 @@ Nothing in these code paths was rewritten. Two things changed underneath them:
 ## The WhatsApp OTP, precisely
 
 Your side reads healthy: channel WhatsApp, auth key present, template `ftf_login_code`, language
-`en_US`, number `918688210456`, no blockers. A live request returns `200 {"ok":true}` — MSG91
+`en_US`, number `91868•••••56 (redacted)`, no blockers. A live request returns `200 {"ok":true}` — MSG91
 **accepted** it.
 
 MSG91's bulk endpoint only _queues_. Meta validates the template afterwards, so a send whose shape
@@ -170,7 +170,7 @@ logs disagreeing. The two shapes that most often mismatch:
 The request id is now logged on every send, so each attempt can be opened in MSG91's delivery log
 and the actual rejection reason read.
 
-**What to check, in order:** MSG91 → WhatsApp → delivery logs for `918688210456`; find today's
+**What to check, in order:** MSG91 → WhatsApp → delivery logs for `91868•••••56 (redacted)`; find today's
 sends; read the failure reason. Then confirm whether `ftf_login_code` is **approved** and whether it
 has a copy-code button. If it has none, set `MSG91_WA_TEMPLATE_BUTTON=0` on Render and it should
 start delivering.

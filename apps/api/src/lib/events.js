@@ -15,7 +15,7 @@
  * Writes are SOFT: recording must never be the reason a customer cannot sign in or order.
  */
 import { randomBytes } from 'node:crypto';
-import { getOps, getSettings, listOps, putOpsSoft } from '../ops-store.js';
+import { countOps, getOps, getSettings, listOps, putOpsSoft } from '../ops-store.js';
 import { onTimeOf, recordDeliveryTiming } from './delivery-timing.js';
 
 /** Every event the brief names, with its phase. Anything else is refused. */
@@ -138,6 +138,15 @@ export function track(name, props = {}, { customerId = null, at } = {}) {
 }
 
 /** Events in a date range (ISO instants), newest first. */
+/**
+ * How many events this customer logged since `fromMs` — counted over the in-memory rows WITHOUT
+ * cloning the whole (large, 730-day) event table, which POST /events used to do on every call
+ * (16 Dec 2026: O(all events) per request, a customer-triggered amplifier).
+ */
+export function countEventsSince(customerId, fromMs) {
+  return countOps('event', (e) => e.customerId === customerId && Date.parse(e.at) >= fromMs);
+}
+
 export function listEvents({ fromMs = 0, toMs = Date.now() + 864e5, name = null } = {}) {
   return listOps('event')
     .filter(

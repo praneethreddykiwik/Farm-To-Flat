@@ -8,7 +8,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { asyncHandler, fail } from '../http.js';
 import { validateBody } from '../validate.js';
-import { CLIENT_EVENTS, listEvents, track } from '../lib/events.js';
+import { CLIENT_EVENTS, countEventsSince, track } from '../lib/events.js';
 import { getOps, listOps, putOpsSoft } from '../ops-store.js';
 import { todayISO } from '../lib/dates.js';
 
@@ -30,9 +30,7 @@ eventsRouter.post(
   ),
   asyncHandler(async (req, res) => {
     const since = Date.now() - 864e5;
-    const mine = listEvents({ fromMs: since }).filter(
-      (e) => e.customerId === req.customerId,
-    ).length;
+    const mine = countEventsSince(req.customerId, since);
     if (mine >= CLIENT_EVENTS_PER_DAY) throw fail(429, 'RATE_LIMITED', 'Too many events.');
     track(req.body.name, req.body.props || {}, { customerId: req.customerId });
     res.status(202).json({ ok: true });
