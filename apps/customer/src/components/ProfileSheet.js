@@ -97,7 +97,6 @@ export const ProfileSheet = /** @type {any} */ (
         subtitle={t('acctAboutSub', lang)}
         scroll
         snapPoints={['88%']}
-        keyboard
       >
         <ScrollView
           keyboardShouldPersistTaps="handled"

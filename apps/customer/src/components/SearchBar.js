@@ -1,7 +1,7 @@
 import React from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
 import { Search, X } from 'lucide-react-native';
-import { Glass, Pressy, Small } from '../ui';
+import { FieldHint, Glass, hintProps, Pressy, Small } from '../ui';
 import { colors, fonts, radius } from '../theme';
 import { LensButton } from './LensButton';
 
@@ -36,26 +36,26 @@ export function SearchBar({
   const inner = (
     <Glass radius={radius.pill} innerStyle={[styles.inner, showLens && styles.innerLens]}>
       <Search size={18} color={colors.ink3} strokeWidth={2.2} />
-      <TextInput
-        value={value}
-        onChangeText={onChangeText}
-        placeholder={placeholder}
-        placeholderTextColor={colors.ink3}
-        autoFocus={autoFocus}
-        editable={editable}
-        pointerEvents={editable ? 'auto' : 'none'}
-        returnKeyType="search"
-        onSubmitEditing={onSubmit}
-        autoCorrect={false}
-        autoCapitalize="none"
-        // Android does not cut a long hint short: it wraps it, and the field — one line tall —
-        // showed the top of a second line under the first, sliced through. One line, always, and
-        // the hint is kept short enough to fit beside the camera button.
-        multiline={false}
-        numberOfLines={1}
-        style={styles.input}
-        accessibilityLabel="Search products"
-      />
+      <View style={styles.field}>
+        <TextInput
+          value={value}
+          onChangeText={onChangeText}
+          {...hintProps(placeholder)}
+          placeholderTextColor={colors.ink3}
+          autoFocus={autoFocus}
+          editable={editable}
+          pointerEvents={editable ? 'auto' : 'none'}
+          returnKeyType="search"
+          onSubmitEditing={onSubmit}
+          autoCorrect={false}
+          autoCapitalize="none"
+          multiline={false}
+          numberOfLines={1}
+          style={styles.input}
+          accessibilityLabel="Search products"
+        />
+        <FieldHint text={placeholder} value={value} style={styles.input} />
+      </View>
       {value?.length ? (
         <Pressy
           onPress={() => onChangeText?.('')}
@@ -100,9 +100,8 @@ const styles = StyleSheet.create({
   // The camera is a round button of its own: it sits 10 px from the pill's edge (room for its "AI"
   // badge), not 16, so the hint beside it is not cut short on narrow phones.
   innerLens: { paddingRight: 10 },
+  field: { flex: 1, minWidth: 0 },
   input: {
-    flex: 1,
-    minWidth: 0,
     fontFamily: fonts.body,
     fontSize: 15,
     color: colors.ink,

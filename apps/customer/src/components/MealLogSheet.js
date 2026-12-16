@@ -76,7 +76,6 @@ export const MealLogSheet = /** @type {any} */ (
         subtitle={mode === 'menu' ? t('mealLogSub', lang) : undefined}
         snapPoints={[mode === 'search' ? '86%' : '62%']}
         scroll
-        keyboard
       >
         {mode === 'menu' ? (
           <View style={{ gap: 10 }}>

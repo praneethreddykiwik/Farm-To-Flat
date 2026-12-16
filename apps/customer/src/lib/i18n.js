@@ -468,7 +468,7 @@ const STRINGS = {
     inviteFinePrint:
       'Credit is paid once per new customer, only after their first delivery. Wallet credit can be used on your next orders.',
     haveACode: 'Have a code or a neighbour’s number? (optional)',
-    codeHint: 'Code or neighbour’s number',
+    codeHint: 'Code or number',
     codeApply: 'Apply',
     codeRemove: 'Remove',
     heardFromTitle: 'How did you hear about Fooducia?',
@@ -1187,7 +1187,7 @@ const STRINGS = {
     inviteStep2Welcome:
       'वे अपने पहले ऑर्डर के चेकआउट पर इसे डालें — ऑर्डर पहुँचने पर उन्हें भी ₹{welcome} वॉलेट में मिलेंगे।',
     haveACode: 'कोई कोड है? (वैकल्पिक)',
-    codeHint: 'कोड या पड़ोसी का नंबर',
+    codeHint: 'कोड या नंबर',
     codeApply: 'लागू करें',
     codeRemove: 'हटाएँ',
     heardFromTitle: 'आपको Fooducia के बारे में कैसे पता चला?',
@@ -1902,7 +1902,7 @@ const STRINGS = {
     inviteStep2Welcome:
       'వారు మొదటి ఆర్డర్ చెకౌట్‌లో దాన్ని నమోదు చేస్తారు — అది చేరగానే వారికీ ₹{welcome} వాలెట్‌లో జమ అవుతుంది.',
     haveACode: 'కోడ్ ఉందా? (ఐచ్ఛికం)',
-    codeHint: 'కోడ్ లేదా పొరుగువారి నంబర్',
+    codeHint: 'కోడ్ లేదా నంబర్',
     codeApply: 'వర్తించు',
     codeRemove: 'తీసివేయి',
     heardFromTitle: 'Fooducia గురించి మీకు ఎలా తెలిసింది?',

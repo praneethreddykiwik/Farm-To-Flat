@@ -33,12 +33,7 @@ export const EditFieldSheet = /** @type {any} */ (
     };
 
     return (
-      <Sheet
-        ref={ref}
-        title={field?.label || t('editAddress', lang)}
-        subtitle={field?.hint}
-        keyboard
-      >
+      <Sheet ref={ref} title={field?.label || t('editAddress', lang)} subtitle={field?.hint}>
         <View>
           <Input
             label={field?.label}

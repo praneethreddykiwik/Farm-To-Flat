@@ -189,7 +189,8 @@ export function OrderSource({ onChange, highlight = false }) {
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   applyBtn: {
-    minHeight: 48,
+    // The box beside it is 54 tall plus its 1.5 ring on each side.
+    minHeight: 57,
     paddingHorizontal: 16,
     borderRadius: radius.md,
     backgroundColor: colors.leafDeep,

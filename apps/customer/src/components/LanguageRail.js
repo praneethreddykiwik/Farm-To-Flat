@@ -105,7 +105,9 @@ function RailCopy({ items, onLayout, ariaHidden }) {
     >
       {items.map((word, i) => (
         <View key={`${word}-${i}`} style={styles.item}>
-          <Text style={styles.word}>{word}</Text>
+          {/* Unbreakable spaces: on common Android sizes Hindi measures a hair too narrow, and the
+              second word dropped to a hidden line, so "आज ताज़ा" read "आज" (16 Dec 2026). */}
+          <Text style={styles.word}>{word.replace(/ /g, '\u00a0')}</Text>
           <View style={styles.dot} />
         </View>
       ))}

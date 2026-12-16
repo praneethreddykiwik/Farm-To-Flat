@@ -879,7 +879,8 @@ const AskSheet = /** @type {any} */ (
             ? t('authBringSubLocated', lang, { area: gps.areaLabel || t('authYourArea', lang) })
             : t('authBringSub', lang)
         }
-        keyboard
+        // Four boxes and the keyboard are taller than a small phone: let it scroll.
+        scroll
       >
         <View style={{ gap: 14 }}>
           <Input
