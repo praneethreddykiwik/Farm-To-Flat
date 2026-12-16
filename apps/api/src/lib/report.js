@@ -8,7 +8,7 @@
  * flat — households appear as a one-way key (HMAC of the account id) that is stable week to week,
  * so cohorts can be followed without anyone being identifiable from the file.
  */
-import { createHmac } from 'node:crypto';
+import { createHmac, randomBytes } from 'node:crypto';
 import { signupsWithoutOrder } from './signups.js';
 import { kgOfLine, loadSettings } from './capacity.js';
 import { listOrders, getCommunity, listProducts } from '../store.js';
@@ -28,8 +28,19 @@ const DAY = 864e5;
 const LIVE = new Set(['CONFIRMED', 'PACKING', 'OUT_FOR_DELIVERY', 'DELIVERED']);
 
 const SECRET = (process.env.CUSTOMER_KEY_SECRET || process.env.ADMIN_SESSION_SECRET || '').trim();
-const KEY =
-  SECRET.length >= 16 ? SECRET : IS_PROD ? 'f2f-report-unset-secret' : 'f2f-dev-report-secret';
+// With no stable secret in production, DON'T fall back to a literal committed to this (public)
+// repo — the agency's pseudonymised household keys would then be reversible by anyone who can read
+// the repo. Use a random per-process key (keys won't be stable across restarts — a visible symptom)
+// and shout, matching lib/customer-history.js. Fix by setting CUSTOMER_KEY_SECRET on the server.
+let KEY;
+if (SECRET.length >= 16) KEY = SECRET;
+else if (IS_PROD) {
+  KEY = randomBytes(32).toString('hex');
+  // eslint-disable-next-line no-console
+  console.error(
+    '[report] CUSTOMER_KEY_SECRET is not set; using a random per-process key. Set it on the server so household keys are stable and never guessable.',
+  );
+} else KEY = 'f2f-dev-report-secret';
 /** A household's key in the export: one-way, stable, not reversible without the server secret. */
 export const householdKey = (k) =>
   k ? `h_${createHmac('sha256', KEY).update(`report:${k}`).digest('hex').slice(0, 12)}` : null;

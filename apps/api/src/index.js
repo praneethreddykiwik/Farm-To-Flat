@@ -177,7 +177,17 @@ app.use(v1, (req, res, next) => {
 // BEFORE express.json, and deliberately so: the Razorpay webhook authenticates by HMAC over the
 // exact bytes it sent, and a parsed-then-reserialised body hashes differently. It also sits outside
 // requireAuth below — Razorpay holds no bearer token, the signature is the credential.
-app.use(`${v1}/webhooks`, razorpayWebhookRouter);
+// Its own per-IP limit, since it is mounted before the global one and reads + HMACs a 1 MB body
+// (16 Dec 2026): Razorpay sends a handful of events, never a flood, so a tight cap is safe.
+app.use(
+  `${v1}/webhooks`,
+  rateLimit({
+    windowMs: 60 * 1000,
+    max: Number(process.env.WEBHOOK_RATE_LIMIT_PER_MIN) || 120,
+    key: (req) => `wh:${ipOf(req)}`,
+  }),
+  razorpayWebhookRouter,
+);
 
 // A ceiling on everything, so one host cannot simply flood the service. Set well above real use:
 // behind carrier-grade NAT a single IP can be very many genuine customers, and throttling them to

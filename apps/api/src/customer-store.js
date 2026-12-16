@@ -448,8 +448,9 @@ export async function requestOtp(mobile) {
   // only the operator sees it.
   if (IS_PROD) {
     // eslint-disable-next-line no-console
-    // Masked (review #37, 21 Nov 2026): the operator matches it by the ends of the number.
-    console.error(`[otp] dev code for allowlisted ${maskMobileForLog(mobile)}: ${DEV_OTP}`);
+    // Masked (review #37). The code itself is the fixed dev constant known to the team, so it is
+    // NOT written to the log (16 Dec 2026) — logging it only puts a working OTP in the log stream.
+    console.error(`[otp] dev code issued for allowlisted ${maskMobileForLog(mobile)}`);
     return { ok: true, expiresInSeconds: 300 };
   }
   return { ok: true, expiresInSeconds: 300, devOtp: DEV_OTP };

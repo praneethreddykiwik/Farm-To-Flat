@@ -462,9 +462,14 @@ adminProcurementRouter.get(
     // UTF-8 BOM so Excel opens Devanagari / Telugu correctly
     const csv = '﻿' + [CSV_HEADERS[lang], ...rows].map((r) => r.map(esc).join(',')).join('\r\n');
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    // The filename date is whitelisted to ISO (never the raw query param, which could carry a
+    // quote and tack extra Content-Disposition parameters on).
+    const fileDay = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.date || ''))
+      ? req.query.date
+      : todayISO();
     res.setHeader(
       'Content-Disposition',
-      `attachment; filename="f2f-procurement-${lang}-${req.query.date || todayISO()}.csv"`,
+      `attachment; filename="f2f-procurement-${lang}-${fileDay}.csv"`,
     );
     res.send(csv);
   }),

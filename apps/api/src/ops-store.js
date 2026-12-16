@@ -293,6 +293,14 @@ export function listOps(kind) {
   return [...mem.get(kind).values()].map(clone);
 }
 
+/** How many records of a kind match — WITHOUT cloning the table (for hot paths). */
+export function countOps(kind, pred) {
+  assertKind(kind);
+  let n = 0;
+  for (const r of mem.get(kind).values()) if (!pred || pred(r)) n += 1;
+  return n;
+}
+
 /** One record, or null. */
 export function getOps(kind, id) {
   assertKind(kind);

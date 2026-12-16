@@ -29,6 +29,50 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 
+/**
+ * Bounded concurrency for the model (16 Dec 2026).
+ *
+ * The encoder (SigLIP) and sharp both run on the libuv thread-pool. On the single small Render
+ * instance a burst of photo searches pinned the one CPU and filled the pool, so ordinary requests
+ * - including placing an order - queued behind them (measured: reads 1 ms -> 2 s). At most
+ * LENS_MAX_CONCURRENT inferences run at once; a few more may wait, and anything past LENS_MAX_QUEUE
+ * fails fast with LensBusyError so the rest of the app keeps breathing instead of stalling behind
+ * the model.
+ */
+const MAX_CONCURRENT = Math.max(1, Number(process.env.LENS_MAX_CONCURRENT) || 2);
+const MAX_QUEUE = Math.max(0, Number(process.env.LENS_MAX_QUEUE ?? 12));
+let lensRunning = 0;
+/** @type {{ resolve: (v?: any) => void, reject: (e: any) => void }[]} */
+const lensWaiters = [];
+export class LensBusyError extends Error {
+  constructor() {
+    super('Photo search is busy');
+    this.code = 'LENS_BUSY';
+  }
+}
+function acquireLens() {
+  if (lensRunning < MAX_CONCURRENT) {
+    lensRunning += 1;
+    return Promise.resolve();
+  }
+  if (lensWaiters.length >= MAX_QUEUE) return Promise.reject(new LensBusyError());
+  return new Promise((resolve, reject) => lensWaiters.push({ resolve, reject }));
+}
+function releaseLens() {
+  const next = lensWaiters.shift();
+  if (next) next.resolve();
+  else lensRunning -= 1;
+}
+/** Run the model's CPU work under the gate so it can never starve the rest of the server. */
+async function underLens(fn) {
+  await acquireLens();
+  try {
+    return await fn();
+  } finally {
+    releaseLens();
+  }
+}
+
 // LENS_MODEL_DIR: try another model folder (the phone test page does); never set on the server.
 const DIR =
   process.env.LENS_MODEL_DIR ||
@@ -207,7 +251,8 @@ export function _resetLensModel() {
 export async function preprocess(buffer, gate) {
   const { size, resize, mean, std } = gate;
   // Same as the timm eval transform the gate was set with: shorter side to `resize`, centre crop `size`.
-  const { data, info } = await sharp(buffer, { failOn: 'none' })
+  // limitInputPixels caps a decompression bomb (a tiny file that expands to hundreds of MB) at 50 MP.
+  const { data, info } = await sharp(buffer, { failOn: 'none', limitInputPixels: 50_000_000 })
     .rotate()
     .resize({
       width: resize,
@@ -248,7 +293,7 @@ export async function classify(buffer) {
   const m = await getLensModel();
   if (!m) return null;
   const { gate } = m;
-  const probs = await probabilities(m, await preprocess(buffer, gate));
+  const probs = await underLens(async () => probabilities(m, await preprocess(buffer, gate)));
   const ranked = probs
     .map((p, i) => ({ key: gate.keys[i], productId: gate.productIds[gate.keys[i]] ?? null, p }))
     .sort((a, b) => b.p - a.p);
@@ -278,8 +323,12 @@ export async function withCentreLook(buffer, first) {
   const m = await getLensModel();
   if (!m) return first;
   const { gate } = m;
-  const { data, info } = await sharp(buffer, { failOn: 'none' })
+  // Cap the decode (bomb guard) and shrink before taking the raw RGB buffer - the old code decoded
+  // the full image to raw (a big image became hundreds of MB and a slow second inference). The
+  // centre 60% of a downscaled frame is the same crop the model sees, so nothing useful is lost.
+  const { data, info } = await sharp(buffer, { failOn: 'none', limitInputPixels: 50_000_000 })
     .rotate()
+    .resize({ width: 768, height: 768, fit: 'inside', withoutEnlargement: true })
     .removeAlpha()
     .raw()
     .toBuffer({ resolveWithObject: true });
@@ -295,7 +344,7 @@ export async function withCentreLook(buffer, first) {
     })
     .jpeg({ quality: 90 })
     .toBuffer();
-  const second = await probabilities(m, await preprocess(crop, gate));
+  const second = await underLens(async () => probabilities(m, await preprocess(crop, gate)));
   const pOf = new Map(gate.keys.map((k, i) => [k, second[i]]));
   const ranked = first.ranked
     .map((r) => ({ ...r, p: (r.p + (pOf.get(r.key) ?? 0)) / 2 }))
