@@ -135,7 +135,10 @@ export default function Search() {
           keyExtractor={(p) => p.id}
           numColumns={2}
           renderItem={({ item, index }) => (
-            <ProductCard product={item} index={index} width={CARD_W} />
+            // Centred in its column: see the same grid in (tabs)/index.js.
+            <View style={{ alignItems: 'center' }}>
+              <ProductCard product={item} index={index} width={CARD_W} />
+            </View>
           )}
           contentContainerStyle={{
             paddingTop: 16,

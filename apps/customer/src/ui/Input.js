@@ -4,6 +4,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-na
 import { BottomSheetTextInput } from '@gorhom/bottom-sheet';
 import { Glass } from './Glass';
 import { InSheet } from './Sheet';
+import { FieldHint, hintProps } from './FieldHint';
 import { Small, Text } from './Text';
 import { KEYBOARD_DONE_ID } from './KeyboardDone';
 import { colors, fonts, motion, radius } from '../theme';
@@ -27,6 +28,7 @@ export const Input = /** @type {any} */ (
       style,
       onFocus,
       onBlur,
+      placeholder,
       ...rest
     },
     ref,
@@ -55,31 +57,40 @@ export const Input = /** @type {any} */ (
           <Glass radius={radius.md} elevated={false} innerStyle={styles.inner}>
             <View style={styles.row}>
               {leading ? <View style={styles.adorn}>{leading}</View> : null}
-              <Field
-                ref={ref}
-                placeholderTextColor={colors.ink3}
-                selectionColor={colors.leaf}
-                // The same cap as Text (ui/Text.js). Uncapped, the largest iPhone text size drew the
-                // phone number at about three times its size and cut it to "90000…" (15 Dec 2026).
-                maxFontSizeMultiplier={1.4}
-                inputAccessoryViewID={
-                  Platform.OS === 'ios' && NUMERIC_KEYBOARDS.has(rest.keyboardType)
-                    ? KEYBOARD_DONE_ID
-                    : undefined
-                }
-                {...rest}
-                onFocus={(e) => {
-                  setFocused(true);
-                  focus.value = withTiming(1, { duration: motion.dur.fast });
-                  onFocus?.(e);
-                }}
-                onBlur={(e) => {
-                  setFocused(false);
-                  focus.value = withTiming(0, { duration: motion.dur.fast });
-                  onBlur?.(e);
-                }}
-                style={[styles.input, mono && { fontFamily: fonts.mono, letterSpacing: 1 }]}
-              />
+              <View style={styles.field}>
+                <Field
+                  ref={ref}
+                  placeholderTextColor={colors.ink3}
+                  selectionColor={colors.leaf}
+                  // The same cap as Text (ui/Text.js). Uncapped, the largest iPhone text size drew the
+                  // phone number at about three times its size and cut it to "90000…" (15 Dec 2026).
+                  maxFontSizeMultiplier={1.4}
+                  inputAccessoryViewID={
+                    Platform.OS === 'ios' && NUMERIC_KEYBOARDS.has(rest.keyboardType)
+                      ? KEYBOARD_DONE_ID
+                      : undefined
+                  }
+                  {...rest}
+                  {...hintProps(placeholder, rest.multiline)}
+                  onFocus={(e) => {
+                    setFocused(true);
+                    focus.value = withTiming(1, { duration: motion.dur.fast });
+                    onFocus?.(e);
+                  }}
+                  onBlur={(e) => {
+                    setFocused(false);
+                    focus.value = withTiming(0, { duration: motion.dur.fast });
+                    onBlur?.(e);
+                  }}
+                  style={[styles.input, mono && styles.mono]}
+                />
+                <FieldHint
+                  text={placeholder}
+                  value={rest.value}
+                  multiline={rest.multiline}
+                  style={[styles.input, mono && styles.mono]}
+                />
+              </View>
               {trailing ? <View style={styles.adorn}>{trailing}</View> : null}
             </View>
           </Glass>
@@ -110,6 +121,8 @@ const styles = StyleSheet.create({
   inner: { borderWidth: 0 },
   row: { flexDirection: 'row', alignItems: 'center', minHeight: 54, paddingHorizontal: 14 },
   adorn: { marginRight: 10 },
-  input: { flex: 1, fontFamily: fonts.body, fontSize: 16, color: colors.ink, paddingVertical: 12 },
+  field: { flex: 1, minWidth: 0 },
+  input: { fontFamily: fonts.body, fontSize: 16, color: colors.ink, paddingVertical: 12 },
+  mono: { fontFamily: fonts.mono, letterSpacing: 1 },
   help: { marginTop: 6, marginLeft: 4 },
 });

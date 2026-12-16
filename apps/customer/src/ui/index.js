@@ -4,6 +4,7 @@ export { Pressy } from './Pressy';
 export { Button } from './Button';
 export { Money } from './Money';
 export { Input } from './Input';
+export { FieldHint, hintProps } from './FieldHint';
 export { Stepper, formatQty, VariableWeightNote } from './Stepper';
 export { Screen, Ambient } from './Screen';
 export { Skeleton } from './Skeleton';

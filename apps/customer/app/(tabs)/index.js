@@ -125,7 +125,14 @@ export default function Home() {
   }));
 
   const renderItem = useCallback(
-    ({ item, index }) => <ProductCard product={item} index={index} width={CARD_W} />,
+    ({ item, index }) => (
+      // Each column is one GAP wider than its card. Centred, that splits into half a gap on each
+      // side: equal margins. Left to itself the card sat at the column's left edge, so the grid had
+      // 14 pt on the left of the screen and 26 on the right (tracker 16 Dec 2026).
+      <View style={{ alignItems: 'center' }}>
+        <ProductCard product={item} index={index} width={CARD_W} />
+      </View>
+    ),
     [],
   );
 
@@ -281,14 +288,14 @@ export default function Home() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.canvas },
-  // The field reaches a little further left than the page text, so with the voice button beside
-  // it the field itself stays wide.
-  search: { marginLeft: GUTTER - 8, marginRight: GUTTER, marginTop: 18, marginBottom: 16 },
+  // Both ends line up with the cards below, which also keeps the field wide beside the voice
+  // button. It used to reach further left than right (tracker 16 Dec 2026).
+  search: { marginHorizontal: CARD_INSET, marginTop: 18, marginBottom: 16 },
   // Top-aligned, not centred: the search bar shows a line under itself ("Could not hear that…"),
   // which made the row taller and dropped the voice button below the field. Both are 50 tall.
   searchRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   searchField: { flex: 1 },
   dietRow: { paddingHorizontal: GUTTER, paddingBottom: 12 },
-  sticky: { position: 'absolute', left: GUTTER - 8, right: GUTTER },
+  sticky: { position: 'absolute', left: GUTTER, right: GUTTER },
   skeleton: { paddingHorizontal: GUTTER },
 });

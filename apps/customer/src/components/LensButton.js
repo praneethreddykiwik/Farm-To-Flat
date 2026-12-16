@@ -1,15 +1,7 @@
-import React, { useState } from 'react';
-import {
-  ActionSheetIOS,
-  ActivityIndicator,
-  Alert,
-  Platform,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import React, { useRef, useState } from 'react';
+import { ActionSheetIOS, ActivityIndicator, Platform, StyleSheet, Text, View } from 'react-native';
 import { Camera } from 'lucide-react-native';
-import { Pressy } from '../ui';
+import { Button, Pressy, Sheet } from '../ui';
 import { colors, fonts } from '../theme';
 import { canTakePhotos, pickPhoto } from '../lib/photoPicker';
 import { LENS_SOURCES, lensPhotoProblem } from '../lib/lensPhoto';
@@ -40,6 +32,7 @@ import { t, tMsg } from '../lib/i18n';
 export function LensButton({ onResult, onError }) {
   const [identify] = useAiIdentifyMutation();
   const [busy, setBusy] = useState(false);
+  const menu = useRef(/** @type {any} */ (null));
   const lang = useSelector(selectLanguage);
   if (!canTakePhotos()) return null;
 
@@ -86,39 +79,63 @@ export function LensButton({ onResult, onError }) {
       );
       return;
     }
-    Alert.alert(t('shopSearchByPhoto', lang), undefined, [
-      ...LENS_SOURCES.map((o) => ({ text: t(o.key, lang), onPress: () => run(o.source) })),
-      { text: t('lbCancel', lang), style: 'cancel' },
-    ]);
+    menu.current?.present();
   }
 
   return (
-    <Pressy
-      onPress={choose}
-      haptics="tap"
-      accessibilityLabel={t('shopSearchByPhoto', lang)}
-      accessibilityRole="button"
-      accessibilityHint="Take a photo or choose one from your gallery to identify a vegetable or fruit"
-    >
-      <View style={styles.lens}>
-        {busy ? (
-          <ActivityIndicator size="small" color={colors.leafDeep} />
-        ) : (
-          <Camera size={19} color={colors.leafDeep} strokeWidth={2.1} />
-        )}
-        {busy ? null : (
-          <View style={styles.badge} pointerEvents="none">
-            <Text style={styles.badgeText} allowFontScaling={false}>
-              AI
-            </Text>
+    <>
+      <Pressy
+        onPress={choose}
+        haptics="tap"
+        accessibilityLabel={t('shopSearchByPhoto', lang)}
+        accessibilityRole="button"
+        accessibilityHint="Take a photo or choose one from your gallery to identify a vegetable or fruit"
+      >
+        <View style={styles.lens}>
+          {busy ? (
+            <ActivityIndicator size="small" color={colors.leafDeep} />
+          ) : (
+            <Camera size={19} color={colors.leafDeep} strokeWidth={2.1} />
+          )}
+          {busy ? null : (
+            <View style={styles.badge} pointerEvents="none">
+              <Text style={styles.badgeText} allowFontScaling={false}>
+                AI
+              </Text>
+            </View>
+          )}
+        </View>
+      </Pressy>
+      {/* Android's own alert listed Cancel first and could not be closed by tapping outside it
+          (tracker 16 Dec 2026). iPhone keeps its system menu, which already ends with Cancel. */}
+      {Platform.OS === 'ios' ? null : (
+        <Sheet ref={menu} title={t('shopSearchByPhoto', lang)}>
+          <View style={styles.menu}>
+            {LENS_SOURCES.map((o, i) => (
+              <Button
+                key={o.key}
+                title={t(o.key, lang)}
+                variant={i === 0 ? 'primary' : 'glass'}
+                onPress={() => {
+                  menu.current?.dismiss();
+                  run(o.source);
+                }}
+              />
+            ))}
+            <Button
+              title={t('lbCancel', lang)}
+              variant="ghost"
+              onPress={() => menu.current?.dismiss()}
+            />
           </View>
-        )}
-      </View>
-    </Pressy>
+        </Sheet>
+      )}
+    </>
   );
 }
 
 const styles = StyleSheet.create({
+  menu: { gap: 10 },
   lens: {
     width: 36,
     height: 36,

@@ -47,7 +47,7 @@ function GlassBackground({ style }) {
 /**
  * Frosted bottom sheet. Cart, coupon entry, window selection and top-up all use this.
  * `ref.current.present()` / `.dismiss()`.
- * @param {{ title?: string, subtitle?: string, snapPoints?: (string|number)[], scroll?: boolean, children: any, onDismiss?: () => void, dynamic?: boolean, keyboard?: boolean }} props
+ * @param {{ title?: string, subtitle?: string, snapPoints?: (string|number)[], scroll?: boolean, children: any, onDismiss?: () => void, dynamic?: boolean }} props
  */
 export const Sheet = /** @type {any} */ (
   forwardRef(function Sheet(
@@ -59,7 +59,6 @@ export const Sheet = /** @type {any} */ (
       children,
       onDismiss,
       dynamic = true,
-      keyboard = false,
     },
     ref,
   ) {
@@ -92,9 +91,13 @@ export const Sheet = /** @type {any} */ (
         backgroundComponent={/** @type {any} */ (GlassBackground)}
         handleIndicatorStyle={styles.handle}
         onDismiss={onDismiss}
-        keyboardBehavior={keyboard ? 'interactive' : 'extend'}
+        // The sheet lifts itself by the keyboard's height, on both platforms. 'adjustResize' told
+        // the library that Android shrinks the window for the keyboard, so it left the sheet where
+        // it was. This app's window does not shrink (app.json: "pan"), and the keyboard covered the
+        // whole sheet: the field, Save, all of it (tracker 16 Dec 2026).
+        keyboardBehavior="interactive"
         keyboardBlurBehavior="restore"
-        android_keyboardInputMode="adjustResize"
+        android_keyboardInputMode="adjustPan"
         stackBehavior="push"
       >
         <Body
