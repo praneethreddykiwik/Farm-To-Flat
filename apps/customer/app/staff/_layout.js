@@ -30,6 +30,7 @@ export default function StaffLayout() {
       }}
     >
       <Stack.Screen name="console" />
+      <Stack.Screen name="market" />
       <Stack.Screen name="orders" />
       <Stack.Screen name="procurement" />
       <Stack.Screen name="fulfilment" />

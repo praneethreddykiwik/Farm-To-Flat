@@ -99,6 +99,8 @@ export default function StaffConsole() {
 
   // Super admin AND admin can open the shopping app + the full web admin panel.
   const canShop = role.role === 'SUPER_ADMIN' || role.role === 'ADMIN';
+  // The Market Desk — set today's cost/price and flip stock — is for the admins who own pricing.
+  const canMarket = role.role === 'SUPER_ADMIN' || role.role === 'ADMIN';
   const cards = SECTIONS.filter((s) => role.sections?.includes(s.key));
 
   return (
@@ -134,6 +136,20 @@ export default function StaffConsole() {
             <Text style={styles.chev}>›</Text>
           </Pressable>
         ))}
+
+        {canMarket ? (
+          <Pressable
+            style={[styles.card, styles.cardMarket]}
+            onPress={() => router.push('/staff/market')}
+          >
+            <Text style={styles.cardIcon}>🏷️</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.cardTitle}>Market Desk</Text>
+              <Text style={styles.cardSub}>Today&apos;s cost, price &amp; stock</Text>
+            </View>
+            <Text style={styles.chev}>›</Text>
+          </Pressable>
+        ) : null}
 
         {canApprove ? (
           <Pressable
@@ -304,6 +320,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   cardAccent: { borderColor: colors.leafSoft, backgroundColor: '#f6fbf6' },
+  cardMarket: { borderColor: colors.leafSoft, backgroundColor: '#f1faf2' },
   cardAlert: { borderColor: '#e3b7ae', backgroundColor: '#fdf4f1' },
   countPill: {
     minWidth: 26,
