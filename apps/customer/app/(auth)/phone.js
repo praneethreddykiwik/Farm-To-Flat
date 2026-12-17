@@ -16,6 +16,7 @@ import { selectLanguage, showToast } from '../../src/features/ui/uiSlice';
 import { t, tMsg } from '../../src/lib/i18n';
 import { NOTICE_VERSION, setSignupConsent } from '../../src/lib/consent';
 import { ConsentTicks } from '../../src/components/ConsentTicks';
+import { LanguagePicker } from '../../src/components/LanguagePicker';
 import { haptic } from '../../src/lib/haptics';
 import { checkMobile, cleanMobile, isMobileValid } from '../../src/lib/validators';
 
@@ -114,8 +115,18 @@ export default function PhoneScreen() {
           </Animated.View>
 
           <Animated.View
+            entering={FadeInDown.delay(60).duration(420).springify().damping(18)}
+            style={{ marginTop: 22 }}
+          >
+            <Small muted style={{ marginBottom: 8 }}>
+              {t('language', lang)}
+            </Small>
+            <LanguagePicker />
+          </Animated.View>
+
+          <Animated.View
             entering={FadeInDown.delay(90).duration(420).springify().damping(18)}
-            style={{ marginTop: 28 }}
+            style={{ marginTop: 20 }}
           >
             <Input
               ref={input}

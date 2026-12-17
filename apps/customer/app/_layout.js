@@ -59,6 +59,7 @@ import { useMealReminders } from '../src/hooks/useMealReminders';
 import { usePlanSync } from '../src/hooks/usePlanSync';
 import { usePlannerHouseholdSync } from '../src/hooks/usePlannerHouseholdSync';
 import { useAppUpdates } from '../src/hooks/useAppUpdates';
+import { useFirstLaunchUpdate } from '../src/hooks/useFirstLaunchUpdate';
 import { routeForNotification } from '../src/lib/notificationRoutes';
 import { createHandledResponses } from '../src/lib/notificationDedup';
 import { KV_KEYS, kv } from '../src/lib/kv';
@@ -358,6 +359,9 @@ function Root() {
   usePlanSync(); // the diet plan, calendar and target profile, saved on the server
   usePlannerHouseholdSync(); // planner "My family" counts ⇄ the phone's household (row 8)
   useAppUpdates(); // switch on published updates without waiting for a full restart
+  // First install only: hold the splash while the latest update is fetched and applied, so a fresh
+  // install opens on the current version instead of the one baked into the store build.
+  const updateGatePending = useFirstLaunchUpdate();
   const [fontsLoaded, fontError] = /** @type {any} */ (
     useFonts({
       Fraunces_500Medium_Italic,
@@ -369,7 +373,7 @@ function Root() {
       IBMPlexMono_500Medium,
     })
   );
-  const ready = fontsLoaded || !!fontError;
+  const ready = (fontsLoaded || !!fontError) && !updateGatePending;
   const auth = useSelector(selectAuth);
   const roleState = useSelector(selectRoleState);
   // Signed in but role not yet resolved (common on a cold Render start): show an explicit progress
