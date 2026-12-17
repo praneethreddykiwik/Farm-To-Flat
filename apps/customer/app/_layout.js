@@ -444,6 +444,7 @@ function Root() {
           <Stack.Screen name="coupon" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="invite" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="leaderboard" options={{ animation: 'slide_from_right' }} />
+          <Stack.Screen name="standing-order" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="delete-account" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="support/index" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="support/[id]" options={{ animation: 'slide_from_right' }} />

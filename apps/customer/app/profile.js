@@ -24,6 +24,7 @@ import {
   Pencil,
   Phone,
   Plus,
+  Repeat,
   ShieldCheck,
   Sparkles,
   Star,
@@ -592,6 +593,17 @@ export default function Profile() {
 
         {/* Community leaderboard (WP-17): join or hide, change the name, bring the Home card back. */}
         <LeaderboardSettings />
+
+        <Label style={{ marginTop: 26, marginBottom: 8 }}>{t('soTitle', lang)}</Label>
+        <Glass radius={radius.lg} blur={false} innerStyle={styles.group}>
+          <Row
+            icon={<Repeat size={18} color={colors.ink} />}
+            label={t('soTitle', lang)}
+            hint={t('soRowHint', lang)}
+            onPress={() => router.push('/standing-order')}
+            last
+          />
+        </Glass>
 
         <Label style={{ marginTop: 26, marginBottom: 8 }}>{t('preferencesLabel', lang)}</Label>
         <Glass radius={radius.lg} blur={false} innerStyle={styles.group}>

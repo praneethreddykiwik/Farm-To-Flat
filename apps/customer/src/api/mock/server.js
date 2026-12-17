@@ -55,6 +55,8 @@ const state = {
   otp: null,
   // Build List rows 2 and 25: sign-up answers (notification permission, WhatsApp, current source)
   onboarding: freshOnboarding(),
+  // The recurring weekly basket (one per customer), or null.
+  standingOrder: null,
 };
 
 function freshOnboarding() {
@@ -136,6 +138,7 @@ export function resetMockState() {
   state.notifications = [];
   state.otp = null;
   state.onboarding = freshOnboarding();
+  state.standingOrder = null;
   if (kv) kv.remove(PERSIST_KEY);
 }
 
@@ -926,6 +929,104 @@ async function route(method, path, body, headers = {}) {
     communities: COMMUNITIES,
   });
   if (places) return places;
+
+  // ---------- STANDING ORDER ----------
+  if (p === '/standing-orders' || p.startsWith('/standing-orders/')) {
+    const soView = (so) => {
+      if (!so) return { standingOrder: null };
+      // Price the standing-order lines without disturbing the real basket (same trick as /quote).
+      const kept = state.cart.items;
+      let c;
+      try {
+        state.cart.items = so.items.map((l, i) => ({ id: `so_${i}`, ...l }));
+        c = priceCart();
+      } finally {
+        state.cart.items = kept;
+      }
+      const today = todayISO();
+      const applies = (iso) =>
+        so.active !== false &&
+        !(so.pausedUntil && iso <= so.pausedUntil) &&
+        so.days.includes(weekdayOf(iso));
+      let next = null;
+      for (let i = 0; i < 14; i += 1) {
+        const iso = addDaysISO(today, i);
+        if (applies(iso)) {
+          next = iso;
+          break;
+        }
+      }
+      return {
+        standingOrder: {
+          items: so.items,
+          days: so.days,
+          active: so.active !== false,
+          pausedUntil: so.pausedUntil || null,
+          addressId: so.addressId || null,
+          updatedAt: so.updatedAt || null,
+        },
+        preview: {
+          items: c.items.map((x) => ({
+            productId: x.productId,
+            name: x.name,
+            quantity: x.quantity,
+            unitPricePaise: x.unitPricePaise,
+            lineTotalPaise: x.lineTotalPaise,
+          })),
+          subtotalPaise: c.subtotalPaise,
+          totalPaise: c.totalPaise,
+          missing: so.items
+            .filter((l) => !c.items.some((x) => x.productId === l.productId))
+            .map((l) => l.productId),
+        },
+        appliesTomorrow: applies(addDaysISO(today, 1)),
+        nextDate: next,
+      };
+    };
+    if (method === 'GET' && p === '/standing-orders') return ok(soView(state.standingOrder));
+    if (method === 'PUT' && p === '/standing-orders') {
+      const items = body?.items || [];
+      if (!items.some((l) => PRODUCTS.some((x) => x.id === l.productId)))
+        return err(422, 'NO_VALID_ITEMS', 'None of these products are available right now.');
+      const prev = state.standingOrder || {};
+      const now = new Date().toISOString();
+      state.standingOrder = {
+        items,
+        days: [...new Set(body?.days || [])].sort((a, b) => a - b),
+        addressId: body?.addressId ?? prev.addressId ?? null,
+        active: true,
+        pausedUntil: null,
+        createdAt: prev.createdAt || now,
+        updatedAt: now,
+      };
+      return ok(soView(state.standingOrder));
+    }
+    if (method === 'POST' && p === '/standing-orders/pause') {
+      if (!state.standingOrder) return err(404, 'NOT_FOUND', 'There is no standing order to pause.');
+      state.standingOrder = {
+        ...state.standingOrder,
+        active: body?.until ? true : false,
+        pausedUntil: body?.until || null,
+        updatedAt: new Date().toISOString(),
+      };
+      return ok(soView(state.standingOrder));
+    }
+    if (method === 'POST' && p === '/standing-orders/resume') {
+      if (!state.standingOrder)
+        return err(404, 'NOT_FOUND', 'There is no standing order to resume.');
+      state.standingOrder = {
+        ...state.standingOrder,
+        active: true,
+        pausedUntil: null,
+        updatedAt: new Date().toISOString(),
+      };
+      return ok(soView(state.standingOrder));
+    }
+    if (method === 'DELETE' && p === '/standing-orders') {
+      state.standingOrder = null;
+      return ok({ standingOrder: null });
+    }
+  }
 
   // ---------- CART ----------
   if (method === 'GET' && p === '/cart') {
