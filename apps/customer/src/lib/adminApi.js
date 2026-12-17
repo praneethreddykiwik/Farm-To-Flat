@@ -151,4 +151,17 @@ export const adminApi = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ status }),
     }),
+  /** The full catalogue with operator-only cost + margin, for the Market Desk (daily pricing + stock). */
+  products: () => j(`${ADMIN}/products`),
+  /**
+   * Update one product. The Market Desk sends `{ pricePaise, costPaise }` after the operator sets
+   * cost + margin, and `{ availability }` ('AVAILABLE' | 'SOLD_OUT') when the stock is toggled. The
+   * server keeps isActive in sync and the change is live for customers at once.
+   */
+  updateProduct: (id, patch) =>
+    j(`${ADMIN}/products/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(patch),
+    }),
 };
