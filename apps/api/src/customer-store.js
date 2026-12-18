@@ -24,6 +24,7 @@ import { deleteSubscriptionsForCustomer } from './demand-store.js';
 import { servingCommunity } from './lib/geo.js';
 import { reportError } from './lib/sentry.js';
 import { maskMobileForLog } from './lib/log-mask.js';
+import { parseOtpAllowlist } from './lib/validators.js';
 import { priceBreakdown, taxRatesOf } from './lib/charges.js';
 import { proxyImageUrl } from './lib/public-image.js';
 import { productName } from './lib/i18n.js';
@@ -293,11 +294,9 @@ export function hydrateCustomerData({
 //
 // REMOVE ALLOW_DEV_OTP entirely for the real public launch.
 const ALLOW_DEV = process.env.ALLOW_DEV_OTP === '1';
-const DEV_OTP_ALLOWLIST = new Set(
-  (process.env.DEV_OTP_ALLOWLIST || '')
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean),
+// Read like a typed number: "+91 98765 00077" and "9876500077" name the same tester.
+const { numbers: DEV_OTP_ALLOWLIST, invalid: DEV_OTP_ALLOWLIST_INVALID } = parseOtpAllowlist(
+  process.env.DEV_OTP_ALLOWLIST,
 );
 /**
  * Pure decision: may `mobile` use the fixed dev OTP? Exported for tests.
@@ -311,6 +310,11 @@ export function devOtpAllowedFor(mobile, ctx) {
   // Not named — needs a real code. With no allowlist at all, that is everyone (fails closed).
   return false;
 }
+if (DEV_OTP_ALLOWLIST_INVALID > 0)
+  // eslint-disable-next-line no-console
+  console.warn(
+    `[otp] DEV_OTP_ALLOWLIST has ${DEV_OTP_ALLOWLIST_INVALID} entry/entries that are not a valid 10-digit mobile; ignored.`,
+  );
 if (IS_PROD && ALLOW_DEV && DEV_OTP_ALLOWLIST.size === 0)
   // eslint-disable-next-line no-console
   console.warn(
@@ -345,6 +349,7 @@ export function otpStatus() {
       // The numbers are the operator's own testers and they are already typing them into this
       // panel, so the count is what matters; the list itself stays out of the response.
       allowlistSize: DEV_OTP_ALLOWLIST.size,
+      allowlistInvalid: DEV_OTP_ALLOWLIST_INVALID,
       everyNumber: false,
     },
     channels,
@@ -352,6 +357,11 @@ export function otpStatus() {
     blockers: [
       ...(inert
         ? ['ALLOW_DEV_OTP=1 is set with no DEV_OTP_ALLOWLIST, so it does nothing; remove it']
+        : []),
+      ...(DEV_OTP_ALLOWLIST_INVALID > 0
+        ? [
+            `DEV_OTP_ALLOWLIST has ${DEV_OTP_ALLOWLIST_INVALID} entry/entries that are not a valid 10-digit mobile`,
+          ]
         : []),
       ...channels.whatsapp.missing.map((k) => `${k} is not set`),
     ],
