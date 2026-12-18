@@ -19,6 +19,28 @@ export const mobile = z
     message: 'Enter a valid 10-digit Indian mobile number.',
   });
 
+/**
+ * The numbers named in DEV_OTP_ALLOWLIST, read the way a typed mobile is read.
+ *
+ * Entries used to be compared exactly as written, so "+91 98765 00077", "919876500077" or
+ * "09876500077" in the Render dashboard never matched the 10-digit number the app sends, and the
+ * fixed code was refused for the very number App Review was given (Guideline 2.1 rejection,
+ * 18 Dec 2026). Each entry now goes through the same rule as the sign-in form; anything that still
+ * is not a valid mobile is counted so the operator panel can say so.
+ * @returns {{ numbers: Set<string>, invalid: number }}
+ */
+export function parseOtpAllowlist(raw) {
+  const numbers = new Set();
+  let invalid = 0;
+  for (const entry of String(raw || '').split(/[,;\n]/)) {
+    if (!entry.trim()) continue;
+    const r = mobile.safeParse(entry);
+    if (r.success) numbers.add(r.data);
+    else invalid += 1;
+  }
+  return { numbers, invalid };
+}
+
 export const personName = z
   .string()
   .trim()
