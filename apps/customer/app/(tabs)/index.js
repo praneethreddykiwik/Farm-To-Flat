@@ -26,6 +26,7 @@ import { SecondOfferBanner, SecondOfferPopup } from '../../src/components/Second
 import { TomorrowBasketCard } from '../../src/components/TomorrowBasket';
 import { PlannerNudge } from '../../src/components/PlannerNudge';
 import { LeaderboardHomeCard } from '../../src/components/LeaderboardHomeCard';
+import { StandingOrderHomeCard } from '../../src/components/StandingOrderHomeCard';
 import { LiveOrderCard } from '../../src/components/LiveOrderCard';
 import { ProductCard } from '../../src/components/ProductCard';
 import { SectionHeader } from '../../src/components/SectionHeader';
@@ -176,6 +177,7 @@ export default function Home() {
       {/* Rapture7 rows 9 and 10: the second-order offer's countdown and tomorrow's basket. */}
       <SecondOfferBanner style={{ paddingHorizontal: CARD_INSET, marginBottom: 12 }} />
       <TomorrowBasketCard style={{ paddingHorizontal: CARD_INSET, marginBottom: 12 }} />
+      <StandingOrderHomeCard style={{ paddingHorizontal: CARD_INSET, marginBottom: 12 }} />
       <HomeNudges nextWindow={nextWindow} />
       <LeaderboardHomeCard style={{ paddingHorizontal: CARD_INSET, marginBottom: 12 }} />
       <View style={{ marginTop: 4 }}>
