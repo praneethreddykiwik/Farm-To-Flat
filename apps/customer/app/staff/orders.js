@@ -371,7 +371,7 @@ function OrderDetail({ order, lang, onClose }) {
   );
 }
 
-function BillRow({ label, value, strong }) {
+function BillRow({ label, value, strong = false }) {
   return (
     <View style={styles.billRow}>
       <Text style={[styles.billLabel, strong && styles.billStrong]}>{label}</Text>
@@ -497,7 +497,14 @@ const styles = StyleSheet.create({
 
   // ── Order detail sheet ──
   sheetWrap: { flex: 1, justifyContent: 'flex-end' },
-  scrim: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(14,27,20,0.45)' },
+  scrim: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    backgroundColor: 'rgba(14,27,20,0.45)',
+  },
   sheet: {
     backgroundColor: colors.canvas,
     borderTopLeftRadius: 24,
