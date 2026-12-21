@@ -14,8 +14,9 @@ import { ProductImage } from '../../src/ui/ProductImage';
 import { colors, fonts } from '../../src/theme';
 import { adminApi } from '../../src/lib/adminApi';
 import { useStaffRefresh } from '../../src/hooks/useStaffRefresh';
-import { showToast } from '../../src/features/ui/uiSlice';
+import { showToast, selectLanguage } from '../../src/features/ui/uiSlice';
 import { selectEffectiveRole } from '../../src/features/role/roleSlice';
+import { t } from '../../src/lib/i18n';
 
 const UNIT = { KG: '/kg', BUNCH: '/bunch', PIECE: '/pc', DOZEN: '/dozen', PACK: '/pack' };
 
@@ -33,6 +34,7 @@ function markupFrom(priceR, costR) {
 
 export default function StaffMarket() {
   const role = useSelector(selectEffectiveRole);
+  const lang = useSelector(selectLanguage);
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
 
@@ -41,8 +43,8 @@ export default function StaffMarket() {
     return adminApi
       .products()
       .then(setData)
-      .catch((e) => setError(e.message || 'Could not load'));
-  }, []);
+      .catch((e) => setError(e.message || t('staffMktLoadFail', lang)));
+  }, [lang]);
   const { refreshing, onRefresh } = useStaffRefresh(load);
 
   // Update one product in place after a save/toggle, so the stock counts stay right without a reload.
@@ -69,8 +71,8 @@ export default function StaffMarket() {
   return (
     <View style={styles.root}>
       <StaffHeader
-        title="Market Desk"
-        subtitle="Today's cost, price & stock"
+        title={t('staffMktTitle', lang)}
+        subtitle={t('staffMktSub', lang)}
         roleLabel={role.label || 'Admin'}
       />
       <ScrollView
@@ -82,20 +84,17 @@ export default function StaffMarket() {
         keyboardShouldPersistTaps="handled"
       >
         {error ? (
-          <Empty text={error} onRetry={load} />
+          <Empty text={error} onRetry={load} lang={lang} />
         ) : !data ? (
-          <Text style={styles.muted}>Loading…</Text>
+          <Text style={styles.muted}>{t('staffMktLoading', lang)}</Text>
         ) : (
           <>
             <View style={styles.kpis}>
-              <Kpi value={String(available)} label="Available" />
-              <Kpi value={String(soldOut)} label="Sold out" />
-              <Kpi value={String(data.products.length)} label="Products" />
+              <Kpi value={String(available)} label={t('staffMktAvailable', lang)} />
+              <Kpi value={String(soldOut)} label={t('staffMktSoldOut', lang)} />
+              <Kpi value={String(data.products.length)} label={t('staffMktProducts', lang)} />
             </View>
-            <Text style={styles.hint}>
-              Set the cost you bought at and your margin — the selling price updates for customers
-              at once. Flip a product to Sold out to grey it out in the app.
-            </Text>
+            <Text style={styles.hint}>{t('staffMktHint', lang)}</Text>
 
             {groups.map((g) => (
               <View key={g.id} style={styles.group}>
@@ -106,7 +105,7 @@ export default function StaffMarket() {
                   <Text style={styles.groupSub}>{g.items.length}</Text>
                 </View>
                 {g.items.map((p) => (
-                  <MarketItem key={p.id} product={p} onPatched={patchProduct} />
+                  <MarketItem key={p.id} product={p} onPatched={patchProduct} lang={lang} />
                 ))}
               </View>
             ))}
@@ -118,7 +117,7 @@ export default function StaffMarket() {
   );
 }
 
-function MarketItem({ product, onPatched }) {
+function MarketItem({ product, onPatched, lang }) {
   const dispatch = useDispatch();
   const priceR = Number(product.pricePaise) / 100;
   const costR0 = Number(product.costPaise) / 100;
@@ -146,9 +145,9 @@ function MarketItem({ product, onPatched }) {
     try {
       await adminApi.updateProduct(product.id, { pricePaise, costPaise });
       onPatched(product.id, { pricePaise: String(pricePaise), costPaise: String(costPaise) });
-      dispatch(showToast({ title: `${product.name} — selling ₹${selling}, live` }));
+      dispatch(showToast({ title: t('staffMktSavedLive', lang, { name: product.name, price: selling }) }));
     } catch (e) {
-      dispatch(showToast({ title: e?.message || 'Could not save price', tone: 'error' }));
+      dispatch(showToast({ title: e?.message || t('staffMktSaveFail', lang), tone: 'error' }));
     } finally {
       setBusy(false);
     }
@@ -167,13 +166,13 @@ function MarketItem({ product, onPatched }) {
         showToast({
           title:
             next === 'SOLD_OUT'
-              ? `${product.name} — sold out for customers`
-              : `${product.name} — back, available`,
+              ? t('staffMktSoldToast', lang, { name: product.name })
+              : t('staffMktBackToast', lang, { name: product.name }),
         }),
       );
     } catch (e) {
       setAvailability(prev);
-      dispatch(showToast({ title: e?.message || 'Could not update stock', tone: 'error' }));
+      dispatch(showToast({ title: e?.message || t('staffMktStockFail', lang), tone: 'error' }));
     } finally {
       setBusy(false);
     }
@@ -202,19 +201,23 @@ function MarketItem({ product, onPatched }) {
             style={[styles.segBtn, !sold && styles.segOn]}
             onPress={() => toggle('AVAILABLE')}
           >
-            <Text style={[styles.segText, !sold && styles.segTextOn]}>Available</Text>
+            <Text style={[styles.segText, !sold && styles.segTextOn]}>
+              {t('staffMktAvailable', lang)}
+            </Text>
           </Pressable>
           <Pressable
             style={[styles.segBtn, sold && styles.segOnSold]}
             onPress={() => toggle('SOLD_OUT')}
           >
-            <Text style={[styles.segText, sold && styles.segTextOn]}>Sold out</Text>
+            <Text style={[styles.segText, sold && styles.segTextOn]}>
+              {t('staffMktSoldOut', lang)}
+            </Text>
           </Pressable>
         </View>
       </View>
 
       <View style={styles.editRow}>
-        <Field label="Cost">
+        <Field label={t('staffMktCost', lang)}>
           <Text style={styles.pfx}>₹</Text>
           <TextInput
             style={styles.input}
@@ -227,7 +230,7 @@ function MarketItem({ product, onPatched }) {
             returnKeyType="done"
           />
         </Field>
-        <Field label="Margin">
+        <Field label={t('staffMktMargin', lang)}>
           <TextInput
             style={styles.input}
             value={margin}
@@ -240,7 +243,7 @@ function MarketItem({ product, onPatched }) {
           />
           <Text style={styles.sfx}>%</Text>
         </Field>
-        <Field label="GST">
+        <Field label={t('staffMktGst', lang)}>
           <TextInput
             style={styles.input}
             value={gst}
@@ -254,10 +257,10 @@ function MarketItem({ product, onPatched }) {
           <Text style={styles.sfx}>%</Text>
         </Field>
         <View style={styles.sellCol}>
-          <Text style={styles.sellLabel}>Selling</Text>
+          <Text style={styles.sellLabel}>{t('staffMktSelling', lang)}</Text>
           <Text style={[styles.sell, sold && styles.sellMuted]}>
             ₹{shown}
-            {busy ? ' …' : selling != null ? <Text style={styles.auto}> AUTO</Text> : ''}
+            {busy ? ' …' : selling != null ? <Text style={styles.auto}> {t('staffMktAuto', lang)}</Text> : ''}
           </Text>
         </View>
       </View>
@@ -287,12 +290,12 @@ function Kpi({ value, label, big }) {
   );
 }
 
-function Empty({ text, onRetry }) {
+function Empty({ text, onRetry, lang }) {
   return (
     <View style={styles.emptyBox}>
       <Text style={styles.muted}>{text}</Text>
       <Pressable onPress={onRetry} style={styles.retry}>
-        <Text style={styles.retryText}>Try again</Text>
+        <Text style={styles.retryText}>{t('tryAgain', lang)}</Text>
       </Pressable>
     </View>
   );
