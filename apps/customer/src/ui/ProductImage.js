@@ -82,6 +82,17 @@ export function ProductImage({
   const src = resolveStorageImage(uri, undefined, wanted);
   // Cache-bust each retry so expo-image refetches rather than replaying the cached failure.
   const srcKey = src && retry > 0 ? `${src}${src.includes('?') ? '&' : '?'}retry=${retry}` : src;
+  // A cheap preview to paint UNDER the full image so a view is never blank while it loads — the lag
+  // the hero shows is exactly this: the grid cached the card at w=960, the hero draws at w=1536, a
+  // different URL, so opening a product was a cold fetch over empty space. Prefer an embedded
+  // blurhash (no network). Otherwise reuse a SMALLER ladder width of the SAME image: a large draw
+  // (the product hero) falls back to the grid width the catalogue already cached — so tapping a card
+  // shows the photo at once and sharp — and a card falls back to the 120 px thumbnail, a few KB that
+  // Cloudflare serves from the edge after anyone's first load. Only when it is genuinely smaller than
+  // what we draw (so it is skipped for absolute non-proxied URLs, which resolve to the same string).
+  const previewWidth = wanted >= 1200 ? 960 : 120;
+  const rawPreview = !blurhash && src ? resolveStorageImage(uri, undefined, previewWidth) : null;
+  const preview = rawPreview && rawPreview !== src ? rawPreview : null;
 
   if (!src || giveUp) {
     const initial = (name || '?').trim().charAt(0).toUpperCase();
@@ -145,7 +156,7 @@ export function ProductImage({
         // Fifty-odd products on the home screen were pulling megabytes of PNG to paint thumbnails,
         // which is what the lag was.
         source={{ uri: srcKey, headers: ACCEPT_WEBP }}
-        placeholder={blurhash ? { blurhash } : undefined}
+        placeholder={blurhash ? { blurhash } : preview ? { uri: preview } : undefined}
         placeholderContentFit="cover"
         contentFit="cover"
         transition={transition}
