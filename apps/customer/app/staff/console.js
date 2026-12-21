@@ -144,8 +144,8 @@ export default function StaffConsole() {
           >
             <Text style={styles.cardIcon}>🏷️</Text>
             <View style={{ flex: 1 }}>
-              <Text style={styles.cardTitle}>Market Desk</Text>
-              <Text style={styles.cardSub}>Today&apos;s cost, price &amp; stock</Text>
+              <Text style={styles.cardTitle}>{t('staffMktTitle', lang)}</Text>
+              <Text style={styles.cardSub}>{t('staffMktSub', lang)}</Text>
             </View>
             <Text style={styles.chev}>›</Text>
           </Pressable>
