@@ -85,6 +85,20 @@ export function readMediaToken(token) {
 export const mediaUrl = (baseUrl, path) =>
   `${baseUrl}/api/v1/media/issue/${encodeURIComponent(mediaToken(path))}`;
 
-/** The origin this request arrived on, so links point back at whatever host is actually serving. */
-export const baseUrlOf = (req) =>
-  `${req.get('x-forwarded-proto') || req.protocol}://${req.get('x-forwarded-host') || req.get('host')}`;
+/**
+ * The origin to build media links from. Prefers the configured PUBLIC_API_URL so the host is pinned
+ * and can never be chosen by a request header; with it unset it falls back to the request's own
+ * protocol and Host.
+ *
+ * It deliberately no longer honours X-Forwarded-Host. That header is client-settable, and letting it
+ * pick the host is the classic host-header-injection / cache-poisoning vector — it would put an
+ * attacker's domain into the photo URLs we hand back, leaking the (short-lived) media token to them.
+ * Host (which Cloudflare sets to the real zone) plus X-Forwarded-Proto (needed because TLS terminates
+ * one hop in front of us) rebuild the correct link without trusting an attacker-controlled header.
+ */
+export const baseUrlOf = (req) => {
+  const configured = (process.env.PUBLIC_API_URL || '').trim().replace(/\/+$/, '');
+  if (configured) return configured;
+  const proto = (req.get('x-forwarded-proto') || req.protocol || 'https').split(',')[0].trim();
+  return `${proto}://${req.get('host')}`;
+};
