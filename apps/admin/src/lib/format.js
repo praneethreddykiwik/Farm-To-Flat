@@ -4,6 +4,18 @@
  */
 
 /**
+ * Only an http(s) URL may become a link target. Several admin screens render URLs that arrive from
+ * the API (signed photo / invoice links); this guarantees a `javascript:`, `data:` or other scheme
+ * can never reach an href even if one were ever reflected through the API. Anything else is inert.
+ * @param {unknown} url
+ * @returns {string} the URL if it is http(s), else '#'
+ */
+export function safeHref(url) {
+  const s = String(url ?? '').trim();
+  return /^https?:\/\//i.test(s) ? s : '#';
+}
+
+/**
  * "3600" (paise) -> "₹36" ; keeps paise if non-round.
  * @param {number|string} paise
  * @param {{ decimals?: number }} [opts]

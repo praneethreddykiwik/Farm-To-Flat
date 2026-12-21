@@ -17,7 +17,16 @@ import {
   useDeliveryOptions,
 } from '../components/RefundReason.jsx';
 import { viewOnlyNow } from '../lib/nav-access.js';
-import { billRows, inr, shortDate, titleCase, ordinal, todayIST, unitWord } from '../lib/format.js';
+import {
+  billRows,
+  inr,
+  safeHref,
+  shortDate,
+  titleCase,
+  ordinal,
+  todayIST,
+  unitWord,
+} from '../lib/format.js';
 import { getCredential, getOperator } from '../lib/auth.js';
 import { isStepBack, moveLabel, moveToast } from '../lib/order-moves.js';
 
@@ -843,7 +852,7 @@ export function OrderDrawer({ id, onClose, onChanged }) {
                     <div className="hstack" style={{ gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
                       {iss.photos.map((u) => (
                         // Opens full size: a bruise is often not visible in a thumbnail.
-                        <a key={u} href={u} target="_blank" rel="noreferrer">
+                        <a key={u} href={safeHref(u)} target="_blank" rel="noreferrer">
                           <img
                             src={u}
                             alt="Reported problem"

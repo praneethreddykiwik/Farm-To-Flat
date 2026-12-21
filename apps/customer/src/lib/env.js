@@ -74,9 +74,14 @@ export const env = {
     ? process.env.EXPO_PUBLIC_FSSAI_LICENCE
     : null,
   aiProvider: (process.env.EXPO_PUBLIC_AI_PROVIDER || 'groq').toLowerCase(),
-  groqKey: process.env.EXPO_PUBLIC_GROQ_API_KEY || null,
+  // The direct-from-device provider keys are a DEV-ONLY convenience (the planner can call Groq/Gemini
+  // straight from Metro without the server). A release build forces them to null, so an
+  // EXPO_PUBLIC_*_API_KEY that ever slips into a build environment can neither ship inside the bundle
+  // nor send a customer's diet/health profile straight to a third party. Production always routes AI
+  // through the server (/api/v1/ai), which holds the real key behind auth + rate limits + a spend cap.
+  groqKey: __DEV__ ? process.env.EXPO_PUBLIC_GROQ_API_KEY || null : null,
   groqModel: process.env.EXPO_PUBLIC_GROQ_MODEL || 'openai/gpt-oss-120b',
-  geminiKey: process.env.EXPO_PUBLIC_GEMINI_API_KEY || null,
+  geminiKey: __DEV__ ? process.env.EXPO_PUBLIC_GEMINI_API_KEY || null : null,
   geminiModel: process.env.EXPO_PUBLIC_GEMINI_MODEL || 'gemini-3.6-flash',
   // Public Supabase values. Auth and user management stay server-side behind /api/v1 (per the
   // technical design); the client uses these only to resolve read-only Storage image URLs.

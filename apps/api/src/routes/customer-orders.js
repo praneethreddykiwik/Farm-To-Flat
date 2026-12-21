@@ -1016,7 +1016,10 @@ const IssueBody = z.object({
     .array(
       z.object({
         contentType: z.enum(/** @type {any} */ (allowedImageTypes)),
-        dataBase64: z.string().min(1),
+        // Cap the base64 string before it is decoded (≈ the 6 MB decoded limit enforced below),
+        // matching the meals endpoints, so an oversized payload is rejected pre-decode rather than
+        // only after a full Buffer.from. 8.4 M chars ≈ 6.3 MB of bytes, just above the 6 MB cap.
+        dataBase64: z.string().min(1).max(8_400_000),
       }),
     )
     .max(5)

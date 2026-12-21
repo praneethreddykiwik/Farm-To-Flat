@@ -1,0 +1,19 @@
+# Dependabot: surface known-vulnerable dependencies and open update PRs automatically, so the manual
+# pnpm `overrides` floor in pnpm-workspace.yaml is no longer the only line of defence. Security
+# updates are grouped into one PR; the CI `audit` job is the blocking gate on HIGH/CRITICAL advisories.
+version: 2
+updates:
+  - package-ecosystem: "npm" # covers the pnpm workspace
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    groups:
+      security-updates:
+        applies-to: security-updates
+        patterns: ["*"]
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 3
