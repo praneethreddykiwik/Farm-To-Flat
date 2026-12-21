@@ -21,27 +21,24 @@ select is_empty(
   'every public table has row level security enabled'
 );
 
--- 2. Every RLS-enabled table actually has at least one policy (RLS with no policy = deny-all, which is
---    safe, but usually a mistake — we want intentional policies, not an accidental lockout).
+-- 2. The anonymous role holds NO privilege on any public table. (This replaces an earlier assertion
+--    that every RLS table carry a policy: that contradicts the deliberate design here, which is
+--    default-deny with NO policy — the API connects as the database owner and bypasses RLS, and the
+--    public roles are fully revoked, so a table with RLS and no policy is exactly the locked-down
+--    state we want. The genuine exposure to guard against is a privilege leaking to a public role.)
 select is_empty(
-  $$ select t.tablename
-       from pg_tables t
-       where t.schemaname = 'public' and t.rowsecurity = true
-         and not exists (
-           select 1 from pg_policies p
-            where p.schemaname = 'public' and p.tablename = t.tablename
-         ) $$,
-  'every RLS-enabled public table has at least one policy'
+  $$ select table_name from information_schema.role_table_grants
+      where grantee = 'anon' and table_schema = 'public' $$,
+  'anon role has no privileges on public tables'
 );
 
--- 3. The anonymous role has no blanket write grant on public tables (reads may be allowed and are
---    still gated by RLS; a direct INSERT/UPDATE/DELETE grant to anon would be a real exposure).
+-- 3. The authenticated role holds NO privilege on any public table either. This app does not use
+--    Supabase Auth — logged-in access goes through the API as the owner — so `authenticated` must be
+--    just as locked out as `anon` at the public REST endpoint.
 select is_empty(
-  $$ select table_name
-       from information_schema.role_table_grants
-      where grantee = 'anon' and table_schema = 'public'
-        and privilege_type in ('INSERT', 'UPDATE', 'DELETE') $$,
-  'anon role has no write privileges on public tables'
+  $$ select table_name from information_schema.role_table_grants
+      where grantee = 'authenticated' and table_schema = 'public' $$,
+  'authenticated role has no privileges on public tables'
 );
 
 select * from finish();
