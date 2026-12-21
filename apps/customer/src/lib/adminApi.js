@@ -56,6 +56,8 @@ export const adminApi = {
       body: JSON.stringify({ accept: !!accept }),
     }),
   metrics: () => j(`${ADMIN}/metrics`),
+  /** Market Desk trend: what is selling and how price & cost have moved over a date range. */
+  marketTrend: (qs = '') => j(`${ADMIN}/insights/market-trend${qs}`),
   /** Everything the operators were told: refunds that failed, cancel requests, complaints. */
   alerts: (qs = '') => j(`${ADMIN}/alerts${qs}`),
   alertDone: (id, note) =>

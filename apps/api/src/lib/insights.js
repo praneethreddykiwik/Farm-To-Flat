@@ -593,6 +593,77 @@ export function products({ from, to }) {
   };
 }
 
+/**
+ * Market trend for the Market Desk: per product over [from,to], a daily series of units sold with
+ * that day's average selling price and buying cost, plus the movement (earliest day with data →
+ * latest) so the admin sees which items are getting dearer and what is actually selling. All of it
+ * is derived from the placed order book — order lines snapshot both price and cost at order time.
+ */
+export function marketTrend({ from, to }) {
+  const { placed } = placedBook();
+  const live = placed.filter((o) => o.status !== 'CANCELLED' && between(o.deliveryDate, from, to));
+  const prods = new Map(listProducts().map((p) => [p.id, p]));
+  // productId -> (date -> { units, revenue, cost })
+  const byProd = new Map();
+  for (const o of live)
+    for (const it of o.items || []) {
+      if (!prods.has(it.productId)) continue;
+      let days = byProd.get(it.productId);
+      if (!days) byProd.set(it.productId, (days = new Map()));
+      const d = days.get(o.deliveryDate) || { units: 0, revenue: 0, cost: 0 };
+      d.units += Number(it.quantity) || 0;
+      d.revenue += Number(it.lineTotalPaise) || 0;
+      d.cost += Number(it.lineCostPaise) || 0;
+      days.set(o.deliveryDate, d);
+    }
+  const rows = [];
+  for (const [id, days] of byProd) {
+    const p = prods.get(id);
+    const series = [...days.entries()]
+      .sort((a, b) => (a[0] < b[0] ? -1 : 1))
+      .map(([date, d]) => ({
+        date,
+        units: round3(d.units),
+        avgPricePaise: d.units > 0 ? Math.round(d.revenue / d.units) : 0,
+        avgCostPaise: d.units > 0 ? Math.round(d.cost / d.units) : 0,
+      }));
+    const vals = [...days.values()];
+    const unitsTotal = sum(vals, (d) => d.units);
+    const revenueTotal = sum(vals, (d) => d.revenue);
+    const priced = series.filter((x) => x.avgPricePaise > 0);
+    const costed = series.filter((x) => x.avgCostPaise > 0);
+    const firstP = priced[0];
+    const lastP = priced[priced.length - 1];
+    const firstC = costed[0];
+    const lastC = costed[costed.length - 1];
+    rows.push({
+      id,
+      name: p.name,
+      unit: p.unit,
+      availability: p.availability || 'AVAILABLE',
+      units: round3(unitsTotal),
+      revenuePaise: str(revenueTotal),
+      priceNowPaise: lastP ? lastP.avgPricePaise : 0,
+      priceDeltaPct:
+        firstP && lastP && firstP.avgPricePaise > 0
+          ? pct(lastP.avgPricePaise - firstP.avgPricePaise, firstP.avgPricePaise)
+          : 0,
+      costNowPaise: lastC ? lastC.avgCostPaise : 0,
+      costDeltaPct:
+        firstC && lastC && firstC.avgCostPaise > 0
+          ? pct(lastC.avgCostPaise - firstC.avgCostPaise, firstC.avgCostPaise)
+          : 0,
+      series,
+    });
+  }
+  const selling = [...rows].sort((a, b) => b.units - a.units).slice(0, 20);
+  const movers = [...rows]
+    .filter((r) => r.priceDeltaPct !== 0 || r.costDeltaPct !== 0)
+    .sort((a, b) => Math.abs(b.priceDeltaPct) - Math.abs(a.priceDeltaPct))
+    .slice(0, 20);
+  return { orders: live.length, selling, movers };
+}
+
 // ── buffer & wastage ─────────────────────────────────────────────────────────
 
 /** Per product, per delivery day: what was ordered, what the buffer added, and what became of it. */

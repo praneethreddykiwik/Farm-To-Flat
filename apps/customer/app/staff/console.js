@@ -151,6 +151,20 @@ export default function StaffConsole() {
           </Pressable>
         ) : null}
 
+        {canMarket ? (
+          <Pressable
+            style={[styles.card, styles.cardMarket]}
+            onPress={() => router.push('/staff/market-trend')}
+          >
+            <Text style={styles.cardIcon}>📈</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.cardTitle}>{t('staffMarketTrend', lang)}</Text>
+              <Text style={styles.cardSub}>{t('staffTrendSub', lang)}</Text>
+            </View>
+            <Text style={styles.chev}>›</Text>
+          </Pressable>
+        ) : null}
+
         {canApprove ? (
           <Pressable
             style={[styles.card, openAlerts > 0 && styles.cardAlert]}

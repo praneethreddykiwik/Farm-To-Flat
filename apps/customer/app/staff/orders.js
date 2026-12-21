@@ -1,5 +1,6 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import {
+  Modal,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -26,6 +27,10 @@ const cap = (s) =>
   String(s)
     .replace(/_/g, ' ')
     .replace(/\b\w/g, (c) => c.toUpperCase());
+
+// Short unit label for an order line, e.g. "2 kg", "1 bunch".
+const UNIT = { KG: 'kg', BUNCH: 'bunch', PIECE: 'pc', DOZEN: 'dozen', PACK: 'pack' };
+const qtyLabel = (it) => `${it.quantity} ${UNIT[it.unit] || String(it.unit || '').toLowerCase()}`.trim();
 
 // Delivery date "2026-09-15" → "Mon 15 Sep" (dates come as plain ISO day strings).
 const fmtDate = (iso) => {
@@ -73,6 +78,7 @@ export default function StaffOrders() {
   const [error, setError] = useState(null);
   const [filter, setFilter] = useState('all');
   const [query, setQuery] = useState('');
+  const [selected, setSelected] = useState(null);
 
   const load = useCallback(() => {
     setError(null);
@@ -169,7 +175,11 @@ export default function StaffOrders() {
               .filter(Boolean)
               .join(' · ');
             return (
-              <View key={o.id} style={styles.card}>
+              <Pressable
+                key={o.id}
+                style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
+                onPress={() => setSelected(o)}
+              >
                 <View style={styles.cardTop}>
                   <Text style={styles.orderNo}>{o.orderNumber}</Text>
                   <View style={[styles.badge, { backgroundColor: st.tint }]}>
@@ -190,12 +200,128 @@ export default function StaffOrders() {
                   </Text>
                   <Text style={styles.total}>{inr(o.totalPaise)}</Text>
                 </View>
-              </View>
+              </Pressable>
             );
           })
         )}
         <View style={{ height: 40 }} />
       </ScrollView>
+
+      <OrderDetail order={selected} lang={lang} onClose={() => setSelected(null)} />
+    </View>
+  );
+}
+
+// Tap an order to see its full line items and the bill — read-only, matches the web order drawer.
+function OrderDetail({ order, lang, onClose }) {
+  const o = order;
+  const st = (o && (STATUS[o.status] || STATUS.CONFIRMED)) || STATUS.CONFIRMED;
+  const where =
+    o &&
+    [
+      o.address?.communityName,
+      o.address?.block && t('staffBlk', lang, { block: o.address.block }),
+      o.address?.flat,
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  const discount = Number(o?.couponDiscountPaise) || 0;
+  const deliveryCharge = Number(o?.deliveryChargePaise) || 0;
+  const codDue = Number(o?.codDuePaise) || 0;
+  const payLabel =
+    o?.paymentMethod === 'COD' || o?.paymentMethod === 'CASH'
+      ? t('staffPayCod', lang)
+      : t('staffPayPrepaid', lang);
+  return (
+    <Modal
+      visible={!!o}
+      transparent
+      animationType="slide"
+      onRequestClose={onClose}
+      statusBarTranslucent
+    >
+      <View style={styles.sheetWrap}>
+        <Pressable style={styles.scrim} onPress={onClose} />
+        <View style={styles.sheet}>
+          <View style={styles.sheetHandle} />
+          {o ? (
+            <ScrollView contentContainerStyle={styles.sheetScroll} showsVerticalScrollIndicator={false}>
+              <View style={styles.sheetTop}>
+                <Text style={styles.sheetOrderNo}>{o.orderNumber}</Text>
+                <View style={[styles.badge, { backgroundColor: st.tint }]}>
+                  <Text style={[styles.badgeText, { color: st.fg }]}>{t(st.label, lang)}</Text>
+                </View>
+              </View>
+              <Text style={styles.sheetName}>{o.customerName}</Text>
+              {o.mobile ? <Text style={styles.sheetMeta}>{o.mobile}</Text> : null}
+              {where ? <Text style={styles.sheetMeta}>{where}</Text> : null}
+              <Text style={styles.sheetMeta}>
+                {fmtDate(o.deliveryDate) || '—'}
+                {o.window ? ` · ${cap(o.window)}` : ''}
+              </Text>
+
+              <Text style={styles.sheetSection}>
+                {t('items', lang)} ·{' '}
+                {t(o.itemCount === 1 ? 'ordItemOne' : 'ordItemMany', lang, { n: o.itemCount ?? '' })}
+              </Text>
+              {(o.items || []).map((it) => (
+                <View key={it.id || `${it.productId}-${it.name}`} style={styles.itemRow}>
+                  <View style={{ flex: 1, paddingRight: 10 }}>
+                    <Text style={styles.itemName}>{it.name}</Text>
+                    <Text style={styles.itemQty}>
+                      {qtyLabel(it)}
+                      {it.free ? ` · ${t('staffOrdFree', lang)}` : ''}
+                    </Text>
+                    {it.note ? <Text style={styles.itemNote}>“{it.note}”</Text> : null}
+                  </View>
+                  <Text style={styles.itemTotal}>{inr(it.lineTotalPaise)}</Text>
+                </View>
+              ))}
+
+              <View style={styles.billBox}>
+                <BillRow label={t('subtotal', lang)} value={inr(o.subtotalPaise)} />
+                {discount > 0 ? (
+                  <BillRow label={t('staffOrdDiscount', lang)} value={`− ${inr(discount)}`} />
+                ) : null}
+                {deliveryCharge > 0 ? (
+                  <BillRow label={t('delivery', lang)} value={inr(deliveryCharge)} />
+                ) : null}
+                <BillRow label={t('total', lang)} value={inr(o.totalPaise)} strong />
+              </View>
+
+              <View style={styles.payRow}>
+                <Text style={styles.sheetMeta}>{t('staffOrdPayment', lang)}</Text>
+                <Text style={styles.payValue}>{payLabel}</Text>
+              </View>
+              {codDue > 0 ? (
+                <View style={styles.payRow}>
+                  <Text style={styles.sheetMeta}>{t('staffOrdCollect', lang)}</Text>
+                  <Text style={[styles.payValue, { color: colors.tomato }]}>{inr(codDue)}</Text>
+                </View>
+              ) : null}
+              {o.deliveryNote ? (
+                <View style={styles.noteBox}>
+                  <Text style={styles.noteLabel}>{t('staffOrdNote', lang)}</Text>
+                  <Text style={styles.noteText}>{o.deliveryNote}</Text>
+                </View>
+              ) : null}
+
+              <Pressable style={styles.closeBtn} onPress={onClose}>
+                <Text style={styles.closeBtnText}>{t('close', lang)}</Text>
+              </Pressable>
+            </ScrollView>
+          ) : null}
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+function BillRow({ label, value, strong }) {
+  return (
+    <View style={styles.billRow}>
+      <Text style={[styles.billLabel, strong && styles.billStrong]}>{label}</Text>
+      <Text style={[styles.billValue, strong && styles.billStrong]}>{value}</Text>
     </View>
   );
 }
@@ -308,4 +434,87 @@ const styles = StyleSheet.create({
     borderColor: colors.hairline,
   },
   retryText: { fontFamily: fonts.bodyMedium, color: colors.ink, fontSize: 13 },
+  cardPressed: { opacity: 0.7 },
+
+  // ── Order detail sheet ──
+  sheetWrap: { flex: 1, justifyContent: 'flex-end' },
+  scrim: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(14,27,20,0.45)' },
+  sheet: {
+    backgroundColor: colors.canvas,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    maxHeight: '88%',
+    paddingTop: 8,
+  },
+  sheetHandle: {
+    alignSelf: 'center',
+    width: 40,
+    height: 4,
+    borderRadius: 999,
+    backgroundColor: colors.hairline,
+    marginBottom: 6,
+  },
+  sheetScroll: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 28 },
+  sheetTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  sheetOrderNo: { fontFamily: fonts.mono, fontSize: 13, color: colors.ink3 },
+  sheetName: { fontFamily: fonts.bodySemi, fontSize: 19, color: colors.ink, marginTop: 8 },
+  sheetMeta: { fontFamily: fonts.body, fontSize: 13, color: colors.ink3, marginTop: 2 },
+  sheetSection: {
+    fontFamily: fonts.bodySemi,
+    fontSize: 12,
+    color: colors.ink3,
+    letterSpacing: 0.4,
+    textTransform: 'uppercase',
+    marginTop: 18,
+    marginBottom: 6,
+  },
+  itemRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    paddingVertical: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.hairline,
+  },
+  itemName: { fontFamily: fonts.bodyMedium, fontSize: 14.5, color: colors.ink },
+  itemQty: { fontFamily: fonts.body, fontSize: 12.5, color: colors.ink3, marginTop: 2 },
+  itemNote: { fontFamily: fonts.body, fontSize: 12.5, color: colors.ink2, marginTop: 3, fontStyle: 'italic' },
+  itemTotal: { fontFamily: fonts.bodySemi, fontSize: 14, color: colors.ink },
+  billBox: {
+    backgroundColor: colors.white,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.hairline,
+    padding: 14,
+    marginTop: 16,
+    gap: 8,
+  },
+  billRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  billLabel: { fontFamily: fonts.body, fontSize: 14, color: colors.ink2 },
+  billValue: { fontFamily: fonts.bodyMedium, fontSize: 14, color: colors.ink },
+  billStrong: { fontFamily: fonts.bodySemi, fontSize: 16, color: colors.ink },
+  payRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 14,
+  },
+  payValue: { fontFamily: fonts.bodySemi, fontSize: 14, color: colors.ink },
+  noteBox: {
+    backgroundColor: colors.white,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.hairline,
+    padding: 14,
+    marginTop: 16,
+  },
+  noteLabel: { fontFamily: fonts.bodySemi, fontSize: 12.5, color: colors.ink3, marginBottom: 4 },
+  noteText: { fontFamily: fonts.body, fontSize: 14, color: colors.ink2, lineHeight: 20 },
+  closeBtn: {
+    marginTop: 22,
+    backgroundColor: colors.ink,
+    borderRadius: 999,
+    paddingVertical: 14,
+    alignItems: 'center',
+  },
+  closeBtnText: { fontFamily: fonts.bodySemi, fontSize: 15, color: colors.white },
 });
