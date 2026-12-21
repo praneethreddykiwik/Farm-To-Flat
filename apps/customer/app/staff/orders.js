@@ -40,6 +40,30 @@ const fmtDate = (iso) => {
   return d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
 };
 
+// Local day as a plain ISO string "2026-12-21" (delivery dates are stored the same way).
+const todayISO = () => new Date().toLocaleDateString('en-CA');
+const addDaysISO = (iso, n) => {
+  const d = new Date(`${iso}T00:00:00`);
+  d.setDate(d.getDate() + n);
+  return d.toLocaleDateString('en-CA');
+};
+
+// Day-wise filters over the DELIVERY date, built fresh each render so "today" is honest. Keys are
+// string-table KEYs. "This week" runs from today to the coming Sunday.
+function buildDayFilters(today) {
+  const dow = new Date(`${today}T00:00:00`).getDay(); // 0 = Sun … 6 = Sat
+  const weekEnd = addDaysISO(today, (7 - dow) % 7);
+  const tomorrow = addDaysISO(today, 1);
+  const on = (o) => o.deliveryDate || '';
+  return [
+    { key: 'allDays', label: 'staffDayAll', match: () => true },
+    { key: 'today', label: 'staffDayToday', match: (o) => on(o) === today },
+    { key: 'tomorrow', label: 'staffDayTomorrow', match: (o) => on(o) === tomorrow },
+    { key: 'week', label: 'staffDayWeek', match: (o) => on(o) >= today && on(o) <= weekEnd },
+    { key: 'earlier', label: 'staffDayEarlier', match: (o) => !!on(o) && on(o) < today },
+  ];
+}
+
 // Badge look per order status — mirrors the web Orders panel. `label` is a KEY into the string
 // table, read in the staff member's language at render time.
 const STATUS = {
@@ -77,8 +101,11 @@ export default function StaffOrders() {
   const [orders, setOrders] = useState(null);
   const [error, setError] = useState(null);
   const [filter, setFilter] = useState('all');
+  const [dayFilter, setDayFilter] = useState('allDays');
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState(null);
+
+  const dayFilters = useMemo(() => buildDayFilters(todayISO()), []);
 
   const load = useCallback(() => {
     setError(null);
@@ -89,28 +116,41 @@ export default function StaffOrders() {
   }, [lang]);
   const { refreshing, onRefresh } = useStaffRefresh(load);
 
+  // The day filter narrows the pool first, so the status chips count what's on that day.
+  const dayMatch = useMemo(
+    () => (dayFilters.find((x) => x.key === dayFilter) || dayFilters[0]).match,
+    [dayFilters, dayFilter],
+  );
+  const inDay = useMemo(() => (orders || []).filter(dayMatch), [orders, dayMatch]);
+
   const counts = useMemo(() => {
     const c = {};
     FILTERS.forEach((f) => (c[f.key] = 0));
-    (orders || []).forEach((o) => {
+    inDay.forEach((o) => {
       c.all += 1;
       FILTERS.forEach((f) => {
         if (f.key !== 'all' && f.match(o)) c[f.key] += 1;
       });
     });
     return c;
-  }, [orders]);
+  }, [inDay]);
+
+  const dayCounts = useMemo(() => {
+    const c = {};
+    dayFilters.forEach((f) => (c[f.key] = (orders || []).filter(f.match).length));
+    return c;
+  }, [orders, dayFilters]);
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
     const f = FILTERS.find((x) => x.key === filter) || FILTERS[0];
-    return (orders || []).filter(f.match).filter((o) => {
+    return inDay.filter(f.match).filter((o) => {
       if (!q) return true;
       return [o.orderNumber, o.customerName, o.mobile, o.address?.flat, o.address?.communityName]
         .filter(Boolean)
         .some((v) => String(v).toLowerCase().includes(q));
     });
-  }, [orders, filter, query]);
+  }, [inDay, filter, query]);
 
   return (
     <View style={styles.root}>
@@ -131,6 +171,20 @@ export default function StaffOrders() {
           autoCorrect={false}
         />
       </View>
+
+      {orders ? (
+        <View style={[styles.chips, styles.dayChips]}>
+          {dayFilters.map((f) => (
+            <Chip
+              key={f.key}
+              label={t(f.label, lang)}
+              count={dayCounts[f.key] || 0}
+              active={dayFilter === f.key}
+              onPress={() => setDayFilter(f.key)}
+            />
+          ))}
+        </View>
+      ) : null}
 
       {orders ? (
         <View style={styles.chips}>
@@ -364,6 +418,11 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     paddingBottom: 12,
     gap: 8,
+  },
+  dayChips: {
+    paddingBottom: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.hairline,
   },
   chip: {
     flexDirection: 'row',
