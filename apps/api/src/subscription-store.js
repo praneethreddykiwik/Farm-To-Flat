@@ -40,21 +40,22 @@ const nextDelivery = (sub) =>
 const boxesLeft = (sub) => sub.boxes.filter((b) => b.stage === 'Scheduled').length;
 
 /** Create a subscription (payment is wired in phase 2 — see routes). Returns {subscription} or {error}. */
-export function createSubscription({ customerId, planId, sizeKey, address = null, communityId = null, startDate, settings = {} }) {
+export function createSubscription({ customerId, planId, sizeKey, address = null, communityId = null, startDate = null, settings = {} }) {
   const plan = PACK_BY_ID[planId];
   if (!plan) return { error: { status: 422, code: 'PLAN_NOT_FOUND', message: 'Unknown pack.' } };
   const size = plan.sizes.find((s) => s.key === sizeKey);
   if (!size) return { error: { status: 422, code: 'SIZE_NOT_FOUND', message: 'Choose a size.' } };
   const start = startDate || todayIso();
+  const opts = { ...DEFAULTS, ...settings };
   const sub = {
     id: id('sub', 10), customerId, planId, planName: plan.name, sizeKey,
     pricePaise: size.pricePaise, taxRatePct: plan.taxRatePct ?? 0,
     address, communityId,
-    status: 'Active', boxesTotal: settings.boxesTotal ?? DEFAULTS.boxesTotal,
+    status: 'Active', boxesTotal: opts.boxesTotal,
     startDate: start, startedAt: new Date().toISOString(),
     skipsUsed: 0, pausedAt: null,
-    boxes: computeSchedule(start, settings).map(newBox),
-    settings,
+    boxes: computeSchedule(start, opts).map(newBox),
+    settings: opts,
     createdAt: new Date().toISOString(),
   };
   subscriptions.set(sub.id, sub);
