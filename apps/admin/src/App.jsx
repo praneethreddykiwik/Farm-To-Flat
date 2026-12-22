@@ -14,6 +14,7 @@ import { Catalog } from './screens/Catalog.jsx';
 import { Pricing } from './screens/Pricing.jsx';
 import { Communities } from './screens/Communities.jsx';
 import { Demand } from './screens/Demand.jsx';
+import { Microgreens } from './screens/Microgreens.jsx';
 import { Customers } from './screens/Customers.jsx';
 import { Orders } from './screens/Orders.jsx';
 import { Fulfilment } from './screens/Fulfilment.jsx';
@@ -161,6 +162,14 @@ function AdminShell() {
               element={
                 <Guarded path="/demand">
                   <Demand />
+                </Guarded>
+              }
+            />
+            <Route
+              path="/microgreens"
+              element={
+                <Guarded path="/microgreens">
+                  <Microgreens />
                 </Guarded>
               }
             />
@@ -384,6 +393,7 @@ const ADMIN_PATHS = new Set([
   '/coupons',
   '/communities',
   '/demand',
+  '/microgreens',
   '/customers',
   '/orders',
   '/procurement',

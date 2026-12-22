@@ -64,6 +64,7 @@ import { aiFeature, flushAiUsage, pruneAiUsage, withAi } from './lib/ai-usage.js
 import { warmLensModel } from './lib/lens-model.js';
 import { mealsRouter } from './routes/meals.js';
 import { demandRouter } from './routes/demand.js';
+import { subscriptionsRouter } from './routes/subscriptions.js';
 import { growthRouter } from './routes/growth.js';
 import { eventsRouter, linksRouter } from './routes/events.js';
 import { nudgesRouter } from './routes/nudges.js';
@@ -99,6 +100,7 @@ import { leaderboardRouter } from './routes/leaderboard.js';
 import { startLeaderboardMonthEnd } from './lib/leaderboard.js';
 import { adminBagsRouter } from './routes/admin/bags.js';
 import { adminManageRouter } from './routes/admin/manage.js';
+import { adminMicrogreensRouter } from './routes/admin/microgreens.js';
 import { listOps, loadOps, startOpsRecheck } from './ops-store.js';
 import { startDeletionSweep } from './lib/account-deletion.js';
 import { startCutoffReminders } from './lib/reminders.js';
@@ -395,6 +397,7 @@ const aiTagByPath = (req, res, next) =>
 app.use(`${v1}/ai`, requireAuth, aiTagByPath, aiRouter);
 app.use(`${v1}/meals`, requireAuth, aiFeature('calories'), mealsRouter);
 app.use(`${v1}/demand`, requireAuth, demandRouter);
+app.use(`${v1}/subscriptions`, requireAuth, subscriptionsRouter); // microgreens weekly subscriptions (M1–M8)
 app.use(`${v1}/growth`, requireAuth, growthRouter);
 app.use(`${v1}/leaderboard`, requireAuth, leaderboardRouter);
 app.use(`${v1}/events`, requireAuth, eventsRouter);
@@ -447,6 +450,7 @@ admin.use(adminAiUsageRouter);
 admin.use(adminLeaderboardRouter);
 admin.use(adminBagsRouter);
 admin.use(adminManageRouter);
+admin.use(adminMicrogreensRouter); // microgreens setup: packs/prices (M2), settings (M3)
 admin.use(adminTicketsRouter);
 app.use(`${v1}/admin`, admin);
 

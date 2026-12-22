@@ -130,6 +130,7 @@ export function resetMockState() {
   state.cart = { items: [], couponCode: null };
   state.wallet = { balancePaise: 0, ledger: [] };
   state.orders = [];
+  state.subscriptions = []; // microgreens weekly subscriptions (M1–M8)
   state.payments = {};
   state.redemptions = new Set();
   state.windows = new Map();
@@ -655,6 +656,88 @@ function requireAuth(headers) {
  * @param {object|undefined} body
  * @param {Record<string,string>} headers
  */
+// ---------- MICROGREENS SUBSCRIPTIONS (phase 1 mock; mirrors apps/api/src/routes/subscriptions.js) ----------
+const MG_SETTINGS = { boxesTotal: 4, cadenceDays: 7, leadDays: 10, noticeDays: 10, maxSkipsPerMonth: 2 };
+const MG_NUTRITION = {
+  whatTheyDo: [
+    { nutrient: 'Vitamin C', text: 'Supports normal immune function.', where: 'All twelve greens' },
+    { nutrient: 'Vitamin K', text: 'Helps blood clot normally.', where: 'Broccoli, radish, amaranth and more' },
+  ],
+  alsoInside: [{ nutrient: 'Protein', amount: '1.4–4.4 g' }, { nutrient: 'Fibre', amount: '0.5–3.6 g' }],
+  note: "100 g is one person's box for a week.",
+  fssai: 'A food, not a treatment.',
+};
+const MG_STORAGE = [
+  { label: 'Keep', text: 'In the closed box, in the fridge.' },
+  { label: 'Best within', text: '5 to 7 days of delivery.' },
+  { label: 'Wash', text: 'Only what you are about to eat.' },
+  { label: 'Use', text: 'Add last, off the heat.' },
+];
+const MG_MEDICINE =
+  'On a blood-thinning medicine such as warfarin? These greens contain vitamin K. Keep the amount you eat steady, and ask your doctor first.';
+const mgGreen = (key, name, te, hi, hook, taste, uses) => ({
+  key, name, names: { te, hi }, hook, taste, goodFor: [{ v: 'Vitamin C', d: 'supports normal immune function' }], uses,
+});
+const MG_PLANS = [
+  { id: 'daily-wellness', name: 'Daily Wellness Pack', summary: 'An easy mix for every day. Add a handful to whatever is already on the plate.', taxRatePct: 0,
+    sizes: [{ key: 'single', label: 'Single', gramsPerWeek: 100, servingsPerWeek: 7, pricePaise: 120000 }, { key: 'couple', label: 'Couple', gramsPerWeek: 200, servingsPerWeek: 14, pricePaise: 240000 }, { key: 'family', label: 'Family', gramsPerWeek: 400, servingsPerWeek: 28, pricePaise: 480000 }],
+    greens: [mgGreen('broccoli', 'Broccoli greens', 'బ్రోకలీ', 'ब्रोकली', 'The gentle one. Start here if microgreens are new.', 'Mild · tender', ['Poha', 'Veg sandwich', 'Curd rice']), mgGreen('pink-radish', 'Pink radish greens', 'గులాబీ ముల్లంగి', 'गुलाबी मूली', 'Peppery shoots with pink stems.', 'Peppery · crisp', ['Dosa', 'Omelette', 'Curd rice']), mgGreen('pea-shoots', 'Pea shoots', 'బఠానీ ఆకులు', 'मटर के पत्ते', 'Fresh green peas, in leaf form.', 'Sweet pea · crisp', ['Veg pulao', 'Pasta', 'Salad'])] },
+  { id: 'immunity-antioxidant', name: 'Immunity & Antioxidant Pack', summary: 'Greens with vitamin C, which supports normal immune function. Add them raw, at the end.', taxRatePct: 0,
+    sizes: [{ key: 'single', label: 'Single', gramsPerWeek: 100, servingsPerWeek: 7, pricePaise: 130000 }, { key: 'couple', label: 'Couple', gramsPerWeek: 200, servingsPerWeek: 14, pricePaise: 260000 }, { key: 'family', label: 'Family', gramsPerWeek: 400, servingsPerWeek: 28, pricePaise: 520000 }],
+    greens: [mgGreen('red-turnip', 'Red turnip greens', 'ఎర్ర టర్నిప్', 'लाल शलजम', 'A small peppery lift for a plain plate.', 'Lightly peppery · crisp', ['Pesarattu', 'Cucumber salad', 'Wraps']), mgGreen('sunflower', 'Sunflower greens', 'పొద్దుతిరుగుడు', 'सूरजमुखी', 'The crunchy one. A snack after a rinse.', 'Nutty · crunchy', ['Salad', 'Chapati roll', 'As a snack'])] },
+  { id: 'diabetic-wellness', name: 'Diabetic Wellness Pack', summary: "Fresh greens to add to everyday meals. A food, not a treatment: keep following your doctor's advice.", taxRatePct: 0,
+    sizes: [{ key: 'single', label: 'Single', gramsPerWeek: 100, servingsPerWeek: 7, pricePaise: 140000 }, { key: 'couple', label: 'Couple', gramsPerWeek: 200, servingsPerWeek: 14, pricePaise: 280000 }, { key: 'family', label: 'Family', gramsPerWeek: 400, servingsPerWeek: 28, pricePaise: 560000 }],
+    greens: [mgGreen('fenugreek', 'Fenugreek greens', 'మెంతికూర', 'मेथी', 'Menthikura, harvested young and gently bitter.', 'Lightly bitter · nutty', ['Dal', 'Chapati roll', 'Khichdi']), mgGreen('kale', 'Kale greens', 'కేల్', 'केल', 'The kale taste, without the chewing.', 'Mild, earthy · tender', ['Upma', 'Smoothie', 'Sandwich'])] },
+  { id: 'ultimate-wellness', name: 'Ultimate Wellness Box', summary: 'The changing box. A wider mix, with different greens through the month.', taxRatePct: 0,
+    sizes: [{ key: 'single', label: 'Single', gramsPerWeek: 100, servingsPerWeek: 7, pricePaise: 160000 }, { key: 'couple', label: 'Couple', gramsPerWeek: 200, servingsPerWeek: 14, pricePaise: 320000 }, { key: 'family', label: 'Family', gramsPerWeek: 400, servingsPerWeek: 28, pricePaise: 640000 }],
+    greens: [mgGreen('beetroot', 'Beetroot greens', 'బీట్‌రూట్', 'चुकंदर', 'Tastes of beetroot, without the peeling.', 'Sweet, earthy · juicy', ['Carrot salad', 'Idli and chutney', 'Raita']), mgGreen('mustard', 'Mustard greens', 'ఆవ ఆకులు', 'सरसों', 'The sharp one. A little wakes up pappu.', 'Sharp · tender', ['Pappu annam', 'Boiled eggs', 'Aloo chaat'])] },
+];
+// Dev-only demo photography so the subscription screens show real photos against mocks. In
+// production these come from the owner's uploads (admin → Microgreens → photos); here we point at a
+// few leafy-greens stock images already used by the mock catalogue, so the layout is exercised with
+// pictures as well as with the designed leaf fallback.
+const MG_PACK_IMG = {
+  'daily-wellness': 'https://images.pexels.com/photos/4506881/pexels-photo-4506881.jpeg?auto=compress&w=800',
+  'immunity-antioxidant': 'https://images.unsplash.com/photo-1535189487909-a262ad10c165?auto=format&fit=crop&w=800&q=75',
+  'diabetic-wellness': 'https://images.unsplash.com/photo-1645712429486-9ace28487d1c?auto=format&fit=crop&w=800&q=75',
+  'ultimate-wellness': 'https://images.pexels.com/photos/4974688/pexels-photo-4974688.jpeg?auto=compress&w=800',
+};
+const MG_GREEN_IMG = {
+  broccoli: 'https://images.unsplash.com/photo-1645712429486-9ace28487d1c?auto=format&fit=crop&w=800&q=75',
+  'pink-radish': 'https://images.pexels.com/photos/7214623/pexels-photo-7214623.jpeg?auto=compress&w=800',
+  'pea-shoots': 'https://images.pexels.com/photos/32286724/pexels-photo-32286724.jpeg?auto=compress&w=800',
+  'red-turnip': 'https://images.pexels.com/photos/4506881/pexels-photo-4506881.jpeg?auto=compress&w=800',
+  sunflower: 'https://images.pexels.com/photos/37215213/pexels-photo-37215213.jpeg?auto=compress&w=800',
+  fenugreek: 'https://images.unsplash.com/photo-1535189487909-a262ad10c165?auto=format&fit=crop&w=800&q=75',
+  // kale left without a photo on purpose, to show the designed leaf fallback alongside the photos.
+  beetroot: 'https://images.pexels.com/photos/32286724/pexels-photo-32286724.jpeg?auto=compress&w=800',
+  mustard: 'https://images.pexels.com/photos/4974688/pexels-photo-4974688.jpeg?auto=compress&w=800',
+};
+for (const p of MG_PLANS) {
+  p.image = MG_PACK_IMG[p.id] || null;
+  for (const g of p.greens) g.image = MG_GREEN_IMG[g.key] || null;
+}
+
+const mgPlanView = (p) => ({ ...p, greensProvisional: true, nutrition: MG_NUTRITION, storage: MG_STORAGE, medicineLine: MG_MEDICINE });
+const MG_DAY = 86400000;
+const mgAddDays = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * MG_DAY).toISOString().slice(0, 10);
+const mgDaysBetween = (from, to) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / MG_DAY);
+const mgToday = () => new Date().toISOString().slice(0, 10);
+const mgLocked = (d) => mgDaysBetween(mgToday(), d) < MG_SETTINGS.noticeDays;
+const mgPerBox = (paise) => Math.round(paise / MG_SETTINGS.boxesTotal);
+const mgSchedule = (start) =>
+  Array.from({ length: MG_SETTINGS.boxesTotal }, (_, i) => ({ boxNumber: i + 1, deliveryDate: mgAddDays(mgAddDays(start, MG_SETTINGS.leadDays), i * MG_SETTINGS.cadenceDays), stage: 'Scheduled', orderId: null }));
+const mgView = (s) => ({
+  id: s.id, planId: s.planId, planName: s.planName, sizeKey: s.sizeKey, status: s.status,
+  pricePaise: s.pricePaise, taxRatePct: 0, boxesTotal: MG_SETTINGS.boxesTotal,
+  boxesLeft: s.boxes.filter((b) => b.stage === 'Scheduled').length,
+  nextDeliveryDate: s.boxes.filter((b) => b.stage === 'Scheduled').map((b) => b.deliveryDate).sort()[0] || null,
+  skipsUsed: s.skipsUsed, pausedAt: s.pausedAt || null,
+  boxes: s.boxes.map((b) => ({ boxNumber: b.boxNumber, deliveryDate: b.deliveryDate, stage: b.stage, orderId: b.orderId })),
+  thisWeeksGreens: (MG_PLANS.find((p) => p.id === s.planId)?.greens) || [], greensProvisional: true,
+});
+let mgSeq = 0;
+
 export async function handle(method, path, body, headers = {}) {
   const res = await route(method, path, body, headers);
   if (method !== 'GET') persist();
@@ -1612,6 +1695,84 @@ function handleGrowth(method, p, query, body) {
       return ok({ review: growthState.reviews[o.id] });
     }
   }
+
+  // ---------- MICROGREENS SUBSCRIPTIONS ----------
+  if (method === 'GET' && p === '/subscriptions/plans') return ok({ plans: MG_PLANS.map(mgPlanView) });
+  m = p.match(/^\/subscriptions\/plans\/([^/]+)$/);
+  if (method === 'GET' && m) {
+    const plan = MG_PLANS.find((x) => x.id === m[1]);
+    if (!plan) return err(404, 'NOT_FOUND', 'Pack not found.');
+    return ok({ plan: mgPlanView(plan) });
+  }
+  const subs = (state.subscriptions ||= []);
+  if (method === 'GET' && p === '/subscriptions/mine') return ok({ subscriptions: subs.map(mgView) });
+  if (method === 'POST' && p === '/subscriptions') {
+    const plan = MG_PLANS.find((x) => x.id === body?.planId);
+    if (!plan) return err(422, 'PLAN_NOT_FOUND', 'Unknown pack.');
+    const size = plan.sizes.find((s) => s.key === body?.sizeKey);
+    if (!size) return err(422, 'SIZE_NOT_FOUND', 'Choose a size.');
+    const sub = { id: `sub_mock_${++mgSeq}`, planId: plan.id, planName: plan.name, sizeKey: size.key, pricePaise: size.pricePaise, status: 'Active', skipsUsed: 0, pausedAt: null, boxes: mgSchedule(mgToday()), feedback: null };
+    subs.unshift(sub);
+    return ok({ subscription: mgView(sub) }, 201);
+  }
+  m = p.match(/^\/subscriptions\/([^/]+)$/);
+  if (m && (method === 'PATCH' || method === 'DELETE')) {
+    const sub = subs.find((x) => x.id === m[1]);
+    if (!sub) return err(404, 'NOT_FOUND', 'Subscription not found.');
+    if (method === 'DELETE') {
+      if (sub.status === 'Cancelled' || sub.status === 'Ended') return err(409, 'ALREADY_ENDED', 'This subscription has already ended.');
+      const open = sub.boxes.filter((b) => b.stage === 'Scheduled' && !mgLocked(b.deliveryDate));
+      open.forEach((b) => { b.stage = 'Refunded'; });
+      sub.status = 'Cancelled';
+      return ok({ subscription: mgView(sub), refundPaise: open.length * mgPerBox(sub.pricePaise), delivering: sub.boxes.filter((b) => b.stage === 'Scheduled' && mgLocked(b.deliveryDate)).length });
+    }
+    // PATCH
+    const action = body?.action;
+    if (action === 'skip') {
+      if (sub.status !== 'Active') return err(409, 'NOT_ACTIVE', 'This subscription is not active.');
+      const box = sub.boxes.find((b) => b.boxNumber === body?.boxNumber);
+      if (!box || box.stage !== 'Scheduled') return err(409, 'BOX_NOT_OPEN', 'That box can no longer change.');
+      if (mgLocked(box.deliveryDate)) return err(409, 'INSIDE_NOTICE', 'This box is on its way.');
+      if (sub.skipsUsed >= MG_SETTINGS.maxSkipsPerMonth) return err(409, 'SKIP_LIMIT', 'You can skip up to 2 boxes a month.');
+      const last = sub.boxes.reduce((mx, b) => (b.deliveryDate > mx ? b.deliveryDate : mx), sub.boxes[0].deliveryDate);
+      box.deliveryDate = mgAddDays(last, MG_SETTINGS.cadenceDays);
+      sub.boxes.sort((a, b) => (a.deliveryDate < b.deliveryDate ? -1 : a.deliveryDate > b.deliveryDate ? 1 : a.boxNumber - b.boxNumber));
+      sub.skipsUsed += 1;
+      return ok({ subscription: mgView(sub) });
+    }
+    if (action === 'pause') {
+      if (sub.status !== 'Active') return err(409, 'NOT_ACTIVE', 'This subscription is not active.');
+      sub.status = 'Paused'; sub.pausedAt = mgToday();
+      return ok({ subscription: mgView(sub) });
+    }
+    if (action === 'resume') {
+      if (sub.status !== 'Paused') return err(409, 'NOT_PAUSED', 'This subscription is not paused.');
+      const scheduled = sub.boxes.filter((b) => b.stage === 'Scheduled').sort((a, b) => a.boxNumber - b.boxNumber);
+      const first = mgAddDays(body?.resumeDate || mgToday(), MG_SETTINGS.leadDays);
+      scheduled.forEach((b, i) => { b.deliveryDate = mgAddDays(first, i * MG_SETTINGS.cadenceDays); });
+      sub.status = 'Active'; sub.pausedAt = null;
+      return ok({ subscription: mgView(sub) });
+    }
+    if (action === 'changeSize') {
+      if (sub.status !== 'Active') return err(409, 'NOT_ACTIVE', 'This subscription is not active.');
+      const plan = MG_PLANS.find((x) => x.id === sub.planId);
+      const size = plan?.sizes.find((s) => s.key === body?.sizeKey);
+      if (!size) return err(422, 'SIZE_NOT_FOUND', 'Choose a size.');
+      const openCount = sub.boxes.filter((b) => b.stage === 'Scheduled' && !mgLocked(b.deliveryDate)).length;
+      const diff = (mgPerBox(size.pricePaise) - mgPerBox(sub.pricePaise)) * openCount;
+      sub.sizeKey = size.key; sub.pricePaise = size.pricePaise;
+      return ok({ subscription: mgView(sub), priceDiffPaise: diff });
+    }
+    return err(422, 'VALIDATION', 'Unknown action.');
+  }
+  m = p.match(/^\/subscriptions\/([^/]+)\/feedback$/);
+  if (method === 'POST' && m) {
+    const sub = subs.find((x) => x.id === m[1]);
+    if (!sub) return err(404, 'NOT_FOUND', 'Subscription not found.');
+    sub.feedback = { rating: body?.rating, comment: body?.comment || null, at: new Date().toISOString() };
+    return ok({ ok: true });
+  }
+
   return null;
 }
 

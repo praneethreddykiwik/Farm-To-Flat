@@ -175,6 +175,8 @@ const RULES = [
   { when: (p) => p.startsWith('/tickets'), roles: ADMIN_UP },
   // What customers are charged is not a thing an operator changes in passing.
   { when: (p) => p.startsWith('/charges'), roles: ADMIN_UP },
+  // Microgreens setup — packs/prices (M2) and the module settings (M3): configuration, admins only.
+  { when: (p) => p.startsWith('/microgreens'), roles: ADMIN_UP },
 ];
 
 /**

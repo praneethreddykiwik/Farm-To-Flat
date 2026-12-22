@@ -17,6 +17,7 @@ const PAGE_API = {
   '/coupons': '/coupons',
   '/communities': '/communities',
   '/demand': '/demand',
+  '/microgreens': '/microgreens/catalog',
   '/orders': '/orders',
   '/customers': '/customers',
   '/procurement': '/procurement',
