@@ -19,6 +19,7 @@ import { ORDER_STRINGS } from './i18n-orders.js';
 import { SHOP_STRINGS } from './i18n-shop.js';
 import { STAFF_STRINGS } from './i18n-staff.js';
 import { SO_STRINGS } from './i18n-standing.js';
+import { SUB_STRINGS } from './i18n-sub.js';
 
 export const LANGUAGES = [
   { code: 'en', label: 'English', native: 'English' },
@@ -2236,6 +2237,7 @@ export const AREA_STRINGS = {
   meal: MEAL_STRINGS,
   staff: STAFF_STRINGS,
   standing: SO_STRINGS,
+  sub: SUB_STRINGS,
 };
 for (const extra of Object.values(AREA_STRINGS))
   for (const code of Object.keys(extra)) Object.assign(STRINGS[code], extra[code]);

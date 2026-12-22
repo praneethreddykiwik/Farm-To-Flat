@@ -70,6 +70,7 @@ import {
   promise,
   offers,
   products,
+  marketTrend,
   buffer,
   finance,
   rangeOf,
@@ -492,6 +493,15 @@ adminBusinessRouter.get(
   asyncHandler(async (req, res) => {
     const range = rangeOf(req.query);
     res.json({ range, ...products(range) });
+  }),
+);
+
+// Market Desk trend (21 Dec 2026): what is selling and how price & cost have moved over a range.
+adminBusinessRouter.get(
+  '/insights/market-trend',
+  asyncHandler(async (req, res) => {
+    const range = rangeOf(req.query);
+    res.json({ range, ...marketTrend(range) });
   }),
 );
 

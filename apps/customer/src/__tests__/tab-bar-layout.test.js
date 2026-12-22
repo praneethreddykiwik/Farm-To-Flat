@@ -18,6 +18,19 @@ describe('tab bar layout', () => {
       }
   });
 
+  it('fills the width on every phone, so the bar is never left short of the edges', () => {
+    // The bug this guards: icon tabs were capped at a fixed width, so on a wide phone (Pro Max, large
+    // Android) the whole bar stayed ~322pt and sat stranded in the middle with a big gap either side.
+    // Now the row grows to fill, so the glass sits the same small distance from each edge whatever the
+    // screen — consistent across every mobile.
+    for (const w of WIDTHS) {
+      const m = measureTabBar(w, 5, false);
+      const sideMargin = (w - (m.rowW + m.barPad * 2)) / 2;
+      expect(sideMargin, `${w}pt side margin`).toBeLessThanOrEqual(14);
+      expect(sideMargin, `${w}pt side margin`).toBeGreaterThanOrEqual(GUTTER - 2);
+    }
+  });
+
   it('shows the word on the current tab wherever a customer could be', () => {
     for (const w of WIDTHS) expect(measureTabBar(w, 5, false).showLabel, `${w}pt`).toBe(true);
   });

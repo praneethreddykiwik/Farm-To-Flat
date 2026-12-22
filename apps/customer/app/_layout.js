@@ -59,6 +59,7 @@ import { useMealReminders } from '../src/hooks/useMealReminders';
 import { usePlanSync } from '../src/hooks/usePlanSync';
 import { usePlannerHouseholdSync } from '../src/hooks/usePlannerHouseholdSync';
 import { useAppUpdates } from '../src/hooks/useAppUpdates';
+import { useFirstLaunchUpdate } from '../src/hooks/useFirstLaunchUpdate';
 import { routeForNotification } from '../src/lib/notificationRoutes';
 import { createHandledResponses } from '../src/lib/notificationDedup';
 import { KV_KEYS, kv } from '../src/lib/kv';
@@ -358,6 +359,9 @@ function Root() {
   usePlanSync(); // the diet plan, calendar and target profile, saved on the server
   usePlannerHouseholdSync(); // planner "My family" counts ⇄ the phone's household (row 8)
   useAppUpdates(); // switch on published updates without waiting for a full restart
+  // First install only: hold the splash while the latest update is fetched and applied, so a fresh
+  // install opens on the current version instead of the one baked into the store build.
+  const updateGatePending = useFirstLaunchUpdate();
   const [fontsLoaded, fontError] = /** @type {any} */ (
     useFonts({
       Fraunces_500Medium_Italic,
@@ -369,7 +373,7 @@ function Root() {
       IBMPlexMono_500Medium,
     })
   );
-  const ready = fontsLoaded || !!fontError;
+  const ready = (fontsLoaded || !!fontError) && !updateGatePending;
   const auth = useSelector(selectAuth);
   const roleState = useSelector(selectRoleState);
   // Signed in but role not yet resolved (common on a cold Render start): show an explicit progress
@@ -450,6 +454,11 @@ function Root() {
           <Stack.Screen name="support/[id]" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="confirm/[date]" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="calendar" options={{ animation: 'slide_from_right' }} />
+          {/* Microgreens weekly subscription (browse → pack → checkout → your subscription). */}
+          <Stack.Screen name="subscription/index" options={{ animation: 'slide_from_right' }} />
+          <Stack.Screen name="subscription/[planId]" options={{ animation: 'slide_from_right' }} />
+          <Stack.Screen name="subscription/checkout" options={{ animation: 'slide_from_right' }} />
+          <Stack.Screen name="subscription/mine" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="search" options={{ animation: 'fade' }} />
           <Stack.Screen
             name="address/new"

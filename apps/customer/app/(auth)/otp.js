@@ -11,8 +11,9 @@ import Animated, {
   withSequence,
   withTiming,
 } from 'react-native-reanimated';
-import { ArrowLeft } from 'lucide-react-native';
-import { Body, Button, Display, Glass, Pressy, Screen, Small, Text } from '../../src/ui';
+import { ArrowLeft, ClipboardPaste } from 'lucide-react-native';
+import * as Clipboard from 'expo-clipboard';
+import { Body, Display, Glass, Pressy, Screen, Small, Text } from '../../src/ui';
 import { colors, fonts, radius } from '../../src/theme';
 import { useRequestOtpMutation, useVerifyOtpMutation } from '../../src/api/api';
 import { useKeyboardHeight } from '../../src/hooks/useKeyboardHeight';
@@ -26,6 +27,11 @@ import { haptic } from '../../src/lib/haptics';
 import { nextOtp } from '../../src/lib/validators';
 
 const LEN = 6;
+// Two dark capsules of three digits each, split by a dash (4 8 2 — 9 1 6).
+const GROUPS = [
+  [0, 1, 2],
+  [3, 4, 5],
+];
 // How long after the phone moves the hidden cursor we put it back after the last digit.
 const CARET_FIX_MS = 80;
 
@@ -135,6 +141,20 @@ export default function OtpScreen() {
     }
   };
 
+  // Paste a code straight from the clipboard (nextOtp pulls the digits out of a whole SMS).
+  const paste = async () => {
+    try {
+      const next = nextOtp('', (await Clipboard.getStringAsync()) || '', LEN);
+      if (next) {
+        setError(null);
+        setCode(next);
+        haptic.select();
+      }
+    } catch {
+      /* clipboard unavailable — ignore */
+    }
+  };
+
   const digits = Array.from({ length: LEN }, (_, i) => code[i] || '');
   // The hidden field's cursor belongs after the last digit. A tap on the boxes moved it (before the
   // digits when the left half was tapped), so the next digit went in FIRST ("12", tap, "9" → "912")
@@ -205,25 +225,33 @@ export default function OtpScreen() {
           accessibilityLabel={t('authOneTimeCode', lang)}
         >
           <View style={styles.boxRow}>
-            <Animated.View style={[styles.boxes, shakeStyle]}>
-              {digits.map((d, i) => {
-                const active = i === code.length;
-                return (
-                  // Solid white, not glass: see-through boxes took on the colour of whatever
-                  // blob sat behind each one, so the row looked uneven on an iPhone.
-                  <View
-                    key={i}
-                    style={[styles.box, active && styles.boxActive, error && styles.boxError]}
-                  >
-                    {d ? <Text style={styles.digit}>{d}</Text> : null}
-                    {active && !d ? <Animated.View style={[styles.caret, blinkStyle]} /> : null}
+            <Animated.View style={[styles.capsules, shakeStyle]}>
+              {GROUPS.map((group, gi) => (
+                <React.Fragment key={gi}>
+                  {gi > 0 ? <View style={styles.dash} /> : null}
+                  <View style={[styles.capsule, error && styles.capsuleError]}>
+                    {group.map((i) => {
+                      const active = i === code.length;
+                      const d = digits[i];
+                      return (
+                        <View key={i} style={styles.slot}>
+                          {d ? (
+                            <Text style={styles.digit}>{d}</Text>
+                          ) : active ? (
+                            <Animated.View style={[styles.caret, blinkStyle]} />
+                          ) : (
+                            <View style={styles.dot} />
+                          )}
+                        </View>
+                      );
+                    })}
                   </View>
-                );
-              })}
+                </React.Fragment>
+              ))}
             </Animated.View>
-            {/* Invisible input laid OVER the boxes: transparent text + hidden native caret so
+            {/* Invisible input laid OVER the capsules: transparent text + hidden native caret so
                 Android never shows its blinking cursor (caretHidden alone is unreliable there).
-                Covering the whole row also makes every box tappable.
+                Covering the whole row also makes every slot tappable.
                 No maxLength: nextOtp does the limiting, so a pasted message still yields its code
                 (a native limit cut "Your Fooducia code is 123456" to "Your F"). */}
             <TextInput
@@ -247,30 +275,41 @@ export default function OtpScreen() {
           </View>
         </Pressy>
         {error ? (
-          <Small color={colors.tomato} style={{ marginTop: 10 }}>
+          <Small color={colors.tomato} center style={{ marginTop: 12 }}>
             {error}
           </Small>
         ) : null}
 
         <View style={{ flex: 1 }} />
         <Animated.View entering={FadeInDown.delay(160).duration(420).springify().damping(18)}>
-          <Button
-            title={t('authVerify', lang)}
-            onPress={() => submit(code)}
-            loading={isLoading}
-            disabled={code.length !== LEN}
-          />
-          <View style={styles.resendRow}>
-            {seconds > 0 ? (
-              <Small muted>{t('authResendIn', lang, { seconds })}</Small>
-            ) : (
-              <Pressy onPress={doResend} haptics="select" disabled={resending}>
+          {isLoading ? (
+            <Small muted center>
+              {t('authChecking', lang)}
+            </Small>
+          ) : (
+            <View style={styles.footer}>
+              <Pressy
+                onPress={paste}
+                haptics="select"
+                style={styles.pasteBtn}
+                accessibilityLabel={t('pasteCode', lang)}
+              >
+                <ClipboardPaste size={16} color={colors.leafDeep} />
                 <Text variant="smallMedium" color={colors.leafDeep}>
-                  {resending ? t('authSending', lang) : t('authResendCode', lang)}
+                  {t('pasteCode', lang)}
                 </Text>
               </Pressy>
-            )}
-          </View>
+              {seconds > 0 ? (
+                <Small muted>{t('authResendIn', lang, { seconds })}</Small>
+              ) : (
+                <Pressy onPress={doResend} haptics="select" disabled={resending}>
+                  <Text variant="smallMedium" color={colors.leafDeep}>
+                    {resending ? t('authSending', lang) : t('authResendCode', lang)}
+                  </Text>
+                </Pressy>
+              )}
+            </View>
+          )}
         </Animated.View>
       </Pressable>
     </Screen>
@@ -281,42 +320,29 @@ const styles = StyleSheet.create({
   back: { alignSelf: 'flex-start', marginTop: 8 },
   backInner: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   boxRow: { position: 'relative' },
-  boxes: { flexDirection: 'row', gap: 8 },
-  box: {
-    flex: 1,
-    height: 60,
+  capsules: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
+  capsule: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: radius.md,
-    backgroundColor: '#fff',
+    backgroundColor: colors.ink,
+    borderRadius: 999,
+    paddingVertical: 14,
+    paddingHorizontal: 20,
+    gap: 14,
     borderWidth: 1.5,
-    borderColor: colors.hairline,
-    shadowColor: '#0B1510',
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 1,
+    borderColor: 'transparent',
   },
-  boxActive: { borderColor: colors.leaf },
-  boxError: { borderColor: colors.tomato },
-  digit: { fontFamily: fonts.mono, fontSize: 24, color: colors.ink },
-  // Absolutely centered so it lines up exactly regardless of sibling text — the box's own
-  // alignItems/justifyContent only centers a single child reliably, not a conditional pair.
-  caret: {
-    position: 'absolute',
-    top: '50%',
-    left: '50%',
-    marginTop: -12,
-    marginLeft: -1,
-    width: 2,
-    height: 24,
-    backgroundColor: colors.leaf,
-    borderRadius: 1,
-  },
-  // Fills the boxes exactly; text is transparent (digits render in the boxes behind) and the caret
-  // is hidden, so there is no stray blinking line on Android.
-  // The cursor is kept after the last digit (keepCaretAtEnd); left-aligned text puts most taps
-  // there in the first place.
+  capsuleError: { borderColor: colors.tomato },
+  dash: { width: 16, height: 3, borderRadius: 2, backgroundColor: colors.ink3, marginHorizontal: 10 },
+  slot: { width: 22, height: 30, alignItems: 'center', justifyContent: 'center' },
+  digit: { fontFamily: fonts.mono, fontSize: 26, lineHeight: 30, color: colors.white },
+  // Empty, not-yet-active slot: a soft dot on the dark capsule.
+  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: 'rgba(243,245,239,0.32)' },
+  // The one branding touch: a lime blinking caret in the slot that is next to fill.
+  caret: { width: 2, height: 26, borderRadius: 1, backgroundColor: colors.sprout },
+  // Fills the row exactly; text is transparent (digits render in the capsules behind) and the caret
+  // is hidden, so there is no stray blinking line on Android. The cursor is kept after the last
+  // digit (keepCaretAtEnd); left-aligned text puts most taps there in the first place.
   overlayInput: {
     position: 'absolute',
     top: 0,
@@ -328,5 +354,6 @@ const styles = StyleSheet.create({
     textAlign: 'left',
     fontSize: 1,
   },
-  resendRow: { alignItems: 'center', marginTop: 14 },
+  footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  pasteBtn: { flexDirection: 'row', alignItems: 'center', gap: 8 },
 });
