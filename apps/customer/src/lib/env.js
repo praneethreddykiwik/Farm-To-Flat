@@ -65,6 +65,13 @@ export const env = {
   mockRole:
     process.env.EXPO_PUBLIC_USE_MOCKS === '1' ? process.env.EXPO_PUBLIC_MOCK_ROLE || null : null,
   /**
+   * Weekly microgreens subscription module — OFF by default. The screens are built, but payment
+   * capture is phase 2, so the household entry (the Home banner and the /subscription flow) stays
+   * hidden until a deliberate EXPO_PUBLIC_MICROGREENS=1 build ships. Fails closed: a missing or any
+   * other value keeps it hidden, so an over-the-air update can never surface an unfinished flow.
+   */
+  microgreens: process.env.EXPO_PUBLIC_MICROGREENS === '1',
+  /**
    * The business's FSSAI licence / registration number — 14 digits. A food business selling online
    * must show it to the customer; the app shows it under About once this is set, and shows nothing
    * (rather than a placeholder) until then. Anything that is not exactly 14 digits is ignored, so a

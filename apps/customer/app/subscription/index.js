@@ -1,6 +1,6 @@
 import React from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { Redirect, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSelector } from 'react-redux';
 import Animated, { FadeInDown } from 'react-native-reanimated';
@@ -21,6 +21,7 @@ import {
 import { colors, radius } from '../../src/theme';
 import { selectLanguage } from '../../src/features/ui/uiSlice';
 import { t } from '../../src/lib/i18n';
+import { env } from '../../src/lib/env';
 import { useSubPlansQuery, useMySubscriptionsQuery } from '../../src/api/api';
 
 /** Cheapest monthly price across a pack's sizes — what the card's "from ₹…/mo" shows. */
@@ -84,13 +85,19 @@ export default function MicrogreensBrowse() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const lang = useSelector(selectLanguage);
-  const { data, isLoading, error, refetch } = useSubPlansQuery();
+  const { data, isLoading, error, refetch } = useSubPlansQuery(undefined, {
+    skip: !env.microgreens,
+  });
   // If the household already has a live plan, offer a shortcut to manage it.
-  const mine = useMySubscriptionsQuery();
+  const mine = useMySubscriptionsQuery(undefined, { skip: !env.microgreens });
   const plans = data?.plans || [];
   const activeSub = (mine.data?.subscriptions || []).find(
     (s) => s.status === 'Active' || s.status === 'Paused',
   );
+
+  // Module is build-flagged off until payment ships (phase 2); keep the flow unreachable, so even a
+  // stray deep link lands back on Home rather than an unfinished enroll screen.
+  if (!env.microgreens) return <Redirect href="/(tabs)" />;
 
   return (
     <View style={styles.root}>

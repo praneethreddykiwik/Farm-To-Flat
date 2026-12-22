@@ -7,6 +7,7 @@ import { Glass, Pressy, Small, Text } from '../ui';
 import { colors, radius } from '../theme';
 import { selectLanguage } from '../features/ui/uiSlice';
 import { t } from '../lib/i18n';
+import { env } from '../lib/env';
 import { useSubPlansQuery, useMySubscriptionsQuery } from '../api/api';
 
 /**
@@ -19,12 +20,14 @@ import { useSubPlansQuery, useMySubscriptionsQuery } from '../api/api';
 export function MicrogreensBanner({ style }) {
   const router = useRouter();
   const lang = useSelector(selectLanguage);
-  const { data } = useSubPlansQuery();
-  const mine = useMySubscriptionsQuery();
+  const { data } = useSubPlansQuery(undefined, { skip: !env.microgreens });
+  const mine = useMySubscriptionsQuery(undefined, { skip: !env.microgreens });
   const hasPacks = (data?.plans || []).length > 0;
   const activeSub = (mine.data?.subscriptions || []).find(
     (s) => s.status === 'Active' || s.status === 'Paused',
   );
+  // The module is build-flagged off until payment capture ships (phase 2) — never show the entry.
+  if (!env.microgreens) return null;
   // Show if the module is live for this household, OR they already hold a plan to manage.
   if (!hasPacks && !activeSub) return null;
 
