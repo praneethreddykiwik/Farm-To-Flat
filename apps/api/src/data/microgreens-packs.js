@@ -149,15 +149,20 @@ export const LABEL = {
   ],
 };
 
-/** A green shaped for the app's story card (M4/M14a). */
+/**
+ * A green shaped for the app's story card (M4/M14a). `image` is the owner's uploaded photo URL (the
+ * real M14a photography); `illus` stays as the designed fallback palette for any green without one.
+ */
 export const greenCard = (g) => ({
   key: g.key, name: g.name, names: g.names, hook: g.hook, taste: g.taste,
-  goodFor: g.goodFor, uses: g.uses, illus: g.illus,
+  goodFor: g.goodFor, uses: g.uses, illus: g.illus, image: g.image ?? null,
 });
 
 /** A pack shaped for the plans list / detail (hydrated greens, nutrition, storage, medicine line). */
 export const packView = (p) => ({
   id: p.id, name: p.name, summary: p.summary, taxRatePct: p.taxRatePct,
+  // The owner's pack photo (M14a). Null until uploaded — the app draws its designed leaf tile then.
+  image: p.image ?? null,
   sizes: p.sizes.map((s) => ({ ...s })),
   greens: p.greens.map((k) => GREEN_BY_KEY[k]).filter(Boolean).map(greenCard),
   greensProvisional: !!p.provisional,

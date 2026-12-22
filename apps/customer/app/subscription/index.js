@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSelector } from 'react-redux';
 import Animated, { FadeInDown } from 'react-native-reanimated';
+import { LinearGradient } from 'expo-linear-gradient';
 import { ArrowLeft, ChevronRight, Leaf, Sprout } from 'lucide-react-native';
 import {
   Ambient,
@@ -12,6 +13,7 @@ import {
   Glass,
   Money,
   Pressy,
+  ProductImage,
   Skeleton,
   Small,
   Text,
@@ -30,31 +32,46 @@ function PackCard({ plan, lang, delay = 0, onPress }) {
   return (
     <Animated.View
       entering={FadeInDown.delay(delay).duration(360).springify().damping(18)}
-      style={{ marginTop: 12 }}
+      style={{ marginTop: 14 }}
     >
       <Pressy onPress={onPress} haptics="soft" scale={0.99}>
-        <Glass radius={radius.lg} innerStyle={{ padding: 16 }}>
-          <View style={styles.cardRow}>
-            <View style={styles.cardIcon}>
-              <Leaf size={20} color={colors.leafDeep} />
+        <Glass radius={radius.lg} innerStyle={styles.card}>
+          <View style={styles.banner}>
+            <ProductImage
+              uri={plan.image}
+              name={plan.name}
+              tint="mint"
+              size="fill"
+              radius={0}
+              renderWidth={960}
+            />
+            <LinearGradient
+              colors={['transparent', 'rgba(8,18,12,0.55)']}
+              style={StyleSheet.absoluteFill}
+              pointerEvents="none"
+            />
+            <View style={styles.pricePill}>
+              <Money paise={fromPaise(plan)} variant="smallMedium" color={colors.white} />
+              <Small style={{ color: 'rgba(255,255,255,0.78)' }}>{t('subPerMonth', lang)}</Small>
             </View>
-            <View style={{ flex: 1 }}>
-              <Text variant="bodyMedium" numberOfLines={1}>
-                {plan.name}
-              </Text>
-              {plan.summary ? (
-                <Small muted numberOfLines={2} style={{ marginTop: 2 }}>
-                  {plan.summary}
-                </Small>
-              ) : null}
-            </View>
-            <ChevronRight size={20} color={colors.ink} style={{ opacity: 0.4 }} />
           </View>
-          <View style={styles.cardFoot}>
-            <Small muted>{t('subFourBoxes', lang)}</Small>
-            <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 3 }}>
-              <Money paise={fromPaise(plan)} variant="bodyMedium" color={colors.leafDeep} />
-              <Small muted>{t('subPerMonth', lang)}</Small>
+          <View style={{ padding: 16 }}>
+            <View style={styles.cardRow}>
+              <View style={{ flex: 1 }}>
+                <Text variant="bodyMedium" numberOfLines={1}>
+                  {plan.name}
+                </Text>
+                {plan.summary ? (
+                  <Small muted numberOfLines={2} style={{ marginTop: 3, lineHeight: 18 }}>
+                    {plan.summary}
+                  </Small>
+                ) : null}
+              </View>
+              <ChevronRight size={20} color={colors.ink} style={{ opacity: 0.4 }} />
+            </View>
+            <View style={styles.cardFoot}>
+              <Leaf size={14} color={colors.leafDeep} />
+              <Small muted>{t('subFourBoxes', lang)}</Small>
             </View>
           </View>
         </Glass>
@@ -182,19 +199,25 @@ const styles = StyleSheet.create({
   hero: { padding: 18, backgroundColor: 'rgba(166,227,192,0.18)' },
   header: { flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 16 },
   iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  cardRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  cardIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    backgroundColor: 'rgba(255,255,255,0.7)',
-    alignItems: 'center',
-    justifyContent: 'center',
+  card: { padding: 0, overflow: 'hidden' },
+  banner: { height: 150, width: '100%', backgroundColor: 'rgba(166,227,192,0.25)' },
+  pricePill: {
+    position: 'absolute',
+    left: 14,
+    bottom: 12,
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: 'rgba(8,18,12,0.5)',
   },
+  cardRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   cardFoot: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: 7,
     marginTop: 14,
     paddingTop: 12,
     borderTopWidth: StyleSheet.hairlineWidth,

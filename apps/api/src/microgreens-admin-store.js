@@ -12,7 +12,7 @@
  * the write-behind layer); money is integer paise.
  */
 import { DEFAULTS } from './lib/subscription-math.js';
-import { PACKS, PACK_BY_ID, packView } from './data/microgreens-packs.js';
+import { PACKS, PACK_BY_ID, GREENS, GREEN_BY_KEY, packView } from './data/microgreens-packs.js';
 import { listCommunities } from './store.js';
 
 /** M3 settings — the spec's starting values plus the two capacity caps (R20). */
@@ -27,10 +27,16 @@ let settings = {
   capActive: 100, // most active subscriptions at once; 0 = no limit
 };
 
-/** packId -> { prices:{single,couple,family}|null, isActive:bool, communities:string[]|null }. */
+/** packId -> { prices:{single,couple,family}|null, isActive:bool, communities:string[]|null, image }. */
 const overrides = new Map();
 
+/** greenKey -> uploaded photo URL (the real M14a photography the owner adds in admin). */
+const greenImages = new Map();
+
 const ov = (id) => overrides.get(id) || {};
+
+/** The owner's uploaded photo for a green, or null (then the app draws its designed leaf tile). */
+export const resolveGreenImage = (key) => greenImages.get(key) ?? null;
 
 /** A pack with the owner's edits applied, in the same shape as the static catalogue. */
 export function resolvedPack(id) {
@@ -42,6 +48,7 @@ export function resolvedPack(id) {
     ...base,
     isActive: o.isActive !== false, // default on
     communities: o.communities ?? null, // null = offered everywhere
+    image: o.image ?? base.image ?? null, // the owner's pack photo (M14a)
     sizes: base.sizes.map((s) => ({ ...s, pricePaise: prices[s.key] ?? s.pricePaise })),
   };
 }
@@ -49,7 +56,11 @@ export function resolvedPack(id) {
 /** The customer-facing view of one pack (greens, nutrition, storage, medicine line). */
 export function resolvedPackView(id) {
   const p = resolvedPack(id);
-  return p && packView(p);
+  if (!p) return null;
+  const v = packView(p);
+  // Overlay each green's owner-uploaded photo (the pack's own `image` is already resolved above).
+  v.greens = v.greens.map((g) => ({ ...g, image: resolveGreenImage(g.key) ?? g.image ?? null }));
+  return v;
 }
 
 /** Effective per-size price in paise, for enrollment and change maths. */
@@ -77,7 +88,7 @@ export function packOfferedTo(id, communityId) {
   return !communityId || p.communities.includes(communityId);
 }
 
-/** The full admin catalogue: every pack (active or not), the settings, and the community list. */
+/** The full admin catalogue: every pack (active or not), every green, the settings, and communities. */
 export function adminCatalog() {
   const communities = listCommunities().map((c) => ({ id: c.id, name: c.name }));
   const packs = PACKS.map((p) => {
@@ -88,12 +99,15 @@ export function adminCatalog() {
       summary: r.summary,
       taxRatePct: r.taxRatePct,
       isActive: r.isActive,
+      image: r.image, // the owner's pack photo, or null
       greensProvisional: !!r.provisional,
       communities: r.communities, // null = everywhere
       sizes: r.sizes.map((s) => ({ key: s.key, label: s.label, gramsPerWeek: s.gramsPerWeek, pricePaise: s.pricePaise })),
     };
   });
-  return { packs, settings: effectiveSettings(), communities };
+  // The twelve greens, so the owner can add a photo to each (the M14a photography).
+  const greens = GREENS.map((g) => ({ key: g.key, name: g.name, names: g.names, image: resolveGreenImage(g.key) }));
+  return { packs, greens, settings: effectiveSettings(), communities };
 }
 
 const clampInt = (v, min, max, fallback) => {
@@ -120,8 +134,18 @@ export function updatePack(id, patch = {}) {
     }
     next.prices = prices;
   }
+  if (patch.image !== undefined) next.image = patch.image || null; // '' / null both clear the photo
   overrides.set(id, next);
   return adminCatalog().packs.find((p) => p.id === id);
+}
+
+/** Set (or clear) a green's photo (M14a). Returns the updated green, or null if the key is unknown. */
+export function updateGreen(key, patch = {}) {
+  const base = GREEN_BY_KEY[key];
+  if (!base) return null;
+  if (patch.image) greenImages.set(key, patch.image);
+  else greenImages.delete(key);
+  return { key, name: base.name, names: base.names, image: resolveGreenImage(key) };
 }
 
 /** Edit the settings (M3). Each field clamped to a sane range; returns the new settings. */
@@ -142,6 +166,7 @@ export function updateSettings(patch = {}) {
 /** Test seam: restore defaults between tests. */
 export function _reset() {
   overrides.clear();
+  greenImages.clear();
   settings = {
     boxesTotal: DEFAULTS.boxesTotal, cadenceDays: DEFAULTS.cadenceDays, leadDays: DEFAULTS.leadDays,
     noticeDays: DEFAULTS.noticeDays, maxSkipsPerMonth: DEFAULTS.maxSkipsPerMonth,

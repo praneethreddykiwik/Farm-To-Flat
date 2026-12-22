@@ -3,7 +3,8 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSelector } from 'react-redux';
-import Animated, { FadeInDown } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
+import { LinearGradient } from 'expo-linear-gradient';
 import { ArrowLeft, Check, Info, Refrigerator, Sparkles } from 'lucide-react-native';
 import {
   Ambient,
@@ -13,6 +14,7 @@ import {
   Label,
   Money,
   Pressy,
+  ProductImage,
   Skeleton,
   Small,
   Text,
@@ -96,18 +98,40 @@ export default function PackDetail() {
               <ArrowLeft size={20} color={colors.ink} />
             </Glass>
           </Pressy>
-          <Display numberOfLines={1} style={{ flex: 1 }}>
-            {plan.name}
-          </Display>
         </View>
 
-        {plan.summary ? (
-          <Animated.View entering={FadeInDown.duration(360).springify().damping(18)}>
-            <Small muted style={{ lineHeight: 20 }}>
-              {plan.summary}
-            </Small>
-          </Animated.View>
-        ) : null}
+        {/* Photo hero — the pack's own photograph, its name read over a gradient. Without a photo,
+            ProductImage draws its designed leaf tile, so the hero is never empty. */}
+        <Animated.View entering={FadeIn.duration(420)} style={styles.heroWrap}>
+          <ProductImage
+            uri={plan.image}
+            name={plan.name}
+            tint="mint"
+            size="fill"
+            radius={0}
+            renderWidth={960}
+            transition={0}
+          />
+          <LinearGradient
+            colors={['rgba(8,18,12,0.12)', 'transparent', 'rgba(8,18,12,0.78)']}
+            locations={[0, 0.42, 1]}
+            style={StyleSheet.absoluteFill}
+            pointerEvents="none"
+          />
+          <View style={styles.heroText}>
+            <Display numberOfLines={2} style={{ color: colors.white }}>
+              {plan.name}
+            </Display>
+            {plan.summary ? (
+              <Text
+                variant="small"
+                style={{ color: 'rgba(255,255,255,0.9)', marginTop: 5, lineHeight: 19 }}
+              >
+                {plan.summary}
+              </Text>
+            ) : null}
+          </View>
+        </Animated.View>
 
         {/* Size */}
         <Section title={t('subChooseSize', lang)} delay={40}>
@@ -160,24 +184,34 @@ export default function PackDetail() {
         <Section title={t('subWhatsInside', lang)} icon={<Sparkles size={16} color={colors.leafDeep} />} delay={80}>
           <View style={{ gap: 10, marginTop: 10 }}>
             {(plan.greens || []).map((g) => (
-              <Glass key={g.key} radius={radius.lg} innerStyle={{ padding: 14 }}>
-                <Text variant="bodyMedium">{greenName(g, lang)}</Text>
-                {g.hook ? (
-                  <Small muted style={{ marginTop: 3, lineHeight: 18 }}>
-                    {g.hook}
-                  </Small>
-                ) : null}
-                <View style={{ marginTop: 8, gap: 2 }}>
-                  {g.taste ? (
-                    <Small muted>
-                      <Small color={colors.leafDeep}>{t('subTasteLabel', lang)}:</Small> {g.taste}
+              <Glass key={g.key} radius={radius.lg} innerStyle={styles.greenRow}>
+                <ProductImage
+                  uri={g.image}
+                  name={greenName(g, lang)}
+                  tint="mint"
+                  size={66}
+                  radius={16}
+                />
+                <View style={{ flex: 1 }}>
+                  <Text variant="bodyMedium">{greenName(g, lang)}</Text>
+                  {g.hook ? (
+                    <Small muted style={{ marginTop: 3, lineHeight: 18 }}>
+                      {g.hook}
                     </Small>
                   ) : null}
-                  {g.uses && g.uses.length ? (
-                    <Small muted>
-                      <Small color={colors.leafDeep}>{t('subTryWith', lang)}:</Small> {asList(g.uses)}
-                    </Small>
-                  ) : null}
+                  <View style={{ marginTop: 8, gap: 2 }}>
+                    {g.taste ? (
+                      <Small muted>
+                        <Small color={colors.leafDeep}>{t('subTasteLabel', lang)}:</Small> {g.taste}
+                      </Small>
+                    ) : null}
+                    {g.uses && g.uses.length ? (
+                      <Small muted>
+                        <Small color={colors.leafDeep}>{t('subTryWith', lang)}:</Small>{' '}
+                        {asList(g.uses)}
+                      </Small>
+                    ) : null}
+                  </View>
                 </View>
               </Glass>
             ))}
@@ -278,6 +312,15 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.canvas },
   header: { flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 12 },
   iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  heroWrap: {
+    height: 250,
+    borderRadius: radius.xl,
+    overflow: 'hidden',
+    justifyContent: 'flex-end',
+    backgroundColor: 'rgba(166,227,192,0.25)',
+  },
+  heroText: { padding: 18 },
+  greenRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 14, padding: 12 },
   sectionHead: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 2 },
   sizeCard: { padding: 14, borderWidth: 1.5, minHeight: 96 },
   sizeTick: {

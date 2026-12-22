@@ -692,6 +692,32 @@ const MG_PLANS = [
     sizes: [{ key: 'single', label: 'Single', gramsPerWeek: 100, servingsPerWeek: 7, pricePaise: 160000 }, { key: 'couple', label: 'Couple', gramsPerWeek: 200, servingsPerWeek: 14, pricePaise: 320000 }, { key: 'family', label: 'Family', gramsPerWeek: 400, servingsPerWeek: 28, pricePaise: 640000 }],
     greens: [mgGreen('beetroot', 'Beetroot greens', 'బీట్‌రూట్', 'चुकंदर', 'Tastes of beetroot, without the peeling.', 'Sweet, earthy · juicy', ['Carrot salad', 'Idli and chutney', 'Raita']), mgGreen('mustard', 'Mustard greens', 'ఆవ ఆకులు', 'सरसों', 'The sharp one. A little wakes up pappu.', 'Sharp · tender', ['Pappu annam', 'Boiled eggs', 'Aloo chaat'])] },
 ];
+// Dev-only demo photography so the subscription screens show real photos against mocks. In
+// production these come from the owner's uploads (admin → Microgreens → photos); here we point at a
+// few leafy-greens stock images already used by the mock catalogue, so the layout is exercised with
+// pictures as well as with the designed leaf fallback.
+const MG_PACK_IMG = {
+  'daily-wellness': 'https://images.pexels.com/photos/4506881/pexels-photo-4506881.jpeg?auto=compress&w=800',
+  'immunity-antioxidant': 'https://images.unsplash.com/photo-1535189487909-a262ad10c165?auto=format&fit=crop&w=800&q=75',
+  'diabetic-wellness': 'https://images.unsplash.com/photo-1645712429486-9ace28487d1c?auto=format&fit=crop&w=800&q=75',
+  'ultimate-wellness': 'https://images.pexels.com/photos/4974688/pexels-photo-4974688.jpeg?auto=compress&w=800',
+};
+const MG_GREEN_IMG = {
+  broccoli: 'https://images.unsplash.com/photo-1645712429486-9ace28487d1c?auto=format&fit=crop&w=800&q=75',
+  'pink-radish': 'https://images.pexels.com/photos/7214623/pexels-photo-7214623.jpeg?auto=compress&w=800',
+  'pea-shoots': 'https://images.pexels.com/photos/32286724/pexels-photo-32286724.jpeg?auto=compress&w=800',
+  'red-turnip': 'https://images.pexels.com/photos/4506881/pexels-photo-4506881.jpeg?auto=compress&w=800',
+  sunflower: 'https://images.pexels.com/photos/37215213/pexels-photo-37215213.jpeg?auto=compress&w=800',
+  fenugreek: 'https://images.unsplash.com/photo-1535189487909-a262ad10c165?auto=format&fit=crop&w=800&q=75',
+  // kale left without a photo on purpose, to show the designed leaf fallback alongside the photos.
+  beetroot: 'https://images.pexels.com/photos/32286724/pexels-photo-32286724.jpeg?auto=compress&w=800',
+  mustard: 'https://images.pexels.com/photos/4974688/pexels-photo-4974688.jpeg?auto=compress&w=800',
+};
+for (const p of MG_PLANS) {
+  p.image = MG_PACK_IMG[p.id] || null;
+  for (const g of p.greens) g.image = MG_GREEN_IMG[g.key] || null;
+}
+
 const mgPlanView = (p) => ({ ...p, greensProvisional: true, nutrition: MG_NUTRITION, storage: MG_STORAGE, medicineLine: MG_MEDICINE });
 const MG_DAY = 86400000;
 const mgAddDays = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * MG_DAY).toISOString().slice(0, 10);

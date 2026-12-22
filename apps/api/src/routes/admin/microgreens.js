@@ -13,8 +13,8 @@ import { z } from 'zod';
 import { asyncHandler, fail } from '../../http.js';
 import { validateBody } from '../../validate.js';
 import { recordAction } from '../../lib/audit.js';
-import { PACK_BY_ID } from '../../data/microgreens-packs.js';
-import { adminCatalog, updatePack, updateSettings } from '../../microgreens-admin-store.js';
+import { PACK_BY_ID, GREEN_BY_KEY } from '../../data/microgreens-packs.js';
+import { adminCatalog, updatePack, updateGreen, updateSettings } from '../../microgreens-admin-store.js';
 
 export const adminMicrogreensRouter = Router();
 
@@ -26,11 +26,14 @@ adminMicrogreensRouter.get(
 );
 
 const priceInt = z.number().int().min(0).max(100000000); // ≤ ₹10,00,000, in paise
+// The photo URL the upload endpoint (/admin/products/upload-image) hands back; null clears it.
+const imageUrl = z.string().url().max(500).nullable();
 const PlanBody = z
   .object({
     prices: z.object({ single: priceInt, couple: priceInt, family: priceInt }).partial().optional(),
     isActive: z.boolean().optional(),
     communities: z.array(z.string().min(1)).nullable().optional(),
+    image: imageUrl.optional(),
   })
   .refine((b) => Object.keys(b).length > 0, { message: 'Nothing to change.' });
 
@@ -48,6 +51,27 @@ adminMicrogreensRouter.put(
       details: { before, after: pack },
     });
     res.json({ pack });
+  }),
+);
+
+const GreenBody = z
+  .object({ image: imageUrl })
+  .refine((b) => b.image !== undefined, { message: 'Nothing to change.' });
+
+adminMicrogreensRouter.put(
+  '/microgreens/greens/:key',
+  validateBody(GreenBody),
+  asyncHandler(async (req, res) => {
+    if (!GREEN_BY_KEY[req.params.key]) throw fail(404, 'NOT_FOUND', 'Green not found.');
+    const before = adminCatalog().greens.find((g) => g.key === req.params.key);
+    const green = updateGreen(req.params.key, req.body);
+    await recordAction({
+      staff: req.staff,
+      action: 'MG_GREEN_UPDATED',
+      target: req.params.key,
+      details: { before, after: green },
+    });
+    res.json({ green });
   }),
 );
 

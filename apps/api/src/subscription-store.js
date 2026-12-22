@@ -14,7 +14,7 @@ import {
   cancelPlan, isLocked, resumeSchedule,
 } from './lib/subscription-math.js';
 import { PACK_BY_ID, GREEN_BY_KEY, greenCard } from './data/microgreens-packs.js';
-import { resolvedPack, effectiveSettings } from './microgreens-admin-store.js';
+import { resolvedPack, effectiveSettings, resolveGreenImage } from './microgreens-admin-store.js';
 
 /** @type {Map<string, any>} id -> subscription (boxes live on the subscription) */
 const subscriptions = new Map();
@@ -156,7 +156,11 @@ export function view(sub) {
     boxesTotal: sub.boxesTotal, boxesLeft: boxesLeft(sub), nextDeliveryDate: nextDelivery(sub),
     skipsUsed: sub.skipsUsed, pausedAt: sub.pausedAt,
     boxes: sub.boxes.map((b) => ({ boxNumber: b.boxNumber, deliveryDate: b.deliveryDate, stage: b.stage, orderId: b.orderId })),
-    thisWeeksGreens: (plan?.greens || []).map((k) => GREEN_BY_KEY[k]).filter(Boolean).map(greenCard),
+    thisWeeksGreens: (plan?.greens || [])
+      .map((k) => GREEN_BY_KEY[k])
+      .filter(Boolean)
+      .map(greenCard)
+      .map((g) => ({ ...g, image: resolveGreenImage(g.key) ?? g.image ?? null })),
     greensProvisional: !!plan?.provisional,
     communityId: sub.communityId,
   };

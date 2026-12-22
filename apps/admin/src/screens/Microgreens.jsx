@@ -15,8 +15,24 @@ import { useEffect, useMemo, useState } from 'react';
 import { toast, useResource } from '../lib/useApi.js';
 import { api } from '../lib/api.js';
 import { viewOnlyNow } from '../lib/nav-access.js';
-import { ErrorNote, TableSkeleton } from '../components/ui.jsx';
+import { ErrorNote, TableSkeleton, Thumb } from '../components/ui.jsx';
 import { toPaise, toRupees } from '../lib/format.js';
+
+/** Read a picked file and upload it via the shared product-image endpoint; returns the public URL. */
+async function uploadImageFile(file) {
+  if (file.size > 5 * 1024 * 1024) throw new Error('Image must be under 5 MB');
+  const dataUrl = await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error('Could not read the file'));
+    reader.readAsDataURL(file);
+  });
+  const dataBase64 = String(dataUrl).split(',')[1] || '';
+  const { url } = await api.post('/admin/products/upload-image', { contentType: file.type, dataBase64 });
+  return url;
+}
+
+const IMAGE_ACCEPT = 'image/png,image/jpeg,image/webp,image/avif';
 
 const SIZE_LABELS = { single: 'Single · 100 g', couple: 'Couple · 200 g', family: 'Family · 400 g' };
 const SETTING_FIELDS = [
@@ -35,6 +51,7 @@ const toForm = (p) => ({
   id: p.id,
   name: p.name,
   summary: p.summary,
+  image: p.image || '',
   greensProvisional: p.greensProvisional,
   isActive: p.isActive,
   communities: p.communities == null ? null : [...p.communities],
@@ -47,6 +64,7 @@ const planBody = (f) => ({
   prices: Object.fromEntries(f.sizes.map((s) => [s.key, toPaise(Number(f.rupees[s.key]) || 0)])),
   isActive: f.isActive,
   communities: f.communities,
+  image: f.image.trim() || null,
 });
 const planSig = (f) => JSON.stringify(planBody(f));
 
@@ -96,6 +114,7 @@ export function Microgreens() {
                 onSaved={reload}
               />
             ))}
+            <GreensCard greens={data.greens || []} readOnly={readOnly} onSaved={reload} />
           </div>
 
           <SettingsCard
@@ -113,8 +132,25 @@ export function Microgreens() {
 
 function PackCard({ pack, saved, communities, readOnly, onChange, onSaved }) {
   const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const set = (patch) => onChange({ ...pack, ...patch });
   const setPrice = (key) => (v) => onChange({ ...pack, rupees: { ...pack.rupees, [key]: v } });
+
+  async function uploadImage(e) {
+    const file = e.target.files?.[0];
+    e.target.value = ''; // allow re-picking the same file
+    if (!file) return;
+    setUploading(true);
+    try {
+      const url = await uploadImageFile(file);
+      set({ image: url });
+      toast('Photo uploaded — Save pack to keep it');
+    } catch (err) {
+      toast(err.message || 'Could not upload image', 'err');
+    } finally {
+      setUploading(false);
+    }
+  }
 
   const allIds = communities.map((c) => c.id);
   const offeredHere = (id) => pack.communities == null || pack.communities.includes(id);
@@ -163,6 +199,42 @@ function PackCard({ pack, saved, communities, readOnly, onChange, onSaved }) {
         </button>
       </div>
       <p className="muted" style={{ fontSize: 13, marginTop: -4 }}>{pack.summary}</p>
+
+      <div className="hstack" style={{ gap: 12, alignItems: 'flex-start', marginTop: 10 }}>
+        <Thumb name={pack.name} image={pack.image || null} tint="mint" width={120} />
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <label className="field__label">Pack photo</label>
+          <p className="field__hint" style={{ marginTop: 0 }}>
+            Shown on the pack card and detail. Optional — without one it falls back to a leaf tile.
+          </p>
+          <div className="hstack" style={{ gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
+            <label
+              className="btn btn--ghost btn--sm"
+              style={{ cursor: uploading || readOnly ? 'default' : 'pointer' }}
+            >
+              {uploading ? 'Uploading…' : pack.image ? 'Replace photo' : 'Upload photo'}
+              <input
+                type="file"
+                accept={IMAGE_ACCEPT}
+                onChange={uploadImage}
+                disabled={uploading || readOnly}
+                style={{ display: 'none' }}
+              />
+            </label>
+            {pack.image ? (
+              <button
+                type="button"
+                className="btn btn--ghost btn--sm"
+                disabled={uploading || readOnly}
+                aria-label={`Remove ${pack.name} photo`}
+                onClick={() => set({ image: '' })}
+              >
+                ✕ Remove
+              </button>
+            ) : null}
+          </div>
+        </div>
+      </div>
 
       <div className="hstack" style={{ gap: 12, flexWrap: 'wrap', marginTop: 10 }}>
         {pack.sizes.map((s) => (
@@ -226,6 +298,98 @@ function PackCard({ pack, saved, communities, readOnly, onChange, onSaved }) {
       >
         {saving ? 'Saving…' : 'Save pack'}
       </button>
+    </div>
+  );
+}
+
+/** One green's photo row — saves on upload/remove straight away (a green has nothing else to edit). */
+function GreenRow({ green, readOnly, onSaved }) {
+  const [busy, setBusy] = useState(false);
+
+  async function save(image, okMsg) {
+    setBusy(true);
+    try {
+      await api.put(`/admin/microgreens/greens/${green.key}`, { image });
+      toast(okMsg);
+      onSaved();
+    } catch (err) {
+      toast(err.message || 'Could not save photo', 'err');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function pick(e) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setBusy(true);
+    try {
+      const url = await uploadImageFile(file);
+      await save(url, `${green.name} photo saved`);
+    } catch (err) {
+      toast(err.message || 'Could not upload image', 'err');
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="hstack" style={{ gap: 12, alignItems: 'center' }}>
+      <Thumb name={green.name} image={green.image || null} tint="mint" width={120} />
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <p style={{ fontWeight: 600, margin: 0 }}>{green.name}</p>
+        <p className="muted" style={{ fontSize: 12, margin: 0 }}>
+          {green.image ? 'Photo set' : 'No photo — shows its leaf tile'}
+        </p>
+      </div>
+      <label
+        className="btn btn--ghost btn--sm"
+        style={{ cursor: busy || readOnly ? 'default' : 'pointer' }}
+      >
+        {busy ? '…' : green.image ? 'Replace' : 'Upload'}
+        <input
+          type="file"
+          accept={IMAGE_ACCEPT}
+          onChange={pick}
+          disabled={busy || readOnly}
+          style={{ display: 'none' }}
+        />
+      </label>
+      {green.image ? (
+        <button
+          type="button"
+          className="btn btn--ghost btn--sm"
+          disabled={busy || readOnly}
+          aria-label={`Remove ${green.name} photo`}
+          onClick={() => save(null, `${green.name} photo removed`)}
+        >
+          ✕
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+/** The twelve greens, each with its own photo (the real M14a photography), shown in "What's inside". */
+function GreensCard({ greens, readOnly, onSaved }) {
+  return (
+    <div className="glass card reveal">
+      <div className="card__head">
+        <h2 className="card__title">Green photos</h2>
+      </div>
+      <p className="muted" style={{ fontSize: 12, marginTop: -4 }}>
+        A photo for each green, shown in “What’s inside” on the pack page. Optional, and saved as soon
+        as you upload — a green with no photo shows its designed leaf tile.
+      </p>
+      <div className="vstack" style={{ gap: 12, marginTop: 12 }}>
+        {greens.length === 0 ? (
+          <p className="muted" style={{ fontSize: 13 }}>No greens to show.</p>
+        ) : (
+          greens.map((g) => (
+            <GreenRow key={g.key} green={g} readOnly={readOnly} onSaved={onSaved} />
+          ))
+        )}
+      </div>
     </div>
   );
 }

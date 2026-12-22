@@ -85,3 +85,55 @@ describe('admin catalogue (M2) & settings (M3)', () => {
     expect((await request(app).put('/api/v1/admin/microgreens/settings').send({})).status).toBe(422);
   });
 });
+
+describe('microgreens photos (M14a)', () => {
+  const PACK_IMG = 'https://img.fooducia.in/mg-daily.webp';
+  const GREEN_IMG = 'https://img.fooducia.in/mg-broccoli.webp';
+
+  it('catalogue carries every green and a null pack photo before any upload', async () => {
+    const r = await request(app).get('/api/v1/admin/microgreens/catalog');
+    expect(r.status).toBe(200);
+    expect(r.body.greens).toHaveLength(12);
+    expect(r.body.greens.every((g) => g.image === null)).toBe(true);
+    expect(r.body.packs.every((p) => p.image === null)).toBe(true);
+  });
+
+  it('a pack photo the owner sets shows on the household plan card and detail', async () => {
+    const put = await request(app).put('/api/v1/admin/microgreens/plans/daily-wellness').send({ image: PACK_IMG });
+    expect(put.status).toBe(200);
+    expect(put.body.pack.image).toBe(PACK_IMG);
+
+    const token = await login('9700002010');
+    const plans = await request(app).get('/api/v1/subscriptions/plans').set(bearer(token));
+    expect(plans.body.plans.find((p) => p.id === 'daily-wellness').image).toBe(PACK_IMG);
+    const detail = await request(app).get('/api/v1/subscriptions/plans/daily-wellness').set(bearer(token));
+    expect(detail.body.plan.image).toBe(PACK_IMG);
+
+    // Clearing it with null removes the photo again.
+    await request(app).put('/api/v1/admin/microgreens/plans/daily-wellness').send({ image: null });
+    const after = await request(app).get('/api/v1/subscriptions/plans/daily-wellness').set(bearer(token));
+    expect(after.body.plan.image).toBeNull();
+  });
+
+  it('a green photo shows in What’s inside and in this week’s greens', async () => {
+    const put = await request(app).put('/api/v1/admin/microgreens/greens/broccoli').send({ image: GREEN_IMG });
+    expect(put.status).toBe(200);
+    expect(put.body.green.image).toBe(GREEN_IMG);
+
+    const token = await login('9700002011');
+    const detail = await request(app).get('/api/v1/subscriptions/plans/daily-wellness').set(bearer(token));
+    expect(detail.body.plan.greens.find((g) => g.key === 'broccoli').image).toBe(GREEN_IMG);
+
+    const sub = await request(app).post('/api/v1/subscriptions').set(bearer(token))
+      .send({ planId: 'daily-wellness', sizeKey: 'single' });
+    const greens = sub.body.subscription.thisWeeksGreens;
+    expect(greens.find((g) => g.key === 'broccoli').image).toBe(GREEN_IMG);
+  });
+
+  it('validates: unknown green 404s, a non-URL photo is rejected, empty body 422s', async () => {
+    expect((await request(app).put('/api/v1/admin/microgreens/greens/nope').send({ image: GREEN_IMG })).status).toBe(404);
+    expect((await request(app).put('/api/v1/admin/microgreens/greens/broccoli').send({ image: 'not-a-url' })).status).toBe(422);
+    expect((await request(app).put('/api/v1/admin/microgreens/greens/broccoli').send({})).status).toBe(422);
+    expect((await request(app).put('/api/v1/admin/microgreens/plans/daily-wellness').send({ image: 'nope' })).status).toBe(422);
+  });
+});
