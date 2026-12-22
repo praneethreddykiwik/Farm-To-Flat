@@ -8,7 +8,7 @@ import { confirmAsk, toast, useResource } from '../lib/useApi.js';
 import { api } from '../lib/api.js';
 import { ErrorNote, TableSkeleton } from '../components/ui.jsx';
 import { IconPlus, IconShield, IconTrash } from '../components/icons.jsx';
-import { digits, isMobile, noLead } from '../lib/format.js';
+import { mobileDigits, isMobile, noLead } from '../lib/format.js';
 
 const ROLE_TINT = {
   SUPER_ADMIN: { bg: 'var(--sprout)', fg: 'var(--night)' },
@@ -111,10 +111,10 @@ export function Access() {
             <input
               className="field__input"
               value={f.mobile}
-              onChange={(e) => setF((s) => ({ ...s, mobile: digits(e.target.value, 10) }))}
+              onChange={(e) => setF((s) => ({ ...s, mobile: mobileDigits(e.target.value) }))}
               placeholder="98480 00000"
               inputMode="numeric"
-              maxLength={10}
+              maxLength={16}
             />
             {mobileBad && (
               <p className="field__hint" style={{ color: 'var(--tomato)' }}>
