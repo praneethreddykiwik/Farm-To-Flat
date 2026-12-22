@@ -29,6 +29,7 @@ export const api = createApi({
     'Onboarding',
     'Leaderboard',
     'Nudges',
+    'Subscriptions',
   ],
   endpoints: (b) => ({
     // ---- auth ----
@@ -525,6 +526,34 @@ export const api = createApi({
       query: ({ orderId, ...body }) => ({ url: `/orders/${orderId}/review`, method: 'PUT', body }),
       invalidatesTags: (_r, _e, { orderId }) => [{ type: 'Review', id: orderId }],
     }),
+    // ---- microgreens weekly subscriptions (mirrors apps/api/src/routes/subscriptions.js) ----
+    subPlans: b.query({ query: () => '/subscriptions/plans', providesTags: ['Subscriptions'] }),
+    subPlan: b.query({
+      query: (id) => `/subscriptions/plans/${id}`,
+      providesTags: (_r, _e, id) => [{ type: 'Subscriptions', id }],
+    }),
+    mySubscriptions: b.query({
+      query: () => '/subscriptions/mine',
+      providesTags: ['Subscriptions'],
+    }),
+    enrollSubscription: b.mutation({
+      query: (body) => ({ url: '/subscriptions', method: 'POST', body }),
+      invalidatesTags: ['Subscriptions', 'Wallet'],
+    }),
+    // skip | pause | resume | changeSize — the route switches on body.action.
+    updateSubscription: b.mutation({
+      query: ({ id, ...body }) => ({ url: `/subscriptions/${id}`, method: 'PATCH', body }),
+      invalidatesTags: ['Subscriptions', 'Wallet'],
+    }),
+    cancelSubscription: b.mutation({
+      query: (id) => ({ url: `/subscriptions/${id}`, method: 'DELETE' }),
+      // A cancel refunds un-sown boxes to the wallet, so the wallet is stale too.
+      invalidatesTags: ['Subscriptions', 'Wallet'],
+    }),
+    subFeedback: b.mutation({
+      query: ({ id, ...body }) => ({ url: `/subscriptions/${id}/feedback`, method: 'POST', body }),
+      invalidatesTags: ['Subscriptions'],
+    }),
   }),
 });
 
@@ -560,6 +589,13 @@ export const {
   useRequestCommunityMutation,
   useGetReviewQuery,
   useSaveReviewMutation,
+  useSubPlansQuery,
+  useSubPlanQuery,
+  useMySubscriptionsQuery,
+  useEnrollSubscriptionMutation,
+  useUpdateSubscriptionMutation,
+  useCancelSubscriptionMutation,
+  useSubFeedbackMutation,
   useRequestOtpMutation,
   useVerifyOtpMutation,
   useLogoutMutation,

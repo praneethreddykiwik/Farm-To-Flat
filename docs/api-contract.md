@@ -96,5 +96,23 @@ so the app never diverges from the real API.
 
 The server builds the same system prompt the app uses in dev (`apps/customer/src/lib/ai.js` → `systemPrompt`) from the catalog + `src/lib/nutrition.js`, calls Groq (`openai/gpt-oss-120b`, JSON mode) or Gemini (`gemini-3.6-flash`, `responseMimeType: application/json`) with the **server-side** key, and returns the JSON untouched. The app validates it against the catalog and computes every calorie itself. Rate-limit this route (it is the most expensive call in the app). In dev the app calls the providers directly with `EXPO_PUBLIC_*` keys; those must never be live keys.
 
+### Microgreens subscriptions (Rapture7 module, phase 1 — all behind `requireAuth`)
+A microgreens subscription is a recurring weekly order: one subscription = four weekly boxes = one month (M-intro, R2). Sold by subscription only — never in the vegetable list or basket (M1). All money is integer paise; `taxRatePct` starts at 0 and the blanket 18% must not apply (R14).
+
+| Method | Path | Body → Response |
+|---|---|---|
+| GET | `/subscriptions/plans` | → `{ plans:[{ id, name, summary, taxRatePct, sizes:[{key,label,gramsPerWeek,servingsPerWeek,pricePaise}], greens:[{key,name,names:{te,hi},hook,taste,goodFor,uses,illus}], greensProvisional, nutrition, storage, medicineLine }] }` (M1, M2) |
+| GET | `/subscriptions/plans/:id` | → `{ plan }` (same shape) or 404 `NOT_FOUND` (M4) |
+| POST | `/subscriptions` | `{ planId, sizeKey:'single'\|'couple'\|'family', addressId?, communityId? }` → 201 `{ subscription }` (M5, M6). Spec: month upfront, no COD, a failed payment creates nothing (R11) — the Razorpay capture is wired in phase 2; phase 1 creates the subscription directly under mocks |
+| GET | `/subscriptions/mine` | → `{ subscriptions:[{ id, planId, planName, sizeKey, status, pricePaise, taxRatePct, boxesTotal, boxesLeft, nextDeliveryDate, skipsUsed, pausedAt, boxes:[{boxNumber,deliveryDate,stage,orderId}], thisWeeksGreens, greensProvisional }] }` (M7) |
+| PATCH | `/subscriptions/:id` | `{ action:'skip', boxNumber }` \| `{ action:'pause' }` \| `{ action:'resume', resumeDate? }` \| `{ action:'changeSize', sizeKey }` → `{ subscription, priceDiffPaise? }` (M7, M8; R5–R7) |
+| DELETE | `/subscriptions/:id` | → `{ subscription, refundPaise, delivering }` — boxes inside the 10-day notice window still deliver, the rest refund to the Fooducia wallet at monthly ÷ 4 (R8, R13) |
+| POST | `/subscriptions/:id/feedback` | `{ rating:'loved'\|'not_great', comment? }` → `{ ok:true }` (M14, first-box rating) |
+
+Box tracking reuses `GET /orders/:id` once the cycle timer generates each box's order (phase 2). Dates (R1–R4): first box = subscribe date + lead days (10), no cut-off; every 7 days; a box within the notice window (10 days) is locked. Settings are admin-editable (M3): boxes 4, cadence 7, lead 10, notice 10.
+
+**Still deferred to phase 2:** Razorpay capture + wallet credit, boot-persistence (the optional-table `subscriptions-db.js` is ready), the cycle/renewal/grower-deadline timers, the waitlist (reuses `DemandSubscription`), the M20 events, and the admin + grower + customer screens. **Owner inputs still needed:** real greens-per-pack composition, grams per green per size, Ultimate rotation (so `greensProvisional:true` on every plan), and the grower login number.
+
 ## Error codes the app branches on
 `OTP_INVALID`, `OTP_LOCKED`, `OTP_RATE_LIMITED`, `ADDRESS_NOT_SERVICEABLE`, `MIN_ORDER_NOT_MET`, `COUPON_NOT_FOUND`, `COUPON_EXPIRED`, `COUPON_ALREADY_USED`, `COUPON_CAP_REACHED`, `WINDOW_FULL`, `CAP_EXCEEDED`, `PAYMENT_SIGNATURE_INVALID`, `IDEMPOTENCY_CONFLICT`, `NETWORK` (client-side only).
+Subscriptions: `PLAN_NOT_FOUND`, `SIZE_NOT_FOUND`, `NOT_FOUND`, `NOT_ACTIVE`, `NOT_PAUSED`, `BOX_NOT_OPEN`, `INSIDE_NOTICE`, `SKIP_LIMIT`, `ALREADY_ENDED`.

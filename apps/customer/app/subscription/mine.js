@@ -1,0 +1,445 @@
+import React, { useRef } from 'react';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useDispatch, useSelector } from 'react-redux';
+import Animated, { FadeInDown } from 'react-native-reanimated';
+import {
+  ArrowLeft,
+  CalendarClock,
+  Check,
+  PauseCircle,
+  PlayCircle,
+  Settings2,
+  SkipForward,
+  Trash2,
+} from 'lucide-react-native';
+import {
+  Ambient,
+  Button,
+  Display,
+  EmptyState,
+  Glass,
+  Label,
+  Money,
+  Pressy,
+  Sheet,
+  Skeleton,
+  Small,
+  Text,
+} from '../../src/ui';
+import { colors, radius } from '../../src/theme';
+import { selectLanguage, showToast } from '../../src/features/ui/uiSlice';
+import { t } from '../../src/lib/i18n';
+import { formatDateShort } from '../../src/lib/dates';
+import { haptic } from '../../src/lib/haptics';
+import {
+  useMySubscriptionsQuery,
+  useSubPlanQuery,
+  useUpdateSubscriptionMutation,
+  useCancelSubscriptionMutation,
+} from '../../src/api/api';
+
+const greenName = (g, lang) => (lang !== 'en' && g?.names?.[lang]) || g?.name || '';
+
+const STATUS = {
+  Active: { key: 'subStatusActive', bg: 'rgba(107,191,131,0.16)', fg: colors.leafDeep },
+  Paused: { key: 'subStatusPaused', bg: 'rgba(247,224,142,0.22)', fg: '#8a6d00' },
+  Cancelled: { key: 'subStatusCancelled', bg: 'rgba(14,27,20,0.08)', fg: colors.ink },
+  Ended: { key: 'subStatusEnded', bg: 'rgba(14,27,20,0.08)', fg: colors.ink },
+};
+const BOX_STAGE = { Scheduled: 'subBoxScheduled', Refunded: 'subBoxRefunded', Growing: 'subBoxGrowing', Delivered: 'subBoxDelivered' };
+
+/** @param {{ icon: any, label: string, onPress: () => void, danger?: boolean }} props */
+function Action({ icon, label, onPress, danger = false }) {
+  return (
+    <Pressy onPress={onPress} haptics="select">
+      <Glass radius={radius.md} elevated={false} innerStyle={styles.actionRow}>
+        {icon}
+        <Text variant="bodyMedium" style={{ flex: 1, color: danger ? colors.tomato : colors.ink }}>
+          {label}
+        </Text>
+      </Glass>
+    </Pressy>
+  );
+}
+
+export default function MySubscription() {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const dispatch = useDispatch();
+  const lang = useSelector(selectLanguage);
+  const { data, isLoading } = useMySubscriptionsQuery();
+  const subs = data?.subscriptions || [];
+  const sub = subs.find((s) => s.status === 'Active' || s.status === 'Paused') || subs[0] || null;
+
+  const plan = useSubPlanQuery(sub?.planId, { skip: !sub?.planId });
+  const sizes = plan.data?.plan?.sizes || [];
+  const [update, { isLoading: updating }] = useUpdateSubscriptionMutation();
+  const [cancelSub, { isLoading: cancelling }] = useCancelSubscriptionMutation();
+
+  const manageSheet = useRef(null);
+  const skipSheet = useRef(null);
+  const sizeSheet = useRef(null);
+  const cancelSheet = useRef(null);
+
+  const act = async (body, okTitle) => {
+    if (!sub) return;
+    try {
+      await update({ id: sub.id, ...body }).unwrap();
+      haptic.success();
+      dispatch(showToast({ title: okTitle, tone: 'success' }));
+    } catch (e) {
+      haptic.error();
+      dispatch(showToast({ title: e?.message || t('subActionFailed', lang), tone: 'error' }));
+    }
+  };
+
+  const doCancel = async () => {
+    if (!sub) return;
+    try {
+      const r = await cancelSub(sub.id).unwrap();
+      cancelSheet.current?.dismiss();
+      haptic.success();
+      dispatch(
+        showToast({
+          title: t('subCancelledToast', lang),
+          message:
+            Number(r.refundPaise) > 0
+              ? t('subRefundToWallet', lang, { amount: Math.round(Number(r.refundPaise) / 100) })
+              : undefined,
+          tone: 'success',
+        }),
+      );
+    } catch (e) {
+      haptic.error();
+      dispatch(showToast({ title: e?.message || t('subActionFailed', lang), tone: 'error' }));
+    }
+  };
+
+  const scheduled = (sub?.boxes || []).filter((b) => b.stage === 'Scheduled');
+
+  if (isLoading) {
+    return (
+      <View style={styles.root}>
+        <Ambient />
+        <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 20 }}>
+          <Header lang={lang} onBack={() => router.back()} />
+          <Skeleton height={150} radius={radius.lg} style={{ marginTop: 8 }} />
+          <Skeleton height={120} radius={radius.lg} style={{ marginTop: 16 }} />
+        </View>
+      </View>
+    );
+  }
+
+  if (!sub) {
+    return (
+      <View style={styles.root}>
+        <Ambient />
+        <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 20, flex: 1 }}>
+          <Header lang={lang} onBack={() => router.back()} />
+          <EmptyState
+            title={t('subNoneYet', lang)}
+            message={t('subNoneYetSub', lang)}
+            action={{ title: t('subBrowsePacks', lang), onPress: () => router.replace('/subscription') }}
+            style={{ flex: 1, justifyContent: 'center' }}
+          />
+        </View>
+      </View>
+    );
+  }
+
+  const status = STATUS[sub.status] || STATUS.Ended;
+  const live = sub.status === 'Active' || sub.status === 'Paused';
+
+  return (
+    <View style={styles.root}>
+      <Ambient />
+      <ScrollView
+        contentContainerStyle={{
+          paddingTop: insets.top + 8,
+          paddingHorizontal: 20,
+          paddingBottom: insets.bottom + 40,
+        }}
+        showsVerticalScrollIndicator={false}
+      >
+        <Header lang={lang} onBack={() => router.back()} />
+
+        <Animated.View entering={FadeInDown.duration(360).springify().damping(18)}>
+          <Glass radius={radius.lg} innerStyle={{ padding: 18 }}>
+            <View style={styles.topRow}>
+              <View style={{ flex: 1 }}>
+                <Text variant="h3">{sub.planName}</Text>
+                <Small muted style={{ marginTop: 2 }}>
+                  {(sizes.find((s) => s.key === sub.sizeKey)?.label || sub.sizeKey)} ·{' '}
+                  <Money paise={sub.pricePaise} variant="small" />
+                  {t('subPerMonth', lang)}
+                </Small>
+              </View>
+              <View style={[styles.pill, { backgroundColor: status.bg }]}>
+                <Small style={{ color: status.fg }}>{t(status.key, lang)}</Small>
+              </View>
+            </View>
+
+            {sub.status === 'Paused' ? (
+              <Small muted style={{ marginTop: 12 }}>
+                {t('subPausedNote', lang)}
+              </Small>
+            ) : sub.nextDeliveryDate ? (
+              <View style={styles.nextRow}>
+                <CalendarClock size={16} color={colors.leafDeep} />
+                <Small muted>{t('subNextBox', lang, { date: formatDateShort(sub.nextDeliveryDate) })}</Small>
+                <View style={{ flex: 1 }} />
+                <Small muted>
+                  {t(sub.boxesLeft === 1 ? 'subBoxesLeftOne' : 'subBoxesLeftMany', lang, { n: sub.boxesLeft })}
+                </Small>
+              </View>
+            ) : null}
+
+            {live ? (
+              <Button
+                title={t('subManage', lang)}
+                variant="glass"
+                size="md"
+                style={{ marginTop: 16 }}
+                onPress={() => manageSheet.current?.present()}
+              />
+            ) : (
+              <Button
+                title={t('subBrowsePacks', lang)}
+                variant="primary"
+                size="md"
+                style={{ marginTop: 16 }}
+                onPress={() => router.replace('/subscription')}
+              />
+            )}
+          </Glass>
+        </Animated.View>
+
+        {/* This week's greens */}
+        {sub.thisWeeksGreens && sub.thisWeeksGreens.length ? (
+          <Animated.View
+            entering={FadeInDown.delay(60).duration(360).springify().damping(18)}
+            style={{ marginTop: 20 }}
+          >
+            <Label style={{ marginBottom: 8 }}>{t('subThisWeeksGreens', lang)}</Label>
+            <View style={styles.chips}>
+              {sub.thisWeeksGreens.map((g) => (
+                <View key={g.key} style={styles.chip}>
+                  <Small style={{ color: colors.leafDeep }}>{greenName(g, lang)}</Small>
+                </View>
+              ))}
+            </View>
+          </Animated.View>
+        ) : null}
+
+        {/* Schedule */}
+        <Animated.View
+          entering={FadeInDown.delay(100).duration(360).springify().damping(18)}
+          style={{ marginTop: 20 }}
+        >
+          <Label style={{ marginBottom: 8 }}>{t('subSchedule', lang)}</Label>
+          <Glass radius={radius.lg} innerStyle={{ padding: 8 }}>
+            {(sub.boxes || []).map((b, i) => (
+              <View key={b.boxNumber} style={[styles.boxRow, i > 0 && styles.boxDivider]}>
+                <View style={styles.boxNum}>
+                  <Small style={{ color: colors.leafDeep }}>{b.boxNumber}</Small>
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text variant="small">{t('subBoxN', lang, { n: b.boxNumber })}</Text>
+                  <Small muted>{formatDateShort(b.deliveryDate)}</Small>
+                </View>
+                <Small muted>{t(BOX_STAGE[b.stage] || 'subBoxScheduled', lang)}</Small>
+              </View>
+            ))}
+          </Glass>
+        </Animated.View>
+      </ScrollView>
+
+      {/* Manage actions */}
+      <Sheet ref={manageSheet} title={t('subManage', lang)}>
+        <View style={{ gap: 10 }}>
+          {sub.status === 'Active' ? (
+            <Action
+              icon={<SkipForward size={18} color={colors.ink} />}
+              label={t('subSkipWeek', lang)}
+              onPress={() => {
+                manageSheet.current?.dismiss();
+                setTimeout(() => skipSheet.current?.present(), 250);
+              }}
+            />
+          ) : null}
+          {sub.status === 'Active' ? (
+            <Action
+              icon={<PauseCircle size={18} color={colors.ink} />}
+              label={t('subPauseAction', lang)}
+              onPress={() => {
+                manageSheet.current?.dismiss();
+                act({ action: 'pause' }, t('subPausedToast', lang));
+              }}
+            />
+          ) : null}
+          {sub.status === 'Paused' ? (
+            <Action
+              icon={<PlayCircle size={18} color={colors.ink} />}
+              label={t('subResumeAction', lang)}
+              onPress={() => {
+                manageSheet.current?.dismiss();
+                act({ action: 'resume' }, t('subResumedToast', lang));
+              }}
+            />
+          ) : null}
+          {sub.status === 'Active' && sizes.length ? (
+            <Action
+              icon={<Settings2 size={18} color={colors.ink} />}
+              label={t('subChangeSizeAction', lang)}
+              onPress={() => {
+                manageSheet.current?.dismiss();
+                setTimeout(() => sizeSheet.current?.present(), 250);
+              }}
+            />
+          ) : null}
+          <Action
+            icon={<Trash2 size={18} color={colors.tomato} />}
+            label={t('subCancelAction', lang)}
+            danger
+            onPress={() => {
+              manageSheet.current?.dismiss();
+              setTimeout(() => cancelSheet.current?.present(), 250);
+            }}
+          />
+        </View>
+      </Sheet>
+
+      {/* Skip a box */}
+      <Sheet ref={skipSheet} title={t('subSkipWeek', lang)} subtitle={t('subPickBoxToSkip', lang)}>
+        <View style={{ gap: 10 }}>
+          {scheduled.map((b) => (
+            <Pressy
+              key={b.boxNumber}
+              haptics="select"
+              disabled={updating}
+              onPress={() => {
+                skipSheet.current?.dismiss();
+                act({ action: 'skip', boxNumber: b.boxNumber }, t('subSkippedToast', lang));
+              }}
+            >
+              <Glass radius={radius.md} elevated={false} innerStyle={styles.actionRow}>
+                <View style={styles.boxNum}>
+                  <Small style={{ color: colors.leafDeep }}>{b.boxNumber}</Small>
+                </View>
+                <Text variant="bodyMedium" style={{ flex: 1 }}>
+                  {t('subBoxN', lang, { n: b.boxNumber })} · {formatDateShort(b.deliveryDate)}
+                </Text>
+              </Glass>
+            </Pressy>
+          ))}
+        </View>
+      </Sheet>
+
+      {/* Change size */}
+      <Sheet ref={sizeSheet} title={t('subChangeSizeTitle', lang)} subtitle={t('subChangeSizeBody', lang)}>
+        <View style={{ gap: 10 }}>
+          {sizes.map((s) => {
+            const active = s.key === sub.sizeKey;
+            const diff = Number(s.pricePaise) - Number(sub.pricePaise);
+            return (
+              <Pressy
+                key={s.key}
+                haptics="select"
+                disabled={updating || active}
+                onPress={() => {
+                  sizeSheet.current?.dismiss();
+                  act({ action: 'changeSize', sizeKey: s.key }, t('subSizeChangedToast', lang));
+                }}
+              >
+                <Glass
+                  radius={radius.md}
+                  elevated={false}
+                  innerStyle={[styles.actionRow, active && { borderWidth: 1.5, borderColor: colors.leaf }]}
+                >
+                  <View style={{ flex: 1 }}>
+                    <Text variant="bodyMedium">{s.label}</Text>
+                    <Small muted>{t('subServingsWeek', lang, { n: s.servingsPerWeek })}</Small>
+                  </View>
+                  {active ? (
+                    <Check size={18} color={colors.leafDeep} />
+                  ) : diff !== 0 ? (
+                    <Small muted>
+                      {diff > 0
+                        ? t('subSizeUpBy', lang, { amount: Math.round(diff / 100) })
+                        : t('subSizeDownBy', lang, { amount: Math.round(-diff / 100) })}
+                    </Small>
+                  ) : null}
+                </Glass>
+              </Pressy>
+            );
+          })}
+        </View>
+      </Sheet>
+
+      {/* Cancel confirm */}
+      <Sheet ref={cancelSheet} title={t('subCancelTitle', lang)}>
+        <Small muted style={{ lineHeight: 20 }}>
+          {t('subCancelBody', lang)}
+        </Small>
+        <View style={{ gap: 10, marginTop: 20 }}>
+          <Button
+            title={t('subCancelConfirm', lang)}
+            variant="danger"
+            size="md"
+            loading={cancelling}
+            onPress={doCancel}
+          />
+          <Button
+            title={t('subCancelKeep', lang)}
+            variant="glass"
+            size="md"
+            onPress={() => cancelSheet.current?.dismiss()}
+          />
+        </View>
+      </Sheet>
+    </View>
+  );
+}
+
+/** @param {{ lang: string, onBack: () => void }} props */
+function Header({ lang, onBack }) {
+  return (
+    <View style={styles.header}>
+      <Pressy onPress={onBack} haptics="select" accessibilityLabel={t('back', lang)}>
+        <Glass radius={radius.pill} innerStyle={styles.iconBtn}>
+          <ArrowLeft size={20} color={colors.ink} />
+        </Glass>
+      </Pressy>
+      <Display>{t('subMineTitle', lang)}</Display>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.canvas },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 16 },
+  iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  topRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  pill: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999 },
+  nextRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 14 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chip: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: 'rgba(107,191,131,0.14)',
+  },
+  boxRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10 },
+  boxDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.hairline },
+  boxNum: {
+    width: 30,
+    height: 30,
+    borderRadius: 10,
+    backgroundColor: 'rgba(107,191,131,0.16)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  actionRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 },
+});

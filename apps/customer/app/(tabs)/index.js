@@ -26,6 +26,7 @@ import { SecondOfferBanner, SecondOfferPopup } from '../../src/components/Second
 import { TomorrowBasketCard } from '../../src/components/TomorrowBasket';
 import { PlannerNudge } from '../../src/components/PlannerNudge';
 import { LeaderboardHomeCard } from '../../src/components/LeaderboardHomeCard';
+import { MicrogreensBanner } from '../../src/components/MicrogreensBanner';
 import { LiveOrderCard } from '../../src/components/LiveOrderCard';
 import { ProductCard } from '../../src/components/ProductCard';
 import { SectionHeader } from '../../src/components/SectionHeader';
@@ -178,6 +179,7 @@ export default function Home() {
       <TomorrowBasketCard style={{ paddingHorizontal: CARD_INSET, marginBottom: 12 }} />
       <HomeNudges nextWindow={nextWindow} />
       <LeaderboardHomeCard style={{ paddingHorizontal: CARD_INSET, marginBottom: 12 }} />
+      <MicrogreensBanner style={{ paddingHorizontal: CARD_INSET, marginBottom: 12 }} />
       <View style={{ marginTop: 4 }}>
         <HarvestBanner nextWindow={nextWindow} onPress={buildBasket} />
       </View>
