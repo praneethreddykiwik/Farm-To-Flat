@@ -453,6 +453,11 @@ function Root() {
           <Stack.Screen name="support/[id]" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="confirm/[date]" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="calendar" options={{ animation: 'slide_from_right' }} />
+          {/* Microgreens weekly subscription (browse → pack → checkout → your subscription). */}
+          <Stack.Screen name="subscription/index" options={{ animation: 'slide_from_right' }} />
+          <Stack.Screen name="subscription/[planId]" options={{ animation: 'slide_from_right' }} />
+          <Stack.Screen name="subscription/checkout" options={{ animation: 'slide_from_right' }} />
+          <Stack.Screen name="subscription/mine" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="search" options={{ animation: 'fade' }} />
           <Stack.Screen
             name="address/new"

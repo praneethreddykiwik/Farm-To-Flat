@@ -1,0 +1,311 @@
+import React, { useMemo, useState } from 'react';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSelector } from 'react-redux';
+import Animated, { FadeInDown } from 'react-native-reanimated';
+import { ArrowLeft, Check, Info, Refrigerator, Sparkles } from 'lucide-react-native';
+import {
+  Ambient,
+  Button,
+  Display,
+  Glass,
+  Label,
+  Money,
+  Pressy,
+  Skeleton,
+  Small,
+  Text,
+} from '../../src/ui';
+import { colors, radius } from '../../src/theme';
+import { selectLanguage } from '../../src/features/ui/uiSlice';
+import { t } from '../../src/lib/i18n';
+import { useSubPlanQuery } from '../../src/api/api';
+
+/** A green's name in the chosen language, falling back to English (same rule as productLabel). */
+const greenName = (g, lang) => (lang !== 'en' && g?.names?.[lang]) || g?.name || '';
+const asList = (v) => (Array.isArray(v) ? v.join(' · ') : v || '');
+
+/** @param {{ title: string, icon?: any, delay?: number, children: any }} props */
+function Section({ title, icon, delay = 0, children }) {
+  return (
+    <Animated.View
+      entering={FadeInDown.delay(delay).duration(360).springify().damping(18)}
+      style={{ marginTop: 22 }}
+    >
+      <View style={styles.sectionHead}>
+        {icon}
+        <Label>{title}</Label>
+      </View>
+      {children}
+    </Animated.View>
+  );
+}
+
+export default function PackDetail() {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const lang = useSelector(selectLanguage);
+  const { planId } = useLocalSearchParams();
+  const id = Array.isArray(planId) ? planId[0] : planId;
+  const { data, isLoading } = useSubPlanQuery(id, { skip: !id });
+  const plan = data?.plan;
+  const sizes = useMemo(() => plan?.sizes || [], [plan]);
+  const [sizeKey, setSizeKey] = useState(null);
+  // Default to the first size once the pack loads, without clobbering a choice the user made.
+  const chosen = sizes.find((s) => s.key === sizeKey) || sizes[0] || null;
+
+  if (isLoading || !plan) {
+    return (
+      <View style={styles.root}>
+        <Ambient />
+        <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 20 }}>
+          <View style={styles.header}>
+            <Pressy onPress={() => router.back()} haptics="select">
+              <Glass radius={radius.pill} innerStyle={styles.iconBtn}>
+                <ArrowLeft size={20} color={colors.ink} />
+              </Glass>
+            </Pressy>
+          </View>
+          <Skeleton height={28} width={200} />
+          <Skeleton height={90} radius={radius.lg} style={{ marginTop: 20 }} />
+          <View style={{ flexDirection: 'row', gap: 10, marginTop: 16 }}>
+            <Skeleton height={96} radius={radius.lg} style={{ flex: 1 }} />
+            <Skeleton height={96} radius={radius.lg} style={{ flex: 1 }} />
+            <Skeleton height={96} radius={radius.lg} style={{ flex: 1 }} />
+          </View>
+        </View>
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.root}>
+      <Ambient />
+      <ScrollView
+        contentContainerStyle={{
+          paddingTop: insets.top + 8,
+          paddingHorizontal: 20,
+          paddingBottom: insets.bottom + 140,
+        }}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.header}>
+          <Pressy onPress={() => router.back()} haptics="select" accessibilityLabel={t('back', lang)}>
+            <Glass radius={radius.pill} innerStyle={styles.iconBtn}>
+              <ArrowLeft size={20} color={colors.ink} />
+            </Glass>
+          </Pressy>
+          <Display numberOfLines={1} style={{ flex: 1 }}>
+            {plan.name}
+          </Display>
+        </View>
+
+        {plan.summary ? (
+          <Animated.View entering={FadeInDown.duration(360).springify().damping(18)}>
+            <Small muted style={{ lineHeight: 20 }}>
+              {plan.summary}
+            </Small>
+          </Animated.View>
+        ) : null}
+
+        {/* Size */}
+        <Section title={t('subChooseSize', lang)} delay={40}>
+          <View style={{ flexDirection: 'row', gap: 10, marginTop: 10 }}>
+            {sizes.map((s) => {
+              const active = chosen?.key === s.key;
+              return (
+                <Pressy
+                  key={s.key}
+                  style={{ flex: 1 }}
+                  haptics="select"
+                  onPress={() => setSizeKey(s.key)}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: active }}
+                  accessibilityLabel={s.label}
+                >
+                  <Glass
+                    radius={radius.lg}
+                    innerStyle={[
+                      styles.sizeCard,
+                      { borderColor: active ? colors.leaf : 'rgba(14,27,20,0.10)' },
+                    ]}
+                  >
+                    {active ? (
+                      <View style={styles.sizeTick}>
+                        <Check size={13} color={colors.white} strokeWidth={3} />
+                      </View>
+                    ) : null}
+                    <Label style={{ color: active ? colors.leafDeep : colors.ink }}>{s.label}</Label>
+                    <Small muted style={{ marginTop: 3 }}>
+                      {t('subServingsWeek', lang, { n: s.servingsPerWeek })}
+                    </Small>
+                    <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 2, marginTop: 8 }}>
+                      <Money paise={s.pricePaise} variant="bodyMedium" />
+                      <Small muted>{t('subPerMonth', lang)}</Small>
+                    </View>
+                  </Glass>
+                </Pressy>
+              );
+            })}
+          </View>
+          {chosen ? (
+            <Small muted style={{ marginTop: 10, marginLeft: 2 }}>
+              {t('subGramsWeek', lang, { grams: chosen.gramsPerWeek })}
+            </Small>
+          ) : null}
+        </Section>
+
+        {/* Greens */}
+        <Section title={t('subWhatsInside', lang)} icon={<Sparkles size={16} color={colors.leafDeep} />} delay={80}>
+          <View style={{ gap: 10, marginTop: 10 }}>
+            {(plan.greens || []).map((g) => (
+              <Glass key={g.key} radius={radius.lg} innerStyle={{ padding: 14 }}>
+                <Text variant="bodyMedium">{greenName(g, lang)}</Text>
+                {g.hook ? (
+                  <Small muted style={{ marginTop: 3, lineHeight: 18 }}>
+                    {g.hook}
+                  </Small>
+                ) : null}
+                <View style={{ marginTop: 8, gap: 2 }}>
+                  {g.taste ? (
+                    <Small muted>
+                      <Small color={colors.leafDeep}>{t('subTasteLabel', lang)}:</Small> {g.taste}
+                    </Small>
+                  ) : null}
+                  {g.uses && g.uses.length ? (
+                    <Small muted>
+                      <Small color={colors.leafDeep}>{t('subTryWith', lang)}:</Small> {asList(g.uses)}
+                    </Small>
+                  ) : null}
+                </View>
+              </Glass>
+            ))}
+          </View>
+          {plan.greensProvisional ? (
+            <Small muted style={{ marginTop: 10 }}>
+              {t('subGreensVary', lang)}
+            </Small>
+          ) : null}
+        </Section>
+
+        {/* Nutrition */}
+        {plan.nutrition ? (
+          <Section title={t('subWhyGood', lang)} icon={<Info size={16} color={colors.leafDeep} />} delay={120}>
+            <Glass radius={radius.lg} innerStyle={{ padding: 16, marginTop: 10 }}>
+              {(plan.nutrition.whatTheyDo || []).map((n, i) => (
+                <View key={n.nutrient} style={[styles.nRow, i > 0 && styles.nDivider]}>
+                  <Text variant="bodyMedium">{n.nutrient}</Text>
+                  <Small muted style={{ marginTop: 2, lineHeight: 18 }}>
+                    {n.text}
+                  </Small>
+                </View>
+              ))}
+              {plan.nutrition.note ? (
+                <Small muted style={{ marginTop: 12, lineHeight: 17 }}>
+                  {plan.nutrition.note}
+                </Small>
+              ) : null}
+            </Glass>
+          </Section>
+        ) : null}
+
+        {/* Storage */}
+        {plan.storage && plan.storage.length ? (
+          <Section title={t('subKeepingFresh', lang)} icon={<Refrigerator size={16} color={colors.leafDeep} />} delay={160}>
+            <Glass radius={radius.lg} innerStyle={{ padding: 16, marginTop: 10 }}>
+              {plan.storage.map((row, i) => (
+                <View key={row.label} style={[styles.storeRow, i > 0 && styles.nDivider]}>
+                  <Small color={colors.leafDeep} style={{ width: 92 }}>
+                    {row.label}
+                  </Small>
+                  <Small muted style={{ flex: 1 }}>
+                    {row.text}
+                  </Small>
+                </View>
+              ))}
+            </Glass>
+          </Section>
+        ) : null}
+
+        {/* Medicine line */}
+        {plan.medicineLine ? (
+          <Animated.View
+            entering={FadeInDown.delay(200).duration(360).springify().damping(18)}
+            style={{ marginTop: 18 }}
+          >
+            <Glass radius={radius.lg} innerStyle={styles.medNote}>
+              <Small style={{ color: colors.ink, lineHeight: 18 }}>{plan.medicineLine}</Small>
+            </Glass>
+          </Animated.View>
+        ) : null}
+      </ScrollView>
+
+      {/* Sticky start footer */}
+      <View
+        pointerEvents="box-none"
+        style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 14) }]}
+      >
+        <Glass tone="dark" radius={radius.xl} liquid innerStyle={styles.footerInner}>
+          <View style={{ flex: 1 }}>
+            <Small color="rgba(243,245,239,0.65)">{chosen?.label}</Small>
+            <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 3 }}>
+              <Money paise={chosen?.pricePaise || 0} color={colors.inkOnDark} variant="h2" />
+              <Small color="rgba(243,245,239,0.65)">{t('subPerMonth', lang)}</Small>
+            </View>
+          </View>
+          <Button
+            title={t('subStartPlan', lang)}
+            variant="accent"
+            size="md"
+            full={false}
+            disabled={!chosen}
+            onPress={() =>
+              chosen &&
+              router.push({
+                pathname: '/subscription/checkout',
+                params: { planId: plan.id, sizeKey: chosen.key },
+              })
+            }
+          />
+        </Glass>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.canvas },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 12 },
+  iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  sectionHead: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 2 },
+  sizeCard: { padding: 14, borderWidth: 1.5, minHeight: 96 },
+  sizeTick: {
+    position: 'absolute',
+    top: 10,
+    right: 10,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: colors.leaf,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  nRow: { paddingVertical: 6 },
+  storeRow: { flexDirection: 'row', gap: 10, paddingVertical: 6 },
+  nDivider: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.hairline,
+    marginTop: 6,
+    paddingTop: 10,
+  },
+  medNote: { padding: 14, backgroundColor: 'rgba(247,224,142,0.18)' },
+  footer: { position: 'absolute', left: 16, right: 16, bottom: 0 },
+  footerInner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 18,
+    paddingVertical: 14,
+  },
+});
