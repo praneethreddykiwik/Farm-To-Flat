@@ -14,6 +14,7 @@ import {
   cancelPlan, isLocked, resumeSchedule,
 } from './lib/subscription-math.js';
 import { PACK_BY_ID, GREEN_BY_KEY, greenCard } from './data/microgreens-packs.js';
+import { resolvedPack, effectiveSettings } from './microgreens-admin-store.js';
 
 /** @type {Map<string, any>} id -> subscription (boxes live on the subscription) */
 const subscriptions = new Map();
@@ -39,23 +40,25 @@ const nextDelivery = (sub) =>
 
 const boxesLeft = (sub) => sub.boxes.filter((b) => b.stage === 'Scheduled').length;
 
-/** Create a subscription (payment is wired in phase 2 — see routes). Returns {subscription} or {error}. */
-export function createSubscription({ customerId, planId, sizeKey, address = null, communityId = null, startDate = null, settings = {} }) {
-  const plan = PACK_BY_ID[planId];
-  if (!plan) return { error: { status: 422, code: 'PLAN_NOT_FOUND', message: 'Unknown pack.' } };
+/** Create a subscription (payment is wired in phase 2 — see routes). Prices and the schedule follow
+ * the owner's current catalogue and settings (microgreens-admin-store). Returns {subscription} or
+ * {error}. */
+export function createSubscription({ customerId, planId, sizeKey, address = null, communityId = null, startDate = null, settings: override = {} }) {
+  const plan = resolvedPack(planId);
+  if (!plan || !plan.isActive) return { error: { status: 422, code: 'PLAN_NOT_FOUND', message: 'Unknown pack.' } };
   const size = plan.sizes.find((s) => s.key === sizeKey);
   if (!size) return { error: { status: 422, code: 'SIZE_NOT_FOUND', message: 'Choose a size.' } };
+  const settings = { ...effectiveSettings(), ...override };
   const start = startDate || todayIso();
-  const opts = { ...DEFAULTS, ...settings };
   const sub = {
     id: id('sub', 10), customerId, planId, planName: plan.name, sizeKey,
     pricePaise: size.pricePaise, taxRatePct: plan.taxRatePct ?? 0,
     address, communityId,
-    status: 'Active', boxesTotal: opts.boxesTotal,
+    status: 'Active', boxesTotal: settings.boxesTotal ?? DEFAULTS.boxesTotal,
     startDate: start, startedAt: new Date().toISOString(),
     skipsUsed: 0, pausedAt: null,
-    boxes: computeSchedule(start, opts).map(newBox),
-    settings: opts,
+    boxes: computeSchedule(start, settings).map(newBox),
+    settings,
     createdAt: new Date().toISOString(),
   };
   subscriptions.set(sub.id, sub);
@@ -115,7 +118,7 @@ export function changeSize(sid, customerId, sizeKey) {
   const o = own(sid, customerId); if (o.error) return o;
   const sub = o.sub;
   if (sub.status !== 'Active') return { error: { status: 409, code: 'NOT_ACTIVE', message: 'This subscription is not active.' } };
-  const plan = PACK_BY_ID[sub.planId];
+  const plan = resolvedPack(sub.planId);
   const size = plan?.sizes.find((s) => s.key === sizeKey);
   if (!size) return { error: { status: 422, code: 'SIZE_NOT_FOUND', message: 'Choose a size.' } };
   if (sizeKey === sub.sizeKey) return { subscription: sub, priceDiffPaise: 0 };

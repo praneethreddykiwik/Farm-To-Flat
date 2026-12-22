@@ -1,0 +1,87 @@
+/**
+ * Microgreens admin setup (M2, M3) — the catalogue/settings endpoints, and that an owner's edit is
+ * what a household then sees and pays. In test env adminAuth grants SUPER_ADMIN with no header.
+ */
+import { beforeEach, describe, expect, it } from 'vitest';
+import request from 'supertest';
+
+process.env.NODE_ENV = 'test';
+const { app } = await import('../src/index.js');
+const { _reset: resetAdmin } = await import('../src/microgreens-admin-store.js');
+
+beforeEach(() => resetAdmin());
+
+async function login(mobile) {
+  await request(app).post('/api/v1/auth/otp/request').send({ mobile });
+  const v = await request(app).post('/api/v1/auth/otp/verify').send({ mobile, otp: '123456' });
+  return v.body.accessToken;
+}
+const bearer = (t) => ({ Authorization: `Bearer ${t}` });
+
+describe('admin catalogue (M2) & settings (M3)', () => {
+  it('returns the four packs, the settings and the community list', async () => {
+    const r = await request(app).get('/api/v1/admin/microgreens/catalog');
+    expect(r.status).toBe(200);
+    expect(r.body.packs.map((p) => p.id)).toEqual([
+      'daily-wellness', 'immunity-antioxidant', 'diabetic-wellness', 'ultimate-wellness',
+    ]);
+    expect(r.body.settings).toMatchObject({ boxesTotal: 4, leadDays: 10, noticeDays: 10, capNewPerDay: 10, capActive: 100 });
+    expect(Array.isArray(r.body.communities)).toBe(true);
+    expect(r.body.packs[0].isActive).toBe(true);
+  });
+
+  it('edits a pack price, and the household sees and is charged the new price', async () => {
+    const put = await request(app).put('/api/v1/admin/microgreens/plans/daily-wellness')
+      .send({ prices: { single: 99900 } });
+    expect(put.status).toBe(200);
+    expect(put.body.pack.sizes.find((s) => s.key === 'single').pricePaise).toBe(99900);
+
+    const token = await login('9700002001');
+    const plans = await request(app).get('/api/v1/subscriptions/plans').set(bearer(token));
+    const daily = plans.body.plans.find((p) => p.id === 'daily-wellness');
+    expect(daily.sizes.find((s) => s.key === 'single').pricePaise).toBe(99900);
+
+    const sub = await request(app).post('/api/v1/subscriptions').set(bearer(token))
+      .send({ planId: 'daily-wellness', sizeKey: 'single' });
+    expect(sub.body.subscription.pricePaise).toBe(99900);
+  });
+
+  it('takes a pack off sale: it drops out of the household list and 404s on detail', async () => {
+    await request(app).put('/api/v1/admin/microgreens/plans/immunity-antioxidant').send({ isActive: false });
+    const token = await login('9700002002');
+    const plans = await request(app).get('/api/v1/subscriptions/plans').set(bearer(token));
+    expect(plans.body.plans.map((p) => p.id)).not.toContain('immunity-antioxidant');
+    const detail = await request(app).get('/api/v1/subscriptions/plans/immunity-antioxidant').set(bearer(token));
+    expect(detail.status).toBe(404);
+    const enroll = await request(app).post('/api/v1/subscriptions').set(bearer(token))
+      .send({ planId: 'immunity-antioxidant', sizeKey: 'single' });
+    expect(enroll.status).toBe(422);
+  });
+
+  it('settings drive a new enrollment (lead days move the first box)', async () => {
+    await request(app).put('/api/v1/admin/microgreens/settings').send({ leadDays: 3 });
+    const token = await login('9700002003');
+    const sub = await request(app).post('/api/v1/subscriptions').set(bearer(token))
+      .send({ planId: 'daily-wellness', sizeKey: 'single' });
+    const first = sub.body.subscription.boxes[0].deliveryDate;
+    const today = new Date().toISOString().slice(0, 10);
+    const days = Math.round((Date.parse(`${first}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86400000);
+    expect(days).toBe(3);
+  });
+
+  it('per-community on/off is stored (R21)', async () => {
+    const cat = await request(app).get('/api/v1/admin/microgreens/catalog');
+    const first = cat.body.communities[0].id;
+    const put = await request(app).put('/api/v1/admin/microgreens/plans/diabetic-wellness')
+      .send({ communities: [first] });
+    expect(put.body.pack.communities).toEqual([first]);
+  });
+
+  it('validates: empty body, bad price, unknown pack, out-of-range setting', async () => {
+    expect((await request(app).put('/api/v1/admin/microgreens/plans/daily-wellness').send({})).status).toBe(422);
+    expect((await request(app).put('/api/v1/admin/microgreens/plans/daily-wellness').send({ prices: { single: -1 } })).status).toBe(422);
+    expect((await request(app).put('/api/v1/admin/microgreens/plans/nope').send({ isActive: true })).status).toBe(404);
+    expect((await request(app).put('/api/v1/admin/microgreens/settings').send({ leadDays: 999 })).status).toBe(422);
+    expect((await request(app).put('/api/v1/admin/microgreens/settings').send({})).status).toBe(422);
+  });
+});

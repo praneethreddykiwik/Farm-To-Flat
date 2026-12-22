@@ -17,7 +17,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { asyncHandler, fail } from '../http.js';
 import { validateBody } from '../validate.js';
-import { PACKS, PACK_BY_ID, packView } from '../data/microgreens-packs.js';
+import { customerPacks } from '../microgreens-admin-store.js';
 import {
   createSubscription, listForCustomer, getById, view,
   skipBox, pause, resume, changeSize, cancel,
@@ -31,16 +31,17 @@ const ISO_DAY = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Expected YYYY-MM-DD');
 subscriptionsRouter.get(
   '/plans',
   asyncHandler(async (_req, res) => {
-    res.json({ plans: PACKS.map(packView) });
+    res.json({ plans: customerPacks() });
   }),
 );
 
 subscriptionsRouter.get(
   '/plans/:id',
   asyncHandler(async (req, res) => {
-    const plan = PACK_BY_ID[req.params.id];
+    // Only packs that are on sale are shown to a household (an off pack 404s, like an unknown one).
+    const plan = customerPacks().find((p) => p.id === req.params.id);
     if (!plan) throw fail(404, 'NOT_FOUND', 'Pack not found.');
-    res.json({ plan: packView(plan) });
+    res.json({ plan });
   }),
 );
 
