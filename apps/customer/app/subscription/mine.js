@@ -12,6 +12,7 @@ import {
   PlayCircle,
   Settings2,
   SkipForward,
+  Sprout,
   Trash2,
 } from 'lucide-react-native';
 import {
@@ -207,6 +208,13 @@ export default function MySubscription() {
                 <Small style={{ color: status.fg }}>{t(status.key, lang)}</Small>
               </View>
             </View>
+
+            {live ? (
+              <View style={styles.grownChip}>
+                <Sprout size={14} color={colors.sprout} strokeWidth={2.4} />
+                <Small style={styles.grownChipTxt}>{t('subGrownToOrder', lang)}</Small>
+              </View>
+            ) : null}
 
             {sub.status === 'Paused' ? (
               <Small muted style={{ marginTop: 12 }}>
@@ -524,6 +532,18 @@ const styles = StyleSheet.create({
   iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   topRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   pill: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999 },
+  grownChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 6,
+    marginTop: 14,
+    backgroundColor: colors.night,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+  },
+  grownChipTxt: { color: colors.inkOnDark, fontWeight: '500' },
   nextRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 14 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: {

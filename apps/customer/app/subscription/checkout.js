@@ -4,7 +4,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDispatch, useSelector } from 'react-redux';
 import Animated, { FadeInDown } from 'react-native-reanimated';
-import { ArrowLeft, CalendarClock, Leaf, Repeat, Ticket } from 'lucide-react-native';
+import { ArrowLeft, CalendarClock, Leaf, Repeat, Sprout, Ticket } from 'lucide-react-native';
 import {
   Ambient,
   Button,
@@ -212,6 +212,10 @@ export default function SubscriptionCheckout() {
               <Money paise={size?.pricePaise || 0} variant="h3" />
             </Row>
           </Glass>
+          <View style={styles.grownChip}>
+            <Sprout size={14} color={colors.sprout} strokeWidth={2.4} />
+            <Small style={styles.grownChipTxt}>{t('subGrownToOrder', lang)}</Small>
+          </View>
         </Animated.View>
 
         <Animated.View
@@ -328,6 +332,18 @@ const styles = StyleSheet.create({
     backgroundColor: colors.hairline,
     marginVertical: 6,
   },
+  grownChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 6,
+    marginTop: 12,
+    backgroundColor: colors.night,
+    borderRadius: radius.pill,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+  },
+  grownChipTxt: { color: colors.inkOnDark, fontWeight: '500' },
   hiwRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   note: {
     flexDirection: 'row',

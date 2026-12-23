@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSelector } from 'react-redux';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
-import { ArrowLeft, Check, Info, Refrigerator, Sparkles } from 'lucide-react-native';
+import { ArrowLeft, Check, Info, Refrigerator, Sparkles, Sprout } from 'lucide-react-native';
 import {
   Ambient,
   Button,
@@ -93,7 +93,11 @@ export default function PackDetail() {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.header}>
-          <Pressy onPress={() => router.back()} haptics="select" accessibilityLabel={t('back', lang)}>
+          <Pressy
+            onPress={() => router.back()}
+            haptics="select"
+            accessibilityLabel={t('back', lang)}
+          >
             <Glass radius={radius.pill} innerStyle={styles.iconBtn}>
               <ArrowLeft size={20} color={colors.ink} />
             </Glass>
@@ -133,6 +137,14 @@ export default function PackDetail() {
           </View>
         </Animated.View>
 
+        {/* Grown-to-order signature chip — the microgreens promise, carried on every pack screen. */}
+        <Animated.View entering={FadeInDown.delay(20).duration(360).springify().damping(18)}>
+          <View style={styles.grownChip}>
+            <Sprout size={14} color={colors.sprout} strokeWidth={2.4} />
+            <Small style={styles.grownChipTxt}>{t('subGrownToOrder', lang)}</Small>
+          </View>
+        </Animated.View>
+
         {/* Size */}
         <Section title={t('subChooseSize', lang)} delay={40}>
           <View style={{ flexDirection: 'row', gap: 10, marginTop: 10 }}>
@@ -160,11 +172,15 @@ export default function PackDetail() {
                         <Check size={13} color={colors.white} strokeWidth={3} />
                       </View>
                     ) : null}
-                    <Label style={{ color: active ? colors.leafDeep : colors.ink }}>{s.label}</Label>
+                    <Label style={{ color: active ? colors.leafDeep : colors.ink }}>
+                      {s.label}
+                    </Label>
                     <Small muted style={{ marginTop: 3 }}>
                       {t('subServingsWeek', lang, { n: s.servingsPerWeek })}
                     </Small>
-                    <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 2, marginTop: 8 }}>
+                    <View
+                      style={{ flexDirection: 'row', alignItems: 'baseline', gap: 2, marginTop: 8 }}
+                    >
                       <Money paise={s.pricePaise} variant="bodyMedium" />
                       <Small muted>{t('subPerMonth', lang)}</Small>
                     </View>
@@ -181,7 +197,11 @@ export default function PackDetail() {
         </Section>
 
         {/* Greens */}
-        <Section title={t('subWhatsInside', lang)} icon={<Sparkles size={16} color={colors.leafDeep} />} delay={80}>
+        <Section
+          title={t('subWhatsInside', lang)}
+          icon={<Sparkles size={16} color={colors.leafDeep} />}
+          delay={80}
+        >
           <View style={{ gap: 10, marginTop: 10 }}>
             {(plan.greens || []).map((g) => (
               <Glass key={g.key} radius={radius.lg} innerStyle={styles.greenRow}>
@@ -225,7 +245,11 @@ export default function PackDetail() {
 
         {/* Nutrition */}
         {plan.nutrition ? (
-          <Section title={t('subWhyGood', lang)} icon={<Info size={16} color={colors.leafDeep} />} delay={120}>
+          <Section
+            title={t('subWhyGood', lang)}
+            icon={<Info size={16} color={colors.leafDeep} />}
+            delay={120}
+          >
             <Glass radius={radius.lg} innerStyle={{ padding: 16, marginTop: 10 }}>
               {(plan.nutrition.whatTheyDo || []).map((n, i) => (
                 <View key={n.nutrient} style={[styles.nRow, i > 0 && styles.nDivider]}>
@@ -246,7 +270,11 @@ export default function PackDetail() {
 
         {/* Storage */}
         {plan.storage && plan.storage.length ? (
-          <Section title={t('subKeepingFresh', lang)} icon={<Refrigerator size={16} color={colors.leafDeep} />} delay={160}>
+          <Section
+            title={t('subKeepingFresh', lang)}
+            icon={<Refrigerator size={16} color={colors.leafDeep} />}
+            delay={160}
+          >
             <Glass radius={radius.lg} innerStyle={{ padding: 16, marginTop: 10 }}>
               {plan.storage.map((row, i) => (
                 <View key={row.label} style={[styles.storeRow, i > 0 && styles.nDivider]}>
@@ -320,6 +348,18 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(166,227,192,0.25)',
   },
   heroText: { padding: 18 },
+  grownChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 6,
+    marginTop: 14,
+    backgroundColor: colors.night,
+    borderRadius: radius.pill,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+  },
+  grownChipTxt: { color: colors.inkOnDark, fontWeight: '500' },
   greenRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 14, padding: 12 },
   sectionHead: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 2 },
   sizeCard: { padding: 14, borderWidth: 1.5, minHeight: 96 },
