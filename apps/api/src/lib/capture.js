@@ -15,7 +15,7 @@ import { generateWindows } from './windows.js';
 import { todayISO } from './dates.js';
 import { razorpayEnabled } from './razorpay.js';
 import { emitNotification, COPY } from './notify.js';
-import { waOrderPlaced } from './notify-whatsapp.js';
+import { waOrderPlaced, waSubscriptionStarted } from './notify-whatsapp.js';
 import { trackOrderPlaced } from './growth.js';
 import {
   getCustomer,
@@ -25,13 +25,14 @@ import {
   paymentByRazorpayOrderId,
   savePayment,
 } from '../customer-store.js';
+import { createSubscription } from '../subscription-store.js';
 
 /**
  * @param {{ paymentId?: string, razorpayOrderId?: string, razorpayPaymentId?: string,
  *           source?: 'client'|'webhook'|'reconcile', amountPaise?: number|string, currency?: string }} args
  * @returns {Promise<{ outcome: 'already'|'captured'|'orphaned'|'unknown'|'mismatch',
- *                     payment?: any, order?: any, expectedPaise?: string, gotPaise?: string,
- *                     reason?: string }>}
+ *                     payment?: any, order?: any, subscription?: any, expectedPaise?: string,
+ *                     gotPaise?: string, reason?: string }>}
  */
 export async function capturePayment({
   paymentId,
@@ -107,6 +108,54 @@ export async function capturePayment({
       'Wallet top-up',
     );
     return { outcome: 'captured', payment: pay };
+  }
+
+  // Microgreens subscription (routes/subscriptions.js). The subscription is created HERE, once the
+  // first month is paid — never at enrol — so an abandoned payment creates nothing (spec M6/R11).
+  // The enrolment details rode on the payment intent's `meta`.
+  if (pay.purpose === 'SUBSCRIPTION') {
+    const meta = pay.meta || {};
+    const r = meta.planId
+      ? await createSubscription({
+          customerId: pay.customerId,
+          planId: meta.planId,
+          sizeKey: meta.sizeKey,
+          communityId: meta.communityId || null,
+          paymentId: pay.id,
+          paidPaise: pay.amountPaise,
+        })
+      : { error: { code: 'ENROLMENT_LOST' } };
+    // Could not turn the money into a subscription — the pack went off sale between enrol and
+    // payment, or the intent's details were lost to a restart before capture. Never keep it: hand
+    // the full amount back to the wallet, visibly, exactly as an orphaned order payment does.
+    if (r.error) {
+      pay.orphan = true;
+      pay.orphanReason = r.error.code || 'SUBSCRIPTION_FAILED';
+      savePayment(pay);
+      ledgerPush(
+        pay.customerId,
+        'CREDIT',
+        pay.amountPaise,
+        'REFUND',
+        `subscription:${pay.id}`,
+        'Your microgreens payment could not start the subscription — returned to your wallet',
+        { idempotencyKey: `orphan:${pay.id}` },
+      );
+      return { outcome: 'orphaned', payment: pay };
+    }
+    const sub = r.subscription;
+    pay.subscriptionId = sub.id;
+    savePayment(pay);
+    emitNotification(pay.customerId, {
+      type: 'SUBSCRIPTION_STARTED',
+      title: 'Your weekly microgreens are set',
+      body: sub.boxes?.[0]?.deliveryDate
+        ? `First box on ${sub.boxes[0].deliveryDate}. We'll harvest it the night before.`
+        : 'Your weekly microgreens subscription is active.',
+      data: { subscriptionId: sub.id },
+    });
+    waSubscriptionStarted(sub, getCustomer(pay.customerId));
+    return { outcome: 'captured', payment: pay, subscription: sub };
   }
 
   // Payment for items ADDED to an already-confirmed order (the edit-window top-up). Apply the lines

@@ -331,7 +331,9 @@ export const api = createApi({
       // 'Cart' matters on the FAILURE path: the server gives the basket back when a payment is
       // abandoned, and without this the app kept serving the emptied cart it had cached at
       // checkout — the customer saw an empty bag and had to pick everything out again.
-      invalidatesTags: ['Wallet', 'Orders', 'Me', 'Cart'],
+      // 'Subscriptions' so a microgreens enrolment payment refreshes "Your subscription" once the
+      // capture has created it (the same verify leg settles orders, top-ups and subscriptions).
+      invalidatesTags: ['Wallet', 'Orders', 'Me', 'Cart', 'Subscriptions'],
     }),
     // The sheet closed with an error the app cannot read: the server checks the gateway and
     // releases the payment (wallet, coupon and basket back) only if nothing was paid or is pending.

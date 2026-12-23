@@ -2,16 +2,18 @@
  * Microgreens subscriptions (customer). Mounted behind requireAuth, so req.customerId is the caller.
  *   GET    /subscriptions/plans            the four packs (M1, M2)
  *   GET    /subscriptions/plans/:id        one pack, with greens, nutrition, storage (M4)
- *   POST   /subscriptions                  enroll → a subscription + four scheduled boxes (M5, M6)
+ *   POST   /subscriptions                  enroll → a Razorpay payment intent for the first month (M5, M6)
  *   GET    /subscriptions/mine             this household's subscriptions (M7)
  *   PATCH  /subscriptions/:id              skip | pause | resume | changeSize (M7, M8, R5–R7)
  *   DELETE /subscriptions/:id              cancel, refunding un-sown boxes to wallet (R8)
  *   POST   /subscriptions/:id/feedback     first-box rating (M14)
  *
- * Payment: the spec is month-upfront, no COD, and a failed payment creates nothing (M6, R11). The
- * Razorpay capture + wallet credit are phase 2 (they reuse lib/razorpay.js + capture.js + the
- * WalletLedger). In this phase enroll creates the subscription directly, under mocks, so the
- * customer flow can be built and tested end to end.
+ * Payment (spec: month-upfront, no COD, a failed payment creates nothing — M6, R11): enrol does NOT
+ * create the subscription. It mints a payment intent (reusing lib/razorpay.js + customer-store's
+ * payment intents) exactly like an order checkout; the subscription is created only when the money
+ * is captured, in the one place that commits a gateway payment (lib/capture.js, purpose
+ * 'SUBSCRIPTION'). An abandoned payment therefore creates nothing. Cancel credits the un-sown boxes
+ * back to the wallet (R8/R13) through the same ledger as an order refund.
  */
 import { Router } from 'express';
 import { z } from 'zod';
@@ -19,9 +21,11 @@ import { asyncHandler, fail } from '../http.js';
 import { validateBody } from '../validate.js';
 import { customerPacks } from '../microgreens-admin-store.js';
 import {
-  createSubscription, listForCustomer, getById, view,
+  listForCustomer, getById, view,
   skipBox, pause, resume, changeSize, cancel,
 } from '../subscription-store.js';
+import { createPayment, setGatewayOrderId, ledgerPush } from '../customer-store.js';
+import { createRazorpayOrder, razorpayEnabled, razorpayKeyId } from '../lib/razorpay.js';
 
 export const subscriptionsRouter = Router();
 
@@ -55,14 +59,51 @@ subscriptionsRouter.post(
   '/',
   validateBody(EnrollBody),
   asyncHandler(async (req, res) => {
-    const r = createSubscription({
-      customerId: req.customerId,
-      planId: req.body.planId,
-      sizeKey: req.body.sizeKey,
-      communityId: req.body.communityId || null,
+    const cid = req.customerId;
+    const { planId, sizeKey } = req.body;
+    const communityId = req.body.communityId || null;
+    // Only an on-sale pack can be enrolled — customerPacks() is exactly the on-sale list the app
+    // showed, so the amount we charge is the price the customer saw on the Review screen.
+    const plan = customerPacks().find((p) => p.id === planId);
+    const size = plan?.sizes.find((s) => s.key === sizeKey);
+    if (!plan || !size) throw fail(422, 'PLAN_NOT_FOUND', 'That pack or size is no longer available.');
+    const amountPaise = size.pricePaise; // one month, upfront (R1); tax-inclusive, as displayed
+
+    // Mint a payment intent. The enrolment details ride on the intent's meta; capture.js reads them
+    // to build the subscription once the money lands (and refunds to wallet if they are ever lost).
+    const pay = createPayment(cid, {
+      purpose: 'SUBSCRIPTION',
+      amountPaise,
+      meta: { planId, sizeKey, communityId },
     });
-    if (r.error) throw fail(r.error.status, r.error.code, r.error.message);
-    res.status(201).json({ subscription: view(r.subscription) });
+    if (razorpayEnabled) {
+      let rzOrder;
+      try {
+        rzOrder = await createRazorpayOrder({
+          amountPaise,
+          receipt: pay.id,
+          notes: { purpose: 'SUBSCRIPTION', planId, sizeKey, customerId: cid },
+        });
+      } catch (e) {
+        throw fail(
+          /** @type {any} */ (e)?.status === 504 ? 504 : 502,
+          'PAYMENT_START_FAILED',
+          'We couldn’t start the payment. No money was taken — please try again.',
+        );
+      }
+      setGatewayOrderId(pay, rzOrder.id);
+    }
+    res.status(201).json({
+      paymentIntent: {
+        paymentId: pay.id,
+        // Only advertise a gateway order the gateway actually issued (see the order route): the
+        // placeholder id createPayment always stamps would open the SDK against a non-existent order.
+        razorpayOrderId: razorpayEnabled ? pay.razorpayOrderId : null,
+        keyId: razorpayKeyId,
+        amountPaise: String(amountPaise),
+        description: `${plan.name} — monthly microgreens`,
+      },
+    });
   }),
 );
 
@@ -105,8 +146,23 @@ subscriptionsRouter.patch(
 subscriptionsRouter.delete(
   '/:id',
   asyncHandler(async (req, res) => {
-    const r = cancel(req.params.id, req.customerId);
+    const cid = req.customerId;
+    const r = await cancel(req.params.id, cid);
     if (r.error) throw fail(r.error.status, r.error.code, r.error.message);
+    // Credit the un-sown boxes back to the wallet (R8/R13), the same ledger as an order refund.
+    // cancel() already refuses a second cancel, and the idempotency key is a second guard, so a
+    // retry or a late duplicate never double-credits.
+    if (r.refundPaise > 0) {
+      ledgerPush(
+        cid,
+        'CREDIT',
+        r.refundPaise,
+        'REFUND',
+        `subscription:${r.subscription.id}`,
+        'Microgreens subscription cancelled — un-sown boxes refunded to your wallet',
+        { idempotencyKey: `sub-cancel:${r.subscription.id}` },
+      );
+    }
     res.json({ subscription: view(r.subscription), refundPaise: r.refundPaise, delivering: r.delivering });
   }),
 );

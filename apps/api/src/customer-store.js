@@ -1487,9 +1487,14 @@ export const flushWallet = (cid) => drainChain(`customer:${cid}`);
 // ── payments (intents; the mock's /payments/verify doubles as the webhook) ──────
 /**
  * @param {string} cid
- * @param {{ purpose: string, orderId?: string, amountPaise: number }} intent  no order for a top-up
+ * @param {{ purpose: string, orderId?: string, amountPaise: number, meta?: any }} intent
+ *   No order for a top-up. `meta` carries what the capture step needs to build the thing this
+ *   payment pays for when there is no order to hang it on — a SUBSCRIPTION enrolment's
+ *   {planId, sizeKey, communityId}. It is kept in memory only (not a persisted payment column): the
+ *   common verify/webhook capture happens in the same process, and capture.js refunds to the wallet
+ *   if it is ever missing (a restart between enrol and capture), so nothing is charged for nothing.
  */
-export function createPayment(cid, { purpose, orderId, amountPaise }) {
+export function createPayment(cid, { purpose, orderId, amountPaise, meta = null }) {
   const paymentId = id('pay', 10);
   const payment = {
     id: paymentId,
@@ -1499,6 +1504,7 @@ export function createPayment(cid, { purpose, orderId, amountPaise }) {
     amountPaise,
     status: 'CREATED',
     razorpayOrderId: `order_${shortId(14)}`,
+    ...(meta ? { meta } : {}),
   };
   cs.payments.set(paymentId, payment);
   persist.paymentUpsert(payment);

@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,9 +9,14 @@ import { Ambient, Button, Display, Glass, Label, Money, Pressy, Small, Text } fr
 import { colors, radius } from '../../src/theme';
 import { selectLanguage, showToast } from '../../src/features/ui/uiSlice';
 import { t } from '../../src/lib/i18n';
-import { formatDateShort } from '../../src/lib/dates';
 import { haptic } from '../../src/lib/haptics';
-import { useSubPlanQuery, useEnrollSubscriptionMutation } from '../../src/api/api';
+import { openRazorpay, paymentPathFor } from '../../src/lib/razorpay';
+import { PaymentSimulator } from '../../src/components/PaymentSimulator';
+import {
+  useSubPlanQuery,
+  useEnrollSubscriptionMutation,
+  useVerifyPaymentMutation,
+} from '../../src/api/api';
 
 /** @param {{ label: string, children: any }} props */
 function Row({ label, children }) {
@@ -37,27 +42,88 @@ export default function SubscriptionCheckout() {
     () => (plan?.sizes || []).find((s) => s.key === sizeKey) || null,
     [plan, sizeKey],
   );
-  const [enroll, { isLoading }] = useEnrollSubscriptionMutation();
+  const [enroll] = useEnrollSubscriptionMutation();
+  const [verifyPayment] = useVerifyPaymentMutation();
+  const [intent, setIntent] = useState(null);
+  const [paying, setPaying] = useState(false);
+  const simSheet = useRef(null);
 
-  const start = async () => {
-    if (!planId || !sizeKey || isLoading) return;
+  const succeed = () => {
+    haptic.success();
+    dispatch(showToast({ title: t('subStarted', lang), tone: 'success' }));
+    router.replace('/subscription/mine');
+  };
+
+  // The client result is advisory; the server's /payments/verify (and the webhook) create the
+  // subscription when the money is captured. A failed or abandoned payment creates nothing.
+  const settle = async (pi, result) => {
     try {
-      const res = await enroll({ planId, sizeKey }).unwrap();
-      const sub = res.subscription;
-      haptic.success();
-      dispatch(
-        showToast({
-          title: t('subStarted', lang),
-          message: sub?.nextDeliveryDate
-            ? t('subStartedBody', lang, { date: formatDateShort(sub.nextDeliveryDate) })
-            : undefined,
-          tone: 'success',
-        }),
-      );
-      router.replace('/subscription/mine');
+      const res = await verifyPayment({
+        paymentId: pi.paymentId,
+        razorpayPaymentId: result.paymentId,
+        razorpayOrderId: result.razorpayOrderId,
+        razorpaySignature: result.signature,
+        success: result.success,
+      }).unwrap();
+      if (!result.success) {
+        haptic.error();
+        dispatch(showToast({ title: t('paymentDeclinedTitle', lang), tone: 'error' }));
+        return;
+      }
+      if (res?.orphaned) {
+        // Money landed but the subscription could not be started — it is safe in the wallet.
+        haptic.warning();
+        dispatch(showToast({ title: t('subToWallet', lang), tone: 'neutral' }));
+        router.replace('/(tabs)/wallet');
+        return;
+      }
+      succeed();
     } catch (e) {
       haptic.error();
       dispatch(showToast({ title: e?.message || t('subActionFailed', lang), tone: 'error' }));
+    } finally {
+      setPaying(false);
+    }
+  };
+
+  const start = async () => {
+    if (!planId || !sizeKey || paying) return;
+    setPaying(true);
+    try {
+      const res = await enroll({ planId, sizeKey }).unwrap();
+      const pi = res.paymentIntent;
+      if (!pi) {
+        succeed();
+        setPaying(false);
+        return;
+      }
+      setIntent(pi);
+      const path = paymentPathFor(pi);
+      if (path === 'native') {
+        try {
+          const r = await openRazorpay(pi);
+          await settle(pi, {
+            success: true,
+            paymentId: r.razorpay_payment_id,
+            razorpayOrderId: r.razorpay_order_id,
+            signature: r.razorpay_signature,
+          });
+        } catch {
+          // Sheet closed, cancelled or declined — nothing was created. Tell the server it did not
+          // succeed so the intent is released, and let the customer try again.
+          await settle(pi, { success: false });
+        }
+      } else if (path === 'simulated') {
+        setTimeout(() => simSheet.current?.present(), 200);
+      } else {
+        haptic.error();
+        dispatch(showToast({ title: t('paymentUnavailableTitle', lang), tone: 'error' }));
+        setPaying(false);
+      }
+    } catch (e) {
+      haptic.error();
+      dispatch(showToast({ title: e?.message || t('subActionFailed', lang), tone: 'error' }));
+      setPaying(false);
     }
   };
 
@@ -147,12 +213,18 @@ export default function SubscriptionCheckout() {
             variant="accent"
             size="md"
             full={false}
-            loading={isLoading}
-            disabled={!plan || !size || isLoading}
+            loading={paying}
+            disabled={!plan || !size || paying}
             onPress={start}
           />
         </Glass>
       </View>
+
+      <PaymentSimulator
+        ref={simSheet}
+        intent={intent}
+        onResult={(r) => intent && settle(intent, r)}
+      />
     </View>
   );
 }

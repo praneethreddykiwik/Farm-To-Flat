@@ -248,6 +248,8 @@ export const feedbackTemplate = process.env.MSG91_WA_TEMPLATE_FEEDBACK || null;
 export const cutoffReminderTemplate = process.env.MSG91_WA_TEMPLATE_CUTOFF_REMINDER || null;
 /** Rapture7 WP-9: the day-14 "your last basket" win-back message (owner creates it in MSG91/Meta). */
 export const winBackTemplate = process.env.MSG91_WA_TEMPLATE_WIN_BACK || null;
+/** Microgreens: "your weekly subscription is active" — dormant until the owner approves a template. */
+export const subscriptionStartedTemplate = process.env.MSG91_WA_TEMPLATE_SUB_STARTED || null;
 
 /**
  * Meta rejects a template parameter containing a newline, a tab, or more than four consecutive

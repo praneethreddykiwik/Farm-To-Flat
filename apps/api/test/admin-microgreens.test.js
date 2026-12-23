@@ -18,6 +18,17 @@ async function login(mobile) {
 }
 const bearer = (t) => ({ Authorization: `Bearer ${t}` });
 
+// Enrol is now two-step: POST /subscriptions mints a payment intent and the subscription is created
+// only when /payments/verify captures it. Razorpay is off in test, so { paymentId, success: true }
+// captures with no signature.
+async function enrollAndPay(token, planId, sizeKey) {
+  const e = await request(app).post('/api/v1/subscriptions').set(bearer(token)).send({ planId, sizeKey });
+  await request(app).post('/api/v1/payments/verify').set(bearer(token))
+    .send({ paymentId: e.body.paymentIntent.paymentId, success: true });
+  const mine = await request(app).get('/api/v1/subscriptions/mine').set(bearer(token));
+  return mine.body.subscriptions[0];
+}
+
 describe('admin catalogue (M2) & settings (M3)', () => {
   it('returns the four packs, the settings and the community list', async () => {
     const r = await request(app).get('/api/v1/admin/microgreens/catalog');
@@ -41,9 +52,11 @@ describe('admin catalogue (M2) & settings (M3)', () => {
     const daily = plans.body.plans.find((p) => p.id === 'daily-wellness');
     expect(daily.sizes.find((s) => s.key === 'single').pricePaise).toBe(99900);
 
-    const sub = await request(app).post('/api/v1/subscriptions').set(bearer(token))
+    // Enrol mints a payment intent for the new price (the subscription is created on capture). What
+    // the household is asked to pay upfront is the owner's new price.
+    const enrol = await request(app).post('/api/v1/subscriptions').set(bearer(token))
       .send({ planId: 'daily-wellness', sizeKey: 'single' });
-    expect(sub.body.subscription.pricePaise).toBe(99900);
+    expect(Number(enrol.body.paymentIntent.amountPaise)).toBe(99900);
   });
 
   it('takes a pack off sale: it drops out of the household list and 404s on detail', async () => {
@@ -61,9 +74,8 @@ describe('admin catalogue (M2) & settings (M3)', () => {
   it('settings drive a new enrollment (lead days move the first box)', async () => {
     await request(app).put('/api/v1/admin/microgreens/settings').send({ leadDays: 3 });
     const token = await login('9700002003');
-    const sub = await request(app).post('/api/v1/subscriptions').set(bearer(token))
-      .send({ planId: 'daily-wellness', sizeKey: 'single' });
-    const first = sub.body.subscription.boxes[0].deliveryDate;
+    const sub = await enrollAndPay(token, 'daily-wellness', 'single');
+    const first = sub.boxes[0].deliveryDate;
     const today = new Date().toISOString().slice(0, 10);
     const days = Math.round((Date.parse(`${first}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86400000);
     expect(days).toBe(3);
@@ -124,9 +136,8 @@ describe('microgreens photos (M14a)', () => {
     const detail = await request(app).get('/api/v1/subscriptions/plans/daily-wellness').set(bearer(token));
     expect(detail.body.plan.greens.find((g) => g.key === 'broccoli').image).toBe(GREEN_IMG);
 
-    const sub = await request(app).post('/api/v1/subscriptions').set(bearer(token))
-      .send({ planId: 'daily-wellness', sizeKey: 'single' });
-    const greens = sub.body.subscription.thisWeeksGreens;
+    const sub = await enrollAndPay(token, 'daily-wellness', 'single');
+    const greens = sub.thisWeeksGreens;
     expect(greens.find((g) => g.key === 'broccoli').image).toBe(GREEN_IMG);
   });
 
@@ -135,5 +146,25 @@ describe('microgreens photos (M14a)', () => {
     expect((await request(app).put('/api/v1/admin/microgreens/greens/broccoli').send({ image: 'not-a-url' })).status).toBe(422);
     expect((await request(app).put('/api/v1/admin/microgreens/greens/broccoli').send({})).status).toBe(422);
     expect((await request(app).put('/api/v1/admin/microgreens/plans/daily-wellness').send({ image: 'nope' })).status).toBe(422);
+  });
+});
+
+describe('admin subscribers list (manual fulfillment)', () => {
+  it('shows a paid subscription with the household details ops need to deliver', async () => {
+    const token = await login('9700002050');
+    const sub = await enrollAndPay(token, 'daily-wellness', 'couple');
+
+    const r = await request(app).get('/api/v1/admin/microgreens/subscriptions');
+    expect(r.status).toBe(200);
+    const row = r.body.subscriptions.find((s) => s.id === sub.id);
+    expect(row).toBeTruthy();
+    expect(row.customerMobile).toContain('9700002050');
+    expect(row.planName).toMatch(/daily wellness/i);
+    expect(row.sizeKey).toBe('couple');
+    expect(row.status).toBe('Active');
+    expect(row.paidPaise).toBe(240000);
+    expect(row.boxesLeft).toBe(4);
+    expect(row.boxesTotal).toBe(4);
+    expect(row.nextDeliveryDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 });

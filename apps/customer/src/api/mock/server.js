@@ -1434,6 +1434,21 @@ async function route(method, path, body, headers = {}) {
       ledgerPush('CREDIT', pay.amountPaise, 'TOPUP', pay.razorpayPaymentId, 'Wallet top-up');
       return ok({ status: 'CAPTURED', walletBalancePaise: money(state.wallet.balancePaise) });
     }
+    if (pay.purpose === 'SUBSCRIPTION') {
+      const meta = pay.meta || {};
+      const plan = MG_PLANS.find((x) => x.id === meta.planId);
+      const size = plan?.sizes.find((s) => s.key === meta.sizeKey);
+      if (!plan || !size) {
+        // Enrolment detail lost — keep the money safe in the wallet, like the server's orphan path.
+        pay.orphan = true;
+        ledgerPush('CREDIT', pay.amountPaise, 'REFUND', `subscription:${pay.id}`, 'Microgreens payment could not start the subscription — returned to your wallet');
+        return ok({ status: 'CAPTURED', orphaned: true, walletBalancePaise: money(state.wallet.balancePaise) });
+      }
+      const sub = { id: `sub_mock_${++mgSeq}`, planId: plan.id, planName: plan.name, sizeKey: size.key, pricePaise: size.pricePaise, paidPaise: size.pricePaise, status: 'Active', skipsUsed: 0, pausedAt: null, boxes: mgSchedule(mgToday()), feedback: null };
+      (state.subscriptions ||= []).unshift(sub);
+      pay.subscriptionId = sub.id;
+      return ok({ status: 'CAPTURED', subscription: mgView(sub) });
+    }
     const o = state.orders.find((x) => x.id === pay.orderId);
     // Money that can no longer buy what it was paid for. The server never swallows it: the capture
     // is recorded as orphaned, the amount goes to the wallet, and the answer says so (apps/api
@@ -1711,9 +1726,29 @@ function handleGrowth(method, p, query, body) {
     if (!plan) return err(422, 'PLAN_NOT_FOUND', 'Unknown pack.');
     const size = plan.sizes.find((s) => s.key === body?.sizeKey);
     if (!size) return err(422, 'SIZE_NOT_FOUND', 'Choose a size.');
-    const sub = { id: `sub_mock_${++mgSeq}`, planId: plan.id, planName: plan.name, sizeKey: size.key, pricePaise: size.pricePaise, status: 'Active', skipsUsed: 0, pausedAt: null, boxes: mgSchedule(mgToday()), feedback: null };
-    subs.unshift(sub);
-    return ok({ subscription: mgView(sub) }, 201);
+    // Mirrors the server (apps/api/src/routes/subscriptions.js): enrol mints a payment intent and
+    // creates NOTHING — the subscription is created only when the money is captured, by
+    // /payments/verify below (which also plays the webhook here).
+    const payId = `pay_${shortId(10)}`;
+    state.payments[payId] = {
+      id: payId,
+      purpose: 'SUBSCRIPTION',
+      amountPaise: size.pricePaise,
+      status: 'CREATED',
+      razorpayOrderId: `order_${shortId(14)}`,
+      meta: { planId: plan.id, sizeKey: size.key },
+    };
+    return ok(
+      {
+        paymentIntent: {
+          paymentId: payId,
+          razorpayOrderId: state.payments[payId].razorpayOrderId,
+          amountPaise: money(size.pricePaise),
+          description: `${plan.name} — first month`,
+        },
+      },
+      201,
+    );
   }
   m = p.match(/^\/subscriptions\/([^/]+)$/);
   if (m && (method === 'PATCH' || method === 'DELETE')) {
@@ -1724,7 +1759,11 @@ function handleGrowth(method, p, query, body) {
       const open = sub.boxes.filter((b) => b.stage === 'Scheduled' && !mgLocked(b.deliveryDate));
       open.forEach((b) => { b.stage = 'Refunded'; });
       sub.status = 'Cancelled';
-      return ok({ subscription: mgView(sub), refundPaise: open.length * mgPerBox(sub.pricePaise), delivering: sub.boxes.filter((b) => b.stage === 'Scheduled' && mgLocked(b.deliveryDate)).length });
+      const refundPaise = open.length * mgPerBox(sub.pricePaise);
+      // Parity with the server route: the un-sown boxes come back to the wallet as store credit.
+      if (refundPaise > 0)
+        ledgerPush('CREDIT', refundPaise, 'REFUND', `subscription:${sub.id}`, 'Microgreens subscription cancelled — un-sown boxes refunded to your wallet');
+      return ok({ subscription: mgView(sub), refundPaise, delivering: sub.boxes.filter((b) => b.stage === 'Scheduled' && mgLocked(b.deliveryDate)).length });
     }
     // PATCH
     const action = body?.action;

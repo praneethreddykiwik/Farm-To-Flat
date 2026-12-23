@@ -44,7 +44,8 @@ export const SUB_STRINGS = {
     subHowItWorks: 'How it works',
     subHowItWorksBody:
       'A fresh box every week — four a month. Skip a week, pause, or change size any time from Your subscription.',
-    subPaymentSetupNote: 'We’ll set up your monthly payment before the first box is delivered.',
+    subPaymentSetupNote: 'You pay for the first month now. We’ll remind you before each renewal — skip, pause or cancel any time.',
+    subToWallet: 'Payment received, but we couldn’t start the subscription — it’s been added to your wallet.',
     subConfirmStart: 'Start subscription',
     subStarted: 'Your subscription is set up',
     subStartedBody: 'First box on {date}. Manage it any time under Your subscription.',
@@ -130,7 +131,8 @@ export const SUB_STRINGS = {
     subHowItWorks: 'यह कैसे काम करता है',
     subHowItWorksBody:
       'हर हफ़्ते एक ताज़ा डिब्बा — महीने में चार। किसी भी हफ़्ते को छोड़ें, रोकें या आकार बदलें — “आपकी सब्सक्रिप्शन” से।',
-    subPaymentSetupNote: 'पहला डिब्बा आने से पहले हम आपका मासिक भुगतान सेट कर देंगे।',
+    subPaymentSetupNote: 'पहले महीने का भुगतान अभी होगा। हर नवीनीकरण से पहले हम याद दिलाएंगे — कभी भी स्किप, पॉज़ या रद्द करें।',
+    subToWallet: 'भुगतान मिल गया, पर सब्सक्रिप्शन शुरू नहीं हो सका — राशि आपके वॉलेट में जोड़ दी गई है।',
     subConfirmStart: 'सब्सक्रिप्शन शुरू करें',
     subStarted: 'आपकी सब्सक्रिप्शन सेट हो गई',
     subStartedBody: 'पहला डिब्बा {date} को। इसे “आपकी सब्सक्रिप्शन” में कभी भी बदलें।',
@@ -214,7 +216,8 @@ export const SUB_STRINGS = {
     subHowItWorks: 'ఇది ఎలా పనిచేస్తుంది',
     subHowItWorksBody:
       'ప్రతి వారం తాజా బాక్స్ — నెలకు నాలుగు. ఏ వారమైనా స్కిప్ చేయండి, ఆపండి, లేదా సైజు మార్చండి — “మీ సబ్‌స్క్రిప్షన్” నుండి.',
-    subPaymentSetupNote: 'మొదటి బాక్స్ డెలివరీకి ముందు మీ నెలవారీ చెల్లింపును మేము సెట్ చేస్తాం.',
+    subPaymentSetupNote: 'మొదటి నెల చెల్లింపు ఇప్పుడే. ప్రతి రెన్యువల్‌కు ముందు గుర్తు చేస్తాం — ఎప్పుడైనా స్కిప్, పాజ్ లేదా రద్దు చేయవచ్చు.',
+    subToWallet: 'చెల్లింపు అందింది, కానీ సబ్‌స్క్రిప్షన్ ప్రారంభించలేకపోయాం — మొత్తం మీ వాలెట్‌కు జమ చేశాం.',
     subConfirmStart: 'సబ్‌స్క్రిప్షన్ ప్రారంభించండి',
     subStarted: 'మీ సబ్‌స్క్రిప్షన్ సెట్ అయింది',
     subStartedBody: 'మొదటి బాక్స్ {date}న. “మీ సబ్‌స్క్రిప్షన్”లో ఎప్పుడైనా మార్చండి.',
