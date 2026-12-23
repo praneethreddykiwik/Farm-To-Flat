@@ -38,6 +38,7 @@ import {
   useSubPlanQuery,
   useUpdateSubscriptionMutation,
   useCancelSubscriptionMutation,
+  useSubFeedbackMutation,
 } from '../../src/api/api';
 
 const greenName = (g, lang) => (lang !== 'en' && g?.names?.[lang]) || g?.name || '';
@@ -84,6 +85,7 @@ export default function MySubscription() {
   const sizes = plan.data?.plan?.sizes || [];
   const [update, { isLoading: updating }] = useUpdateSubscriptionMutation();
   const [cancelSub, { isLoading: cancelling }] = useCancelSubscriptionMutation();
+  const [sendFeedback, { isLoading: rating }] = useSubFeedbackMutation();
 
   const manageSheet = useRef(null);
   const skipSheet = useRef(null);
@@ -118,6 +120,19 @@ export default function MySubscription() {
           tone: 'success',
         }),
       );
+    } catch (e) {
+      haptic.error();
+      dispatch(showToast({ title: e?.message || t('subActionFailed', lang), tone: 'error' }));
+    }
+  };
+
+  // M14: the two-tap first-box check, calling POST /subscriptions/:id/feedback.
+  const rate = async (ratingVal) => {
+    if (!sub || rating) return;
+    try {
+      await sendFeedback({ id: sub.id, rating: ratingVal }).unwrap();
+      haptic.success();
+      dispatch(showToast({ title: t('subRateThanks', lang), tone: 'success' }));
     } catch (e) {
       haptic.error();
       dispatch(showToast({ title: e?.message || t('subActionFailed', lang), tone: 'error' }));
@@ -161,6 +176,8 @@ export default function MySubscription() {
 
   const status = STATUS[sub.status] || STATUS.Ended;
   const live = sub.status === 'Active' || sub.status === 'Paused';
+  // M14: once their first box has arrived and they haven't rated, ask how it was (two taps).
+  const showFeedback = !sub.feedback && (sub.boxes || []).some((b) => b.stage === 'Delivered');
 
   return (
     <View style={styles.root}>
@@ -250,6 +267,46 @@ export default function MySubscription() {
             )}
           </Glass>
         </Animated.View>
+
+        {/* First-box check (M14) */}
+        {showFeedback ? (
+          <Animated.View
+            entering={FadeInDown.delay(40).duration(360).springify().damping(18)}
+            style={{ marginTop: 16 }}
+          >
+            <Glass radius={radius.lg} innerStyle={{ padding: 18 }}>
+              <Text variant="h3">{t('subRateTitle', lang)}</Text>
+              <Small muted style={{ marginTop: 4 }}>
+                {t('subRateBody', lang)}
+              </Small>
+              <View style={styles.rateRow}>
+                <Pressy
+                  onPress={() => rate('loved')}
+                  haptics="select"
+                  style={{ flex: 1 }}
+                  accessibilityLabel={t('subRateLoved', lang)}
+                >
+                  <Glass radius={radius.md} elevated={false} innerStyle={styles.rateBtn}>
+                    <Check size={16} color={colors.leafDeep} />
+                    <Text variant="bodyMedium" style={{ color: colors.leafDeep }}>
+                      {t('subRateLoved', lang)}
+                    </Text>
+                  </Glass>
+                </Pressy>
+                <Pressy
+                  onPress={() => rate('not_great')}
+                  haptics="select"
+                  style={{ flex: 1 }}
+                  accessibilityLabel={t('subRateNotGreat', lang)}
+                >
+                  <Glass radius={radius.md} elevated={false} innerStyle={styles.rateBtn}>
+                    <Text variant="bodyMedium">{t('subRateNotGreat', lang)}</Text>
+                  </Glass>
+                </Pressy>
+              </View>
+            </Glass>
+          </Animated.View>
+        ) : null}
 
         {/* This week's greens */}
         {sub.thisWeeksGreens && sub.thisWeeksGreens.length ? (
@@ -486,4 +543,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   actionRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 },
+  rateRow: { flexDirection: 'row', gap: 12, marginTop: 16 },
+  rateBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 14,
+  },
 });

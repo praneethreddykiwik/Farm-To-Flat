@@ -4,8 +4,19 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDispatch, useSelector } from 'react-redux';
 import Animated, { FadeInDown } from 'react-native-reanimated';
-import { ArrowLeft, CalendarClock, Leaf, Repeat } from 'lucide-react-native';
-import { Ambient, Button, Display, Glass, Label, Money, Pressy, Small, Text } from '../../src/ui';
+import { ArrowLeft, CalendarClock, Leaf, Repeat, Ticket } from 'lucide-react-native';
+import {
+  Ambient,
+  Button,
+  Display,
+  Glass,
+  Input,
+  Label,
+  Money,
+  Pressy,
+  Small,
+  Text,
+} from '../../src/ui';
 import { colors, radius } from '../../src/theme';
 import { selectLanguage, showToast } from '../../src/features/ui/uiSlice';
 import { t } from '../../src/lib/i18n';
@@ -57,6 +68,10 @@ export default function SubscriptionCheckout() {
   const [verifyPayment] = useVerifyPaymentMutation();
   const [intent, setIntent] = useState(null);
   const [paying, setPaying] = useState(false);
+  // R16: an optional subscription coupon. The code is applied by the server at enrol (the payment
+  // sheet then shows the discounted month); a bad code comes back as a COUPON_* error, shown inline.
+  const [couponCode, setCouponCode] = useState('');
+  const [couponError, setCouponError] = useState(null);
   const simSheet = useRef(null);
 
   const succeed = () => {
@@ -100,10 +115,12 @@ export default function SubscriptionCheckout() {
   const start = async () => {
     if (!planId || !sizeKey || paying) return;
     setPaying(true);
+    setCouponError(null);
     try {
+      const code = couponCode.trim();
       const res = isRenew
         ? await renew(renewId).unwrap()
-        : await enroll({ planId, sizeKey }).unwrap();
+        : await enroll({ planId, sizeKey, ...(code ? { couponCode: code } : {}) }).unwrap();
       if (res?.waitlisted) {
         // At capacity — no money was taken; the household is on the waitlist (R20).
         haptic.success();
@@ -143,7 +160,12 @@ export default function SubscriptionCheckout() {
       }
     } catch (e) {
       haptic.error();
-      dispatch(showToast({ title: e?.message || t('subActionFailed', lang), tone: 'error' }));
+      // A rejected coupon belongs on the field, not in a toast that hides which code was wrong.
+      if (e?.code && String(e.code).startsWith('COUPON')) {
+        setCouponError(e.message || t('subCouponRejected', lang));
+      } else {
+        dispatch(showToast({ title: e?.message || t('subActionFailed', lang), tone: 'error' }));
+      }
       setPaying(false);
     }
   };
@@ -212,6 +234,38 @@ export default function SubscriptionCheckout() {
             </View>
           </Glass>
         </Animated.View>
+
+        {!isRenew ? (
+          <Animated.View
+            entering={FadeInDown.delay(100).duration(360).springify().damping(18)}
+            style={{ marginTop: 16 }}
+          >
+            <Label style={{ marginBottom: 8 }}>{t('subCouponLabel', lang)}</Label>
+            <Input
+              value={couponCode}
+              onChangeText={(v) => {
+                setCouponCode(
+                  v
+                    .toUpperCase()
+                    .replace(/[^A-Z0-9-]/g, '')
+                    .slice(0, 24),
+                );
+                setCouponError(null);
+              }}
+              placeholder="MGSUB-XXXX"
+              autoCapitalize="characters"
+              autoCorrect={false}
+              maxLength={24}
+              mono
+              error={couponError}
+              leading={<Ticket size={18} color={colors.ink3} />}
+              returnKeyType="done"
+            />
+            <Small muted style={{ marginTop: 6 }}>
+              {t('subCouponHint', lang)}
+            </Small>
+          </Animated.View>
+        ) : null}
 
         <Animated.View
           entering={FadeInDown.delay(120).duration(360).springify().damping(18)}

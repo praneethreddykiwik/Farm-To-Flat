@@ -54,6 +54,16 @@ export const SUB_STRINGS = {
     subWaitlistNote:
       'We’re at capacity for new boxes right now. Join the waitlist and we’ll let you know the moment a slot opens — you won’t be charged until then.',
     subAddOnWaiver: 'Delivery day — add anything, no minimum. It rides with your microgreens.',
+    // Coupon on the subscription checkout (R16)
+    subCouponLabel: 'Have a code?',
+    subCouponHint: 'A microgreens code comes off your first month — applied when you pay.',
+    subCouponRejected: 'That code can’t be used on a subscription.',
+    // First-box check (M14)
+    subRateTitle: 'How were your first greens?',
+    subRateBody: 'A quick tap helps us get your next box just right.',
+    subRateLoved: 'Loved them',
+    subRateNotGreat: 'Not great',
+    subRateThanks: 'Thank you — noted.',
     subStarted: 'Your subscription is set up',
     subStartedBody: 'First box on {date}. Manage it any time under Your subscription.',
     // Renewal (M9) — hi/te fall back to English until reviewed
@@ -157,6 +167,14 @@ export const SUB_STRINGS = {
       'अभी नए डिब्बों के लिए जगह भर गई है। वेटलिस्ट में शामिल हों, जगह खाली होते ही हम बताएँगे — तब तक कोई शुल्क नहीं लगेगा।',
     subAddOnWaiver:
       'डिलीवरी का दिन — कुछ भी जोड़ें, कोई न्यूनतम नहीं। यह आपके माइक्रोग्रीन्स के साथ आएगा।',
+    subCouponLabel: 'कोई कोड है?',
+    subCouponHint: 'माइक्रोग्रीन्स कोड आपके पहले महीने से कटता है — भुगतान के समय लागू होता है।',
+    subCouponRejected: 'यह कोड सब्सक्रिप्शन पर इस्तेमाल नहीं हो सकता।',
+    subRateTitle: 'आपके पहले ग्रीन्स कैसे रहे?',
+    subRateBody: 'एक झटपट टैप से हम आपका अगला डिब्बा और बेहतर बना पाएँगे।',
+    subRateLoved: 'बहुत पसंद आए',
+    subRateNotGreat: 'ठीक नहीं थे',
+    subRateThanks: 'धन्यवाद — नोट कर लिया।',
     subStarted: 'आपकी सब्सक्रिप्शन सेट हो गई',
     subStartedBody: 'पहला डिब्बा {date} को। इसे “आपकी सब्सक्रिप्शन” में कभी भी बदलें।',
     subRenewCta: 'रिन्यू करें',
@@ -257,6 +275,15 @@ export const SUB_STRINGS = {
       'ప్రస్తుతం కొత్త బాక్సులకు పూర్తి సామర్థ్యం చేరుకుంది. వెయిట్‌లిస్ట్‌లో చేరండి, స్లాట్ ఖాళీ అయిన వెంటనే తెలియజేస్తాం — అప్పటివరకు ఎలాంటి ఛార్జ్ ఉండదు.',
     subAddOnWaiver:
       'డెలివరీ రోజు — ఏదైనా జోడించండి, కనీస పరిమితి లేదు. ఇది మీ మైక్రోగ్రీన్స్‌తో వస్తుంది.',
+    subCouponLabel: 'కోడ్ ఉందా?',
+    subCouponHint:
+      'మైక్రోగ్రీన్స్ కోడ్ మీ మొదటి నెల నుంచి తగ్గుతుంది — చెల్లింపు సమయంలో వర్తిస్తుంది.',
+    subCouponRejected: 'ఈ కోడ్ సబ్‌స్క్రిప్షన్‌పై వాడలేరు.',
+    subRateTitle: 'మీ మొదటి గ్రీన్స్ ఎలా ఉన్నాయి?',
+    subRateBody: 'ఒక చిన్న ట్యాప్ మీ తదుపరి బాక్స్‌ను మరింత బాగా అందించడంలో సహాయపడుతుంది.',
+    subRateLoved: 'చాలా నచ్చాయి',
+    subRateNotGreat: 'బాగాలేవు',
+    subRateThanks: 'ధన్యవాదాలు — గమనించాం.',
     subStarted: 'మీ సబ్‌స్క్రిప్షన్ సెట్ అయింది',
     subStartedBody: 'మొదటి బాక్స్ {date}న. “మీ సబ్‌స్క్రిప్షన్”లో ఎప్పుడైనా మార్చండి.',
     subRenewCta: 'రెన్యూ చేయండి',

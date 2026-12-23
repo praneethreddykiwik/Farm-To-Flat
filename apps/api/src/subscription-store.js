@@ -1029,6 +1029,8 @@ export function view(sub) {
     renewByDate: renewal.renewBy || null,
     skipsUsed: sub.skipsUsed,
     pausedAt: sub.pausedAt,
+    // M14: the first-box rating, once given — the app shows the two-tap check until this is set.
+    feedback: sub.feedback ? { rating: sub.feedback.rating, at: sub.feedback.at } : null,
     boxes: sub.boxes.map((b) => ({
       boxNumber: b.boxNumber,
       deliveryDate: b.deliveryDate,

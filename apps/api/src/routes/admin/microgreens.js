@@ -32,6 +32,8 @@ import {
   growerSowingList,
   growerHarvestList,
   labelData,
+  capacityState,
+  listWaitlist,
 } from '../../subscription-store.js';
 import { getCustomer, ledgerPush } from '../../customer-store.js';
 import { addDays } from '../../lib/subscription-math.js';
@@ -53,11 +55,28 @@ adminMicrogreensRouter.get(
 /**
  * GET /microgreens/subscriptions — every household subscription, newest first, for ops to fulfil by
  * hand until the automated box→order pipeline exists. Read-only; carries the customer's name and
- * mobile so a box can actually be delivered (ADMIN_UP only, like the rest of this router).
+ * mobile so a box can actually be delivered (ADMIN_UP only, like the rest of this router). Also
+ * returns the R20 capacity state (active/new-today against the owner's caps) and the standing
+ * waitlist — the households to call the moment a slot opens — enriched with name + mobile.
  */
 adminMicrogreensRouter.get(
   '/microgreens/subscriptions',
   asyncHandler(async (_req, res) => {
+    const capacity = capacityState();
+    const waitlist = listWaitlist().map((w) => {
+      const c = getCustomer(w.customerId);
+      const pack = w.planId ? PACK_BY_ID[w.planId] : null;
+      return {
+        customerId: w.customerId,
+        customerName: c?.name || null,
+        customerMobile: c?.mobile || null,
+        planId: w.planId || null,
+        planName: pack?.name || null,
+        sizeKey: w.sizeKey || null,
+        communityId: w.communityId || null,
+        at: w.at,
+      };
+    });
     const subscriptions = listAll().map((s) => {
       const c = getCustomer(s.customerId);
       const scheduled = s.boxes.filter((b) => b.stage === 'Scheduled');
@@ -79,7 +98,7 @@ adminMicrogreensRouter.get(
         createdAt: s.createdAt,
       };
     });
-    res.json({ subscriptions });
+    res.json({ subscriptions, capacity, waitlist });
   }),
 );
 

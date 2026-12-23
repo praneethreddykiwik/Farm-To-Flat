@@ -29,6 +29,8 @@ const {
   growerHarvestList,
   labelData,
   addOnWindowOpen,
+  recordFeedback,
+  view,
 } = await import('../src/subscription-store.js');
 const { istInstantMs } = await import('../src/lib/dates.js');
 const { remindTomorrowBoxes } = await import('../src/lib/subscription-cycle.js');
@@ -314,6 +316,41 @@ describe('subscription-only coupons (R16)', () => {
       .send({ planId: 'daily-wellness', sizeKey: 'single', couponCode: 'MGFREE' });
     expect(r.status).toBe(422);
     expect(r.body.error?.code || r.body.code).toBe('COUPON_FREE_UNSUPPORTED');
+  });
+
+  it('the coupon list shows cart codes by default and subscription codes only under scope=SUBSCRIPTION', async () => {
+    createCoupon({ code: 'CARTLIST', type: 'FLAT', valuePaise: 5000, minOrderPaise: 0 }); // ORDER
+    createCoupon({
+      code: 'SUBLIST',
+      type: 'PERCENT',
+      valueBp: 1000,
+      appliesTo: 'SUBSCRIPTION',
+      minOrderPaise: 0,
+    });
+    const { token } = await login('9800000104');
+    const codes = (r) => (r.body.coupons || []).map((c) => c.code);
+    const order = await request(app).get('/api/v1/coupons').set(bearer(token));
+    const sub = await request(app).get('/api/v1/coupons?scope=SUBSCRIPTION').set(bearer(token));
+    expect(codes(order)).toContain('CARTLIST');
+    expect(codes(order)).not.toContain('SUBLIST');
+    expect(codes(sub)).toContain('SUBLIST');
+    expect(codes(sub)).not.toContain('CARTLIST');
+  });
+});
+
+describe('first-box check (M14)', () => {
+  it('records a two-tap rating and the customer view exposes it', async () => {
+    const sub = await seedSub({ customerId: 'cust_rate' });
+    expect(view(sub).feedback).toBeNull();
+    const ok = recordFeedback(sub.id, 'cust_rate', { rating: 'loved' });
+    expect(ok.error).toBeUndefined();
+    expect(view(sub).feedback).toMatchObject({ rating: 'loved' });
+    expect(typeof view(sub).feedback.at).toBe('string');
+  });
+
+  it('refuses a rating that is neither loved nor not_great', async () => {
+    const sub = await seedSub({ customerId: 'cust_rate2' });
+    expect(recordFeedback(sub.id, 'cust_rate2', { rating: 'meh' }).error?.code).toBe('BAD_RATING');
   });
 });
 

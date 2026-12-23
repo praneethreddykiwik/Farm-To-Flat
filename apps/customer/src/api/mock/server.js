@@ -988,6 +988,7 @@ const mgView = (s) => {
     renewByDate: renewBy,
     skipsUsed: s.skipsUsed,
     pausedAt: s.pausedAt || null,
+    feedback: s.feedback ? { rating: s.feedback.rating, at: s.feedback.at } : null,
     boxes: s.boxes.map((b) => ({
       boxNumber: b.boxNumber,
       deliveryDate: b.deliveryDate,
@@ -1114,8 +1115,10 @@ async function route(method, path, body, headers = {}) {
   // "add ₹X more to qualify" line never appeared.
   if (method === 'GET' && p === '/coupons') {
     const subtotal = Number(query.subtotal) || 0;
+    const scope = query.scope === 'SUBSCRIPTION' ? 'SUBSCRIPTION' : 'ORDER';
     const rupees = (n) => `₹${Math.round(n / 100).toLocaleString('en-IN')}`;
-    const coupons = COUPONS.filter((c) => c.isActive !== false)
+    const coupons = COUPONS.filter((c) => (c.appliesTo || 'ORDER') === scope)
+      .filter((c) => c.isActive !== false)
       .filter((c) => new Date(c.expiresAt).getTime() > Date.now())
       .filter((c) => !(c.globalCap && c.redeemedCount >= c.globalCap))
       .map((c) => {
@@ -1786,13 +1789,15 @@ async function route(method, path, body, headers = {}) {
         planName: plan.name,
         sizeKey: size.key,
         pricePaise: size.pricePaise,
-        paidPaise: size.pricePaise,
+        paidPaise: pay.amountPaise, // the first month as charged — less any R16 coupon
         status: 'Active',
         skipsUsed: 0,
         pausedAt: null,
         boxes: mgSchedule(mgToday()),
         feedback: null,
       };
+      // R16: a used subscription coupon can't be used again (mirrors redeemCoupon on capture).
+      if (meta.couponCode) state.redemptions.add(meta.couponCode);
       (state.subscriptions ||= []).unshift(sub);
       pay.subscriptionId = sub.id;
       return ok({ status: 'CAPTURED', subscription: mgView(sub) });
@@ -2085,6 +2090,25 @@ function handleGrowth(method, p, query, body) {
     if (!size) return err(422, 'SIZE_NOT_FOUND', 'Choose a size.');
     // R20: at capacity, record interest instead of taking money.
     if (!mgCapacityOpen()) return ok({ waitlisted: true, reason: 'ACTIVE_FULL' });
+    // R16: an optional subscription-only coupon comes off the first month. Refuse a cart-scope code,
+    // a free month, or anything validateCoupon rejects — the mirror of the server's enrol.
+    let amountPaise = size.pricePaise;
+    let couponCode = null;
+    if (body?.couponCode) {
+      const vc = validateCoupon(body.couponCode, amountPaise);
+      if (vc.status) return { status: vc.status, body: vc.body };
+      if ((vc.coupon.appliesTo || 'ORDER') !== 'SUBSCRIPTION')
+        return err(422, 'COUPON_WRONG_SCOPE', 'This code is only for a microgreens subscription.');
+      const disc = couponDiscount(vc.coupon, amountPaise);
+      if (disc >= amountPaise)
+        return err(
+          422,
+          'COUPON_FREE_UNSUPPORTED',
+          'A free month isn’t supported yet — try a different code.',
+        );
+      amountPaise -= disc;
+      couponCode = vc.coupon.code;
+    }
     // Mirrors the server (apps/api/src/routes/subscriptions.js): enrol mints a payment intent and
     // creates NOTHING — the subscription is created only when the money is captured, by
     // /payments/verify below (which also plays the webhook here).
@@ -2092,17 +2116,17 @@ function handleGrowth(method, p, query, body) {
     state.payments[payId] = {
       id: payId,
       purpose: 'SUBSCRIPTION',
-      amountPaise: size.pricePaise,
+      amountPaise,
       status: 'CREATED',
       razorpayOrderId: `order_${shortId(14)}`,
-      meta: { planId: plan.id, sizeKey: size.key },
+      meta: { planId: plan.id, sizeKey: size.key, ...(couponCode ? { couponCode } : {}) },
     };
     return ok(
       {
         paymentIntent: {
           paymentId: payId,
           razorpayOrderId: state.payments[payId].razorpayOrderId,
-          amountPaise: money(size.pricePaise),
+          amountPaise: money(amountPaise),
           description: `${plan.name} — first month`,
         },
       },
