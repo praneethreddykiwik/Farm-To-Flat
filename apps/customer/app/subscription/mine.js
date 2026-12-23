@@ -29,7 +29,10 @@ import {
   Small,
   Text,
 } from '../../src/ui';
+import { StatusBar } from 'expo-status-bar';
 import { colors, radius } from '../../src/theme';
+import { DARK } from '../../src/features/microgreens/dark';
+import { useScreenFocused } from '../../src/hooks/useScreenFocused';
 import { selectLanguage, showToast } from '../../src/features/ui/uiSlice';
 import { t } from '../../src/lib/i18n';
 import { formatDateShort } from '../../src/lib/dates';
@@ -45,10 +48,10 @@ import {
 const greenName = (g, lang) => (lang !== 'en' && g?.names?.[lang]) || g?.name || '';
 
 const STATUS = {
-  Active: { key: 'subStatusActive', bg: 'rgba(107,191,131,0.16)', fg: colors.leafDeep },
-  Paused: { key: 'subStatusPaused', bg: 'rgba(247,224,142,0.22)', fg: '#8a6d00' },
-  Cancelled: { key: 'subStatusCancelled', bg: 'rgba(14,27,20,0.08)', fg: colors.ink },
-  Ended: { key: 'subStatusEnded', bg: 'rgba(14,27,20,0.08)', fg: colors.ink },
+  Active: { key: 'subStatusActive', bg: 'rgba(205,245,106,0.16)', fg: colors.sprout },
+  Paused: { key: 'subStatusPaused', bg: 'rgba(247,224,142,0.18)', fg: '#E9D27A' },
+  Cancelled: { key: 'subStatusCancelled', bg: 'rgba(243,245,239,0.1)', fg: DARK.muted },
+  Ended: { key: 'subStatusEnded', bg: 'rgba(243,245,239,0.1)', fg: DARK.muted },
 };
 // Stored stages that have a translated word; the rest (Harvested, On its way, Skipped, Moved) fall
 // back to the server's stageLabel. A Sown box reads "Growing" (M12).
@@ -77,6 +80,7 @@ export default function MySubscription() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const dispatch = useDispatch();
+  const focused = useScreenFocused();
   const lang = useSelector(selectLanguage);
   const { data, isLoading } = useMySubscriptionsQuery();
   const subs = data?.subscriptions || [];
@@ -145,7 +149,8 @@ export default function MySubscription() {
   if (isLoading) {
     return (
       <View style={styles.root}>
-        <Ambient />
+        <StatusBar style={focused ? 'light' : 'dark'} />
+        <Ambient variant="night" />
         <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 20 }}>
           <Header lang={lang} onBack={() => router.back()} />
           <Skeleton height={150} radius={radius.lg} style={{ marginTop: 8 }} />
@@ -158,7 +163,8 @@ export default function MySubscription() {
   if (!sub) {
     return (
       <View style={styles.root}>
-        <Ambient />
+        <StatusBar style={focused ? 'light' : 'dark'} />
+        <Ambient variant="night" />
         <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 20, flex: 1 }}>
           <Header lang={lang} onBack={() => router.back()} />
           <EmptyState
@@ -182,7 +188,8 @@ export default function MySubscription() {
 
   return (
     <View style={styles.root}>
-      <Ambient />
+      <StatusBar style={focused ? 'light' : 'dark'} />
+      <Ambient variant="night" />
       <ScrollView
         contentContainerStyle={{
           paddingTop: insets.top + 8,
@@ -194,13 +201,15 @@ export default function MySubscription() {
         <Header lang={lang} onBack={() => router.back()} />
 
         <Animated.View entering={FadeInDown.duration(360).springify().damping(18)}>
-          <Glass radius={radius.lg} innerStyle={{ padding: 18 }}>
+          <Glass tone="dark" radius={radius.lg} innerStyle={{ padding: 18 }}>
             <View style={styles.topRow}>
               <View style={{ flex: 1 }}>
-                <Text variant="h3">{sub.planName}</Text>
-                <Small muted style={{ marginTop: 2 }}>
+                <Text variant="h3" color={DARK.text}>
+                  {sub.planName}
+                </Text>
+                <Small style={{ marginTop: 2, color: DARK.muted }}>
                   {sizes.find((s) => s.key === sub.sizeKey)?.label || sub.sizeKey} ·{' '}
-                  <Money paise={sub.pricePaise} variant="small" />
+                  <Money paise={sub.pricePaise} variant="small" color={DARK.muted} />
                   {t('subPerMonth', lang)}
                 </Small>
               </View>
@@ -217,17 +226,15 @@ export default function MySubscription() {
             ) : null}
 
             {sub.status === 'Paused' ? (
-              <Small muted style={{ marginTop: 12 }}>
-                {t('subPausedNote', lang)}
-              </Small>
+              <Small style={{ marginTop: 12, color: DARK.muted }}>{t('subPausedNote', lang)}</Small>
             ) : sub.nextDeliveryDate ? (
               <View style={styles.nextRow}>
-                <CalendarClock size={16} color={colors.leafDeep} />
-                <Small muted>
+                <CalendarClock size={16} color={colors.sprout} />
+                <Small style={{ color: DARK.muted }}>
                   {t('subNextBox', lang, { date: formatDateShort(sub.nextDeliveryDate) })}
                 </Small>
                 <View style={{ flex: 1 }} />
-                <Small muted>
+                <Small style={{ color: DARK.muted }}>
                   {t(sub.boxesLeft === 1 ? 'subBoxesLeftOne' : 'subBoxesLeftMany', lang, {
                     n: sub.boxesLeft,
                   })}
@@ -237,7 +244,7 @@ export default function MySubscription() {
 
             {sub.renewable ? (
               <View style={{ marginTop: 14 }}>
-                <Small muted style={{ marginBottom: 8 }}>
+                <Small style={{ marginBottom: 8, color: DARK.muted }}>
                   {sub.renewByDate
                     ? t('subRenewNote', lang, { date: formatDateShort(sub.renewByDate) })
                     : t('subRenewDue', lang)}
@@ -282,11 +289,11 @@ export default function MySubscription() {
             entering={FadeInDown.delay(40).duration(360).springify().damping(18)}
             style={{ marginTop: 16 }}
           >
-            <Glass radius={radius.lg} innerStyle={{ padding: 18 }}>
-              <Text variant="h3">{t('subRateTitle', lang)}</Text>
-              <Small muted style={{ marginTop: 4 }}>
-                {t('subRateBody', lang)}
-              </Small>
+            <Glass tone="dark" radius={radius.lg} innerStyle={{ padding: 18 }}>
+              <Text variant="h3" color={DARK.text}>
+                {t('subRateTitle', lang)}
+              </Text>
+              <Small style={{ marginTop: 4, color: DARK.muted }}>{t('subRateBody', lang)}</Small>
               <View style={styles.rateRow}>
                 <Pressy
                   onPress={() => rate('loved')}
@@ -294,9 +301,14 @@ export default function MySubscription() {
                   style={{ flex: 1 }}
                   accessibilityLabel={t('subRateLoved', lang)}
                 >
-                  <Glass radius={radius.md} elevated={false} innerStyle={styles.rateBtn}>
-                    <Check size={16} color={colors.leafDeep} />
-                    <Text variant="bodyMedium" style={{ color: colors.leafDeep }}>
+                  <Glass
+                    tone="dark"
+                    radius={radius.md}
+                    elevated={false}
+                    innerStyle={styles.rateBtn}
+                  >
+                    <Check size={16} color={colors.sprout} />
+                    <Text variant="bodyMedium" style={{ color: colors.sprout }}>
                       {t('subRateLoved', lang)}
                     </Text>
                   </Glass>
@@ -307,8 +319,15 @@ export default function MySubscription() {
                   style={{ flex: 1 }}
                   accessibilityLabel={t('subRateNotGreat', lang)}
                 >
-                  <Glass radius={radius.md} elevated={false} innerStyle={styles.rateBtn}>
-                    <Text variant="bodyMedium">{t('subRateNotGreat', lang)}</Text>
+                  <Glass
+                    tone="dark"
+                    radius={radius.md}
+                    elevated={false}
+                    innerStyle={styles.rateBtn}
+                  >
+                    <Text variant="bodyMedium" color={DARK.text}>
+                      {t('subRateNotGreat', lang)}
+                    </Text>
                   </Glass>
                 </Pressy>
               </View>
@@ -322,11 +341,13 @@ export default function MySubscription() {
             entering={FadeInDown.delay(60).duration(360).springify().damping(18)}
             style={{ marginTop: 20 }}
           >
-            <Label style={{ marginBottom: 8 }}>{t('subThisWeeksGreens', lang)}</Label>
+            <Label color={DARK.muted} style={{ marginBottom: 8 }}>
+              {t('subThisWeeksGreens', lang)}
+            </Label>
             <View style={styles.chips}>
               {sub.thisWeeksGreens.map((g) => (
                 <View key={g.key} style={styles.chip}>
-                  <Small style={{ color: colors.leafDeep }}>{greenName(g, lang)}</Small>
+                  <Small style={{ color: colors.sprout }}>{greenName(g, lang)}</Small>
                 </View>
               ))}
             </View>
@@ -338,18 +359,22 @@ export default function MySubscription() {
           entering={FadeInDown.delay(100).duration(360).springify().damping(18)}
           style={{ marginTop: 20 }}
         >
-          <Label style={{ marginBottom: 8 }}>{t('subSchedule', lang)}</Label>
-          <Glass radius={radius.lg} innerStyle={{ padding: 8 }}>
+          <Label color={DARK.muted} style={{ marginBottom: 8 }}>
+            {t('subSchedule', lang)}
+          </Label>
+          <Glass tone="dark" radius={radius.lg} innerStyle={{ padding: 8 }}>
             {(sub.boxes || []).map((b, i) => (
               <View key={b.boxNumber} style={[styles.boxRow, i > 0 && styles.boxDivider]}>
                 <View style={styles.boxNum}>
-                  <Small style={{ color: colors.leafDeep }}>{b.boxNumber}</Small>
+                  <Small style={{ color: colors.sprout }}>{b.boxNumber}</Small>
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text variant="small">{t('subBoxN', lang, { n: b.boxNumber })}</Text>
-                  <Small muted>{formatDateShort(b.deliveryDate)}</Small>
+                  <Text variant="small" color={DARK.text}>
+                    {t('subBoxN', lang, { n: b.boxNumber })}
+                  </Text>
+                  <Small style={{ color: DARK.muted }}>{formatDateShort(b.deliveryDate)}</Small>
                 </View>
-                <Small muted>
+                <Small style={{ color: DARK.muted }}>
                   {BOX_STAGE[b.stage] ? t(BOX_STAGE[b.stage], lang) : b.stageLabel || b.stage}
                 </Small>
               </View>
@@ -517,17 +542,17 @@ function Header({ lang, onBack }) {
   return (
     <View style={styles.header}>
       <Pressy onPress={onBack} haptics="select" accessibilityLabel={t('back', lang)}>
-        <Glass radius={radius.pill} innerStyle={styles.iconBtn}>
-          <ArrowLeft size={20} color={colors.ink} />
+        <Glass tone="dark" radius={radius.pill} innerStyle={styles.iconBtn}>
+          <ArrowLeft size={20} color={DARK.text} />
         </Glass>
       </Pressy>
-      <Display>{t('subMineTitle', lang)}</Display>
+      <Display color={DARK.text}>{t('subMineTitle', lang)}</Display>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.canvas },
+  root: { flex: 1, backgroundColor: colors.night },
   header: { flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 16 },
   iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   topRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
@@ -538,27 +563,27 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
     gap: 6,
     marginTop: 14,
-    backgroundColor: colors.night,
+    backgroundColor: DARK.chip,
     borderRadius: 999,
     paddingHorizontal: 12,
     paddingVertical: 7,
   },
-  grownChipTxt: { color: colors.inkOnDark, fontWeight: '500' },
+  grownChipTxt: { color: colors.sprout, fontWeight: '600' },
   nextRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 14 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: {
     paddingHorizontal: 12,
     paddingVertical: 7,
     borderRadius: 999,
-    backgroundColor: 'rgba(107,191,131,0.14)',
+    backgroundColor: DARK.chip,
   },
   boxRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10 },
-  boxDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.hairline },
+  boxDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: DARK.hair },
   boxNum: {
     width: 30,
     height: 30,
     borderRadius: 10,
-    backgroundColor: 'rgba(107,191,131,0.16)',
+    backgroundColor: DARK.chip,
     alignItems: 'center',
     justifyContent: 'center',
   },

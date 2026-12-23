@@ -4,6 +4,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDispatch, useSelector } from 'react-redux';
 import Animated, { FadeInDown } from 'react-native-reanimated';
+import { StatusBar } from 'expo-status-bar';
 import { ArrowLeft, CalendarClock, Leaf, Repeat, Sprout, Ticket } from 'lucide-react-native';
 import {
   Ambient,
@@ -18,6 +19,8 @@ import {
   Text,
 } from '../../src/ui';
 import { colors, radius } from '../../src/theme';
+import { DARK } from '../../src/features/microgreens/dark';
+import { useScreenFocused } from '../../src/hooks/useScreenFocused';
 import { selectLanguage, showToast } from '../../src/features/ui/uiSlice';
 import { t } from '../../src/lib/i18n';
 import { haptic } from '../../src/lib/haptics';
@@ -35,7 +38,7 @@ import {
 function Row({ label, children }) {
   return (
     <View style={styles.row}>
-      <Small muted>{label}</Small>
+      <Small style={{ color: DARK.muted }}>{label}</Small>
       <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 3 }}>{children}</View>
     </View>
   );
@@ -45,6 +48,7 @@ export default function SubscriptionCheckout() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const dispatch = useDispatch();
+  const focused = useScreenFocused();
   const lang = useSelector(selectLanguage);
   const params = useLocalSearchParams();
   const planId = Array.isArray(params.planId) ? params.planId[0] : params.planId;
@@ -172,7 +176,8 @@ export default function SubscriptionCheckout() {
 
   return (
     <View style={styles.root}>
-      <Ambient />
+      <StatusBar style={focused ? 'light' : 'dark'} />
+      <Ambient variant="night" />
       <ScrollView
         contentContainerStyle={{
           paddingTop: insets.top + 8,
@@ -187,21 +192,25 @@ export default function SubscriptionCheckout() {
             haptics="select"
             accessibilityLabel={t('back', lang)}
           >
-            <Glass radius={radius.pill} innerStyle={styles.iconBtn}>
-              <ArrowLeft size={20} color={colors.ink} />
+            <Glass tone="dark" radius={radius.pill} innerStyle={styles.iconBtn}>
+              <ArrowLeft size={20} color={DARK.text} />
             </Glass>
           </Pressy>
-          <Display>{t(isRenew ? 'subRenewReviewTitle' : 'subReviewTitle', lang)}</Display>
+          <Display color={DARK.text}>
+            {t(isRenew ? 'subRenewReviewTitle' : 'subReviewTitle', lang)}
+          </Display>
         </View>
 
         <Animated.View entering={FadeInDown.duration(360).springify().damping(18)}>
-          <Glass radius={radius.lg} innerStyle={{ padding: 16 }}>
+          <Glass tone="dark" radius={radius.lg} innerStyle={{ padding: 16 }}>
             <Row label={t('subPlanLabel', lang)}>
-              <Text variant="bodyMedium">{plan?.name || '—'}</Text>
+              <Text variant="bodyMedium" color={DARK.text}>
+                {plan?.name || '—'}
+              </Text>
             </Row>
             <View style={styles.divider} />
             <Row label={t('subSizeLabel', lang)}>
-              <Text variant="bodyMedium">
+              <Text variant="bodyMedium" color={DARK.text}>
                 {size
                   ? `${size.label} · ${t('subServingsWeek', lang, { n: size.servingsPerWeek })}`
                   : '—'}
@@ -209,7 +218,7 @@ export default function SubscriptionCheckout() {
             </Row>
             <View style={styles.divider} />
             <Row label={t('subPerMonthLabel', lang)}>
-              <Money paise={size?.pricePaise || 0} variant="h3" />
+              <Money paise={size?.pricePaise || 0} variant="h3" color={DARK.text} />
             </Row>
           </Glass>
           <View style={styles.grownChip}>
@@ -222,17 +231,19 @@ export default function SubscriptionCheckout() {
           entering={FadeInDown.delay(60).duration(360).springify().damping(18)}
           style={{ marginTop: 18 }}
         >
-          <Label style={{ marginBottom: 8 }}>{t('subHowItWorks', lang)}</Label>
-          <Glass radius={radius.lg} innerStyle={{ padding: 16 }}>
+          <Label color={DARK.muted} style={{ marginBottom: 8 }}>
+            {t('subHowItWorks', lang)}
+          </Label>
+          <Glass tone="dark" radius={radius.lg} innerStyle={{ padding: 16 }}>
             <View style={styles.hiwRow}>
-              <Repeat size={18} color={colors.leafDeep} />
-              <Small muted style={{ flex: 1, lineHeight: 18 }}>
+              <Repeat size={18} color={colors.sprout} />
+              <Small style={{ flex: 1, lineHeight: 18, color: DARK.muted }}>
                 {t('subHowItWorksBody', lang)}
               </Small>
             </View>
             <View style={[styles.hiwRow, { marginTop: 12 }]}>
-              <CalendarClock size={18} color={colors.leafDeep} />
-              <Small muted style={{ flex: 1, lineHeight: 18 }}>
+              <CalendarClock size={18} color={colors.sprout} />
+              <Small style={{ flex: 1, lineHeight: 18, color: DARK.muted }}>
                 {t('subRhythm', lang)}
               </Small>
             </View>
@@ -244,7 +255,9 @@ export default function SubscriptionCheckout() {
             entering={FadeInDown.delay(100).duration(360).springify().damping(18)}
             style={{ marginTop: 16 }}
           >
-            <Label style={{ marginBottom: 8 }}>{t('subCouponLabel', lang)}</Label>
+            <Label color={DARK.muted} style={{ marginBottom: 8 }}>
+              {t('subCouponLabel', lang)}
+            </Label>
             <Input
               value={couponCode}
               onChangeText={(v) => {
@@ -265,9 +278,7 @@ export default function SubscriptionCheckout() {
               leading={<Ticket size={18} color={colors.ink3} />}
               returnKeyType="done"
             />
-            <Small muted style={{ marginTop: 6 }}>
-              {t('subCouponHint', lang)}
-            </Small>
+            <Small style={{ marginTop: 6, color: DARK.muted }}>{t('subCouponHint', lang)}</Small>
           </Animated.View>
         ) : null}
 
@@ -275,9 +286,9 @@ export default function SubscriptionCheckout() {
           entering={FadeInDown.delay(120).duration(360).springify().damping(18)}
           style={{ marginTop: 16 }}
         >
-          <Glass radius={radius.lg} innerStyle={styles.note}>
-            <Leaf size={16} color={colors.leafDeep} />
-            <Small muted style={{ flex: 1, lineHeight: 18 }}>
+          <Glass tone="dark" radius={radius.lg} innerStyle={styles.note}>
+            <Leaf size={16} color={colors.sprout} />
+            <Small style={{ flex: 1, lineHeight: 18, color: DARK.muted }}>
               {t(capacityOpen ? 'subPaymentSetupNote' : 'subWaitlistNote', lang)}
             </Small>
           </Glass>
@@ -318,7 +329,7 @@ export default function SubscriptionCheckout() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.canvas },
+  root: { flex: 1, backgroundColor: colors.night },
   header: { flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 16 },
   iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   row: {
@@ -329,7 +340,7 @@ const styles = StyleSheet.create({
   },
   divider: {
     height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.hairline,
+    backgroundColor: DARK.hair,
     marginVertical: 6,
   },
   grownChip: {
@@ -338,19 +349,18 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
     gap: 6,
     marginTop: 12,
-    backgroundColor: colors.night,
+    backgroundColor: DARK.chip,
     borderRadius: radius.pill,
     paddingHorizontal: 12,
     paddingVertical: 7,
   },
-  grownChipTxt: { color: colors.inkOnDark, fontWeight: '500' },
+  grownChipTxt: { color: colors.sprout, fontWeight: '600' },
   hiwRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   note: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 10,
     padding: 14,
-    backgroundColor: 'rgba(166,227,192,0.16)',
   },
   footer: { position: 'absolute', left: 16, right: 16, bottom: 0 },
   footerInner: {
