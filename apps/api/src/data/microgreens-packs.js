@@ -7,7 +7,7 @@
  * always integer paise.
  *
  * The per-pack `greens` lists below are the owner-confirmed composition (confirmed 24 Dec 2026);
- * the earlier `provisional: true` flag is dropped, so the customer no longer sees a "greens may
+ * `provisional` is now `false` on every pack, so the customer no longer sees a "greens may
  * vary" caveat. Still open (not blocking this): the grams per green per size, and whether the
  * Ultimate box truly rotates its greens week to week (today it is a fixed wider mix of the six below).
  */
@@ -214,6 +214,7 @@ export const PACKS = [
     taxRatePct: 0,
     sizes: SIZES(120000, 240000, 480000),
     greens: ['broccoli', 'pak-choi', 'pink-radish', 'pea-shoots'],
+    provisional: false,
   },
   {
     id: 'immunity-antioxidant',
@@ -223,6 +224,7 @@ export const PACKS = [
     taxRatePct: 0,
     sizes: SIZES(130000, 260000, 520000),
     greens: ['broccoli', 'red-turnip', 'mustard', 'sunflower'],
+    provisional: false,
   },
   {
     id: 'diabetic-wellness',
@@ -232,6 +234,7 @@ export const PACKS = [
     taxRatePct: 0,
     sizes: SIZES(140000, 280000, 560000),
     greens: ['fenugreek', 'kale', 'amaranth', 'pea-shoots'],
+    provisional: false,
   },
   {
     id: 'ultimate-wellness',
@@ -240,6 +243,7 @@ export const PACKS = [
     taxRatePct: 0,
     sizes: SIZES(160000, 320000, 640000),
     greens: ['broccoli', 'kale', 'beetroot', 'sunflower', 'pea-shoots', 'mustard'],
+    provisional: false,
   },
 ];
 
