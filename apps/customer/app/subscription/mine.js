@@ -30,8 +30,10 @@ import {
   Text,
 } from '../../src/ui';
 import { StatusBar } from 'expo-status-bar';
-import { colors, radius } from '../../src/theme';
-import { DARK } from '../../src/features/microgreens/dark';
+import { LinearGradient } from 'expo-linear-gradient';
+import { colors, radius, shadow } from '../../src/theme';
+import { DARK, NEON } from '../../src/features/microgreens/dark';
+import { NeonGlow } from '../../src/features/microgreens/NeonGlow';
 import { useScreenFocused } from '../../src/hooks/useScreenFocused';
 import { selectLanguage, showToast } from '../../src/features/ui/uiSlice';
 import { t } from '../../src/lib/i18n';
@@ -200,8 +202,24 @@ export default function MySubscription() {
       >
         <Header lang={lang} onBack={() => router.back()} />
 
-        <Animated.View entering={FadeInDown.duration(360).springify().damping(18)}>
-          <Glass tone="dark" radius={radius.lg} innerStyle={{ padding: 18 }}>
+        <Animated.View
+          entering={FadeInDown.duration(360).springify().damping(18)}
+          style={styles.statusWrap}
+        >
+          <NeonGlow width={360} height={220} style={styles.statusGlow} />
+          <Glass
+            tone="dark"
+            radius={radius.lg}
+            style={styles.statusGlowCard}
+            innerStyle={{ padding: 18, overflow: 'hidden' }}
+          >
+            <LinearGradient
+              colors={NEON.sheen}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 0.6, y: 1 }}
+              style={styles.statusSheen}
+              pointerEvents="none"
+            />
             <View style={styles.topRow}>
               <View style={{ flex: 1 }}>
                 <Text variant="h3" color={DARK.text}>
@@ -555,6 +573,10 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.night },
   header: { flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 16 },
   iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  statusWrap: { position: 'relative' },
+  statusGlow: { position: 'absolute', top: -46, alignSelf: 'center' },
+  statusGlowCard: { ...shadow.glow },
+  statusSheen: { position: 'absolute', top: 0, left: 0, right: 0, height: '70%' },
   topRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   pill: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999 },
   grownChip: {
@@ -563,6 +585,8 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
     gap: 6,
     marginTop: 14,
+    borderWidth: 1,
+    borderColor: NEON.edge,
     backgroundColor: DARK.chip,
     borderRadius: 999,
     paddingHorizontal: 12,

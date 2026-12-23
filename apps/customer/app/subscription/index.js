@@ -19,8 +19,9 @@ import {
   Small,
   Text,
 } from '../../src/ui';
-import { colors, radius } from '../../src/theme';
-import { DARK } from '../../src/features/microgreens/dark';
+import { colors, radius, shadow } from '../../src/theme';
+import { DARK, NEON } from '../../src/features/microgreens/dark';
+import { NeonGlow } from '../../src/features/microgreens/NeonGlow';
 import { premiumPackId } from '../../src/features/microgreens/packTint';
 import { useScreenFocused } from '../../src/hooks/useScreenFocused';
 import { selectLanguage } from '../../src/features/ui/uiSlice';
@@ -44,7 +45,12 @@ function PackCard({ plan, lang, premium = false, delay = 0, onPress }) {
       style={{ marginTop: 12 }}
     >
       <Pressy onPress={onPress} haptics="soft" scale={0.99}>
-        <Glass tone="dark" radius={radius.lg} innerStyle={styles.card}>
+        <Glass
+          tone="dark"
+          radius={radius.lg}
+          innerStyle={styles.card}
+          style={premium ? styles.cardGlow : styles.cardShadow}
+        >
           <View style={styles.banner}>
             <ProductImage
               uri={plan.image}
@@ -54,13 +60,20 @@ function PackCard({ plan, lang, premium = false, delay = 0, onPress }) {
               radius={0}
               renderWidth={960}
             />
+            {/* a faint light rake across the top, then the deep scrim the price sits on */}
             <LinearGradient
-              colors={['transparent', 'rgba(5,11,8,0.82)']}
+              colors={['rgba(255,255,255,0.14)', 'rgba(255,255,255,0)']}
+              style={styles.bannerSheen}
+              pointerEvents="none"
+            />
+            <LinearGradient
+              colors={['transparent', 'rgba(5,11,8,0.86)']}
               style={StyleSheet.absoluteFill}
               pointerEvents="none"
             />
             {premium ? (
               <View style={styles.tag}>
+                <Sprout size={11} color={colors.night} strokeWidth={2.6} />
                 <Small style={styles.tagTxt}>{t('subAllGreens', lang)}</Small>
               </View>
             ) : null}
@@ -141,9 +154,20 @@ export default function MicrogreensBrowse() {
           <Display color={DARK.text}>{t('subTitle', lang)}</Display>
         </View>
 
-        {/* Intro */}
-        <Animated.View entering={FadeInDown.duration(360).springify().damping(18)}>
-          <Glass tone="dark" radius={radius.xl} innerStyle={styles.hero}>
+        {/* Intro — the grow-light glow breathes behind a lit glass card */}
+        <Animated.View
+          entering={FadeInDown.duration(360).springify().damping(18)}
+          style={styles.heroWrap}
+        >
+          <NeonGlow width={360} height={240} style={styles.heroGlow} />
+          <Glass tone="dark" radius={radius.xl} innerStyle={styles.hero} style={styles.heroCard}>
+            <LinearGradient
+              colors={NEON.sheen}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 0.6, y: 1 }}
+              style={styles.sheen}
+              pointerEvents="none"
+            />
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
               <View style={styles.heroIcon}>
                 <Sprout size={22} color={colors.night} strokeWidth={2.4} />
@@ -235,7 +259,11 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 16 },
   iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
 
-  hero: { padding: 16 },
+  heroWrap: { position: 'relative' },
+  heroGlow: { position: 'absolute', top: -56, alignSelf: 'center' },
+  heroCard: { ...shadow.glow },
+  hero: { padding: 16, overflow: 'hidden' },
+  sheen: { position: 'absolute', top: 0, left: 0, right: 0, height: '70%' },
   heroIcon: {
     width: 40,
     height: 40,
@@ -243,6 +271,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.sprout,
     alignItems: 'center',
     justifyContent: 'center',
+    ...shadow.glow,
   },
   grownChip: {
     flexDirection: 'row',
@@ -251,6 +280,8 @@ const styles = StyleSheet.create({
     gap: 6,
     marginTop: 14,
     backgroundColor: DARK.chip,
+    borderWidth: 1,
+    borderColor: NEON.edge,
     borderRadius: radius.pill,
     paddingHorizontal: 12,
     paddingVertical: 7,
@@ -260,17 +291,24 @@ const styles = StyleSheet.create({
   manageRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16 },
 
   card: { padding: 0, overflow: 'hidden' },
+  cardShadow: { ...shadow.soft },
+  cardGlow: { ...shadow.glow },
   banner: { height: 160, width: '100%', backgroundColor: colors.night2 },
+  bannerSheen: { position: 'absolute', top: 0, left: 0, right: 0, height: '55%' },
   tag: {
     position: 'absolute',
     top: 12,
     left: 12,
-    backgroundColor: DARK.chip,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: colors.sprout,
     borderRadius: radius.pill,
     paddingHorizontal: 10,
-    paddingVertical: 3,
+    paddingVertical: 4,
+    ...shadow.glow,
   },
-  tagTxt: { fontSize: 10, fontWeight: '700', letterSpacing: 0.5, color: colors.sprout },
+  tagTxt: { fontSize: 10, fontWeight: '800', letterSpacing: 0.5, color: colors.night },
   pricePill: {
     position: 'absolute',
     left: 14,
@@ -282,6 +320,7 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
     borderRadius: 999,
     backgroundColor: colors.sprout,
+    ...shadow.glow,
   },
   cardRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   cardFoot: {

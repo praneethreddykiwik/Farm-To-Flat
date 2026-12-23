@@ -20,8 +20,8 @@ import {
   Small,
   Text,
 } from '../../src/ui';
-import { colors, radius } from '../../src/theme';
-import { DARK } from '../../src/features/microgreens/dark';
+import { colors, radius, shadow } from '../../src/theme';
+import { DARK, NEON } from '../../src/features/microgreens/dark';
 import { useScreenFocused } from '../../src/hooks/useScreenFocused';
 import { selectLanguage } from '../../src/features/ui/uiSlice';
 import { t } from '../../src/lib/i18n';
@@ -168,6 +168,7 @@ export default function PackDetail() {
                   <Glass
                     tone="dark"
                     radius={radius.lg}
+                    style={active ? styles.sizeGlow : undefined}
                     innerStyle={[
                       styles.sizeCard,
                       { borderColor: active ? colors.sprout : DARK.hair },
@@ -359,6 +360,8 @@ const styles = StyleSheet.create({
     gap: 6,
     marginTop: 14,
     backgroundColor: DARK.chip,
+    borderWidth: 1,
+    borderColor: NEON.edge,
     borderRadius: radius.pill,
     paddingHorizontal: 12,
     paddingVertical: 7,
@@ -367,6 +370,7 @@ const styles = StyleSheet.create({
   greenRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 14, padding: 12 },
   sectionHead: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 2 },
   sizeCard: { padding: 14, borderWidth: 1.5, minHeight: 96 },
+  sizeGlow: { ...shadow.glow },
   sizeTick: {
     position: 'absolute',
     top: 10,
@@ -377,6 +381,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.sprout,
     alignItems: 'center',
     justifyContent: 'center',
+    ...shadow.glow,
   },
   nRow: { paddingVertical: 6 },
   storeRow: { flexDirection: 'row', gap: 10, paddingVertical: 6 },
