@@ -9,7 +9,7 @@ import { ArrowLeft, CalendarClock, Gift, Lock, Trophy, UserPlus } from 'lucide-r
 import { Ambient, Button, Display, Glass, Label, Pressy, Skeleton, Small, Text } from '../src/ui';
 import { CommunityTowers } from '../src/components/CommunityTowers';
 import { LeaderboardOptIn } from '../src/components/LeaderboardOptIn';
-import { useGetLeaderboardCompareQuery, useGetLeaderboardQuery } from '../src/api/api';
+import { useGetLeaderboardQuery } from '../src/api/api';
 import { selectLanguage, selectReducedMotion } from '../src/features/ui/uiSlice';
 import {
   clamp01,
@@ -21,7 +21,7 @@ import {
 } from '../src/lib/leaderboard';
 import { t } from '../src/lib/i18n';
 import { track } from '../src/lib/tracking';
-import { colors, fonts, radius } from '../src/theme';
+import { colors, radius } from '../src/theme';
 
 /**
  * The community leaderboard (WP-17; Leaderboard Strategy v4).
@@ -29,8 +29,8 @@ import { colors, fonts, radius } from '../src/theme';
  * Locked (below the threshold): the town picture charging up to "18 of 30 households", what opens
  * and when, an invite button, and the opt-in so names are ready on opening day.
  * Open: the towers filling with this month's orders, the two boards (Most orders, Top inviters —
- * this month and all time), the household's own place and the one step that moves it up, last
- * month's winners once approved, and the communities compared.
+ * this month and all time), the household's own place and the one step that moves it up, and last
+ * month's winners once approved.
  *
  * Other households appear only by the name they chose, or as "a neighbour in Tower C". Flat
  * numbers never. That is the server's promise (routes/leaderboard.js); this screen only shows it.
@@ -42,12 +42,9 @@ export default function Leaderboard() {
   const reduced = useSelector(selectReducedMotion);
   const q = useGetLeaderboardQuery(undefined, { refetchOnMountOrArgChange: true });
   const data = q.data;
-  const showCompare = !!data?.community && data?.features?.compare !== false;
-  const cmp = useGetLeaderboardCompareQuery(undefined, { skip: !showCompare });
   const [board, setBoard] = useState(/** @type {'orders'|'invites'} */ ('orders'));
   const [period, setPeriod] = useState(/** @type {'month'|'all'} */ ('month'));
   const [tower, setTower] = useState(/** @type {number|null} */ (null));
-  const [other, setOther] = useState(/** @type {number|null} */ (null));
 
   const unlocked = !!data?.status?.unlocked;
   const view = unlocked ? data?.boards?.[board]?.[period] : null;
@@ -69,12 +66,6 @@ export default function Leaderboard() {
       })),
     [towers, unlocked, lockedFill],
   );
-  const communities = useMemo(() => cmp.data?.communities || [], [cmp.data]);
-  const compareItems = useMemo(
-    () => communities.map((c) => ({ key: c.id, label: c.name, fill: c.fill, mine: c.isMine })),
-    [communities],
-  );
-
   const ends = monthEndText(data?.monthEnd, lang);
 
   return (
@@ -89,10 +80,7 @@ export default function Leaderboard() {
         refreshControl={
           <RefreshControl
             refreshing={q.isFetching && !!data}
-            onRefresh={() => {
-              q.refetch();
-              if (showCompare) cmp.refetch();
-            }}
+            onRefresh={() => q.refetch()}
             tintColor={colors.leaf}
           />
         }
@@ -276,55 +264,6 @@ export default function Leaderboard() {
               intro={unlocked ? null : t('lbLockedOptIn', lang)}
               style={{ marginTop: 22 }}
             />
-
-            {showCompare && compareItems.length > 1 ? (
-              <>
-                <Label style={{ marginTop: 26, marginBottom: 8 }}>
-                  {t('lbCompareTitle', lang)}
-                </Label>
-                <Glass radius={radius.xl} innerStyle={styles.scene}>
-                  <Small muted>{t('lbCompareSub', lang)}</Small>
-                  <CommunityTowers
-                    row
-                    items={compareItems}
-                    selected={other}
-                    onSelect={(i) => setOther(i === other ? null : i)}
-                    height={170}
-                    accessibilityLabel={t('lbCompareTitle', lang)}
-                  />
-                  {other != null && communities[other] ? (
-                    <Small center>
-                      {t('lbCompareDetail', lang, {
-                        name: communities[other].name,
-                        ordered: communities[other].orderedThisMonth,
-                        homes: communities[other].households,
-                        pct: pct(communities[other].fill),
-                      })}
-                    </Small>
-                  ) : null}
-                  <View style={{ marginTop: 10, gap: 6 }}>
-                    {communities.map((c) => (
-                      <View key={c.id} style={styles.cmpRow}>
-                        <Small style={{ flex: 1 }} numberOfLines={1}>
-                          {c.name}
-                          {c.isMine ? `  · ${t('lbYours', lang)}` : ''}
-                        </Small>
-                        <View style={styles.bar}>
-                          <View
-                            style={[
-                              styles.barFill,
-                              { width: `${pct(c.fill)}%` },
-                              c.isMine && { backgroundColor: colors.leaf },
-                            ]}
-                          />
-                        </View>
-                        <Small muted style={styles.cmpPct}>{`${pct(c.fill)}%`}</Small>
-                      </View>
-                    ))}
-                  </View>
-                </Glass>
-              </>
-            ) : null}
           </Animated.View>
         )}
       </ScrollView>
@@ -530,7 +469,6 @@ const styles = StyleSheet.create({
   },
   prizes: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 16 },
   winner: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  cmpRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   bar: {
     width: 90,
     height: 8,
@@ -539,5 +477,4 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   barFill: { height: 8, borderRadius: 4, backgroundColor: colors.sproutDeep },
-  cmpPct: { width: 38, textAlign: 'right', fontFamily: fonts.bodyMedium },
 });

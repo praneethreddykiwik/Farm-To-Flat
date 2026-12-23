@@ -37,7 +37,10 @@ import {
 import { replaceKnowledgeOverrides, setKnowledgeTableReady } from './lib/knowledge.js';
 import { demandDb } from './demand-db.js';
 import { hydrateDemand } from './demand-store.js';
-import { hydrate, hydrateOrders, enableOrderPersistence } from './store.js';
+import { subscriptionsDb } from './subscriptions-db.js';
+import { hydrateSubscriptions, markBoxDeliveredByOrder } from './subscription-store.js';
+import { hydrate, hydrateOrders, enableOrderPersistence, onOrderDelivered } from './store.js';
+import { startSubscriptionCycle } from './lib/subscription-cycle.js';
 import { IS_PROD } from './lib/env.js';
 import { hydrateStaff } from './access-store.js';
 import { isLeader, releaseLeadership, startLeaderLease } from './lib/leader.js';
@@ -112,6 +115,11 @@ import { accessRouter } from './routes/access.js';
 import { ipOf, largeBodyLimit, rateLimit } from './lib/rate-limit.js';
 import { requireCloudflare, originLockEnabled } from './lib/edge.js';
 import { degradedGuard, masterDataProblem } from './lib/degraded.js';
+
+// A microgreens box order, once delivered at the door, marks its box Delivered on the subscription
+// tracker. Wired here (not inside store.js) to keep store.js from importing subscription-store back
+// into a cycle. Registered at module load so it holds in tests too, where index.js is imported.
+onOrderDelivered(markBoxDeliveredByOrder);
 
 const app = express();
 app.disable('x-powered-by');
@@ -538,6 +546,9 @@ async function hydrateOnce() {
   // hydrate() on purpose — that replaced the community list, and the saved locations have to be
   // laid back over the new one. A missing table leaves that feature unable to save, and says so.
   hydrateDemand(await demandDb.loadAll());
+  // Microgreens subscriptions: one optional table (subscriptions-db.js), read defensively. A missing
+  // table leaves the store empty and dormant until the owner runs its SETUP_SQL — it never blocks boot.
+  hydrateSubscriptions(await subscriptionsDb.loadAll());
   // Promoters, referrals, waitlist, reviews, expenses, wastage… (one optional table, ops-store.js).
   await loadOps();
   // If the table is not there yet, keep looking — creating it then needs no restart.
@@ -568,6 +579,8 @@ async function hydrateOnce() {
     startLeaderboardMonthEnd(isLeader);
     // A log line of record counts and memory, so growth is visible before it is an outage.
     startMemoryLog();
+    // Microgreens: turn each box due today into a prepaid delivery order (M13), hourly on the leader.
+    startSubscriptionCycle();
   }
   return `Supabase (${data.products.length} products, ${tx.customers.length} customers, ${tx.orders.length} orders)`;
 }

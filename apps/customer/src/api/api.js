@@ -331,7 +331,9 @@ export const api = createApi({
       // 'Cart' matters on the FAILURE path: the server gives the basket back when a payment is
       // abandoned, and without this the app kept serving the emptied cart it had cached at
       // checkout — the customer saw an empty bag and had to pick everything out again.
-      invalidatesTags: ['Wallet', 'Orders', 'Me', 'Cart'],
+      // 'Subscriptions' so a microgreens enrolment payment refreshes "Your subscription" once the
+      // capture has created it (the same verify leg settles orders, top-ups and subscriptions).
+      invalidatesTags: ['Wallet', 'Orders', 'Me', 'Cart', 'Subscriptions'],
     }),
     // The sheet closed with an error the app cannot read: the server checks the gateway and
     // releases the payment (wallet, coupon and basket back) only if nothing was paid or is pending.
@@ -540,6 +542,12 @@ export const api = createApi({
       query: (body) => ({ url: '/subscriptions', method: 'POST', body }),
       invalidatesTags: ['Subscriptions', 'Wallet'],
     }),
+    // One-tap renewal (M9): mints a payment intent for next month, settled through the same
+    // /payments/verify leg as enrol; capture extends the subscription.
+    renewSubscription: b.mutation({
+      query: (id) => ({ url: `/subscriptions/${id}/renew`, method: 'POST', body: {} }),
+      invalidatesTags: ['Subscriptions', 'Wallet'],
+    }),
     // skip | pause | resume | changeSize — the route switches on body.action.
     updateSubscription: b.mutation({
       query: ({ id, ...body }) => ({ url: `/subscriptions/${id}`, method: 'PATCH', body }),
@@ -593,6 +601,7 @@ export const {
   useSubPlanQuery,
   useMySubscriptionsQuery,
   useEnrollSubscriptionMutation,
+  useRenewSubscriptionMutation,
   useUpdateSubscriptionMutation,
   useCancelSubscriptionMutation,
   useSubFeedbackMutation,

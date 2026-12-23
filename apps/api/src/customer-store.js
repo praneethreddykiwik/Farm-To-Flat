@@ -1048,8 +1048,16 @@ export function hasRedeemed(cid, code) {
   return [...redemptions(cid)].some((u) => String(u).trim().toLowerCase() === want);
 }
 
-/** @returns {StoreResult<{ coupon: any }>} */
-export function validateCoupon(cid, code, subtotal) {
+/**
+ * @param {string} cid
+ * @param {string} code
+ * @param {number} subtotal
+ * @param {'ORDER'|'SUBSCRIPTION'} [scope]  which world the code must belong to (R16). The basket
+ *   calls it with the default 'ORDER', so a subscription coupon can never be spent on a basket; the
+ *   enrolment calls it with 'SUBSCRIPTION', so a launch/cart coupon can never be spent on a plan.
+ * @returns {StoreResult<{ coupon: any }>}
+ */
+export function validateCoupon(cid, code, subtotal, scope = 'ORDER') {
   const c = listCoupons().find((x) => x.code.toLowerCase() === String(code).trim().toLowerCase());
   if (!c)
     return {
@@ -1057,6 +1065,17 @@ export function validateCoupon(cid, code, subtotal) {
         status: 404,
         code: 'COUPON_NOT_FOUND',
         message: 'We could not find that code. Check the brochure and try again.',
+      },
+    };
+  if ((c.appliesTo || 'ORDER') !== scope)
+    return {
+      error: {
+        status: 422,
+        code: 'COUPON_WRONG_SCOPE',
+        message:
+          scope === 'SUBSCRIPTION'
+            ? 'This code can’t be used on a microgreens subscription.'
+            : 'This code is only for a microgreens subscription.',
       },
     };
   if (!c.isActive)
@@ -1487,9 +1506,14 @@ export const flushWallet = (cid) => drainChain(`customer:${cid}`);
 // ── payments (intents; the mock's /payments/verify doubles as the webhook) ──────
 /**
  * @param {string} cid
- * @param {{ purpose: string, orderId?: string, amountPaise: number }} intent  no order for a top-up
+ * @param {{ purpose: string, orderId?: string, amountPaise: number, meta?: any }} intent
+ *   No order for a top-up. `meta` carries what the capture step needs to build the thing this
+ *   payment pays for when there is no order to hang it on — a SUBSCRIPTION enrolment's
+ *   {planId, sizeKey, communityId}. It is kept in memory only (not a persisted payment column): the
+ *   common verify/webhook capture happens in the same process, and capture.js refunds to the wallet
+ *   if it is ever missing (a restart between enrol and capture), so nothing is charged for nothing.
  */
-export function createPayment(cid, { purpose, orderId, amountPaise }) {
+export function createPayment(cid, { purpose, orderId, amountPaise, meta = null }) {
   const paymentId = id('pay', 10);
   const payment = {
     id: paymentId,
@@ -1499,6 +1523,7 @@ export function createPayment(cid, { purpose, orderId, amountPaise }) {
     amountPaise,
     status: 'CREATED',
     razorpayOrderId: `order_${shortId(14)}`,
+    ...(meta ? { meta } : {}),
   };
   cs.payments.set(paymentId, payment);
   persist.paymentUpsert(payment);

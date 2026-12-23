@@ -94,6 +94,28 @@ export const EVENT_NAMES = {
   // Rapture7 WP-6: meal planner consent given or withdrawn (server), and the app's own tap.
   planner_consent: 'server',
   planner_consent_given: 'client',
+  // Microgreens subscription module (Part 4 — Events to record). Business facts only: subscription
+  // id, community, pack, size, box number, dates, amounts — never a name, mobile or flat (clean()
+  // drops those anyway). These let the admin dashboard (M21) count growth, boxes, skips and cancels.
+  subscription_started: 'server',
+  subscription_payment_failed: 'server',
+  box_scheduled: 'server', // a delivery date is set or changed (moved)
+  box_sown: 'server',
+  box_harvested: 'server',
+  box_handed_over: 'server',
+  box_delivered: 'server',
+  box_skipped: 'server',
+  change_refused: 'server', // a skip/change tried inside the notice window
+  subscription_paused: 'server',
+  subscription_resumed: 'server',
+  pack_changed: 'server', // pack or size changed
+  subscription_cancelled: 'server',
+  box_refunded: 'server', // staff refunded one box to the wallet (M19/R25)
+  first_box_rating: 'server',
+  grower_problem_reported: 'server',
+  renewal_reminded: 'server', // a renewal reminder was sent (M9/R12)
+  subscription_renewed: 'server', // a renewal payment extended the subscription
+  subscription_lapsed: 'server', // not renewed within the grace window
 };
 
 export const CLIENT_EVENTS = Object.keys(EVENT_NAMES).filter((n) => EVENT_NAMES[n] === 'client');

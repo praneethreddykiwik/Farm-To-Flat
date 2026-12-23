@@ -35,6 +35,7 @@ const ALLOWED = new Set([
   'Groq', // AI provider names, shown to the owner
   'Gemini',
   'FARM-XXXXXXXX', // coupon code format
+  'MGSUB-XXXX', // subscription coupon code format
   'Vivek Goud', // example name in the name field
   'English', // the language's own name in the language picker
   'English, हिंदी or తెలుగు', // the three language names, each in its own script
