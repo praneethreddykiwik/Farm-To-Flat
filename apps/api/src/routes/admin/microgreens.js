@@ -32,7 +32,11 @@ import {
 } from '../../subscription-store.js';
 import { getCustomer, ledgerPush } from '../../customer-store.js';
 import { addDays } from '../../lib/subscription-math.js';
-import { generateDueBoxOrders } from '../../lib/subscription-cycle.js';
+import {
+  generateDueBoxOrders,
+  runRenewals,
+  remindTomorrowBoxes,
+} from '../../lib/subscription-cycle.js';
 
 export const adminMicrogreensRouter = Router();
 
@@ -147,15 +151,19 @@ adminMicrogreensRouter.get(
 );
 
 /**
- * POST /microgreens/cycle/run — generate a prepaid delivery order for every box due today (M13),
- * the same job the hourly timer runs. Idempotent: a box that already has an order is skipped, so it
- * is safe to press more than once. Lets ops kick the morning run early, or recover if the timer was
- * down. Returns {created, skipped, orders}.
+ * POST /microgreens/cycle/run — run the whole microgreens cycle by hand, the same work the hourly
+ * timer does: generate a prepaid delivery order for every due box (M13), send renewal reminders and
+ * lapse overdue subscriptions (M9/R12), and send the evening-before prompts (M10). All idempotent —
+ * a box with an order is skipped, each reminder goes out once — so it is safe to press repeatedly.
+ * Lets ops kick the morning run early, or recover if the timer was down. Returns the three summaries.
  */
 adminMicrogreensRouter.post(
   '/microgreens/cycle/run',
   asyncHandler(async (req, res) => {
-    const summary = generateDueBoxOrders({});
+    const orders = generateDueBoxOrders({});
+    const renewals = runRenewals({});
+    const reminders = remindTomorrowBoxes({});
+    const summary = { ...orders, renewals, reminders };
     await recordAction({
       staff: req.staff,
       action: 'MG_BOX_CYCLE',

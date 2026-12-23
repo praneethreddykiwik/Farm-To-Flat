@@ -663,6 +663,8 @@ const MG_SETTINGS = {
   leadDays: 10,
   noticeDays: 10,
   maxSkipsPerMonth: 2,
+  capNewPerDay: 10,
+  capActive: 100,
 };
 const MG_NUTRITION = {
   whatTheyDo: [
@@ -2020,15 +2022,22 @@ function handleGrowth(method, p, query, body) {
   }
 
   // ---------- MICROGREENS SUBSCRIPTIONS ----------
+  const subsAll = (state.subscriptions ||= []);
+  // R20 capacity: closed when the active-subscription cap is reached (daily cap not modelled in the mock).
+  const mgCapacityOpen = () =>
+    !(
+      MG_SETTINGS.capActive > 0 &&
+      subsAll.filter((s) => s.status === 'Active').length >= MG_SETTINGS.capActive
+    );
   if (method === 'GET' && p === '/subscriptions/plans')
-    return ok({ plans: MG_PLANS.map(mgPlanView) });
+    return ok({ plans: MG_PLANS.map(mgPlanView), capacity: { open: mgCapacityOpen() } });
   m = p.match(/^\/subscriptions\/plans\/([^/]+)$/);
   if (method === 'GET' && m) {
     const plan = MG_PLANS.find((x) => x.id === m[1]);
     if (!plan) return err(404, 'NOT_FOUND', 'Pack not found.');
     return ok({ plan: mgPlanView(plan) });
   }
-  const subs = (state.subscriptions ||= []);
+  const subs = subsAll;
   if (method === 'GET' && p === '/subscriptions/mine')
     return ok({ subscriptions: subs.map(mgView) });
   if (method === 'POST' && p === '/subscriptions') {
@@ -2036,6 +2045,8 @@ function handleGrowth(method, p, query, body) {
     if (!plan) return err(422, 'PLAN_NOT_FOUND', 'Unknown pack.');
     const size = plan.sizes.find((s) => s.key === body?.sizeKey);
     if (!size) return err(422, 'SIZE_NOT_FOUND', 'Choose a size.');
+    // R20: at capacity, record interest instead of taking money.
+    if (!mgCapacityOpen()) return ok({ waitlisted: true, reason: 'ACTIVE_FULL' });
     // Mirrors the server (apps/api/src/routes/subscriptions.js): enrol mints a payment intent and
     // creates NOTHING — the subscription is created only when the money is captured, by
     // /payments/verify below (which also plays the webhook here).

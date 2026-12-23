@@ -166,6 +166,59 @@ export const listAll = () =>
 
 export const getById = (sid) => subscriptions.get(sid) || null;
 
+// ─────────────────────────────────────────────────────────────────────────────────────────────
+// Capacity & waitlist (R20). The owner caps how many subscriptions may start in a day and how many
+// may run at once (M3 settings capNewPerDay / capActive; 0 = no limit). When a cap is reached the
+// app offers "Join the waitlist" in place of "Subscribe", and enrolment records the interest instead
+// of taking money. In-memory for phase 1 (durable with the rest of the write-behind layer); the
+// owner sees the list and the counts on the dashboard.
+// ─────────────────────────────────────────────────────────────────────────────────────────────
+
+/** customerId -> { customerId, planId, sizeKey, communityId, at } — one standing entry per household. */
+const waitlist = new Map();
+
+/** Subscriptions counting against the "active at once" cap. */
+export const activeCount = () =>
+  [...subscriptions.values()].filter((s) => s.status === 'Active').length;
+
+const startedOn = (sub, day) => (sub.startedAt || sub.createdAt || '').slice(0, 10) === day;
+
+/** Subscriptions that began today, counting against the "new per day" cap. */
+export const newTodayCount = (today = todayIso()) =>
+  [...subscriptions.values()].filter((s) => startedOn(s, today)).length;
+
+/**
+ * Whether new subscriptions are open as of `today`, against the owner's caps (R20). A cap of 0 means
+ * no limit. `full` is true when either cap is reached, and `reason` says which one.
+ */
+export function capacityState(today = todayIso()) {
+  const { capActive = 0, capNewPerDay = 0 } = effectiveSettings();
+  const active = activeCount();
+  const newToday = newTodayCount(today);
+  let reason = null;
+  if (capActive > 0 && active >= capActive) reason = 'ACTIVE_FULL';
+  else if (capNewPerDay > 0 && newToday >= capNewPerDay) reason = 'DAILY_FULL';
+  return { active, newToday, capActive, capNewPerDay, full: !!reason, reason };
+}
+
+/** Record a household's interest when at capacity (R20). Idempotent per household; returns the entry. */
+export function joinWaitlist(
+  customerId,
+  { planId = null, sizeKey = null, communityId = null } = {},
+) {
+  const existing = waitlist.get(customerId);
+  const entry = existing || { customerId, at: new Date().toISOString() };
+  entry.planId = planId;
+  entry.sizeKey = sizeKey;
+  entry.communityId = communityId;
+  waitlist.set(customerId, entry);
+  return { entry, already: !!existing };
+}
+
+/** The standing waitlist, earliest first (owner view). */
+export const listWaitlist = () => [...waitlist.values()].sort((a, b) => (a.at < b.at ? -1 : 1));
+export const waitlistCount = () => waitlist.size;
+
 /** Owner-checked fetch: the caller may only touch their own subscription. */
 function own(sid, customerId) {
   const sub = subscriptions.get(sid);
@@ -552,6 +605,33 @@ export function attachBoxOrder(subId, boxId, orderId) {
 }
 
 /**
+ * Boxes due on `targetDate` that still need the "arrives tomorrow" nudge (M10), on Active
+ * subscriptions. Dedupe is per box (`tomorrowReminded`), so the evening prompt goes out once.
+ */
+export function boxesForReminder(targetDate) {
+  const out = [];
+  for (const sub of subscriptions.values()) {
+    if (sub.status !== 'Active') continue;
+    for (const box of sub.boxes) {
+      if (box.tomorrowReminded) continue;
+      if (!PENDING_STAGES.has(box.stage)) continue;
+      if (box.deliveryDate === targetDate) out.push({ sub, box });
+    }
+  }
+  return out;
+}
+
+/** Record that the evening-before prompt for a box has gone out (M10). True the first time only. */
+export function markBoxReminded(subId, boxId) {
+  const sub = subscriptions.get(subId);
+  const box = sub?.boxes.find((b) => b.id === boxId);
+  if (!box || box.tomorrowReminded) return false;
+  box.tomorrowReminded = true;
+  save(sub);
+  return true;
+}
+
+/**
  * Mark a box Delivered because its generated order was completed at the door (store.js fires this
  * through onOrderDelivered). Idempotent and silent on anything it cannot match.
  * @param {{id?:string, subscriptionId?:string, boxId?:string}} order
@@ -747,6 +827,7 @@ export function adminDashboard({ today = todayIso(), horizonDays = 14 } = {}) {
       return m;
     }, {});
 
+  const capacity = capacityState(today);
   return {
     generatedAt: new Date().toISOString(),
     totals: {
@@ -754,7 +835,10 @@ export function adminDashboard({ today = todayIso(), horizonDays = 14 } = {}) {
       active: active.length,
       monthlyValuePaise: active.reduce((sum, s) => sum + (s.pricePaise || 0), 0),
       boxesDueNext14: Object.values(boxesDue).reduce((a, b) => a + b, 0),
+      waitlist: waitlistCount(),
     },
+    capacity, // R20: active/newToday against the caps, and whether new subs are open
+    waitlist: listWaitlist(),
     statusCounts,
     byCommunity,
     byPack,
@@ -829,4 +913,5 @@ export function view(sub) {
 /** Test seam: wipe the store between tests. */
 export function _reset() {
   subscriptions.clear();
+  waitlist.clear();
 }

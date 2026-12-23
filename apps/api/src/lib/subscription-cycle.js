@@ -20,9 +20,11 @@ import {
   renewalCandidates,
   markRenewReminded,
   markLapsed,
+  boxesForReminder,
+  markBoxReminded,
 } from '../subscription-store.js';
-import { resolvedPack } from '../microgreens-admin-store.js';
-import { perBoxPaise } from './subscription-math.js';
+import { resolvedPack, effectiveSettings } from '../microgreens-admin-store.js';
+import { perBoxPaise, addDays } from './subscription-math.js';
 import { priceBreakdown } from './charges.js';
 import { todayISO } from './dates.js';
 import { isLeader } from './leader.js';
@@ -147,6 +149,38 @@ export function runRenewals({ today = todayISO() } = {}) {
   return { reminded, lapsed };
 }
 
+/**
+ * The evening-before prompt (M10). The day before a box is delivered, nudge the household — and,
+ * when the owner's add-on switch is on (M11/R15), invite them to add vegetables to that same
+ * delivery with no ₹200 minimum. The notification deep-links to the basket (the client opens it and
+ * waives the minimum for that delivery day); it goes out once per box (the store dedupes).
+ * @param {{ today?: string }} [opts]
+ * @returns {{ reminded: number }}
+ */
+export function remindTomorrowBoxes({ today = todayISO() } = {}) {
+  const target = addDays(today, 1);
+  const addOn = effectiveSettings().addOnNoMinimum !== false;
+  let reminded = 0;
+  for (const { sub, box } of boxesForReminder(target)) {
+    if (!markBoxReminded(sub.id, box.id)) continue;
+    emitNotification(sub.customerId, {
+      type: 'MICROGREENS_BOX_TOMORROW',
+      title: 'Your microgreens arrive tomorrow',
+      body: addOn
+        ? 'Add vegetables to the same delivery — no ₹200 minimum today.'
+        : 'Keep an eye out for your box in the morning.',
+      data: {
+        subscriptionId: sub.id,
+        boxId: box.id,
+        deliveryDate: box.deliveryDate,
+        addOnNoMinimum: addOn,
+      },
+    });
+    reminded += 1;
+  }
+  return { reminded };
+}
+
 let cycleTimer = null;
 /**
  * Run the box→order cycle AND the renewal reminders/lapse on the leader instance, hourly, so a
@@ -162,6 +196,7 @@ export function startSubscriptionCycle(everyMs = 60 * 60e3) {
     try {
       generateDueBoxOrders({});
       runRenewals({});
+      remindTomorrowBoxes({});
     } catch (e) {
       reportError(e, { scope: 'microgreens', what: 'box-cycle' });
     }

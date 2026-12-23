@@ -31,6 +31,8 @@ import {
   cancel,
   recordFeedback,
   renewalStatus,
+  capacityState,
+  joinWaitlist,
 } from '../subscription-store.js';
 import { createPayment, setGatewayOrderId, ledgerPush } from '../customer-store.js';
 import { createRazorpayOrder, razorpayEnabled, razorpayKeyId } from '../lib/razorpay.js';
@@ -43,7 +45,9 @@ const ISO_DAY = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Expected YYYY-MM-DD');
 subscriptionsRouter.get(
   '/plans',
   asyncHandler(async (_req, res) => {
-    res.json({ plans: customerPacks() });
+    // `capacity.open` tells the app whether to show "Subscribe" or "Join the waitlist" (R20). Only
+    // the open/closed flag is exposed to a household — the raw counts stay on the admin dashboard.
+    res.json({ plans: customerPacks(), capacity: { open: !capacityState().full } });
   }),
 );
 
@@ -76,6 +80,15 @@ subscriptionsRouter.post(
     const size = plan?.sizes.find((s) => s.key === sizeKey);
     if (!plan || !size)
       throw fail(422, 'PLAN_NOT_FOUND', 'That pack or size is no longer available.');
+
+    // R20: at capacity, take no money — record the household's interest and tell the app to show the
+    // waitlist confirmation instead of opening the payment sheet.
+    const cap = capacityState();
+    if (cap.full) {
+      const { already } = joinWaitlist(cid, { planId, sizeKey, communityId });
+      return res.status(200).json({ waitlisted: true, reason: cap.reason, already });
+    }
+
     const amountPaise = size.pricePaise; // one month, upfront (R1); tax-inclusive, as displayed
 
     // Mint a payment intent. The enrolment details ride on the intent's meta; capture.js reads them
