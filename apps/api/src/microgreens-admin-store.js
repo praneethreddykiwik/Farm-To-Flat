@@ -28,6 +28,7 @@ let settings = {
   addOnNoMinimum: true, // M11/R15: on a delivery day a subscriber may add veg with no ₹200 minimum
   nonDeliveryWeekdays: [], // R3: weekdays Fooducia never delivers on (0 = Sun … 6 = Sat)
   nonDeliveryDates: [], // R3: specific non-delivery dates (holidays), ISO 'YYYY-MM-DD'
+  growDays: 8, // M16: days from sowing to delivery — drives the grower's daily sowing list
 };
 
 /** packId -> { prices:{single,couple,family}|null, isActive:bool, communities:string[]|null, image }. */
@@ -176,6 +177,7 @@ export function updateSettings(patch = {}) {
     s.capNewPerDay = clampInt(patch.capNewPerDay, 0, 100000, s.capNewPerDay);
   if (patch.capActive != null) s.capActive = clampInt(patch.capActive, 0, 1000000, s.capActive);
   if (patch.addOnNoMinimum != null) s.addOnNoMinimum = !!patch.addOnNoMinimum;
+  if (patch.growDays != null) s.growDays = clampInt(patch.growDays, 1, 30, s.growDays);
   if (Array.isArray(patch.nonDeliveryWeekdays)) {
     s.nonDeliveryWeekdays = [
       ...new Set(patch.nonDeliveryWeekdays.map((d) => Math.round(Number(d)))),
@@ -206,5 +208,6 @@ export function _reset() {
     addOnNoMinimum: true,
     nonDeliveryWeekdays: [],
     nonDeliveryDates: [],
+    growDays: 8,
   };
 }

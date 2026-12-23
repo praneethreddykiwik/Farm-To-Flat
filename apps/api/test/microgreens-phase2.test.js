@@ -25,6 +25,9 @@ const {
   createSubscription,
   capacityState,
   listWaitlist,
+  growerSowingList,
+  growerHarvestList,
+  labelData,
 } = await import('../src/subscription-store.js');
 const { remindTomorrowBoxes } = await import('../src/lib/subscription-cycle.js');
 const { addDays, computeSchedule, weekdayOf, isDeliveryDay } = await import(
@@ -228,5 +231,32 @@ describe('subscription payment failed (M20)', () => {
       .send({ paymentId: pid, success: false });
     expect(fail.body.status).toBe('FAILED');
     expect(listEvents({ name: 'subscription_payment_failed' }).length).toBeGreaterThan(0);
+  });
+});
+
+describe('grower / ops lists (M16–M18)', () => {
+  it('the sowing list has the boxes to sow today (delivery growDays out)', async () => {
+    await seedSub({ startDate: addDays(today(), -2) }); // box 1 delivers in 8 days (= growDays)
+    const rows = growerSowingList(today());
+    expect(rows.length).toBe(1);
+    expect(rows[0].deliveryDate).toBe(addDays(today(), 8));
+    expect(typeof rows[0].gramsTotal).toBe('number');
+  });
+
+  it('the harvest/pack list has tomorrow’s boxes with pack & size, and no household PII', async () => {
+    await seedSub({ startDate: addDays(today(), -9) }); // box 1 delivers tomorrow
+    const rows = growerHarvestList();
+    expect(rows.length).toBe(1);
+    expect(rows[0]).toHaveProperty('packName');
+    expect(rows[0]).toHaveProperty('sizeLabel');
+    expect(rows[0]).not.toHaveProperty('customerId');
+    expect(rows[0]).not.toHaveProperty('mobile');
+  });
+
+  it('label data carries a harvest and a use-by date', async () => {
+    await seedSub({ startDate: addDays(today(), -9) });
+    const labels = labelData();
+    expect(labels.length).toBe(1);
+    expect(labels[0].useBy).toBe(addDays(labels[0].harvestDate, 7));
   });
 });

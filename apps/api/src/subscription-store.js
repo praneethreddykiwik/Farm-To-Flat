@@ -682,6 +682,88 @@ export function markBoxDeliveredByOrder(order) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────────────────────
+// Grower / ops lists (M16–M18). The grower works from three lists: what to sow today, what to
+// harvest and pack for tomorrow, and the label data. Until the grower-app login is live (blocked on
+// the grower's phone number), these are served behind the admin so ops can run them by hand. No
+// household PII is included — only pack, size, grams, order code and community (M15/R29).
+// ─────────────────────────────────────────────────────────────────────────────────────────────
+
+const SHELF_LIFE_DAYS = 7; // use-by = harvest/delivery day + this (M18; "best within 5–7 days")
+const packSize = (planId, sizeKey) =>
+  resolvedPack(planId)?.sizes.find((s) => s.key === sizeKey) || null;
+
+/** Boxes to SOW on `day` — their delivery is growDays out and they are not yet sown (M16). */
+export function growerSowingList(day = todayIso()) {
+  const { growDays } = effectiveSettings();
+  const out = [];
+  for (const sub of subscriptions.values()) {
+    if (sub.status !== 'Active') continue;
+    for (const box of sub.boxes) {
+      if (box.stage !== 'Scheduled') continue;
+      if (addDays(box.deliveryDate, -(growDays ?? 8)) !== day) continue;
+      out.push({
+        subscriptionId: sub.id,
+        boxId: box.id,
+        boxNumber: box.boxNumber,
+        packId: sub.planId,
+        packName: sub.planName,
+        sizeKey: sub.sizeKey,
+        gramsTotal: packSize(sub.planId, sub.sizeKey)?.gramsPerWeek ?? null,
+        community: sub.communityId,
+        deliveryDate: box.deliveryDate,
+      });
+    }
+  }
+  return out.sort(
+    (a, b) => a.packName.localeCompare(b.packName) || a.sizeKey.localeCompare(b.sizeKey),
+  );
+}
+
+/** Boxes to HARVEST & PACK for delivery on `day` (default tomorrow): pack, size, grams, code (M17). */
+export function growerHarvestList(day = addDays(todayIso(), 1)) {
+  const out = [];
+  for (const sub of subscriptions.values()) {
+    if (sub.status !== 'Active') continue;
+    for (const box of sub.boxes) {
+      if (!PENDING_STAGES.has(box.stage)) continue;
+      if (box.deliveryDate !== day) continue;
+      const size = packSize(sub.planId, sub.sizeKey);
+      out.push({
+        subscriptionId: sub.id,
+        boxId: box.id,
+        boxNumber: box.boxNumber,
+        packId: sub.planId,
+        packName: sub.planName,
+        sizeKey: sub.sizeKey,
+        sizeLabel: size?.label || sub.sizeKey,
+        gramsTotal: size?.gramsPerWeek ?? null,
+        orderCode: box.orderId || null,
+        community: sub.communityId,
+        deliveryDate: box.deliveryDate,
+        stage: box.stage,
+      });
+    }
+  }
+  return out.sort(
+    (a, b) => a.packName.localeCompare(b.packName) || a.sizeKey.localeCompare(b.sizeKey),
+  );
+}
+
+/** Label data per box for delivery on `day` (default tomorrow): pack, size, harvest + use-by (M18). */
+export function labelData(day = addDays(todayIso(), 1)) {
+  return growerHarvestList(day).map((b) => ({
+    orderCode: b.orderCode,
+    packName: b.packName,
+    sizeLabel: b.sizeLabel,
+    gramsTotal: b.gramsTotal,
+    community: b.community,
+    harvestDate: day,
+    useBy: addDays(day, SHELF_LIFE_DAYS),
+    deliveryDate: day,
+  }));
+}
+
+// ─────────────────────────────────────────────────────────────────────────────────────────────
 // Renewal & lapse (M9 / R12). A subscription is one month (four boxes). Near the end we remind the
 // household; a renewal is a fresh payment that EXTENDS this same subscription with next month's
 // boxes (never a new record). Un-renewed past the grace window, it lapses. The reminder MESSAGES

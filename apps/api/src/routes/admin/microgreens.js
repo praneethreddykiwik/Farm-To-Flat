@@ -29,6 +29,9 @@ import {
   adminRefundBox,
   adminReplaceBox,
   adminDashboard,
+  growerSowingList,
+  growerHarvestList,
+  labelData,
 } from '../../subscription-store.js';
 import { getCustomer, ledgerPush } from '../../customer-store.js';
 import { addDays } from '../../lib/subscription-math.js';
@@ -171,6 +174,37 @@ adminMicrogreensRouter.post(
       details: summary,
     });
     res.json({ ok: true, ...summary });
+  }),
+);
+
+const dayParam = (req) => (ISO.test(String(req.query.day)) ? String(req.query.day) : undefined);
+
+/**
+ * The grower / ops lists (M16–M18). Served behind the admin for now (grower-app login is blocked on
+ * the grower's phone number); no household PII — only pack, size, grams, order code and community.
+ *   GET /microgreens/grower/sowing?day=   boxes to sow that day (default today)
+ *   GET /microgreens/grower/harvest?day=  boxes to harvest & pack for that delivery day (default tomorrow)
+ *   GET /microgreens/grower/labels?day=   label data for that delivery day (default tomorrow)
+ */
+adminMicrogreensRouter.get(
+  '/microgreens/grower/sowing',
+  asyncHandler(async (req, res) => {
+    const rows = growerSowingList(dayParam(req));
+    res.json({ rows, count: rows.length });
+  }),
+);
+adminMicrogreensRouter.get(
+  '/microgreens/grower/harvest',
+  asyncHandler(async (req, res) => {
+    const rows = growerHarvestList(dayParam(req));
+    res.json({ rows, count: rows.length });
+  }),
+);
+adminMicrogreensRouter.get(
+  '/microgreens/grower/labels',
+  asyncHandler(async (req, res) => {
+    const rows = labelData(dayParam(req));
+    res.json({ rows, count: rows.length });
   }),
 );
 
