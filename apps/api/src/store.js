@@ -953,6 +953,10 @@ export function createCoupon(data) {
     globalCap: null,
     redeemedCount: 0,
     isActive: true,
+    // R16: a coupon applies to one world or the other. The cart/launch coupons are 'ORDER' (the
+    // default, so every existing coupon stays cart-only); a 'SUBSCRIPTION' coupon applies only to a
+    // microgreens enrolment and never to the basket, and vice versa.
+    appliesTo: 'ORDER',
     ...data,
     code: String(data.code).toUpperCase(),
   };

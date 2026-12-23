@@ -24,6 +24,7 @@ import {
   ledgerPush,
   paymentByRazorpayOrderId,
   savePayment,
+  redeemCoupon,
 } from '../customer-store.js';
 import { createSubscription, renewSubscription, changeSize } from '../subscription-store.js';
 import { trackSub } from './subscription-events.js';
@@ -195,6 +196,9 @@ export async function capturePayment({
         order_source: pay.meta?.source || 'app',
         first_delivery_date: sub.boxes?.[0]?.deliveryDate || null,
       });
+      // R16: redeem the subscription coupon now the first month is paid — once, since this branch
+      // only runs on the first (idempotent) capture of a new enrolment.
+      if (meta.couponCode) redeemCoupon(pay.customerId, meta.couponCode);
     }
     return { outcome: 'captured', payment: pay, subscription: sub };
   }

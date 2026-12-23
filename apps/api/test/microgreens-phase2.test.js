@@ -34,6 +34,8 @@ const { addDays, computeSchedule, weekdayOf, isDeliveryDay } = await import(
   '../src/lib/subscription-math.js'
 );
 const { listEvents } = await import('../src/lib/events.js');
+const { createCoupon } = await import('../src/store.js');
+const { hasRedeemed, validateCoupon } = await import('../src/customer-store.js');
 
 beforeEach(() => {
   resetAdmin();
@@ -231,6 +233,85 @@ describe('subscription payment failed (M20)', () => {
       .send({ paymentId: pid, success: false });
     expect(fail.body.status).toBe('FAILED');
     expect(listEvents({ name: 'subscription_payment_failed' }).length).toBeGreaterThan(0);
+  });
+});
+
+describe('subscription-only coupons (R16)', () => {
+  it('a subscription coupon comes off the first month and is redeemed on capture', async () => {
+    createCoupon({
+      code: 'MGSUB10',
+      type: 'PERCENT',
+      valueBp: 1000, // 10% off
+      appliesTo: 'SUBSCRIPTION',
+      minOrderPaise: 0,
+    });
+    const { token, cid } = await login('9800000101');
+    const enrol = (body) =>
+      request(app).post('/api/v1/subscriptions').set(bearer(token)).send(body);
+
+    const full = Number(
+      (await enrol({ planId: 'daily-wellness', sizeKey: 'single' })).body.paymentIntent.amountPaise,
+    );
+    const withCoupon = await enrol({
+      planId: 'daily-wellness',
+      sizeKey: 'single',
+      couponCode: 'MGSUB10',
+    });
+    expect(withCoupon.status).toBe(201);
+    expect(Number(withCoupon.body.paymentIntent.amountPaise)).toBe(full - Math.round(full * 0.1));
+
+    const cap = await request(app)
+      .post('/api/v1/payments/verify')
+      .set(bearer(token))
+      .send({ paymentId: withCoupon.body.paymentIntent.paymentId, success: true });
+    expect(cap.status).toBe(200);
+    expect(hasRedeemed(cid, 'MGSUB10')).toBe(true);
+
+    // One per household: a second enrolment with the same code is refused.
+    const again = await enrol({
+      planId: 'daily-wellness',
+      sizeKey: 'single',
+      couponCode: 'MGSUB10',
+    });
+    expect(again.status).toBe(409);
+    expect(again.body.error?.code || again.body.code).toBe('COUPON_ALREADY_USED');
+  });
+
+  it('a cart/launch coupon is refused on a subscription, and a sub coupon is refused in the cart', async () => {
+    createCoupon({ code: 'CARTONLY', type: 'FLAT', valuePaise: 5000, minOrderPaise: 0 }); // ORDER
+    createCoupon({
+      code: 'MGSUBX',
+      type: 'FLAT',
+      valuePaise: 5000,
+      appliesTo: 'SUBSCRIPTION',
+      minOrderPaise: 0,
+    });
+    const { token, cid } = await login('9800000102');
+    const r = await request(app)
+      .post('/api/v1/subscriptions')
+      .set(bearer(token))
+      .send({ planId: 'daily-wellness', sizeKey: 'single', couponCode: 'CARTONLY' });
+    expect(r.status).toBe(422);
+    expect(r.body.error?.code || r.body.code).toBe('COUPON_WRONG_SCOPE');
+    // The basket evaluates with the default ORDER scope, so a subscription code is out of scope there.
+    expect(validateCoupon(cid, 'MGSUBX', 100000).error?.code).toBe('COUPON_WRONG_SCOPE');
+  });
+
+  it('a full-price coupon is refused gracefully (no free month via coupon yet)', async () => {
+    createCoupon({
+      code: 'MGFREE',
+      type: 'PERCENT',
+      valueBp: 10000, // 100%
+      appliesTo: 'SUBSCRIPTION',
+      minOrderPaise: 0,
+    });
+    const { token } = await login('9800000103');
+    const r = await request(app)
+      .post('/api/v1/subscriptions')
+      .set(bearer(token))
+      .send({ planId: 'daily-wellness', sizeKey: 'single', couponCode: 'MGFREE' });
+    expect(r.status).toBe(422);
+    expect(r.body.error?.code || r.body.code).toBe('COUPON_FREE_UNSUPPORTED');
   });
 });
 

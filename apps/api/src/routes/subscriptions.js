@@ -35,7 +35,13 @@ import {
   capacityState,
   joinWaitlist,
 } from '../subscription-store.js';
-import { createPayment, setGatewayOrderId, ledgerPush } from '../customer-store.js';
+import {
+  createPayment,
+  setGatewayOrderId,
+  ledgerPush,
+  validateCoupon,
+  couponDiscount,
+} from '../customer-store.js';
 import { createRazorpayOrder, razorpayEnabled, razorpayKeyId } from '../lib/razorpay.js';
 
 export const subscriptionsRouter = Router();
@@ -67,6 +73,7 @@ const EnrollBody = z.object({
   sizeKey: SIZE,
   addressId: z.string().min(1).optional(),
   communityId: z.string().min(1).optional(),
+  couponCode: z.string().trim().min(3).max(24).optional(), // R16: a subscription-only offer code
 });
 subscriptionsRouter.post(
   '/',
@@ -90,14 +97,30 @@ subscriptionsRouter.post(
       return res.status(200).json({ waitlisted: true, reason: cap.reason, already });
     }
 
-    const amountPaise = size.pricePaise; // one month, upfront (R1); tax-inclusive, as displayed
+    let amountPaise = size.pricePaise; // one month, upfront (R1); tax-inclusive, as displayed
+
+    // R16: an optional subscription-only coupon comes off the first month. A cart/launch coupon is
+    // refused here (wrong scope); the code is redeemed only when the payment is captured.
+    let couponCode = null;
+    if (req.body.couponCode) {
+      const vc = validateCoupon(cid, req.body.couponCode, amountPaise, 'SUBSCRIPTION');
+      if (vc.error) throw fail(vc.error.status, vc.error.code, vc.error.message);
+      amountPaise -= couponDiscount(vc.coupon, amountPaise);
+      if (amountPaise <= 0)
+        throw fail(
+          422,
+          'COUPON_FREE_UNSUPPORTED',
+          'That code makes the month free — we can’t apply a full-price coupon at enrolment yet.',
+        );
+      couponCode = vc.coupon.code;
+    }
 
     // Mint a payment intent. The enrolment details ride on the intent's meta; capture.js reads them
     // to build the subscription once the money lands (and refunds to wallet if they are ever lost).
     const pay = createPayment(cid, {
       purpose: 'SUBSCRIPTION',
       amountPaise,
-      meta: { planId, sizeKey, communityId },
+      meta: { planId, sizeKey, communityId, couponCode },
     });
     if (razorpayEnabled) {
       let rzOrder;
