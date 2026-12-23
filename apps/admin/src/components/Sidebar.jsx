@@ -51,6 +51,7 @@ const NAV = [
   { section: 'Microgreens' },
   { to: '/microgreens', label: 'Subscriptions setup', icon: IconLeaf },
   { to: '/subscribers', label: 'Subscribers', icon: IconUsers },
+  { to: '/tracking', label: 'Box tracking', icon: IconTruck },
   { section: 'Operations' },
   { to: '/alerts', label: 'Alerts', icon: IconShield },
   { to: '/orders', label: 'Orders', icon: IconReceipt },

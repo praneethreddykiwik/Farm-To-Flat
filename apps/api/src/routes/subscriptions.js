@@ -21,8 +21,14 @@ import { asyncHandler, fail } from '../http.js';
 import { validateBody } from '../validate.js';
 import { customerPacks } from '../microgreens-admin-store.js';
 import {
-  listForCustomer, getById, view,
-  skipBox, pause, resume, changeSize, cancel,
+  listForCustomer,
+  view,
+  skipBox,
+  pause,
+  resume,
+  changeSize,
+  cancel,
+  recordFeedback,
 } from '../subscription-store.js';
 import { createPayment, setGatewayOrderId, ledgerPush } from '../customer-store.js';
 import { createRazorpayOrder, razorpayEnabled, razorpayKeyId } from '../lib/razorpay.js';
@@ -66,7 +72,8 @@ subscriptionsRouter.post(
     // showed, so the amount we charge is the price the customer saw on the Review screen.
     const plan = customerPacks().find((p) => p.id === planId);
     const size = plan?.sizes.find((s) => s.key === sizeKey);
-    if (!plan || !size) throw fail(422, 'PLAN_NOT_FOUND', 'That pack or size is no longer available.');
+    if (!plan || !size)
+      throw fail(422, 'PLAN_NOT_FOUND', 'That pack or size is no longer available.');
     const amountPaise = size.pricePaise; // one month, upfront (R1); tax-inclusive, as displayed
 
     // Mint a payment intent. The enrolment details ride on the intent's meta; capture.js reads them
@@ -122,7 +129,9 @@ const PatchBody = z
     resumeDate: ISO_DAY.optional(),
   })
   .refine((b) => b.action !== 'skip' || b.boxNumber != null, { message: 'skip needs a boxNumber' })
-  .refine((b) => b.action !== 'changeSize' || b.sizeKey != null, { message: 'changeSize needs a sizeKey' });
+  .refine((b) => b.action !== 'changeSize' || b.sizeKey != null, {
+    message: 'changeSize needs a sizeKey',
+  });
 
 subscriptionsRouter.patch(
   '/:id',
@@ -132,14 +141,26 @@ subscriptionsRouter.patch(
     const cid = req.customerId;
     let r;
     switch (req.body.action) {
-      case 'skip': r = skipBox(id, cid, req.body.boxNumber); break;
-      case 'pause': r = pause(id, cid); break;
-      case 'resume': r = resume(id, cid, req.body.resumeDate); break;
-      case 'changeSize': r = changeSize(id, cid, req.body.sizeKey); break;
-      default: throw fail(422, 'VALIDATION', 'Unknown action.');
+      case 'skip':
+        r = skipBox(id, cid, req.body.boxNumber);
+        break;
+      case 'pause':
+        r = pause(id, cid);
+        break;
+      case 'resume':
+        r = resume(id, cid, req.body.resumeDate);
+        break;
+      case 'changeSize':
+        r = changeSize(id, cid, req.body.sizeKey);
+        break;
+      default:
+        throw fail(422, 'VALIDATION', 'Unknown action.');
     }
     if (r.error) throw fail(r.error.status, r.error.code, r.error.message);
-    res.json({ subscription: view(r.subscription), ...(r.priceDiffPaise != null ? { priceDiffPaise: r.priceDiffPaise } : {}) });
+    res.json({
+      subscription: view(r.subscription),
+      ...(r.priceDiffPaise != null ? { priceDiffPaise: r.priceDiffPaise } : {}),
+    });
   }),
 );
 
@@ -163,7 +184,11 @@ subscriptionsRouter.delete(
         { idempotencyKey: `sub-cancel:${r.subscription.id}` },
       );
     }
-    res.json({ subscription: view(r.subscription), refundPaise: r.refundPaise, delivering: r.delivering });
+    res.json({
+      subscription: view(r.subscription),
+      refundPaise: r.refundPaise,
+      delivering: r.delivering,
+    });
   }),
 );
 
@@ -175,9 +200,11 @@ subscriptionsRouter.post(
   '/:id/feedback',
   validateBody(FeedbackBody),
   asyncHandler(async (req, res) => {
-    const sub = getById(req.params.id);
-    if (!sub || sub.customerId !== req.customerId) throw fail(404, 'NOT_FOUND', 'Subscription not found.');
-    sub.feedback = { rating: req.body.rating, comment: req.body.comment || null, at: new Date().toISOString() };
+    const r = recordFeedback(req.params.id, req.customerId, {
+      rating: req.body.rating,
+      comment: req.body.comment,
+    });
+    if (r.error) throw fail(r.error.status, r.error.code, r.error.message);
     res.json({ ok: true });
   }),
 );

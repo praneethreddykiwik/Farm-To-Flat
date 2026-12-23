@@ -26,6 +26,7 @@ import {
   savePayment,
 } from '../customer-store.js';
 import { createSubscription } from '../subscription-store.js';
+import { trackSub } from './subscription-events.js';
 
 /**
  * @param {{ paymentId?: string, razorpayOrderId?: string, razorpayPaymentId?: string,
@@ -155,6 +156,13 @@ export async function capturePayment({
       data: { subscriptionId: sub.id },
     });
     waSubscriptionStarted(sub, getCustomer(pay.customerId));
+    // M20 / Part 4: a subscription began — order source + amount paid. Lets the dashboard count
+    // growth and which channel brought the subscriber.
+    trackSub('subscription_started', sub, {
+      amount_paise: pay.amountPaise,
+      order_source: pay.meta?.source || 'app',
+      first_delivery_date: sub.boxes?.[0]?.deliveryDate || null,
+    });
     return { outcome: 'captured', payment: pay, subscription: sub };
   }
 
