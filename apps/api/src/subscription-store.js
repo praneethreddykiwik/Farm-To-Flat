@@ -28,6 +28,7 @@ import {
   canAdvanceTo,
   displayStage,
   renewByDate,
+  shiftToDeliveryDay,
 } from './lib/subscription-math.js';
 import { PACK_BY_ID, GREEN_BY_KEY, greenCard } from './data/microgreens-packs.js';
 import { resolvedPack, effectiveSettings, resolveGreenImage } from './microgreens-admin-store.js';
@@ -294,6 +295,37 @@ export function resume(sid, customerId, resumeDate) {
   return { subscription: sub };
 }
 
+/**
+ * Price a size change WITHOUT applying it (R7): the per-box difference × the boxes still open to
+ * change. `diffPaise > 0` means the household owes the difference (collected before the larger boxes
+ * are scheduled); `< 0` means a wallet credit is due; `0` means no change. Lets the route decide
+ * whether to open a payment sheet or apply straight away.
+ */
+export function quoteSizeChange(sid, customerId, sizeKey) {
+  const o = own(sid, customerId);
+  if (o.error) return o;
+  const sub = o.sub;
+  if (sub.status !== 'Active')
+    return {
+      error: { status: 409, code: 'NOT_ACTIVE', message: 'This subscription is not active.' },
+    };
+  const plan = resolvedPack(sub.planId);
+  const size = plan?.sizes.find((s) => s.key === sizeKey);
+  if (!size) return { error: { status: 422, code: 'SIZE_NOT_FOUND', message: 'Choose a size.' } };
+  const open = sub.boxes.filter(
+    (b) => b.stage === 'Scheduled' && !isLocked(b.deliveryDate, todayIso(), sub.settings),
+  ).length;
+  const perDiff =
+    perBoxPaise(size.pricePaise, sub.settings) - perBoxPaise(sub.pricePaise, sub.settings);
+  return {
+    sub,
+    fromSize: sub.sizeKey,
+    toSize: sizeKey,
+    open,
+    diffPaise: sizeKey === sub.sizeKey ? 0 : perDiff * open,
+  };
+}
+
 /** Change the size for boxes still outside the notice window (R7); returns the per-remaining diff. */
 export function changeSize(sid, customerId, sizeKey) {
   const o = own(sid, customerId);
@@ -321,7 +353,8 @@ export function changeSize(sid, customerId, sizeKey) {
     to_size: sizeKey,
     amount_paise: per * open,
   });
-  // Phase 2: collect the difference (or credit the wallet) for `open` boxes via the payment rails.
+  // The money for the difference is handled by the caller (routes/subscriptions.js): a larger size
+  // is paid up front and this runs on capture; a smaller size credits the wallet here-after.
   return { subscription: sub, priceDiffPaise: per * open };
 }
 
@@ -746,7 +779,10 @@ export async function renewSubscription(
   const start = continuity >= grown ? continuity : grown;
   const lastNo = sub.boxes.reduce((m, b) => Math.max(m, b.boxNumber), 0);
   const fresh = Array.from({ length: boxesTotal }, (_, i) =>
-    newBox({ boxNumber: lastNo + 1 + i, deliveryDate: addDays(start, i * cadenceDays) }),
+    newBox({
+      boxNumber: lastNo + 1 + i,
+      deliveryDate: shiftToDeliveryDay(addDays(start, i * cadenceDays), sub.settings),
+    }),
   );
   const next = {
     ...sub,

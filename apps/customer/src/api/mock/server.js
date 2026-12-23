@@ -1689,6 +1689,33 @@ async function route(method, path, body, headers = {}) {
     }
     if (pay.purpose === 'SUBSCRIPTION') {
       const meta = pay.meta || {};
+      // A size UPGRADE applies the new size now the difference is paid (R7). Mirrors capture.js.
+      if (meta.changeSizeSubscriptionId) {
+        const sub = (state.subscriptions || []).find((x) => x.id === meta.changeSizeSubscriptionId);
+        if (!sub) {
+          pay.orphan = true;
+          ledgerPush(
+            'CREDIT',
+            pay.amountPaise,
+            'REFUND',
+            `subscription:${pay.id}`,
+            'Microgreens size change could not be applied — returned to your wallet',
+          );
+          return ok({
+            status: 'CAPTURED',
+            orphaned: true,
+            walletBalancePaise: money(state.wallet.balancePaise),
+          });
+        }
+        const plan = MG_PLANS.find((x) => x.id === sub.planId);
+        const size = plan?.sizes.find((s) => s.key === meta.sizeKey);
+        if (size) {
+          sub.sizeKey = size.key;
+          sub.pricePaise = size.pricePaise;
+        }
+        pay.subscriptionId = sub.id;
+        return ok({ status: 'CAPTURED', subscription: mgView(sub) });
+      }
       // A renewal payment EXTENDS the existing subscription with next month's boxes (M9); a first
       // payment creates one. Mirrors apps/api/src/lib/capture.js.
       if (meta.renewSubscriptionId) {
@@ -2187,9 +2214,45 @@ function handleGrowth(method, p, query, body) {
       const openCount = sub.boxes.filter(
         (b) => b.stage === 'Scheduled' && !mgLocked(b.deliveryDate),
       ).length;
-      const diff = (mgPerBox(size.pricePaise) - mgPerBox(sub.pricePaise)) * openCount;
+      const diff =
+        size.key === sub.sizeKey
+          ? 0
+          : (mgPerBox(size.pricePaise) - mgPerBox(sub.pricePaise)) * openCount;
+      // R7: a larger size is charged the pro-rata difference first (applied on capture); a smaller
+      // size applies now and credits the difference to the wallet.
+      if (diff > 0) {
+        const payId = `pay_${shortId(10)}`;
+        state.payments[payId] = {
+          id: payId,
+          purpose: 'SUBSCRIPTION',
+          amountPaise: diff,
+          status: 'CREATED',
+          razorpayOrderId: `order_${shortId(14)}`,
+          meta: { changeSizeSubscriptionId: sub.id, sizeKey: size.key },
+        };
+        return ok(
+          {
+            priceDiffPaise: diff,
+            paymentIntent: {
+              paymentId: payId,
+              razorpayOrderId: state.payments[payId].razorpayOrderId,
+              amountPaise: money(diff),
+              description: 'Microgreens — larger box, pro-rated difference',
+            },
+          },
+          201,
+        );
+      }
       sub.sizeKey = size.key;
       sub.pricePaise = size.pricePaise;
+      if (diff < 0)
+        ledgerPush(
+          'CREDIT',
+          -diff,
+          'REFUND',
+          `subscription:${sub.id}`,
+          'Microgreens size changed — difference returned to your wallet',
+        );
       return ok({ subscription: mgView(sub), priceDiffPaise: diff });
     }
     return err(422, 'VALIDATION', 'Unknown action.');

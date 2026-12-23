@@ -25,7 +25,7 @@ import {
   paymentByRazorpayOrderId,
   savePayment,
 } from '../customer-store.js';
-import { createSubscription, renewSubscription } from '../subscription-store.js';
+import { createSubscription, renewSubscription, changeSize } from '../subscription-store.js';
 import { trackSub } from './subscription-events.js';
 
 /**
@@ -116,21 +116,27 @@ export async function capturePayment({
   // The enrolment details rode on the payment intent's `meta`.
   if (pay.purpose === 'SUBSCRIPTION') {
     const meta = pay.meta || {};
-    // A renewal payment EXTENDS an existing subscription with next month's boxes (M9); a first
-    // payment CREATES one. Either way, nothing commits until the money is captured here.
+    // Three shapes of subscription payment, decided by what rode on the intent's meta:
+    //  - changeSizeSubscriptionId: a size UPGRADE — apply the new size now the difference is paid (R7)
+    //  - renewSubscriptionId: a renewal — EXTEND the subscription with next month's boxes (M9)
+    //  - planId: a first enrolment — CREATE the subscription
+    // Nothing commits until the money is captured here (spec M6/R11).
+    const changeSizeId = meta.changeSizeSubscriptionId || null;
     const renewId = meta.renewSubscriptionId || null;
-    const r = renewId
-      ? await renewSubscription(renewId, { paidPaise: pay.amountPaise, paymentId: pay.id })
-      : meta.planId
-        ? await createSubscription({
-            customerId: pay.customerId,
-            planId: meta.planId,
-            sizeKey: meta.sizeKey,
-            communityId: meta.communityId || null,
-            paymentId: pay.id,
-            paidPaise: pay.amountPaise,
-          })
-        : { error: { code: 'ENROLMENT_LOST' } };
+    const r = changeSizeId
+      ? changeSize(changeSizeId, pay.customerId, meta.sizeKey)
+      : renewId
+        ? await renewSubscription(renewId, { paidPaise: pay.amountPaise, paymentId: pay.id })
+        : meta.planId
+          ? await createSubscription({
+              customerId: pay.customerId,
+              planId: meta.planId,
+              sizeKey: meta.sizeKey,
+              communityId: meta.communityId || null,
+              paymentId: pay.id,
+              paidPaise: pay.amountPaise,
+            })
+          : { error: { code: 'ENROLMENT_LOST' } };
     // Could not turn the money into a subscription — the pack went off sale between enrol and
     // payment, or the intent's details were lost to a restart before capture. Never keep it: hand
     // the full amount back to the wallet, visibly, exactly as an orphaned order payment does.
@@ -152,7 +158,15 @@ export async function capturePayment({
     const sub = r.subscription;
     pay.subscriptionId = sub.id;
     savePayment(pay);
-    if (renewId) {
+    if (changeSizeId) {
+      // The store (changeSize) already emitted `pack_changed`; just confirm the new, larger boxes.
+      emitNotification(pay.customerId, {
+        type: 'SUBSCRIPTION_UPDATED',
+        title: 'Your box size is updated',
+        body: 'The new size starts from your next box outside the notice window.',
+        data: { subscriptionId: sub.id },
+      });
+    } else if (renewId) {
       // Renewal: the next month's boxes are already on the subscription. renewSubscription emitted
       // the `subscription_renewed` event itself, so only the household confirmation is left here.
       const nextDate = sub.boxes?.find((b) => b.orderId == null)?.deliveryDate || null;

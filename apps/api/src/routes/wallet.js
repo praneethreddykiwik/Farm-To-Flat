@@ -25,6 +25,7 @@ import {
 } from '../customer-store.js';
 import { refundOrderWallet } from '../lib/order-lifecycle.js';
 import { capturePayment } from '../lib/capture.js';
+import { track } from '../lib/events.js';
 import {
   createRazorpayOrder,
   fetchPaymentsForOrder,
@@ -124,6 +125,22 @@ const alreadyCaptured = (pay, cid) => {
 function abandonPayment(pay, cid) {
   pay.status = 'FAILED';
   savePayment(pay);
+  if (pay.purpose === 'SUBSCRIPTION') {
+    // M20: a would-be enrolment or renewal the household walked away from. Nothing was created
+    // (the sub only exists on capture), so this is analytics only — no money moved.
+    const meta = pay.meta || {};
+    track(
+      'subscription_payment_failed',
+      {
+        pack: meta.planId || null,
+        size: meta.sizeKey || null,
+        amount_paise: pay.amountPaise,
+        renewal: !!meta.renewSubscriptionId,
+      },
+      { customerId: pay.customerId },
+    );
+    return;
+  }
   if (pay.purpose !== 'ORDER') return;
   const o = getOrder(pay.orderId);
   if (!o || o.status !== 'PENDING_PAYMENT') return;

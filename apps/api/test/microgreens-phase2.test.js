@@ -27,7 +27,10 @@ const {
   listWaitlist,
 } = await import('../src/subscription-store.js');
 const { remindTomorrowBoxes } = await import('../src/lib/subscription-cycle.js');
-const { addDays } = await import('../src/lib/subscription-math.js');
+const { addDays, computeSchedule, weekdayOf, isDeliveryDay } = await import(
+  '../src/lib/subscription-math.js'
+);
+const { listEvents } = await import('../src/lib/events.js');
 
 beforeEach(() => {
   resetAdmin();
@@ -43,11 +46,11 @@ async function login(mobile) {
   return { token: v.body.accessToken, cid: v.body.customer.id };
 }
 
-async function seedSub({ customerId = 'cust_fake', startDate } = {}) {
+async function seedSub({ customerId = 'cust_fake', startDate, sizeKey = 'single' } = {}) {
   const r = await createSubscription({
     customerId,
     planId: 'daily-wellness',
-    sizeKey: 'single',
+    sizeKey,
     startDate,
   });
   return r.subscription;
@@ -132,5 +135,98 @@ describe('evening-before prompt (M10)', () => {
     expect(effectiveSettings().addOnNoMinimum).toBe(true);
     updateSettings({ addOnNoMinimum: false });
     expect(effectiveSettings().addOnNoMinimum).toBe(false);
+  });
+});
+
+describe('non-delivery days (R3)', () => {
+  it('a box that lands on a non-delivery weekday moves to the next day', () => {
+    const start = '2026-03-02';
+    const base = addDays(start, 10); // where box 1 would land with no off-days
+    const sched = computeSchedule(start, { nonDeliveryWeekdays: [weekdayOf(base)] });
+    expect(sched[0].deliveryDate).toBe(addDays(base, 1));
+    expect(weekdayOf(sched[0].deliveryDate)).not.toBe(weekdayOf(base));
+  });
+
+  it('a box that lands on a non-delivery date (holiday) moves forward', () => {
+    const start = '2026-03-02';
+    const base = addDays(start, 10);
+    const sched = computeSchedule(start, { nonDeliveryDates: [base] });
+    expect(sched[0].deliveryDate).toBe(addDays(base, 1));
+  });
+
+  it('isDeliveryDay reflects both kinds of off-day', () => {
+    expect(isDeliveryDay('2026-03-12', { nonDeliveryDates: ['2026-03-12'] })).toBe(false);
+    expect(isDeliveryDay('2026-03-12', {})).toBe(true);
+  });
+});
+
+describe('change-size price collection (R7)', () => {
+  it('an upgrade is charged the difference first and only applied on capture', async () => {
+    const { token, cid } = await login('9800000091');
+    const sub = await seedSub({ customerId: cid, startDate: today(), sizeKey: 'single' });
+
+    const up = await request(app)
+      .patch(`/api/v1/subscriptions/${sub.id}`)
+      .set(bearer(token))
+      .send({ action: 'changeSize', sizeKey: 'family' });
+    expect(up.status).toBe(201);
+    expect(up.body.priceDiffPaise).toBeGreaterThan(0);
+    expect(up.body.paymentIntent.paymentId).toMatch(/^pay_/);
+
+    // Not applied yet — still the old size until the difference is captured.
+    let mine = await request(app).get('/api/v1/subscriptions/mine').set(bearer(token));
+    expect(mine.body.subscriptions[0].sizeKey).toBe('single');
+
+    const cap = await request(app)
+      .post('/api/v1/payments/verify')
+      .set(bearer(token))
+      .send({ paymentId: up.body.paymentIntent.paymentId, success: true });
+    expect(cap.status).toBe(200);
+    mine = await request(app).get('/api/v1/subscriptions/mine').set(bearer(token));
+    expect(mine.body.subscriptions[0].sizeKey).toBe('family');
+  });
+
+  it('a downgrade applies at once and credits the difference to the wallet', async () => {
+    const { token, cid } = await login('9800000092');
+    const sub = await seedSub({ customerId: cid, startDate: today(), sizeKey: 'family' });
+
+    const down = await request(app)
+      .patch(`/api/v1/subscriptions/${sub.id}`)
+      .set(bearer(token))
+      .send({ action: 'changeSize', sizeKey: 'single' });
+    expect(down.status).toBe(200);
+    expect(down.body.subscription.sizeKey).toBe('single');
+    expect(down.body.priceDiffPaise).toBeLessThan(0);
+
+    const wallet = await request(app).get('/api/v1/wallet').set(bearer(token));
+    expect(Number(wallet.body.balancePaise)).toBeGreaterThan(0);
+  });
+
+  it('a no-op change is free and applies immediately', async () => {
+    const { token, cid } = await login('9800000093');
+    const sub = await seedSub({ customerId: cid, startDate: today(), sizeKey: 'couple' });
+    const same = await request(app)
+      .patch(`/api/v1/subscriptions/${sub.id}`)
+      .set(bearer(token))
+      .send({ action: 'changeSize', sizeKey: 'couple' });
+    expect(same.status).toBe(200);
+    expect(same.body.priceDiffPaise).toBe(0);
+  });
+});
+
+describe('subscription payment failed (M20)', () => {
+  it('records an event when the household walks away from an enrolment payment', async () => {
+    const { token } = await login('9800000094');
+    const enrol = await request(app)
+      .post('/api/v1/subscriptions')
+      .set(bearer(token))
+      .send({ planId: 'daily-wellness', sizeKey: 'single' });
+    const pid = enrol.body.paymentIntent.paymentId;
+    const fail = await request(app)
+      .post('/api/v1/payments/verify')
+      .set(bearer(token))
+      .send({ paymentId: pid, success: false });
+    expect(fail.body.status).toBe('FAILED');
+    expect(listEvents({ name: 'subscription_payment_failed' }).length).toBeGreaterThan(0);
   });
 });

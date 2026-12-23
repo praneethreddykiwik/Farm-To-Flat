@@ -87,6 +87,27 @@ function msDay(ms) {
 /** 'YYYY-MM-DD' + n days (n may be negative). */
 export const addDays = (iso, n) => msDay(dayMs(iso) + n * MS_DAY);
 
+/** Weekday of an ISO day, 0 = Sunday … 6 = Saturday (UTC, matching the dateless day maths here). */
+export const weekdayOf = (iso) => new Date(dayMs(iso)).getUTCDay();
+
+/**
+ * Is this a day Fooducia delivers on? (R3) Off-days are the owner's weekly non-delivery weekdays
+ * (e.g. [0] = no Sunday deliveries) and any specific non-delivery dates (holidays). Everything else
+ * is a delivery day.
+ */
+export function isDeliveryDay(iso, settings = {}) {
+  const offWeekdays = settings.nonDeliveryWeekdays || [];
+  const offDates = settings.nonDeliveryDates || [];
+  return !offWeekdays.includes(weekdayOf(iso)) && !offDates.includes(iso);
+}
+
+/** The first delivery day on or after `iso` (R3: a box that lands on an off-day moves forward). */
+export function shiftToDeliveryDay(iso, settings = {}) {
+  let d = iso;
+  for (let guard = 0; guard < 60 && !isDeliveryDay(d, settings); guard += 1) d = addDays(d, 1);
+  return d;
+}
+
 /** Whole days from `from` to `to` (to − from); negative if `to` is earlier. */
 export const daysBetween = (from, to) => Math.round((dayMs(to) - dayMs(from)) / MS_DAY);
 
@@ -100,7 +121,9 @@ export function computeSchedule(startDate, settings = {}) {
   const first = addDays(startDate, leadDays);
   return Array.from({ length: boxesTotal }, (_, i) => ({
     boxNumber: i + 1,
-    deliveryDate: addDays(first, i * cadenceDays),
+    // Keep the weekly rhythm (cadence from the first box), then nudge any box that lands on a
+    // non-delivery day to the next delivery day (R3).
+    deliveryDate: shiftToDeliveryDay(addDays(first, i * cadenceDays), settings),
   }));
 }
 
@@ -197,7 +220,7 @@ export function resumeSchedule(resumeDate, remaining, startBoxNumber, settings =
   const first = addDays(resumeDate, leadDays);
   return Array.from({ length: remaining }, (_, i) => ({
     boxNumber: startBoxNumber + i,
-    deliveryDate: addDays(first, i * cadenceDays),
+    deliveryDate: shiftToDeliveryDay(addDays(first, i * cadenceDays), settings),
   }));
 }
 

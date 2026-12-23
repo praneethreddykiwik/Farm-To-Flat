@@ -28,6 +28,7 @@ import {
   pause,
   resume,
   changeSize,
+  quoteSizeChange,
   cancel,
   recordFeedback,
   renewalStatus,
@@ -208,6 +209,67 @@ subscriptionsRouter.patch(
   asyncHandler(async (req, res) => {
     const { id } = req.params;
     const cid = req.customerId;
+
+    // Change-size collects money (R7): a larger size is charged the pro-rata difference up front and
+    // only applied on capture (capture.js); a smaller size applies now and credits the difference to
+    // the wallet. A no-op change just applies.
+    if (req.body.action === 'changeSize') {
+      const q = quoteSizeChange(id, cid, req.body.sizeKey);
+      if (q.error) throw fail(q.error.status, q.error.code, q.error.message);
+      if (q.diffPaise > 0) {
+        const pay = createPayment(cid, {
+          purpose: 'SUBSCRIPTION',
+          amountPaise: q.diffPaise,
+          meta: { changeSizeSubscriptionId: id, sizeKey: req.body.sizeKey },
+        });
+        if (razorpayEnabled) {
+          let rzOrder;
+          try {
+            rzOrder = await createRazorpayOrder({
+              amountPaise: q.diffPaise,
+              receipt: pay.id,
+              notes: { purpose: 'SUBSCRIPTION', changeSize: id, customerId: cid },
+            });
+          } catch (e) {
+            throw fail(
+              /** @type {any} */ (e)?.status === 504 ? 504 : 502,
+              'PAYMENT_START_FAILED',
+              'We couldn’t start the payment. No money was taken — please try again.',
+            );
+          }
+          setGatewayOrderId(pay, rzOrder.id);
+        }
+        return res.status(201).json({
+          priceDiffPaise: q.diffPaise,
+          paymentIntent: {
+            paymentId: pay.id,
+            razorpayOrderId: razorpayEnabled ? pay.razorpayOrderId : null,
+            keyId: razorpayKeyId,
+            amountPaise: String(q.diffPaise),
+            description: 'Microgreens — larger box, pro-rated difference',
+          },
+        });
+      }
+      const applied = changeSize(id, cid, req.body.sizeKey);
+      if (applied.error)
+        throw fail(applied.error.status, applied.error.code, applied.error.message);
+      if (q.diffPaise < 0) {
+        ledgerPush(
+          cid,
+          'CREDIT',
+          -q.diffPaise,
+          'REFUND',
+          `subscription:${id}`,
+          'Microgreens size changed — difference returned to your wallet',
+          { idempotencyKey: `sub-size:${id}:${q.fromSize}->${q.toSize}` },
+        );
+      }
+      return res.json({
+        subscription: view(applied.subscription),
+        priceDiffPaise: applied.priceDiffPaise,
+      });
+    }
+
     let r;
     switch (req.body.action) {
       case 'skip':
@@ -218,9 +280,6 @@ subscriptionsRouter.patch(
         break;
       case 'resume':
         r = resume(id, cid, req.body.resumeDate);
-        break;
-      case 'changeSize':
-        r = changeSize(id, cid, req.body.sizeKey);
         break;
       default:
         throw fail(422, 'VALIDATION', 'Unknown action.');

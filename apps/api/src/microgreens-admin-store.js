@@ -26,6 +26,8 @@ let settings = {
   capNewPerDay: 10, // most new subscriptions a day; 0 = no limit
   capActive: 100, // most active subscriptions at once; 0 = no limit
   addOnNoMinimum: true, // M11/R15: on a delivery day a subscriber may add veg with no ₹200 minimum
+  nonDeliveryWeekdays: [], // R3: weekdays Fooducia never delivers on (0 = Sun … 6 = Sat)
+  nonDeliveryDates: [], // R3: specific non-delivery dates (holidays), ISO 'YYYY-MM-DD'
 };
 
 /** packId -> { prices:{single,couple,family}|null, isActive:bool, communities:string[]|null, image }. */
@@ -174,6 +176,16 @@ export function updateSettings(patch = {}) {
     s.capNewPerDay = clampInt(patch.capNewPerDay, 0, 100000, s.capNewPerDay);
   if (patch.capActive != null) s.capActive = clampInt(patch.capActive, 0, 1000000, s.capActive);
   if (patch.addOnNoMinimum != null) s.addOnNoMinimum = !!patch.addOnNoMinimum;
+  if (Array.isArray(patch.nonDeliveryWeekdays)) {
+    s.nonDeliveryWeekdays = [
+      ...new Set(patch.nonDeliveryWeekdays.map((d) => Math.round(Number(d)))),
+    ].filter((d) => Number.isInteger(d) && d >= 0 && d <= 6);
+  }
+  if (Array.isArray(patch.nonDeliveryDates)) {
+    s.nonDeliveryDates = [...new Set(patch.nonDeliveryDates.map(String))].filter((d) =>
+      /^\d{4}-\d{2}-\d{2}$/.test(d),
+    );
+  }
   settings = s;
   return effectiveSettings();
 }
@@ -192,5 +204,7 @@ export function _reset() {
     capNewPerDay: 10,
     capActive: 100,
     addOnNoMinimum: true,
+    nonDeliveryWeekdays: [],
+    nonDeliveryDates: [],
   };
 }
