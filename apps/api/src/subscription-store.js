@@ -34,6 +34,7 @@ import { PACK_BY_ID, GREEN_BY_KEY, greenCard } from './data/microgreens-packs.js
 import { resolvedPack, effectiveSettings, resolveGreenImage } from './microgreens-admin-store.js';
 import { subscriptionsDb } from './subscriptions-db.js';
 import { trackSub } from './lib/subscription-events.js';
+import { istInstantMs } from './lib/dates.js';
 
 /** @type {Map<string, any>} id -> subscription (boxes live on the subscription) */
 const subscriptions = new Map();
@@ -747,6 +748,23 @@ export function growerHarvestList(day = addDays(todayIso(), 1)) {
   return out.sort(
     (a, b) => a.packName.localeCompare(b.packName) || a.sizeKey.localeCompare(b.sizeKey),
   );
+}
+
+const ADDON_CUTOFF = '21:00'; // 9 PM IST — the cut-off to join today's microgreens delivery (M10/M11)
+
+/**
+ * R15/M11: may this household add vegetables with NO ₹200 minimum right now? True when the admin
+ * add-on switch is on, a box is being delivered to them today, and it is still before the 9 PM
+ * cut-off to ride along with that delivery. The order routes use this to waive the basket minimum.
+ */
+export function addOnWindowOpen(customerId, { today = todayIso(), now = Date.now() } = {}) {
+  if (effectiveSettings().addOnNoMinimum === false) return false;
+  if (now >= istInstantMs(today, ADDON_CUTOFF)) return false;
+  for (const sub of subscriptions.values()) {
+    if (sub.customerId !== customerId || sub.status !== 'Active') continue;
+    if (sub.boxes.some((b) => PENDING_STAGES.has(b.stage) && b.deliveryDate === today)) return true;
+  }
+  return false;
 }
 
 /** Label data per box for delivery on `day` (default tomorrow): pack, size, harvest + use-by (M18). */

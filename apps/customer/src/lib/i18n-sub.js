@@ -53,6 +53,7 @@ export const SUB_STRINGS = {
     subWaitlisted: 'You’re on the waitlist — we’ll message you when a slot opens',
     subWaitlistNote:
       'We’re at capacity for new boxes right now. Join the waitlist and we’ll let you know the moment a slot opens — you won’t be charged until then.',
+    subAddOnWaiver: 'Delivery day — add anything, no minimum. It rides with your microgreens.',
     subStarted: 'Your subscription is set up',
     subStartedBody: 'First box on {date}. Manage it any time under Your subscription.',
     // Renewal (M9) — hi/te fall back to English until reviewed
@@ -154,6 +155,8 @@ export const SUB_STRINGS = {
     subWaitlisted: 'आप वेटलिस्ट में हैं — जगह खाली होते ही हम आपको बताएँगे',
     subWaitlistNote:
       'अभी नए डिब्बों के लिए जगह भर गई है। वेटलिस्ट में शामिल हों, जगह खाली होते ही हम बताएँगे — तब तक कोई शुल्क नहीं लगेगा।',
+    subAddOnWaiver:
+      'डिलीवरी का दिन — कुछ भी जोड़ें, कोई न्यूनतम नहीं। यह आपके माइक्रोग्रीन्स के साथ आएगा।',
     subStarted: 'आपकी सब्सक्रिप्शन सेट हो गई',
     subStartedBody: 'पहला डिब्बा {date} को। इसे “आपकी सब्सक्रिप्शन” में कभी भी बदलें।',
     subRenewCta: 'रिन्यू करें',
@@ -252,6 +255,8 @@ export const SUB_STRINGS = {
     subWaitlisted: 'మీరు వెయిట్‌లిస్ట్‌లో ఉన్నారు — స్లాట్ ఖాళీ అయ్యాక తెలియజేస్తాం',
     subWaitlistNote:
       'ప్రస్తుతం కొత్త బాక్సులకు పూర్తి సామర్థ్యం చేరుకుంది. వెయిట్‌లిస్ట్‌లో చేరండి, స్లాట్ ఖాళీ అయిన వెంటనే తెలియజేస్తాం — అప్పటివరకు ఎలాంటి ఛార్జ్ ఉండదు.',
+    subAddOnWaiver:
+      'డెలివరీ రోజు — ఏదైనా జోడించండి, కనీస పరిమితి లేదు. ఇది మీ మైక్రోగ్రీన్స్‌తో వస్తుంది.',
     subStarted: 'మీ సబ్‌స్క్రిప్షన్ సెట్ అయింది',
     subStartedBody: 'మొదటి బాక్స్ {date}న. “మీ సబ్‌స్క్రిప్షన్”లో ఎప్పుడైనా మార్చండి.',
     subRenewCta: 'రెన్యూ చేయండి',

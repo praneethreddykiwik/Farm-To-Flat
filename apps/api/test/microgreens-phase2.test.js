@@ -28,7 +28,9 @@ const {
   growerSowingList,
   growerHarvestList,
   labelData,
+  addOnWindowOpen,
 } = await import('../src/subscription-store.js');
+const { istInstantMs } = await import('../src/lib/dates.js');
 const { remindTomorrowBoxes } = await import('../src/lib/subscription-cycle.js');
 const { addDays, computeSchedule, weekdayOf, isDeliveryDay } = await import(
   '../src/lib/subscription-math.js'
@@ -312,6 +314,31 @@ describe('subscription-only coupons (R16)', () => {
       .send({ planId: 'daily-wellness', sizeKey: 'single', couponCode: 'MGFREE' });
     expect(r.status).toBe(422);
     expect(r.body.error?.code || r.body.code).toBe('COUPON_FREE_UNSUPPORTED');
+  });
+});
+
+describe('add-on no-minimum on a delivery day (M11/R15)', () => {
+  const noon = () => istInstantMs(today(), '12:00');
+  it('opens when a box is delivered today, before the 9 PM cut-off', async () => {
+    await seedSub({ customerId: 'cust_addon1', startDate: addDays(today(), -10) }); // box 1 = today
+    expect(addOnWindowOpen('cust_addon1', { today: today(), now: noon() })).toBe(true);
+  });
+
+  it('shuts after the 9 PM cut-off', async () => {
+    await seedSub({ customerId: 'cust_addon2', startDate: addDays(today(), -10) });
+    const late = istInstantMs(today(), '22:00');
+    expect(addOnWindowOpen('cust_addon2', { today: today(), now: late })).toBe(false);
+  });
+
+  it('shuts with no box delivered today', async () => {
+    await seedSub({ customerId: 'cust_addon3', startDate: today() }); // first box is 10 days out
+    expect(addOnWindowOpen('cust_addon3', { today: today(), now: noon() })).toBe(false);
+  });
+
+  it('shuts when the admin switch is off', async () => {
+    await seedSub({ customerId: 'cust_addon4', startDate: addDays(today(), -10) });
+    updateSettings({ addOnNoMinimum: false });
+    expect(addOnWindowOpen('cust_addon4', { today: today(), now: noon() })).toBe(false);
   });
 });
 

@@ -373,7 +373,8 @@ function priceCart() {
     taxRates: null,
     totalPaise: money(total),
     minOrderValuePaise: money(MIN_ORDER_VALUE_PAISE),
-    meetsMinimum: subtotal >= MIN_ORDER_VALUE_PAISE,
+    meetsMinimum: subtotal >= MIN_ORDER_VALUE_PAISE || mgAddOnWaiver(),
+    addOnWaiver: mgAddOnWaiver(),
     coupon,
     couponError,
     freeItem,
@@ -944,6 +945,15 @@ const mgSchedule = (start) =>
     orderId: null,
   }));
 const PENDING = new Set(['Scheduled', 'Sown', 'Harvested', 'OnWay']);
+// R15/M11: minimum waived when a box is delivered today and the add-on switch is on (mock ignores
+// the 9 PM cut-off). Mirrors apps/api/src/subscription-store.js addOnWindowOpen.
+const mgAddOnWaiver = () =>
+  MG_SETTINGS.addOnNoMinimum !== false &&
+  (state.subscriptions || []).some(
+    (s) =>
+      s.status === 'Active' &&
+      s.boxes.some((b) => PENDING.has(b.stage) && b.deliveryDate === mgToday()),
+  );
 const mgStageLabel = (stage) =>
   stage === 'Sown' ? 'Growing' : stage === 'OnWay' ? 'On its way' : stage;
 const mgLastDelivery = (s) =>
@@ -1299,6 +1309,7 @@ async function route(method, path, body, headers = {}) {
         totalPaise: c.totalPaise,
         minOrderValuePaise: c.minOrderValuePaise,
         meetsMinimum: c.meetsMinimum,
+        addOnWaiver: c.addOnWaiver,
         couponError: c.couponError,
         walletBalancePaise: c.walletBalancePaise,
         codAllowed: Number(c.totalPaise) <= 300000,
