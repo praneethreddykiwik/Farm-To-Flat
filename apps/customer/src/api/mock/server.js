@@ -924,7 +924,7 @@ for (const p of MG_PLANS) {
 
 const mgPlanView = (p) => ({
   ...p,
-  greensProvisional: true,
+  greensProvisional: false,
   nutrition: MG_NUTRITION,
   storage: MG_STORAGE,
   medicineLine: MG_MEDICINE,
@@ -997,7 +997,7 @@ const mgView = (s) => {
       orderId: b.orderId,
     })),
     thisWeeksGreens: MG_PLANS.find((p) => p.id === s.planId)?.greens || [],
-    greensProvisional: true,
+    greensProvisional: false,
   };
 };
 let mgSeq = 0;

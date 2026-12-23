@@ -49,7 +49,7 @@ describe('subscription plans (M1, M2)', () => {
     const daily = r.body.plans[0];
     expect(daily.sizes.find((s) => s.key === 'single').pricePaise).toBe(120000);
     expect(daily.taxRatePct).toBe(0); // the blanket 18% must not apply (R14)
-    expect(daily.greensProvisional).toBe(true); // owner input #1 still open
+    expect(daily.greensProvisional).toBe(false); // greens confirmed by the owner 24 Dec 2026
     expect(daily.medicineLine).toMatch(/warfarin/i);
     expect(daily.greens[0].names).toHaveProperty('te');
   });
