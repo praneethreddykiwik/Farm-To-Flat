@@ -49,6 +49,10 @@ export const SUB_STRINGS = {
     subToWallet:
       'Payment received, but we couldn’t start the subscription — it’s been added to your wallet.',
     subConfirmStart: 'Start subscription',
+    subJoinWaitlist: 'Join the waitlist',
+    subWaitlisted: 'You’re on the waitlist — we’ll message you when a slot opens',
+    subWaitlistNote:
+      'We’re at capacity for new boxes right now. Join the waitlist and we’ll let you know the moment a slot opens — you won’t be charged until then.',
     subStarted: 'Your subscription is set up',
     subStartedBody: 'First box on {date}. Manage it any time under Your subscription.',
     // Renewal (M9) — hi/te fall back to English until reviewed
@@ -146,6 +150,10 @@ export const SUB_STRINGS = {
     subToWallet:
       'भुगतान मिल गया, पर सब्सक्रिप्शन शुरू नहीं हो सका — राशि आपके वॉलेट में जोड़ दी गई है।',
     subConfirmStart: 'सब्सक्रिप्शन शुरू करें',
+    subJoinWaitlist: 'वेटलिस्ट में शामिल हों',
+    subWaitlisted: 'आप वेटलिस्ट में हैं — जगह खाली होते ही हम आपको बताएँगे',
+    subWaitlistNote:
+      'अभी नए डिब्बों के लिए जगह भर गई है। वेटलिस्ट में शामिल हों, जगह खाली होते ही हम बताएँगे — तब तक कोई शुल्क नहीं लगेगा।',
     subStarted: 'आपकी सब्सक्रिप्शन सेट हो गई',
     subStartedBody: 'पहला डिब्बा {date} को। इसे “आपकी सब्सक्रिप्शन” में कभी भी बदलें।',
     subRenewCta: 'रिन्यू करें',
@@ -240,6 +248,10 @@ export const SUB_STRINGS = {
     subToWallet:
       'చెల్లింపు అందింది, కానీ సబ్‌స్క్రిప్షన్ ప్రారంభించలేకపోయాం — మొత్తం మీ వాలెట్‌కు జమ చేశాం.',
     subConfirmStart: 'సబ్‌స్క్రిప్షన్ ప్రారంభించండి',
+    subJoinWaitlist: 'వెయిట్‌లిస్ట్‌లో చేరండి',
+    subWaitlisted: 'మీరు వెయిట్‌లిస్ట్‌లో ఉన్నారు — స్లాట్ ఖాళీ అయ్యాక తెలియజేస్తాం',
+    subWaitlistNote:
+      'ప్రస్తుతం కొత్త బాక్సులకు పూర్తి సామర్థ్యం చేరుకుంది. వెయిట్‌లిస్ట్‌లో చేరండి, స్లాట్ ఖాళీ అయిన వెంటనే తెలియజేస్తాం — అప్పటివరకు ఎలాంటి ఛార్జ్ ఉండదు.',
     subStarted: 'మీ సబ్‌స్క్రిప్షన్ సెట్ అయింది',
     subStartedBody: 'మొదటి బాక్స్ {date}న. “మీ సబ్‌స్క్రిప్షన్”లో ఎప్పుడైనా మార్చండి.',
     subRenewCta: 'రెన్యూ చేయండి',

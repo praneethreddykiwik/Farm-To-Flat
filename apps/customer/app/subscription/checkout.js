@@ -14,6 +14,7 @@ import { openRazorpay, paymentPathFor } from '../../src/lib/razorpay';
 import { PaymentSimulator } from '../../src/components/PaymentSimulator';
 import {
   useSubPlanQuery,
+  useSubPlansQuery,
   useEnrollSubscriptionMutation,
   useRenewSubscriptionMutation,
   useVerifyPaymentMutation,
@@ -43,6 +44,10 @@ export default function SubscriptionCheckout() {
   const isRenew = !!renewId;
   const { data } = useSubPlanQuery(planId, { skip: !planId });
   const plan = data?.plan;
+  // R20: new enrolments close when we hit the daily/active cap. A renewal is never gated (an
+  // existing household keeps its slot); a new household joins the waitlist instead of paying.
+  const { data: plansData } = useSubPlansQuery(undefined, { skip: isRenew });
+  const capacityOpen = plansData?.capacity?.open !== false;
   const size = useMemo(
     () => (plan?.sizes || []).find((s) => s.key === sizeKey) || null,
     [plan, sizeKey],
@@ -99,6 +104,14 @@ export default function SubscriptionCheckout() {
       const res = isRenew
         ? await renew(renewId).unwrap()
         : await enroll({ planId, sizeKey }).unwrap();
+      if (res?.waitlisted) {
+        // At capacity — no money was taken; the household is on the waitlist (R20).
+        haptic.success();
+        dispatch(showToast({ title: t('subWaitlisted', lang), tone: 'success' }));
+        router.replace('/subscription/mine');
+        setPaying(false);
+        return;
+      }
       const pi = res.paymentIntent;
       if (!pi) {
         succeed();
@@ -207,7 +220,7 @@ export default function SubscriptionCheckout() {
           <Glass radius={radius.lg} innerStyle={styles.note}>
             <Leaf size={16} color={colors.leafDeep} />
             <Small muted style={{ flex: 1, lineHeight: 18 }}>
-              {t('subPaymentSetupNote', lang)}
+              {t(capacityOpen ? 'subPaymentSetupNote' : 'subWaitlistNote', lang)}
             </Small>
           </Glass>
         </Animated.View>
@@ -223,7 +236,10 @@ export default function SubscriptionCheckout() {
             <Money paise={size?.pricePaise || 0} color={colors.inkOnDark} variant="h2" />
           </View>
           <Button
-            title={t(isRenew ? 'subRenewConfirm' : 'subConfirmStart', lang)}
+            title={t(
+              isRenew ? 'subRenewConfirm' : capacityOpen ? 'subConfirmStart' : 'subJoinWaitlist',
+              lang,
+            )}
             variant="accent"
             size="md"
             full={false}
