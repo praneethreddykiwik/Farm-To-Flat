@@ -38,8 +38,9 @@ import { replaceKnowledgeOverrides, setKnowledgeTableReady } from './lib/knowled
 import { demandDb } from './demand-db.js';
 import { hydrateDemand } from './demand-store.js';
 import { subscriptionsDb } from './subscriptions-db.js';
-import { hydrateSubscriptions } from './subscription-store.js';
-import { hydrate, hydrateOrders, enableOrderPersistence } from './store.js';
+import { hydrateSubscriptions, markBoxDeliveredByOrder } from './subscription-store.js';
+import { hydrate, hydrateOrders, enableOrderPersistence, onOrderDelivered } from './store.js';
+import { startSubscriptionCycle } from './lib/subscription-cycle.js';
 import { IS_PROD } from './lib/env.js';
 import { hydrateStaff } from './access-store.js';
 import { isLeader, releaseLeadership, startLeaderLease } from './lib/leader.js';
@@ -114,6 +115,11 @@ import { accessRouter } from './routes/access.js';
 import { ipOf, largeBodyLimit, rateLimit } from './lib/rate-limit.js';
 import { requireCloudflare, originLockEnabled } from './lib/edge.js';
 import { degradedGuard, masterDataProblem } from './lib/degraded.js';
+
+// A microgreens box order, once delivered at the door, marks its box Delivered on the subscription
+// tracker. Wired here (not inside store.js) to keep store.js from importing subscription-store back
+// into a cycle. Registered at module load so it holds in tests too, where index.js is imported.
+onOrderDelivered(markBoxDeliveredByOrder);
 
 const app = express();
 app.disable('x-powered-by');
@@ -573,6 +579,8 @@ async function hydrateOnce() {
     startLeaderboardMonthEnd(isLeader);
     // A log line of record counts and memory, so growth is visible before it is an outage.
     startMemoryLog();
+    // Microgreens: turn each box due today into a prepaid delivery order (M13), hourly on the leader.
+    startSubscriptionCycle();
   }
   return `Supabase (${data.products.length} products, ${tx.customers.length} customers, ${tx.orders.length} orders)`;
 }

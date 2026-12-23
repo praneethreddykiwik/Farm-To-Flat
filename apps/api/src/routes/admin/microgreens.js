@@ -32,6 +32,7 @@ import {
 } from '../../subscription-store.js';
 import { getCustomer, ledgerPush } from '../../customer-store.js';
 import { addDays } from '../../lib/subscription-math.js';
+import { generateDueBoxOrders } from '../../lib/subscription-cycle.js';
 
 export const adminMicrogreensRouter = Router();
 
@@ -142,6 +143,26 @@ adminMicrogreensRouter.get(
       `attachment; filename="microgreens-boxes-${from}_${to}.csv"`,
     );
     res.send(csv);
+  }),
+);
+
+/**
+ * POST /microgreens/cycle/run — generate a prepaid delivery order for every box due today (M13),
+ * the same job the hourly timer runs. Idempotent: a box that already has an order is skipped, so it
+ * is safe to press more than once. Lets ops kick the morning run early, or recover if the timer was
+ * down. Returns {created, skipped, orders}.
+ */
+adminMicrogreensRouter.post(
+  '/microgreens/cycle/run',
+  asyncHandler(async (req, res) => {
+    const summary = generateDueBoxOrders({});
+    await recordAction({
+      staff: req.staff,
+      action: 'MG_BOX_CYCLE',
+      target: null,
+      details: summary,
+    });
+    res.json({ ok: true, ...summary });
   }),
 );
 

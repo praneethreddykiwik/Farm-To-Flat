@@ -15,6 +15,7 @@ import { PaymentSimulator } from '../../src/components/PaymentSimulator';
 import {
   useSubPlanQuery,
   useEnrollSubscriptionMutation,
+  useRenewSubscriptionMutation,
   useVerifyPaymentMutation,
 } from '../../src/api/api';
 
@@ -36,6 +37,10 @@ export default function SubscriptionCheckout() {
   const params = useLocalSearchParams();
   const planId = Array.isArray(params.planId) ? params.planId[0] : params.planId;
   const sizeKey = Array.isArray(params.sizeKey) ? params.sizeKey[0] : params.sizeKey;
+  // In renew mode the screen reuses the whole payment flow; it just extends an existing
+  // subscription (M9) instead of enrolling a new one.
+  const renewId = Array.isArray(params.renewId) ? params.renewId[0] : params.renewId;
+  const isRenew = !!renewId;
   const { data } = useSubPlanQuery(planId, { skip: !planId });
   const plan = data?.plan;
   const size = useMemo(
@@ -43,6 +48,7 @@ export default function SubscriptionCheckout() {
     [plan, sizeKey],
   );
   const [enroll] = useEnrollSubscriptionMutation();
+  const [renew] = useRenewSubscriptionMutation();
   const [verifyPayment] = useVerifyPaymentMutation();
   const [intent, setIntent] = useState(null);
   const [paying, setPaying] = useState(false);
@@ -50,7 +56,7 @@ export default function SubscriptionCheckout() {
 
   const succeed = () => {
     haptic.success();
-    dispatch(showToast({ title: t('subStarted', lang), tone: 'success' }));
+    dispatch(showToast({ title: t(isRenew ? 'subRenewed' : 'subStarted', lang), tone: 'success' }));
     router.replace('/subscription/mine');
   };
 
@@ -90,7 +96,9 @@ export default function SubscriptionCheckout() {
     if (!planId || !sizeKey || paying) return;
     setPaying(true);
     try {
-      const res = await enroll({ planId, sizeKey }).unwrap();
+      const res = isRenew
+        ? await renew(renewId).unwrap()
+        : await enroll({ planId, sizeKey }).unwrap();
       const pi = res.paymentIntent;
       if (!pi) {
         succeed();
@@ -139,12 +147,16 @@ export default function SubscriptionCheckout() {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.header}>
-          <Pressy onPress={() => router.back()} haptics="select" accessibilityLabel={t('back', lang)}>
+          <Pressy
+            onPress={() => router.back()}
+            haptics="select"
+            accessibilityLabel={t('back', lang)}
+          >
             <Glass radius={radius.pill} innerStyle={styles.iconBtn}>
               <ArrowLeft size={20} color={colors.ink} />
             </Glass>
           </Pressy>
-          <Display>{t('subReviewTitle', lang)}</Display>
+          <Display>{t(isRenew ? 'subRenewReviewTitle' : 'subReviewTitle', lang)}</Display>
         </View>
 
         <Animated.View entering={FadeInDown.duration(360).springify().damping(18)}>
@@ -155,7 +167,9 @@ export default function SubscriptionCheckout() {
             <View style={styles.divider} />
             <Row label={t('subSizeLabel', lang)}>
               <Text variant="bodyMedium">
-                {size ? `${size.label} · ${t('subServingsWeek', lang, { n: size.servingsPerWeek })}` : '—'}
+                {size
+                  ? `${size.label} · ${t('subServingsWeek', lang, { n: size.servingsPerWeek })}`
+                  : '—'}
               </Text>
             </Row>
             <View style={styles.divider} />
@@ -209,7 +223,7 @@ export default function SubscriptionCheckout() {
             <Money paise={size?.pricePaise || 0} color={colors.inkOnDark} variant="h2" />
           </View>
           <Button
-            title={t('subConfirmStart', lang)}
+            title={t(isRenew ? 'subRenewConfirm' : 'subConfirmStart', lang)}
             variant="accent"
             size="md"
             full={false}
@@ -233,10 +247,31 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.canvas },
   header: { flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 16 },
   iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 6 },
-  divider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.hairline, marginVertical: 6 },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 6,
+  },
+  divider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: colors.hairline,
+    marginVertical: 6,
+  },
   hiwRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
-  note: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, padding: 14, backgroundColor: 'rgba(166,227,192,0.16)' },
+  note: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    padding: 14,
+    backgroundColor: 'rgba(166,227,192,0.16)',
+  },
   footer: { position: 'absolute', left: 16, right: 16, bottom: 0 },
-  footerInner: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 18, paddingVertical: 14 },
+  footerInner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 18,
+    paddingVertical: 14,
+  },
 });

@@ -44,11 +44,20 @@ export const SUB_STRINGS = {
     subHowItWorks: 'How it works',
     subHowItWorksBody:
       'A fresh box every week — four a month. Skip a week, pause, or change size any time from Your subscription.',
-    subPaymentSetupNote: 'You pay for the first month now. We’ll remind you before each renewal — skip, pause or cancel any time.',
-    subToWallet: 'Payment received, but we couldn’t start the subscription — it’s been added to your wallet.',
+    subPaymentSetupNote:
+      'You pay for the first month now. We’ll remind you before each renewal — skip, pause or cancel any time.',
+    subToWallet:
+      'Payment received, but we couldn’t start the subscription — it’s been added to your wallet.',
     subConfirmStart: 'Start subscription',
     subStarted: 'Your subscription is set up',
     subStartedBody: 'First box on {date}. Manage it any time under Your subscription.',
+    // Renewal (M9) — hi/te fall back to English until reviewed
+    subRenewCta: 'Renew',
+    subRenewReviewTitle: 'Renew your plan',
+    subRenewConfirm: 'Renew for a month',
+    subRenewed: 'Your subscription is renewed',
+    subRenewNote: 'Renew by {date} to keep your weekly boxes coming.',
+    subRenewDue: 'Time to renew',
     // Your subscription
     subMineTitle: 'Your subscription',
     subNoneYet: 'No subscription yet',
@@ -110,7 +119,8 @@ export const SUB_STRINGS = {
     subGreensVary: 'मौसम के अनुसार साग थोड़ा बदल सकता है',
     subViewPack: 'पैक देखें',
     subPacksEmpty: 'अभी कोई पैक उपलब्ध नहीं',
-    subPacksEmptySub: 'आपके इलाक़े में माइक्रोग्रीन्स सब्सक्रिप्शन अभी शुरू नहीं हुआ है। जल्द देखें।',
+    subPacksEmptySub:
+      'आपके इलाक़े में माइक्रोग्रीन्स सब्सक्रिप्शन अभी शुरू नहीं हुआ है। जल्द देखें।',
     subChooseSize: 'आकार चुनें',
     subGramsWeek: 'हफ़्ते में {grams} ग्राम',
     subServingsWeek: 'हफ़्ते में {n} बार',
@@ -131,11 +141,19 @@ export const SUB_STRINGS = {
     subHowItWorks: 'यह कैसे काम करता है',
     subHowItWorksBody:
       'हर हफ़्ते एक ताज़ा डिब्बा — महीने में चार। किसी भी हफ़्ते को छोड़ें, रोकें या आकार बदलें — “आपकी सब्सक्रिप्शन” से।',
-    subPaymentSetupNote: 'पहले महीने का भुगतान अभी होगा। हर नवीनीकरण से पहले हम याद दिलाएंगे — कभी भी स्किप, पॉज़ या रद्द करें।',
-    subToWallet: 'भुगतान मिल गया, पर सब्सक्रिप्शन शुरू नहीं हो सका — राशि आपके वॉलेट में जोड़ दी गई है।',
+    subPaymentSetupNote:
+      'पहले महीने का भुगतान अभी होगा। हर नवीनीकरण से पहले हम याद दिलाएंगे — कभी भी स्किप, पॉज़ या रद्द करें।',
+    subToWallet:
+      'भुगतान मिल गया, पर सब्सक्रिप्शन शुरू नहीं हो सका — राशि आपके वॉलेट में जोड़ दी गई है।',
     subConfirmStart: 'सब्सक्रिप्शन शुरू करें',
     subStarted: 'आपकी सब्सक्रिप्शन सेट हो गई',
     subStartedBody: 'पहला डिब्बा {date} को। इसे “आपकी सब्सक्रिप्शन” में कभी भी बदलें।',
+    subRenewCta: 'रिन्यू करें',
+    subRenewReviewTitle: 'अपना प्लान रिन्यू करें',
+    subRenewConfirm: 'एक महीने के लिए रिन्यू करें',
+    subRenewed: 'आपकी सब्सक्रिप्शन रिन्यू हो गई',
+    subRenewNote: '{date} तक रिन्यू करें ताकि आपके साप्ताहिक डिब्बे आते रहें।',
+    subRenewDue: 'रिन्यू करने का समय',
     subMineTitle: 'आपकी सब्सक्रिप्शन',
     subNoneYet: 'अभी कोई सब्सक्रिप्शन नहीं',
     subNoneYetSub: 'साप्ताहिक माइक्रोग्रीन्स डिब्बा शुरू करें और यहाँ संभालें।',
@@ -195,7 +213,8 @@ export const SUB_STRINGS = {
     subGreensVary: 'సీజన్‌ను బట్టి ఆకులు కొద్దిగా మారవచ్చు',
     subViewPack: 'ప్యాక్ చూడండి',
     subPacksEmpty: 'ప్రస్తుతం ప్యాక్‌లు అందుబాటులో లేవు',
-    subPacksEmptySub: 'మీ ప్రాంతంలో మైక్రోగ్రీన్స్ సబ్‌స్క్రిప్షన్ ఇంకా ప్రారంభం కాలేదు. త్వరలో చూడండి.',
+    subPacksEmptySub:
+      'మీ ప్రాంతంలో మైక్రోగ్రీన్స్ సబ్‌స్క్రిప్షన్ ఇంకా ప్రారంభం కాలేదు. త్వరలో చూడండి.',
     subChooseSize: 'సైజు ఎంచుకోండి',
     subGramsWeek: 'వారానికి {grams} గ్రా',
     subServingsWeek: 'వారానికి {n} సార్లు',
@@ -216,11 +235,19 @@ export const SUB_STRINGS = {
     subHowItWorks: 'ఇది ఎలా పనిచేస్తుంది',
     subHowItWorksBody:
       'ప్రతి వారం తాజా బాక్స్ — నెలకు నాలుగు. ఏ వారమైనా స్కిప్ చేయండి, ఆపండి, లేదా సైజు మార్చండి — “మీ సబ్‌స్క్రిప్షన్” నుండి.',
-    subPaymentSetupNote: 'మొదటి నెల చెల్లింపు ఇప్పుడే. ప్రతి రెన్యువల్‌కు ముందు గుర్తు చేస్తాం — ఎప్పుడైనా స్కిప్, పాజ్ లేదా రద్దు చేయవచ్చు.',
-    subToWallet: 'చెల్లింపు అందింది, కానీ సబ్‌స్క్రిప్షన్ ప్రారంభించలేకపోయాం — మొత్తం మీ వాలెట్‌కు జమ చేశాం.',
+    subPaymentSetupNote:
+      'మొదటి నెల చెల్లింపు ఇప్పుడే. ప్రతి రెన్యువల్‌కు ముందు గుర్తు చేస్తాం — ఎప్పుడైనా స్కిప్, పాజ్ లేదా రద్దు చేయవచ్చు.',
+    subToWallet:
+      'చెల్లింపు అందింది, కానీ సబ్‌స్క్రిప్షన్ ప్రారంభించలేకపోయాం — మొత్తం మీ వాలెట్‌కు జమ చేశాం.',
     subConfirmStart: 'సబ్‌స్క్రిప్షన్ ప్రారంభించండి',
     subStarted: 'మీ సబ్‌స్క్రిప్షన్ సెట్ అయింది',
     subStartedBody: 'మొదటి బాక్స్ {date}న. “మీ సబ్‌స్క్రిప్షన్”లో ఎప్పుడైనా మార్చండి.',
+    subRenewCta: 'రెన్యూ చేయండి',
+    subRenewReviewTitle: 'మీ ప్లాన్‌ను రెన్యూ చేయండి',
+    subRenewConfirm: 'ఒక నెలకు రెన్యూ చేయండి',
+    subRenewed: 'మీ సబ్‌స్క్రిప్షన్ రెన్యూ అయింది',
+    subRenewNote: '{date} లోపు రెన్యూ చేయండి, మీ వారపు బాక్సులు కొనసాగుతాయి.',
+    subRenewDue: 'రెన్యూ చేసే సమయం',
     subMineTitle: 'మీ సబ్‌స్క్రిప్షన్',
     subNoneYet: 'ఇంకా సబ్‌స్క్రిప్షన్ లేదు',
     subNoneYetSub: 'వారపు మైక్రోగ్రీన్స్ బాక్స్ ప్రారంభించి ఇక్కడ నిర్వహించండి.',

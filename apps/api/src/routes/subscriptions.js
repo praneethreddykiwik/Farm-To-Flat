@@ -23,12 +23,14 @@ import { customerPacks } from '../microgreens-admin-store.js';
 import {
   listForCustomer,
   view,
+  getById,
   skipBox,
   pause,
   resume,
   changeSize,
   cancel,
   recordFeedback,
+  renewalStatus,
 } from '../subscription-store.js';
 import { createPayment, setGatewayOrderId, ledgerPush } from '../customer-store.js';
 import { createRazorpayOrder, razorpayEnabled, razorpayKeyId } from '../lib/razorpay.js';
@@ -109,6 +111,60 @@ subscriptionsRouter.post(
         keyId: razorpayKeyId,
         amountPaise: String(amountPaise),
         description: `${plan.name} — monthly microgreens`,
+      },
+    });
+  }),
+);
+
+/**
+ * POST /subscriptions/:id/renew — one-tap renewal (M9/R12). Like enrol, it mints a payment intent
+ * for the next month; capture.js EXTENDS this same subscription with next month's boxes. Only a
+ * subscription that is in its renewal window may renew (the `renewable` flag on /mine gates the
+ * button). Charged at today's price for the size.
+ */
+subscriptionsRouter.post(
+  '/:id/renew',
+  asyncHandler(async (req, res) => {
+    const cid = req.customerId;
+    const sub = getById(req.params.id);
+    if (!sub || sub.customerId !== cid) throw fail(404, 'NOT_FOUND', 'Subscription not found.');
+    if (sub.status !== 'Active' || renewalStatus(sub).phase === 'none')
+      throw fail(409, 'NOT_RENEWABLE', 'This subscription is not ready to renew yet.');
+    const plan = customerPacks().find((p) => p.id === sub.planId);
+    const size = plan?.sizes.find((s) => s.key === sub.sizeKey);
+    if (!plan || !size)
+      throw fail(422, 'PLAN_NOT_FOUND', 'That pack is no longer available to renew.');
+    const amountPaise = size.pricePaise; // today's monthly price for the size (R21)
+
+    const pay = createPayment(cid, {
+      purpose: 'SUBSCRIPTION',
+      amountPaise,
+      meta: { renewSubscriptionId: sub.id, planId: sub.planId, sizeKey: sub.sizeKey },
+    });
+    if (razorpayEnabled) {
+      let rzOrder;
+      try {
+        rzOrder = await createRazorpayOrder({
+          amountPaise,
+          receipt: pay.id,
+          notes: { purpose: 'SUBSCRIPTION', renew: sub.id, customerId: cid },
+        });
+      } catch (e) {
+        throw fail(
+          /** @type {any} */ (e)?.status === 504 ? 504 : 502,
+          'PAYMENT_START_FAILED',
+          'We couldn’t start the payment. No money was taken — please try again.',
+        );
+      }
+      setGatewayOrderId(pay, rzOrder.id);
+    }
+    res.status(201).json({
+      paymentIntent: {
+        paymentId: pay.id,
+        razorpayOrderId: razorpayEnabled ? pay.razorpayOrderId : null,
+        keyId: razorpayKeyId,
+        amountPaise: String(amountPaise),
+        description: `${plan.name} — renew monthly microgreens`,
       },
     });
   }),

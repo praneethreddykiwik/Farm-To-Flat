@@ -542,6 +542,12 @@ export const api = createApi({
       query: (body) => ({ url: '/subscriptions', method: 'POST', body }),
       invalidatesTags: ['Subscriptions', 'Wallet'],
     }),
+    // One-tap renewal (M9): mints a payment intent for next month, settled through the same
+    // /payments/verify leg as enrol; capture extends the subscription.
+    renewSubscription: b.mutation({
+      query: (id) => ({ url: `/subscriptions/${id}/renew`, method: 'POST', body: {} }),
+      invalidatesTags: ['Subscriptions', 'Wallet'],
+    }),
     // skip | pause | resume | changeSize — the route switches on body.action.
     updateSubscription: b.mutation({
       query: ({ id, ...body }) => ({ url: `/subscriptions/${id}`, method: 'PATCH', body }),
@@ -595,6 +601,7 @@ export const {
   useSubPlanQuery,
   useMySubscriptionsQuery,
   useEnrollSubscriptionMutation,
+  useRenewSubscriptionMutation,
   useUpdateSubscriptionMutation,
   useCancelSubscriptionMutation,
   useSubFeedbackMutation,

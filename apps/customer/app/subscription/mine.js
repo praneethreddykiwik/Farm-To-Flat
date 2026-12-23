@@ -48,7 +48,14 @@ const STATUS = {
   Cancelled: { key: 'subStatusCancelled', bg: 'rgba(14,27,20,0.08)', fg: colors.ink },
   Ended: { key: 'subStatusEnded', bg: 'rgba(14,27,20,0.08)', fg: colors.ink },
 };
-const BOX_STAGE = { Scheduled: 'subBoxScheduled', Refunded: 'subBoxRefunded', Growing: 'subBoxGrowing', Delivered: 'subBoxDelivered' };
+// Stored stages that have a translated word; the rest (Harvested, On its way, Skipped, Moved) fall
+// back to the server's stageLabel. A Sown box reads "Growing" (M12).
+const BOX_STAGE = {
+  Scheduled: 'subBoxScheduled',
+  Sown: 'subBoxGrowing',
+  Refunded: 'subBoxRefunded',
+  Delivered: 'subBoxDelivered',
+};
 
 /** @param {{ icon: any, label: string, onPress: () => void, danger?: boolean }} props */
 function Action({ icon, label, onPress, danger = false }) {
@@ -141,7 +148,10 @@ export default function MySubscription() {
           <EmptyState
             title={t('subNoneYet', lang)}
             message={t('subNoneYetSub', lang)}
-            action={{ title: t('subBrowsePacks', lang), onPress: () => router.replace('/subscription') }}
+            action={{
+              title: t('subBrowsePacks', lang),
+              onPress: () => router.replace('/subscription'),
+            }}
             style={{ flex: 1, justifyContent: 'center' }}
           />
         </View>
@@ -171,7 +181,7 @@ export default function MySubscription() {
               <View style={{ flex: 1 }}>
                 <Text variant="h3">{sub.planName}</Text>
                 <Small muted style={{ marginTop: 2 }}>
-                  {(sizes.find((s) => s.key === sub.sizeKey)?.label || sub.sizeKey)} ·{' '}
+                  {sizes.find((s) => s.key === sub.sizeKey)?.label || sub.sizeKey} ·{' '}
                   <Money paise={sub.pricePaise} variant="small" />
                   {t('subPerMonth', lang)}
                 </Small>
@@ -188,11 +198,36 @@ export default function MySubscription() {
             ) : sub.nextDeliveryDate ? (
               <View style={styles.nextRow}>
                 <CalendarClock size={16} color={colors.leafDeep} />
-                <Small muted>{t('subNextBox', lang, { date: formatDateShort(sub.nextDeliveryDate) })}</Small>
+                <Small muted>
+                  {t('subNextBox', lang, { date: formatDateShort(sub.nextDeliveryDate) })}
+                </Small>
                 <View style={{ flex: 1 }} />
                 <Small muted>
-                  {t(sub.boxesLeft === 1 ? 'subBoxesLeftOne' : 'subBoxesLeftMany', lang, { n: sub.boxesLeft })}
+                  {t(sub.boxesLeft === 1 ? 'subBoxesLeftOne' : 'subBoxesLeftMany', lang, {
+                    n: sub.boxesLeft,
+                  })}
                 </Small>
+              </View>
+            ) : null}
+
+            {sub.renewable ? (
+              <View style={{ marginTop: 14 }}>
+                <Small muted style={{ marginBottom: 8 }}>
+                  {sub.renewByDate
+                    ? t('subRenewNote', lang, { date: formatDateShort(sub.renewByDate) })
+                    : t('subRenewDue', lang)}
+                </Small>
+                <Button
+                  title={t('subRenewCta', lang)}
+                  variant="accent"
+                  size="md"
+                  onPress={() =>
+                    router.push({
+                      pathname: '/subscription/checkout',
+                      params: { planId: sub.planId, sizeKey: sub.sizeKey, renewId: sub.id },
+                    })
+                  }
+                />
               </View>
             ) : null}
 
@@ -249,7 +284,9 @@ export default function MySubscription() {
                   <Text variant="small">{t('subBoxN', lang, { n: b.boxNumber })}</Text>
                   <Small muted>{formatDateShort(b.deliveryDate)}</Small>
                 </View>
-                <Small muted>{t(BOX_STAGE[b.stage] || 'subBoxScheduled', lang)}</Small>
+                <Small muted>
+                  {BOX_STAGE[b.stage] ? t(BOX_STAGE[b.stage], lang) : b.stageLabel || b.stage}
+                </Small>
               </View>
             ))}
           </Glass>
@@ -338,7 +375,11 @@ export default function MySubscription() {
       </Sheet>
 
       {/* Change size */}
-      <Sheet ref={sizeSheet} title={t('subChangeSizeTitle', lang)} subtitle={t('subChangeSizeBody', lang)}>
+      <Sheet
+        ref={sizeSheet}
+        title={t('subChangeSizeTitle', lang)}
+        subtitle={t('subChangeSizeBody', lang)}
+      >
         <View style={{ gap: 10 }}>
           {sizes.map((s) => {
             const active = s.key === sub.sizeKey;
@@ -356,7 +397,10 @@ export default function MySubscription() {
                 <Glass
                   radius={radius.md}
                   elevated={false}
-                  innerStyle={[styles.actionRow, active && { borderWidth: 1.5, borderColor: colors.leaf }]}
+                  innerStyle={[
+                    styles.actionRow,
+                    active && { borderWidth: 1.5, borderColor: colors.leaf },
+                  ]}
                 >
                   <View style={{ flex: 1 }}>
                     <Text variant="bodyMedium">{s.label}</Text>

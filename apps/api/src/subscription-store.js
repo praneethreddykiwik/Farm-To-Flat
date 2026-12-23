@@ -27,6 +27,7 @@ import {
   PENDING_STAGES,
   canAdvanceTo,
   displayStage,
+  renewByDate,
 } from './lib/subscription-math.js';
 import { PACK_BY_ID, GREEN_BY_KEY, greenCard } from './data/microgreens-packs.js';
 import { resolvedPack, effectiveSettings, resolveGreenImage } from './microgreens-admin-store.js';
@@ -504,6 +505,200 @@ export function adminReplaceBox(subId, boxId, { reason = null, actor = 'admin' }
   return { subscription: sub, box };
 }
 
+// ─────────────────────────────────────────────────────────────────────────────────────────────
+// Box → delivery order (M13). On its delivery day a box becomes a normal Order so it joins the
+// household's morning run and shows on the packing/delivery boards like anything else. The order
+// itself (money + address) is built in lib/subscription-cycle.js — store.js owns orders, and
+// importing it here would close the subscription-store→microgreens-admin-store→store.js chain into
+// a cycle. These seams only PICK the due boxes and LINK the order back once it exists.
+// ─────────────────────────────────────────────────────────────────────────────────────────────
+
+/** Pending boxes due on or before `today` that have no order yet (Active subscriptions only). */
+export function boxesDueForOrder(today = todayIso()) {
+  const due = [];
+  for (const sub of subscriptions.values()) {
+    if (sub.status !== 'Active') continue;
+    for (const box of sub.boxes) {
+      if (box.orderId) continue;
+      if (!PENDING_STAGES.has(box.stage)) continue;
+      if (box.deliveryDate > today) continue;
+      due.push({ sub, box });
+    }
+  }
+  return due.sort((a, b) => a.box.deliveryDate.localeCompare(b.box.deliveryDate));
+}
+
+/**
+ * Link a generated order to its box and move the box onto the delivery run (OnWay). Idempotent: a
+ * box that already carries an order is left exactly as it is, so a re-run creates no second order.
+ */
+export function attachBoxOrder(subId, boxId, orderId) {
+  const f = findBox(subId, boxId);
+  if (f.error) return f;
+  const { sub, box } = f;
+  if (box.orderId) return { subscription: sub, box, already: true };
+  box.orderId = orderId;
+  // No grower app yet, so a box usually jumps Scheduled→OnWay here; once the grower marks
+  // Sown/Harvested earlier in the week, this is just the next forward step.
+  if (canAdvanceTo(box.stage, 'OnWay')) box.stage = 'OnWay';
+  pushHistory(box, box.stage, `order ${orderId} generated`, 'system');
+  save(sub);
+  trackSub('box_scheduled', sub, {
+    box_number: box.boxNumber,
+    delivery_date: box.deliveryDate,
+    order_generated: true,
+  });
+  return { subscription: sub, box };
+}
+
+/**
+ * Mark a box Delivered because its generated order was completed at the door (store.js fires this
+ * through onOrderDelivered). Idempotent and silent on anything it cannot match.
+ * @param {{id?:string, subscriptionId?:string, boxId?:string}} order
+ */
+export function markBoxDeliveredByOrder(order) {
+  if (!order?.subscriptionId || !order?.boxId) return;
+  const sub = subscriptions.get(order.subscriptionId);
+  if (!sub) return;
+  const box = sub.boxes.find((b) => b.id === order.boxId);
+  if (!box || box.stage === 'Delivered') return;
+  box.stage = 'Delivered';
+  pushHistory(box, 'Delivered', `order ${order.id || ''} delivered`.trim(), 'delivery');
+  save(sub);
+  trackSub('box_delivered', sub, { box_number: box.boxNumber, delivery_date: box.deliveryDate });
+}
+
+// ─────────────────────────────────────────────────────────────────────────────────────────────
+// Renewal & lapse (M9 / R12). A subscription is one month (four boxes). Near the end we remind the
+// household; a renewal is a fresh payment that EXTENDS this same subscription with next month's
+// boxes (never a new record). Un-renewed past the grace window, it lapses. The reminder MESSAGES
+// and the renewal PAYMENT live outside this store (lib/subscription-cycle.js, lib/capture.js); here
+// are the pure read and the two state transitions.
+// ─────────────────────────────────────────────────────────────────────────────────────────────
+
+const GRACE_DAYS = 14; // not renewed within this many days of the last box → it lapses (R12)
+
+/** The latest delivery date across a subscription's boxes. */
+const lastDeliveryOf = (sub) =>
+  sub.boxes.reduce(
+    (m, b) => (b.deliveryDate > m ? b.deliveryDate : m),
+    sub.boxes[0]?.deliveryDate || todayIso(),
+  );
+
+/**
+ * Where a subscription sits in its renewal cycle as of `today` (pure):
+ *  - 'due'     : inside the renewal window, boxes still being delivered — send the first reminder.
+ *  - 'overdue' : the last box has come and it is still not renewed — last chance.
+ *  - 'lapsing' : past the grace window with nothing left to deliver — it should lapse.
+ *  - 'none'    : nothing to do (not active, or not yet in the window).
+ */
+export function renewalStatus(sub, today = todayIso()) {
+  if (sub.status !== 'Active' || !sub.boxes.length) return { phase: 'none' };
+  const lastDate = lastDeliveryOf(sub);
+  const renewBy = renewByDate(lastDate, sub.settings);
+  const lapseOn = addDays(lastDate, GRACE_DAYS);
+  const pending = sub.boxes.some((b) => PENDING_STAGES.has(b.stage));
+  let phase = 'none';
+  if (!pending && today > lapseOn) phase = 'lapsing';
+  else if (today >= renewBy) phase = pending ? 'due' : 'overdue';
+  return { phase, lastDate, renewBy, lapseOn, pending };
+}
+
+/** Subscriptions that need a renewal reminder or a lapse right now — for the daily job. */
+export function renewalCandidates(today = todayIso()) {
+  const out = [];
+  for (const sub of subscriptions.values()) {
+    const st = renewalStatus(sub, today);
+    if (st.phase !== 'none') out.push({ sub, ...st });
+  }
+  return out;
+}
+
+/** Record that a renewal reminder of this kind went out, so the daily job sends each one only once.
+ * Returns true the first time a given key is seen (the caller then actually sends the message). */
+export function markRenewReminded(subId, key) {
+  const sub = subscriptions.get(subId);
+  if (!sub) return false;
+  sub.renewRemindedKeys ||= [];
+  if (sub.renewRemindedKeys.includes(key)) return false;
+  sub.renewRemindedKeys.push(key);
+  save(sub);
+  trackSub('renewal_reminded', sub, { phase: key });
+  return true;
+}
+
+/** Lapse a subscription that was not renewed in time (R12). Idempotent. */
+export function markLapsed(subId) {
+  const sub = subscriptions.get(subId);
+  if (!sub || sub.status === 'Lapsed') return { already: !!sub };
+  sub.status = 'Lapsed';
+  sub.lapsedAt = new Date().toISOString();
+  save(sub);
+  trackSub('subscription_lapsed', sub, { last_delivery_date: lastDeliveryOf(sub) });
+  return { subscription: sub };
+}
+
+/**
+ * Extend a subscription with next month's boxes once a renewal payment is captured
+ * (lib/capture.js). Priced at today's rate for the size; boxes continue the weekly cadence but
+ * never sooner than the greens can be grown (leadDays from today), so a late renewal simply starts
+ * fresh rather than scheduling an impossible date. Resets the reminder flags for the new cycle.
+ * Persist-first, like create/cancel.
+ * @param {string} subId
+ * @param {{ paidPaise?: number|null, paymentId?: string|null, today?: string }} [opts]
+ */
+export async function renewSubscription(
+  subId,
+  { paidPaise = null, paymentId = null, today = todayIso() } = {},
+) {
+  const sub = subscriptions.get(subId);
+  if (!sub)
+    return { error: { status: 404, code: 'NOT_FOUND', message: 'Subscription not found.' } };
+  if (sub.status === 'Cancelled' || sub.status === 'Ended')
+    return { error: { status: 409, code: 'ENDED', message: 'This subscription has ended.' } };
+  const plan = resolvedPack(sub.planId);
+  const size = plan?.sizes.find((s) => s.key === sub.sizeKey);
+  const pricePaise = size?.pricePaise ?? sub.pricePaise;
+  const { cadenceDays, leadDays, boxesTotal } = { ...DEFAULTS, ...sub.settings };
+  const lastDate = lastDeliveryOf(sub);
+  const continuity = addDays(lastDate, cadenceDays);
+  const grown = addDays(today, leadDays);
+  const start = continuity >= grown ? continuity : grown;
+  const lastNo = sub.boxes.reduce((m, b) => Math.max(m, b.boxNumber), 0);
+  const fresh = Array.from({ length: boxesTotal }, (_, i) =>
+    newBox({ boxNumber: lastNo + 1 + i, deliveryDate: addDays(start, i * cadenceDays) }),
+  );
+  const next = {
+    ...sub,
+    boxes: [...sub.boxes, ...fresh],
+    status: 'Active',
+    pricePaise,
+    paidPaise: (sub.paidPaise || 0) + (paidPaise ?? pricePaise),
+    lastPaymentId: paymentId,
+    renewedAt: new Date().toISOString(),
+    renewCount: (sub.renewCount || 0) + 1,
+    renewRemindedKeys: [],
+  };
+  try {
+    await saveDurable(next);
+  } catch {
+    return {
+      error: {
+        status: 503,
+        code: 'PERSIST_FAILED',
+        message: 'We could not renew your subscription just now — please try again.',
+      },
+    };
+  }
+  subscriptions.set(sub.id, next);
+  trackSub('subscription_renewed', next, {
+    amount_paise: paidPaise ?? pricePaise,
+    boxes_added: fresh.length,
+    cycle: next.renewCount,
+  });
+  return { subscription: next };
+}
+
 /**
  * The microgreens ops dashboard (M21), computed from what is in memory now — no dependency on the
  * (optionally-disabled) events table. Honest about what needs engines not yet built: renewalRate
@@ -597,6 +792,7 @@ export function recordFeedback(sid, customerId, input = {}) {
 /** The customer-facing shape of a subscription (M7). */
 export function view(sub) {
   const plan = PACK_BY_ID[sub.planId];
+  const renewal = renewalStatus(sub);
   return {
     id: sub.id,
     planId: sub.planId,
@@ -608,6 +804,9 @@ export function view(sub) {
     boxesTotal: sub.boxesTotal,
     boxesLeft: boxesLeft(sub),
     nextDeliveryDate: nextDelivery(sub),
+    // Renewal (M9): the app shows a "Renew" prompt once this is true, with the by-when date.
+    renewable: renewal.phase === 'due' || renewal.phase === 'overdue',
+    renewByDate: renewal.renewBy || null,
     skipsUsed: sub.skipsUsed,
     pausedAt: sub.pausedAt,
     boxes: sub.boxes.map((b) => ({
