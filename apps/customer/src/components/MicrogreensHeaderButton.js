@@ -61,7 +61,7 @@ export function MicrogreensHeaderButton() {
 
   return (
     <Pressy
-      onPress={() => router.push(activeSub ? '/subscription/mine' : '/subscription')}
+      onPress={() => router.push('/subscription')}
       haptics="select"
       accessibilityLabel={t('subTitle', lang)}
       accessibilityRole="button"

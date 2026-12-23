@@ -8,7 +8,7 @@ import request from 'supertest';
 process.env.NODE_ENV = 'test';
 const { app } = await import('../src/index.js');
 const { _reset: resetAdmin } = await import('../src/microgreens-admin-store.js');
-const { _reset: resetSubs } = await import('../src/subscription-store.js');
+const { _reset: resetSubs, joinWaitlist } = await import('../src/subscription-store.js');
 
 beforeEach(() => {
   resetAdmin();
@@ -400,5 +400,20 @@ describe('admin subscribers list (manual fulfillment)', () => {
     expect(row.boxesLeft).toBe(4);
     expect(row.boxesTotal).toBe(4);
     expect(row.nextDeliveryDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+
+  it('reports R20 capacity and the standing waitlist, enriched with household details', async () => {
+    joinWaitlist('cust_wait_1', { planId: 'daily-wellness', sizeKey: 'single' });
+
+    const r = await request(app).get('/api/v1/admin/microgreens/subscriptions');
+    expect(r.status).toBe(200);
+    expect(r.body.capacity).toMatchObject({ full: expect.any(Boolean) });
+    expect(r.body.capacity).toHaveProperty('active');
+    expect(Array.isArray(r.body.waitlist)).toBe(true);
+    const w = r.body.waitlist.find((x) => x.customerId === 'cust_wait_1');
+    expect(w).toBeTruthy();
+    expect(w.planName).toMatch(/daily wellness/i);
+    expect(w).toHaveProperty('customerMobile');
+    expect(w).toHaveProperty('at');
   });
 });

@@ -23,14 +23,25 @@ import { customerPacks } from '../microgreens-admin-store.js';
 import {
   listForCustomer,
   view,
+  getById,
   skipBox,
   pause,
   resume,
   changeSize,
+  quoteSizeChange,
   cancel,
   recordFeedback,
+  renewalStatus,
+  capacityState,
+  joinWaitlist,
 } from '../subscription-store.js';
-import { createPayment, setGatewayOrderId, ledgerPush } from '../customer-store.js';
+import {
+  createPayment,
+  setGatewayOrderId,
+  ledgerPush,
+  validateCoupon,
+  couponDiscount,
+} from '../customer-store.js';
 import { createRazorpayOrder, razorpayEnabled, razorpayKeyId } from '../lib/razorpay.js';
 
 export const subscriptionsRouter = Router();
@@ -41,7 +52,9 @@ const ISO_DAY = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Expected YYYY-MM-DD');
 subscriptionsRouter.get(
   '/plans',
   asyncHandler(async (_req, res) => {
-    res.json({ plans: customerPacks() });
+    // `capacity.open` tells the app whether to show "Subscribe" or "Join the waitlist" (R20). Only
+    // the open/closed flag is exposed to a household — the raw counts stay on the admin dashboard.
+    res.json({ plans: customerPacks(), capacity: { open: !capacityState().full } });
   }),
 );
 
@@ -60,6 +73,7 @@ const EnrollBody = z.object({
   sizeKey: SIZE,
   addressId: z.string().min(1).optional(),
   communityId: z.string().min(1).optional(),
+  couponCode: z.string().trim().min(3).max(24).optional(), // R16: a subscription-only offer code
 });
 subscriptionsRouter.post(
   '/',
@@ -74,14 +88,39 @@ subscriptionsRouter.post(
     const size = plan?.sizes.find((s) => s.key === sizeKey);
     if (!plan || !size)
       throw fail(422, 'PLAN_NOT_FOUND', 'That pack or size is no longer available.');
-    const amountPaise = size.pricePaise; // one month, upfront (R1); tax-inclusive, as displayed
+
+    // R20: at capacity, take no money — record the household's interest and tell the app to show the
+    // waitlist confirmation instead of opening the payment sheet.
+    const cap = capacityState();
+    if (cap.full) {
+      const { already } = joinWaitlist(cid, { planId, sizeKey, communityId });
+      return res.status(200).json({ waitlisted: true, reason: cap.reason, already });
+    }
+
+    let amountPaise = size.pricePaise; // one month, upfront (R1); tax-inclusive, as displayed
+
+    // R16: an optional subscription-only coupon comes off the first month. A cart/launch coupon is
+    // refused here (wrong scope); the code is redeemed only when the payment is captured.
+    let couponCode = null;
+    if (req.body.couponCode) {
+      const vc = validateCoupon(cid, req.body.couponCode, amountPaise, 'SUBSCRIPTION');
+      if (vc.error) throw fail(vc.error.status, vc.error.code, vc.error.message);
+      amountPaise -= couponDiscount(vc.coupon, amountPaise);
+      if (amountPaise <= 0)
+        throw fail(
+          422,
+          'COUPON_FREE_UNSUPPORTED',
+          'That code makes the month free — we can’t apply a full-price coupon at enrolment yet.',
+        );
+      couponCode = vc.coupon.code;
+    }
 
     // Mint a payment intent. The enrolment details ride on the intent's meta; capture.js reads them
     // to build the subscription once the money lands (and refunds to wallet if they are ever lost).
     const pay = createPayment(cid, {
       purpose: 'SUBSCRIPTION',
       amountPaise,
-      meta: { planId, sizeKey, communityId },
+      meta: { planId, sizeKey, communityId, couponCode },
     });
     if (razorpayEnabled) {
       let rzOrder;
@@ -114,6 +153,60 @@ subscriptionsRouter.post(
   }),
 );
 
+/**
+ * POST /subscriptions/:id/renew — one-tap renewal (M9/R12). Like enrol, it mints a payment intent
+ * for the next month; capture.js EXTENDS this same subscription with next month's boxes. Only a
+ * subscription that is in its renewal window may renew (the `renewable` flag on /mine gates the
+ * button). Charged at today's price for the size.
+ */
+subscriptionsRouter.post(
+  '/:id/renew',
+  asyncHandler(async (req, res) => {
+    const cid = req.customerId;
+    const sub = getById(req.params.id);
+    if (!sub || sub.customerId !== cid) throw fail(404, 'NOT_FOUND', 'Subscription not found.');
+    if (sub.status !== 'Active' || renewalStatus(sub).phase === 'none')
+      throw fail(409, 'NOT_RENEWABLE', 'This subscription is not ready to renew yet.');
+    const plan = customerPacks().find((p) => p.id === sub.planId);
+    const size = plan?.sizes.find((s) => s.key === sub.sizeKey);
+    if (!plan || !size)
+      throw fail(422, 'PLAN_NOT_FOUND', 'That pack is no longer available to renew.');
+    const amountPaise = size.pricePaise; // today's monthly price for the size (R21)
+
+    const pay = createPayment(cid, {
+      purpose: 'SUBSCRIPTION',
+      amountPaise,
+      meta: { renewSubscriptionId: sub.id, planId: sub.planId, sizeKey: sub.sizeKey },
+    });
+    if (razorpayEnabled) {
+      let rzOrder;
+      try {
+        rzOrder = await createRazorpayOrder({
+          amountPaise,
+          receipt: pay.id,
+          notes: { purpose: 'SUBSCRIPTION', renew: sub.id, customerId: cid },
+        });
+      } catch (e) {
+        throw fail(
+          /** @type {any} */ (e)?.status === 504 ? 504 : 502,
+          'PAYMENT_START_FAILED',
+          'We couldn’t start the payment. No money was taken — please try again.',
+        );
+      }
+      setGatewayOrderId(pay, rzOrder.id);
+    }
+    res.status(201).json({
+      paymentIntent: {
+        paymentId: pay.id,
+        razorpayOrderId: razorpayEnabled ? pay.razorpayOrderId : null,
+        keyId: razorpayKeyId,
+        amountPaise: String(amountPaise),
+        description: `${plan.name} — renew monthly microgreens`,
+      },
+    });
+  }),
+);
+
 subscriptionsRouter.get(
   '/mine',
   asyncHandler(async (req, res) => {
@@ -139,6 +232,67 @@ subscriptionsRouter.patch(
   asyncHandler(async (req, res) => {
     const { id } = req.params;
     const cid = req.customerId;
+
+    // Change-size collects money (R7): a larger size is charged the pro-rata difference up front and
+    // only applied on capture (capture.js); a smaller size applies now and credits the difference to
+    // the wallet. A no-op change just applies.
+    if (req.body.action === 'changeSize') {
+      const q = quoteSizeChange(id, cid, req.body.sizeKey);
+      if (q.error) throw fail(q.error.status, q.error.code, q.error.message);
+      if (q.diffPaise > 0) {
+        const pay = createPayment(cid, {
+          purpose: 'SUBSCRIPTION',
+          amountPaise: q.diffPaise,
+          meta: { changeSizeSubscriptionId: id, sizeKey: req.body.sizeKey },
+        });
+        if (razorpayEnabled) {
+          let rzOrder;
+          try {
+            rzOrder = await createRazorpayOrder({
+              amountPaise: q.diffPaise,
+              receipt: pay.id,
+              notes: { purpose: 'SUBSCRIPTION', changeSize: id, customerId: cid },
+            });
+          } catch (e) {
+            throw fail(
+              /** @type {any} */ (e)?.status === 504 ? 504 : 502,
+              'PAYMENT_START_FAILED',
+              'We couldn’t start the payment. No money was taken — please try again.',
+            );
+          }
+          setGatewayOrderId(pay, rzOrder.id);
+        }
+        return res.status(201).json({
+          priceDiffPaise: q.diffPaise,
+          paymentIntent: {
+            paymentId: pay.id,
+            razorpayOrderId: razorpayEnabled ? pay.razorpayOrderId : null,
+            keyId: razorpayKeyId,
+            amountPaise: String(q.diffPaise),
+            description: 'Microgreens — larger box, pro-rated difference',
+          },
+        });
+      }
+      const applied = changeSize(id, cid, req.body.sizeKey);
+      if (applied.error)
+        throw fail(applied.error.status, applied.error.code, applied.error.message);
+      if (q.diffPaise < 0) {
+        ledgerPush(
+          cid,
+          'CREDIT',
+          -q.diffPaise,
+          'REFUND',
+          `subscription:${id}`,
+          'Microgreens size changed — difference returned to your wallet',
+          { idempotencyKey: `sub-size:${id}:${q.fromSize}->${q.toSize}` },
+        );
+      }
+      return res.json({
+        subscription: view(applied.subscription),
+        priceDiffPaise: applied.priceDiffPaise,
+      });
+    }
+
     let r;
     switch (req.body.action) {
       case 'skip':
@@ -149,9 +303,6 @@ subscriptionsRouter.patch(
         break;
       case 'resume':
         r = resume(id, cid, req.body.resumeDate);
-        break;
-      case 'changeSize':
-        r = changeSize(id, cid, req.body.sizeKey);
         break;
       default:
         throw fail(422, 'VALIDATION', 'Unknown action.');

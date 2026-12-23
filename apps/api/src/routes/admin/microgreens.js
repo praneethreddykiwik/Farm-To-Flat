@@ -29,9 +29,19 @@ import {
   adminRefundBox,
   adminReplaceBox,
   adminDashboard,
+  growerSowingList,
+  growerHarvestList,
+  labelData,
+  capacityState,
+  listWaitlist,
 } from '../../subscription-store.js';
 import { getCustomer, ledgerPush } from '../../customer-store.js';
 import { addDays } from '../../lib/subscription-math.js';
+import {
+  generateDueBoxOrders,
+  runRenewals,
+  remindTomorrowBoxes,
+} from '../../lib/subscription-cycle.js';
 
 export const adminMicrogreensRouter = Router();
 
@@ -45,11 +55,28 @@ adminMicrogreensRouter.get(
 /**
  * GET /microgreens/subscriptions — every household subscription, newest first, for ops to fulfil by
  * hand until the automated box→order pipeline exists. Read-only; carries the customer's name and
- * mobile so a box can actually be delivered (ADMIN_UP only, like the rest of this router).
+ * mobile so a box can actually be delivered (ADMIN_UP only, like the rest of this router). Also
+ * returns the R20 capacity state (active/new-today against the owner's caps) and the standing
+ * waitlist — the households to call the moment a slot opens — enriched with name + mobile.
  */
 adminMicrogreensRouter.get(
   '/microgreens/subscriptions',
   asyncHandler(async (_req, res) => {
+    const capacity = capacityState();
+    const waitlist = listWaitlist().map((w) => {
+      const c = getCustomer(w.customerId);
+      const pack = w.planId ? PACK_BY_ID[w.planId] : null;
+      return {
+        customerId: w.customerId,
+        customerName: c?.name || null,
+        customerMobile: c?.mobile || null,
+        planId: w.planId || null,
+        planName: pack?.name || null,
+        sizeKey: w.sizeKey || null,
+        communityId: w.communityId || null,
+        at: w.at,
+      };
+    });
     const subscriptions = listAll().map((s) => {
       const c = getCustomer(s.customerId);
       const scheduled = s.boxes.filter((b) => b.stage === 'Scheduled');
@@ -71,7 +98,7 @@ adminMicrogreensRouter.get(
         createdAt: s.createdAt,
       };
     });
-    res.json({ subscriptions });
+    res.json({ subscriptions, capacity, waitlist });
   }),
 );
 
@@ -142,6 +169,61 @@ adminMicrogreensRouter.get(
       `attachment; filename="microgreens-boxes-${from}_${to}.csv"`,
     );
     res.send(csv);
+  }),
+);
+
+/**
+ * POST /microgreens/cycle/run — run the whole microgreens cycle by hand, the same work the hourly
+ * timer does: generate a prepaid delivery order for every due box (M13), send renewal reminders and
+ * lapse overdue subscriptions (M9/R12), and send the evening-before prompts (M10). All idempotent —
+ * a box with an order is skipped, each reminder goes out once — so it is safe to press repeatedly.
+ * Lets ops kick the morning run early, or recover if the timer was down. Returns the three summaries.
+ */
+adminMicrogreensRouter.post(
+  '/microgreens/cycle/run',
+  asyncHandler(async (req, res) => {
+    const orders = generateDueBoxOrders({});
+    const renewals = runRenewals({});
+    const reminders = remindTomorrowBoxes({});
+    const summary = { ...orders, renewals, reminders };
+    await recordAction({
+      staff: req.staff,
+      action: 'MG_BOX_CYCLE',
+      target: null,
+      details: summary,
+    });
+    res.json({ ok: true, ...summary });
+  }),
+);
+
+const dayParam = (req) => (ISO.test(String(req.query.day)) ? String(req.query.day) : undefined);
+
+/**
+ * The grower / ops lists (M16–M18). Served behind the admin for now (grower-app login is blocked on
+ * the grower's phone number); no household PII — only pack, size, grams, order code and community.
+ *   GET /microgreens/grower/sowing?day=   boxes to sow that day (default today)
+ *   GET /microgreens/grower/harvest?day=  boxes to harvest & pack for that delivery day (default tomorrow)
+ *   GET /microgreens/grower/labels?day=   label data for that delivery day (default tomorrow)
+ */
+adminMicrogreensRouter.get(
+  '/microgreens/grower/sowing',
+  asyncHandler(async (req, res) => {
+    const rows = growerSowingList(dayParam(req));
+    res.json({ rows, count: rows.length });
+  }),
+);
+adminMicrogreensRouter.get(
+  '/microgreens/grower/harvest',
+  asyncHandler(async (req, res) => {
+    const rows = growerHarvestList(dayParam(req));
+    res.json({ rows, count: rows.length });
+  }),
+);
+adminMicrogreensRouter.get(
+  '/microgreens/grower/labels',
+  asyncHandler(async (req, res) => {
+    const rows = labelData(dayParam(req));
+    res.json({ rows, count: rows.length });
   }),
 );
 

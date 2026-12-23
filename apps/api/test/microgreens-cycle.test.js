@@ -1,0 +1,196 @@
+/**
+ * The microgreens delivery + renewal engine (M13, M9/R12).
+ *
+ *  - Box → order: a box due today becomes a prepaid ₹0 delivery order (the month was paid upfront),
+ *    linked to the box, which moves to "On its way"; running the cycle again creates nothing; a
+ *    future box is left alone; delivering the order marks the box Delivered on the tracker.
+ *  - Renewal: a subscription in its window reports renewable and is reminded once; one-tap renew
+ *    mints a payment intent and, on capture, EXTENDS the same subscription with next month's boxes
+ *    (never a second record), idempotently; left un-renewed past the grace window, it lapses.
+ *
+ * Dates are controlled through createSubscription's startDate and an explicit `today`, so the tests
+ * never depend on the real clock. Admin endpoints need no header in test (SUPER_ADMIN is granted);
+ * customer endpoints use a bearer token.
+ */
+import { beforeEach, describe, expect, it } from 'vitest';
+import request from 'supertest';
+
+process.env.NODE_ENV = 'test';
+const { app } = await import('../src/index.js');
+const { _reset: resetAdmin } = await import('../src/microgreens-admin-store.js');
+const {
+  _reset: resetSubs,
+  createSubscription,
+  getById,
+  renewalStatus,
+  renewSubscription,
+  markLapsed,
+  markBoxDeliveredByOrder,
+} = await import('../src/subscription-store.js');
+const { generateDueBoxOrders, runRenewals } = await import('../src/lib/subscription-cycle.js');
+const { addDays } = await import('../src/lib/subscription-math.js');
+const { getOrder } = await import('../src/store.js');
+
+beforeEach(() => {
+  resetAdmin();
+  resetSubs();
+});
+
+const bearer = (t) => ({ Authorization: `Bearer ${t}` });
+const today = () => new Date().toISOString().slice(0, 10);
+
+async function login(mobile) {
+  await request(app).post('/api/v1/auth/otp/request').send({ mobile });
+  const v = await request(app).post('/api/v1/auth/otp/verify').send({ mobile, otp: '123456' });
+  return { token: v.body.accessToken, cid: v.body.customer.id };
+}
+
+/** A subscription with a chosen startDate, owned by a (optionally real) customer. */
+async function seedSub({ customerId = 'cust_fake', startDate, sizeKey = 'single' } = {}) {
+  const r = await createSubscription({
+    customerId,
+    planId: 'daily-wellness',
+    sizeKey,
+    startDate,
+  });
+  return r.subscription;
+}
+
+describe('box → delivery order (M13)', () => {
+  it('turns a box due today into one prepaid ₹0 order, linked, out for delivery', async () => {
+    const sub = await seedSub({ startDate: addDays(today(), -10) }); // box 1 = today
+    const res = generateDueBoxOrders({ today: today() });
+    expect(res.created).toBe(1);
+
+    const order = getOrder(res.orders[0]);
+    expect(order.subscriptionId).toBe(sub.id);
+    expect(order.boxNumber).toBe(1);
+    expect(order.totalPaise).toBe(0); // prepaid upfront — nothing to collect
+    expect(order.gatewayAmountPaise).toBe(0);
+    expect(order.paymentMethod).toBe('PREPAID');
+    expect(order.items).toHaveLength(1);
+    expect(order.items[0].custom).toBe(true); // a non-catalogue line
+    expect(order.items[0].productId).toBe(null);
+
+    const box1 = getById(sub.id).boxes.find((b) => b.boxNumber === 1);
+    expect(box1.orderId).toBe(order.id);
+    expect(box1.stage).toBe('OnWay');
+  });
+
+  it('is idempotent — a second run creates no second order', async () => {
+    await seedSub({ startDate: addDays(today(), -10) });
+    expect(generateDueBoxOrders({ today: today() }).created).toBe(1);
+    expect(generateDueBoxOrders({ today: today() }).created).toBe(0);
+  });
+
+  it('leaves a box that is not yet due', async () => {
+    await seedSub({ startDate: today() }); // first box is leadDays (10) out
+    expect(generateDueBoxOrders({ today: today() }).created).toBe(0);
+  });
+
+  it('marks the box Delivered when its order is delivered', async () => {
+    const sub = await seedSub({ startDate: addDays(today(), -10) });
+    const res = generateDueBoxOrders({ today: today() });
+    markBoxDeliveredByOrder(getOrder(res.orders[0]));
+    const box1 = getById(sub.id).boxes.find((b) => b.boxNumber === 1);
+    expect(box1.stage).toBe('Delivered');
+  });
+
+  it('POST /admin/microgreens/cycle/run generates due boxes, idempotently', async () => {
+    await seedSub({ startDate: addDays(today(), -10) });
+    const run1 = await request(app).post('/api/v1/admin/microgreens/cycle/run');
+    expect(run1.status).toBe(200);
+    expect(run1.body.created).toBe(1);
+    const run2 = await request(app).post('/api/v1/admin/microgreens/cycle/run');
+    expect(run2.body.created).toBe(0);
+  });
+});
+
+describe('renewal & lapse (M9 / R12)', () => {
+  it('a fresh subscription is not yet renewable', async () => {
+    const sub = await seedSub({ startDate: today() });
+    expect(renewalStatus(getById(sub.id), today()).phase).toBe('none');
+  });
+
+  it('reports renewable once inside the renewal window', async () => {
+    const sub = await seedSub({ startDate: addDays(today(), -40) }); // last box ~ today-9
+    const st = renewalStatus(getById(sub.id), today());
+    expect(['due', 'overdue']).toContain(st.phase);
+  });
+
+  it('sends a renewal reminder once, then dedupes', async () => {
+    await seedSub({ startDate: addDays(today(), -40) });
+    expect(runRenewals({ today: today() }).reminded).toBe(1);
+    expect(runRenewals({ today: today() }).reminded).toBe(0);
+  });
+
+  it('renewSubscription extends the same subscription with four more boxes', async () => {
+    const sub = await seedSub({ startDate: addDays(today(), -40) });
+    const before = getById(sub.id).boxes.length;
+    const r = await renewSubscription(sub.id, { paidPaise: 120000, today: today() });
+    expect(r.subscription.boxes.length).toBe(before + 4);
+    expect(r.subscription.status).toBe('Active');
+    expect(r.subscription.renewCount).toBe(1);
+    // the new boxes are grown fresh (never scheduled in the past)
+    const added = r.subscription.boxes.slice(before);
+    for (const b of added) expect(b.deliveryDate > today()).toBe(true);
+  });
+
+  it('lapses a subscription not renewed within the grace window', async () => {
+    const sub = await seedSub({ startDate: addDays(today(), -60) }); // every box well past
+    const gen = generateDueBoxOrders({ today: today() });
+    for (const oid of gen.orders) markBoxDeliveredByOrder(getOrder(oid)); // nothing left pending
+    const res = runRenewals({ today: today() });
+    expect(res.lapsed).toBe(1);
+    expect(getById(sub.id).status).toBe('Lapsed');
+  });
+
+  it('markLapsed is idempotent', async () => {
+    const sub = await seedSub({ startDate: addDays(today(), -60) });
+    markLapsed(sub.id);
+    const again = markLapsed(sub.id);
+    expect(again.already).toBe(true);
+  });
+
+  it('one-tap renew → pay extends the same subscription, not a new one', async () => {
+    const { token, cid } = await login('9800000073');
+    const sub = await seedSub({ customerId: cid, startDate: addDays(today(), -40) });
+
+    const renew = await request(app)
+      .post(`/api/v1/subscriptions/${sub.id}/renew`)
+      .set(bearer(token))
+      .send({});
+    expect(renew.status).toBe(201);
+    expect(renew.body.paymentIntent.paymentId).toMatch(/^pay_/);
+
+    const pid = renew.body.paymentIntent.paymentId;
+    const cap = await request(app)
+      .post('/api/v1/payments/verify')
+      .set(bearer(token))
+      .send({ paymentId: pid, success: true });
+    expect(cap.status).toBe(200);
+
+    const mine = await request(app).get('/api/v1/subscriptions/mine').set(bearer(token));
+    expect(mine.body.subscriptions).toHaveLength(1); // extended, not duplicated
+    expect(mine.body.subscriptions[0].boxes).toHaveLength(8);
+    expect(mine.body.subscriptions[0].status).toBe('Active');
+
+    // a replayed capture never adds a second month
+    await request(app)
+      .post('/api/v1/payments/verify')
+      .set(bearer(token))
+      .send({ paymentId: pid, success: true });
+    const mine2 = await request(app).get('/api/v1/subscriptions/mine').set(bearer(token));
+    expect(mine2.body.subscriptions[0].boxes).toHaveLength(8);
+  });
+
+  it('refuses to renew before the window opens', async () => {
+    const { token, cid } = await login('9800000074');
+    const sub = await seedSub({ customerId: cid, startDate: today() }); // boxes all future
+    const renew = await request(app)
+      .post(`/api/v1/subscriptions/${sub.id}/renew`)
+      .set(bearer(token))
+      .send({});
+    expect(renew.status).toBe(409);
+  });
+});

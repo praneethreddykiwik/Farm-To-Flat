@@ -24,8 +24,9 @@ import {
   ledgerPush,
   paymentByRazorpayOrderId,
   savePayment,
+  redeemCoupon,
 } from '../customer-store.js';
-import { createSubscription } from '../subscription-store.js';
+import { createSubscription, renewSubscription, changeSize } from '../subscription-store.js';
 import { trackSub } from './subscription-events.js';
 
 /**
@@ -116,16 +117,27 @@ export async function capturePayment({
   // The enrolment details rode on the payment intent's `meta`.
   if (pay.purpose === 'SUBSCRIPTION') {
     const meta = pay.meta || {};
-    const r = meta.planId
-      ? await createSubscription({
-          customerId: pay.customerId,
-          planId: meta.planId,
-          sizeKey: meta.sizeKey,
-          communityId: meta.communityId || null,
-          paymentId: pay.id,
-          paidPaise: pay.amountPaise,
-        })
-      : { error: { code: 'ENROLMENT_LOST' } };
+    // Three shapes of subscription payment, decided by what rode on the intent's meta:
+    //  - changeSizeSubscriptionId: a size UPGRADE — apply the new size now the difference is paid (R7)
+    //  - renewSubscriptionId: a renewal — EXTEND the subscription with next month's boxes (M9)
+    //  - planId: a first enrolment — CREATE the subscription
+    // Nothing commits until the money is captured here (spec M6/R11).
+    const changeSizeId = meta.changeSizeSubscriptionId || null;
+    const renewId = meta.renewSubscriptionId || null;
+    const r = changeSizeId
+      ? changeSize(changeSizeId, pay.customerId, meta.sizeKey)
+      : renewId
+        ? await renewSubscription(renewId, { paidPaise: pay.amountPaise, paymentId: pay.id })
+        : meta.planId
+          ? await createSubscription({
+              customerId: pay.customerId,
+              planId: meta.planId,
+              sizeKey: meta.sizeKey,
+              communityId: meta.communityId || null,
+              paymentId: pay.id,
+              paidPaise: pay.amountPaise,
+            })
+          : { error: { code: 'ENROLMENT_LOST' } };
     // Could not turn the money into a subscription — the pack went off sale between enrol and
     // payment, or the intent's details were lost to a restart before capture. Never keep it: hand
     // the full amount back to the wallet, visibly, exactly as an orphaned order payment does.
@@ -147,22 +159,47 @@ export async function capturePayment({
     const sub = r.subscription;
     pay.subscriptionId = sub.id;
     savePayment(pay);
-    emitNotification(pay.customerId, {
-      type: 'SUBSCRIPTION_STARTED',
-      title: 'Your weekly microgreens are set',
-      body: sub.boxes?.[0]?.deliveryDate
-        ? `First box on ${sub.boxes[0].deliveryDate}. We'll harvest it the night before.`
-        : 'Your weekly microgreens subscription is active.',
-      data: { subscriptionId: sub.id },
-    });
-    waSubscriptionStarted(sub, getCustomer(pay.customerId));
-    // M20 / Part 4: a subscription began — order source + amount paid. Lets the dashboard count
-    // growth and which channel brought the subscriber.
-    trackSub('subscription_started', sub, {
-      amount_paise: pay.amountPaise,
-      order_source: pay.meta?.source || 'app',
-      first_delivery_date: sub.boxes?.[0]?.deliveryDate || null,
-    });
+    if (changeSizeId) {
+      // The store (changeSize) already emitted `pack_changed`; just confirm the new, larger boxes.
+      emitNotification(pay.customerId, {
+        type: 'SUBSCRIPTION_UPDATED',
+        title: 'Your box size is updated',
+        body: 'The new size starts from your next box outside the notice window.',
+        data: { subscriptionId: sub.id },
+      });
+    } else if (renewId) {
+      // Renewal: the next month's boxes are already on the subscription. renewSubscription emitted
+      // the `subscription_renewed` event itself, so only the household confirmation is left here.
+      const nextDate = sub.boxes?.find((b) => b.orderId == null)?.deliveryDate || null;
+      emitNotification(pay.customerId, {
+        type: 'SUBSCRIPTION_RENEWED',
+        title: 'Your microgreens are renewed',
+        body: nextDate
+          ? `Another month is set. Next box on ${nextDate}.`
+          : 'Another month of weekly microgreens is set.',
+        data: { subscriptionId: sub.id },
+      });
+    } else {
+      emitNotification(pay.customerId, {
+        type: 'SUBSCRIPTION_STARTED',
+        title: 'Your weekly microgreens are set',
+        body: sub.boxes?.[0]?.deliveryDate
+          ? `First box on ${sub.boxes[0].deliveryDate}. We'll harvest it the night before.`
+          : 'Your weekly microgreens subscription is active.',
+        data: { subscriptionId: sub.id },
+      });
+      waSubscriptionStarted(sub, getCustomer(pay.customerId));
+      // M20 / Part 4: a subscription began — order source + amount paid. Lets the dashboard count
+      // growth and which channel brought the subscriber.
+      trackSub('subscription_started', sub, {
+        amount_paise: pay.amountPaise,
+        order_source: pay.meta?.source || 'app',
+        first_delivery_date: sub.boxes?.[0]?.deliveryDate || null,
+      });
+      // R16: redeem the subscription coupon now the first month is paid — once, since this branch
+      // only runs on the first (idempotent) capture of a new enrolment.
+      if (meta.couponCode) redeemCoupon(pay.customerId, meta.couponCode);
+    }
     return { outcome: 'captured', payment: pay, subscription: sub };
   }
 

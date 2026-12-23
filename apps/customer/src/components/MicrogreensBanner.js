@@ -13,8 +13,9 @@ import { useSubPlansQuery, useMySubscriptionsQuery } from '../api/api';
 /**
  * Home-screen entry to the microgreens weekly subscription. Hidden until the owner has at least one
  * pack on sale (customerPacks() is empty when the module isn't set up / not offered here), so Home
- * never shows a dead door. If the household already has a live plan it points at "Your subscription"
- * instead of the pack list.
+ * never shows a dead door. It always opens the pack list, which carries a shortcut to "Your
+ * subscription" at the top when the household already holds a plan — so the catalog stays reachable
+ * after subscribing. When they hold a plan the subtitle shows its status rather than the rhythm.
  * @param {{ style?: any }} props
  */
 export function MicrogreensBanner({ style }) {
@@ -34,11 +35,7 @@ export function MicrogreensBanner({ style }) {
   const toManage = !!activeSub;
   return (
     <View style={style}>
-      <Pressy
-        onPress={() => router.push(toManage ? '/subscription/mine' : '/subscription')}
-        haptics="soft"
-        scale={0.99}
-      >
+      <Pressy onPress={() => router.push('/subscription')} haptics="soft" scale={0.99}>
         <Glass radius={radius.xl} innerStyle={styles.inner}>
           <View style={styles.iconWrap}>
             <Sprout size={24} color={colors.leafDeep} />

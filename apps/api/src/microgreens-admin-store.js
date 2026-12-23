@@ -25,6 +25,10 @@ let settings = {
   maxPauseWeeks: DEFAULTS.maxPauseWeeks,
   capNewPerDay: 10, // most new subscriptions a day; 0 = no limit
   capActive: 100, // most active subscriptions at once; 0 = no limit
+  addOnNoMinimum: true, // M11/R15: on a delivery day a subscriber may add veg with no ₹200 minimum
+  nonDeliveryWeekdays: [], // R3: weekdays Fooducia never delivers on (0 = Sun … 6 = Sat)
+  nonDeliveryDates: [], // R3: specific non-delivery dates (holidays), ISO 'YYYY-MM-DD'
+  growDays: 8, // M16: days from sowing to delivery — drives the grower's daily sowing list
 };
 
 /** packId -> { prices:{single,couple,family}|null, isActive:bool, communities:string[]|null, image }. */
@@ -102,11 +106,21 @@ export function adminCatalog() {
       image: r.image, // the owner's pack photo, or null
       greensProvisional: !!r.provisional,
       communities: r.communities, // null = everywhere
-      sizes: r.sizes.map((s) => ({ key: s.key, label: s.label, gramsPerWeek: s.gramsPerWeek, pricePaise: s.pricePaise })),
+      sizes: r.sizes.map((s) => ({
+        key: s.key,
+        label: s.label,
+        gramsPerWeek: s.gramsPerWeek,
+        pricePaise: s.pricePaise,
+      })),
     };
   });
   // The twelve greens, so the owner can add a photo to each (the M14a photography).
-  const greens = GREENS.map((g) => ({ key: g.key, name: g.name, names: g.names, image: resolveGreenImage(g.key) }));
+  const greens = GREENS.map((g) => ({
+    key: g.key,
+    name: g.name,
+    names: g.names,
+    image: resolveGreenImage(g.key),
+  }));
   return { packs, greens, settings: effectiveSettings(), communities };
 }
 
@@ -155,10 +169,25 @@ export function updateSettings(patch = {}) {
   if (patch.cadenceDays != null) s.cadenceDays = clampInt(patch.cadenceDays, 1, 30, s.cadenceDays);
   if (patch.leadDays != null) s.leadDays = clampInt(patch.leadDays, 1, 60, s.leadDays);
   if (patch.noticeDays != null) s.noticeDays = clampInt(patch.noticeDays, 0, 60, s.noticeDays);
-  if (patch.maxSkipsPerMonth != null) s.maxSkipsPerMonth = clampInt(patch.maxSkipsPerMonth, 0, 4, s.maxSkipsPerMonth);
-  if (patch.maxPauseWeeks != null) s.maxPauseWeeks = clampInt(patch.maxPauseWeeks, 1, 12, s.maxPauseWeeks);
-  if (patch.capNewPerDay != null) s.capNewPerDay = clampInt(patch.capNewPerDay, 0, 100000, s.capNewPerDay);
+  if (patch.maxSkipsPerMonth != null)
+    s.maxSkipsPerMonth = clampInt(patch.maxSkipsPerMonth, 0, 4, s.maxSkipsPerMonth);
+  if (patch.maxPauseWeeks != null)
+    s.maxPauseWeeks = clampInt(patch.maxPauseWeeks, 1, 12, s.maxPauseWeeks);
+  if (patch.capNewPerDay != null)
+    s.capNewPerDay = clampInt(patch.capNewPerDay, 0, 100000, s.capNewPerDay);
   if (patch.capActive != null) s.capActive = clampInt(patch.capActive, 0, 1000000, s.capActive);
+  if (patch.addOnNoMinimum != null) s.addOnNoMinimum = !!patch.addOnNoMinimum;
+  if (patch.growDays != null) s.growDays = clampInt(patch.growDays, 1, 30, s.growDays);
+  if (Array.isArray(patch.nonDeliveryWeekdays)) {
+    s.nonDeliveryWeekdays = [
+      ...new Set(patch.nonDeliveryWeekdays.map((d) => Math.round(Number(d)))),
+    ].filter((d) => Number.isInteger(d) && d >= 0 && d <= 6);
+  }
+  if (Array.isArray(patch.nonDeliveryDates)) {
+    s.nonDeliveryDates = [...new Set(patch.nonDeliveryDates.map(String))].filter((d) =>
+      /^\d{4}-\d{2}-\d{2}$/.test(d),
+    );
+  }
   settings = s;
   return effectiveSettings();
 }
@@ -168,8 +197,17 @@ export function _reset() {
   overrides.clear();
   greenImages.clear();
   settings = {
-    boxesTotal: DEFAULTS.boxesTotal, cadenceDays: DEFAULTS.cadenceDays, leadDays: DEFAULTS.leadDays,
-    noticeDays: DEFAULTS.noticeDays, maxSkipsPerMonth: DEFAULTS.maxSkipsPerMonth,
-    maxPauseWeeks: DEFAULTS.maxPauseWeeks, capNewPerDay: 10, capActive: 100,
+    boxesTotal: DEFAULTS.boxesTotal,
+    cadenceDays: DEFAULTS.cadenceDays,
+    leadDays: DEFAULTS.leadDays,
+    noticeDays: DEFAULTS.noticeDays,
+    maxSkipsPerMonth: DEFAULTS.maxSkipsPerMonth,
+    maxPauseWeeks: DEFAULTS.maxPauseWeeks,
+    capNewPerDay: 10,
+    capActive: 100,
+    addOnNoMinimum: true,
+    nonDeliveryWeekdays: [],
+    nonDeliveryDates: [],
+    growDays: 8,
   };
 }

@@ -1048,8 +1048,16 @@ export function hasRedeemed(cid, code) {
   return [...redemptions(cid)].some((u) => String(u).trim().toLowerCase() === want);
 }
 
-/** @returns {StoreResult<{ coupon: any }>} */
-export function validateCoupon(cid, code, subtotal) {
+/**
+ * @param {string} cid
+ * @param {string} code
+ * @param {number} subtotal
+ * @param {'ORDER'|'SUBSCRIPTION'} [scope]  which world the code must belong to (R16). The basket
+ *   calls it with the default 'ORDER', so a subscription coupon can never be spent on a basket; the
+ *   enrolment calls it with 'SUBSCRIPTION', so a launch/cart coupon can never be spent on a plan.
+ * @returns {StoreResult<{ coupon: any }>}
+ */
+export function validateCoupon(cid, code, subtotal, scope = 'ORDER') {
   const c = listCoupons().find((x) => x.code.toLowerCase() === String(code).trim().toLowerCase());
   if (!c)
     return {
@@ -1057,6 +1065,17 @@ export function validateCoupon(cid, code, subtotal) {
         status: 404,
         code: 'COUPON_NOT_FOUND',
         message: 'We could not find that code. Check the brochure and try again.',
+      },
+    };
+  if ((c.appliesTo || 'ORDER') !== scope)
+    return {
+      error: {
+        status: 422,
+        code: 'COUPON_WRONG_SCOPE',
+        message:
+          scope === 'SUBSCRIPTION'
+            ? 'This code can’t be used on a microgreens subscription.'
+            : 'This code is only for a microgreens subscription.',
       },
     };
   if (!c.isActive)

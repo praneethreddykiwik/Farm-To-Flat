@@ -113,6 +113,9 @@ export const EVENT_NAMES = {
   box_refunded: 'server', // staff refunded one box to the wallet (M19/R25)
   first_box_rating: 'server',
   grower_problem_reported: 'server',
+  renewal_reminded: 'server', // a renewal reminder was sent (M9/R12)
+  subscription_renewed: 'server', // a renewal payment extended the subscription
+  subscription_lapsed: 'server', // not renewed within the grace window
 };
 
 export const CLIENT_EVENTS = Object.keys(EVENT_NAMES).filter((n) => EVENT_NAMES[n] === 'client');

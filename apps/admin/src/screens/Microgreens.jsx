@@ -28,23 +28,53 @@ async function uploadImageFile(file) {
     reader.readAsDataURL(file);
   });
   const dataBase64 = String(dataUrl).split(',')[1] || '';
-  const { url } = await api.post('/admin/products/upload-image', { contentType: file.type, dataBase64 });
+  const { url } = await api.post('/admin/products/upload-image', {
+    contentType: file.type,
+    dataBase64,
+  });
   return url;
 }
 
 const IMAGE_ACCEPT = 'image/png,image/jpeg,image/webp,image/avif';
 
-const SIZE_LABELS = { single: 'Single · 100 g', couple: 'Couple · 200 g', family: 'Family · 400 g' };
+const SIZE_LABELS = {
+  single: 'Single · 100 g',
+  couple: 'Couple · 200 g',
+  family: 'Family · 400 g',
+};
 const SETTING_FIELDS = [
   { key: 'leadDays', label: 'Lead days', hint: 'Subscribe to first box', min: 1, max: 60 },
-  { key: 'cadenceDays', label: 'Days between boxes', hint: 'Same weekday each week', min: 1, max: 30 },
-  { key: 'noticeDays', label: 'Notice window (days)', hint: 'A box this close is on its way', min: 0, max: 60 },
+  {
+    key: 'cadenceDays',
+    label: 'Days between boxes',
+    hint: 'Same weekday each week',
+    min: 1,
+    max: 30,
+  },
+  {
+    key: 'noticeDays',
+    label: 'Notice window (days)',
+    hint: 'A box this close is on its way',
+    min: 0,
+    max: 60,
+  },
   { key: 'boxesTotal', label: 'Boxes per month', hint: 'One subscription', min: 1, max: 12 },
   { key: 'maxSkipsPerMonth', label: 'Skips a month', hint: 'Per paid month', min: 0, max: 4 },
   { key: 'maxPauseWeeks', label: 'Longest pause (weeks)', hint: 'Then it ends', min: 1, max: 12 },
   { key: 'capNewPerDay', label: 'New subs a day', hint: '0 = no limit', min: 0, max: 100000 },
   { key: 'capActive', label: 'Active subs', hint: '0 = no limit', min: 0, max: 1000000 },
+  { key: 'growDays', label: 'Grow days', hint: 'Sowing to delivery', min: 1, max: 30 },
 ];
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const chipStyle = (on) => ({
+  padding: '4px 11px',
+  borderRadius: 999,
+  border: '1px solid #cbd5d0',
+  fontSize: 12,
+  cursor: 'pointer',
+  background: on ? '#1E7A4C' : '#fff',
+  color: on ? '#fff' : '#334',
+});
 
 /** Server pack → editable form shape (prices as rupee strings). */
 const toForm = (p) => ({
@@ -157,7 +187,8 @@ function PackCard({ pack, saved, communities, readOnly, onChange, onSaved }) {
   const toggleCommunity = (id) => {
     if (readOnly) return;
     let next;
-    if (pack.communities == null) next = allIds.filter((x) => x !== id); // everywhere → all but this
+    if (pack.communities == null)
+      next = allIds.filter((x) => x !== id); // everywhere → all but this
     else if (pack.communities.includes(id)) next = pack.communities.filter((x) => x !== id);
     else next = [...pack.communities, id];
     if (next.length === allIds.length) next = null; // back to everywhere
@@ -198,7 +229,9 @@ function PackCard({ pack, saved, communities, readOnly, onChange, onSaved }) {
           {pack.isActive ? 'On sale' : 'Off'}
         </button>
       </div>
-      <p className="muted" style={{ fontSize: 13, marginTop: -4 }}>{pack.summary}</p>
+      <p className="muted" style={{ fontSize: 13, marginTop: -4 }}>
+        {pack.summary}
+      </p>
 
       <div className="hstack" style={{ gap: 12, alignItems: 'flex-start', marginTop: 10 }}>
         <Thumb name={pack.name} image={pack.image || null} tint="mint" width={120} />
@@ -241,7 +274,9 @@ function PackCard({ pack, saved, communities, readOnly, onChange, onSaved }) {
           <div className="field" key={s.key} style={{ flex: '0 0 150px' }}>
             <label className="field__label">{SIZE_LABELS[s.key] || s.label}</label>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <span className="muted" style={{ fontSize: 15 }}>₹</span>
+              <span className="muted" style={{ fontSize: 15 }}>
+                ₹
+              </span>
               <input
                 disabled={readOnly}
                 className="field__input"
@@ -261,7 +296,10 @@ function PackCard({ pack, saved, communities, readOnly, onChange, onSaved }) {
       {communities.length > 0 && (
         <div style={{ marginTop: 8 }}>
           <p className="field__label" style={{ marginBottom: 6 }}>
-            Offered in {pack.communities == null ? 'every community' : `${pack.communities.length} of ${communities.length}`}
+            Offered in{' '}
+            {pack.communities == null
+              ? 'every community'
+              : `${pack.communities.length} of ${communities.length}`}
           </p>
           <div className="hstack" style={{ gap: 6, flexWrap: 'wrap' }}>
             {communities.map((c) => (
@@ -277,7 +315,8 @@ function PackCard({ pack, saved, communities, readOnly, onChange, onSaved }) {
           </div>
           {nowhere && (
             <p className="field__hint" style={{ color: 'var(--tomato)' }}>
-              No communities selected — no one can subscribe to this pack. Turn it off instead, or pick a community.
+              No communities selected — no one can subscribe to this pack. Turn it off instead, or
+              pick a community.
             </p>
           )}
         </div>
@@ -378,12 +417,14 @@ function GreensCard({ greens, readOnly, onSaved }) {
         <h2 className="card__title">Green photos</h2>
       </div>
       <p className="muted" style={{ fontSize: 12, marginTop: -4 }}>
-        A photo for each green, shown in “What’s inside” on the pack page. Optional, and saved as soon
-        as you upload — a green with no photo shows its designed leaf tile.
+        A photo for each green, shown in “What’s inside” on the pack page. Optional, and saved as
+        soon as you upload — a green with no photo shows its designed leaf tile.
       </p>
       <div className="vstack" style={{ gap: 12, marginTop: 12 }}>
         {greens.length === 0 ? (
-          <p className="muted" style={{ fontSize: 13 }}>No greens to show.</p>
+          <p className="muted" style={{ fontSize: 13 }}>
+            No greens to show.
+          </p>
         ) : (
           greens.map((g) => (
             <GreenRow key={g.key} green={g} readOnly={readOnly} onSaved={onSaved} />
@@ -442,6 +483,82 @@ function SettingsCard({ settings, saved, readOnly, onChange, onSaved }) {
           </div>
         ))}
       </div>
+
+      <label className="field__label" style={{ marginTop: 14, display: 'block' }}>
+        Add-on on delivery days
+      </label>
+      <label className="hstack" style={{ gap: 8, alignItems: 'center' }}>
+        <input
+          type="checkbox"
+          disabled={readOnly}
+          checked={settings.addOnNoMinimum !== false}
+          onChange={(e) => onChange({ ...settings, addOnNoMinimum: e.target.checked })}
+        />
+        <span className="field__hint">Subscribers can add veg with no ₹200 minimum (M11)</span>
+      </label>
+
+      <label className="field__label" style={{ marginTop: 14, display: 'block' }}>
+        Non-delivery weekdays
+      </label>
+      <div className="hstack" style={{ gap: 6, flexWrap: 'wrap' }}>
+        {WEEKDAYS.map((d, i) => {
+          const on = (settings.nonDeliveryWeekdays || []).includes(i);
+          return (
+            <button
+              key={i}
+              type="button"
+              disabled={readOnly}
+              style={chipStyle(on)}
+              onClick={() => {
+                const set = new Set(settings.nonDeliveryWeekdays || []);
+                if (on) set.delete(i);
+                else set.add(i);
+                onChange({ ...settings, nonDeliveryWeekdays: [...set].sort((a, b) => a - b) });
+              }}
+            >
+              {d}
+            </button>
+          );
+        })}
+      </div>
+      <p className="field__hint">A box that lands on one moves to the next delivery day (R3)</p>
+
+      <label className="field__label" style={{ marginTop: 12, display: 'block' }}>
+        Holiday dates
+      </label>
+      <div className="hstack" style={{ gap: 6, flexWrap: 'wrap' }}>
+        {(settings.nonDeliveryDates || []).map((d) => (
+          <button
+            key={d}
+            type="button"
+            disabled={readOnly}
+            style={chipStyle(true)}
+            onClick={() =>
+              onChange({
+                ...settings,
+                nonDeliveryDates: (settings.nonDeliveryDates || []).filter((x) => x !== d),
+              })
+            }
+          >
+            {d} ✕
+          </button>
+        ))}
+      </div>
+      <input
+        type="date"
+        disabled={readOnly}
+        className="field__input"
+        style={{ marginTop: 6 }}
+        onChange={(e) => {
+          const v = e.target.value;
+          if (v && !(settings.nonDeliveryDates || []).includes(v))
+            onChange({
+              ...settings,
+              nonDeliveryDates: [...(settings.nonDeliveryDates || []), v].sort(),
+            });
+          e.target.value = '';
+        }}
+      />
 
       <button
         className="btn btn--primary"

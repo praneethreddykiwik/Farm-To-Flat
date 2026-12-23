@@ -43,6 +43,7 @@ const CouponFields = z.object({
   expiresAt: z.string().optional(),
   globalCap: z.number().int().positive().nullable().optional(),
   isActive: z.boolean().optional(),
+  appliesTo: z.enum(['ORDER', 'SUBSCRIPTION']).optional(), // R16: default ORDER (cart/launch)
 });
 
 const CreateCoupon = CouponFields.extend({ minOrderPaise: paise.default(0) }).superRefine(
@@ -53,6 +54,14 @@ const CreateCoupon = CouponFields.extend({ minOrderPaise: paise.default(0) }).su
       ctx.addIssue({ code: 'custom', message: 'Set the ₹ amount off.', path: ['valuePaise'] });
     if (v.type === 'FREE_ITEM' && !v.freeProductId)
       ctx.addIssue({ code: 'custom', message: 'Pick the free product.', path: ['freeProductId'] });
+    // A free gift belongs to a basket, not a subscription month (R16): a subscription coupon is a
+    // straight % or ₹ off the month.
+    if (v.type === 'FREE_ITEM' && v.appliesTo === 'SUBSCRIPTION')
+      ctx.addIssue({
+        code: 'custom',
+        message: 'A subscription coupon is a % or ₹ discount, not a free item.',
+        path: ['appliesTo'],
+      });
   },
 );
 
@@ -64,6 +73,7 @@ function toStored(body) {
     label: body.label,
     type: body.type,
     minOrderPaise: body.minOrderPaise ?? 0,
+    ...(body.appliesTo ? { appliesTo: body.appliesTo } : {}),
     ...(body.expiresAt ? { expiresAt: body.expiresAt } : {}),
     ...(body.globalCap !== undefined ? { globalCap: body.globalCap } : {}),
     ...(body.isActive !== undefined ? { isActive: body.isActive } : {}),

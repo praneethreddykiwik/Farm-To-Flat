@@ -27,11 +27,14 @@ import {
   PENDING_STAGES,
   canAdvanceTo,
   displayStage,
+  renewByDate,
+  shiftToDeliveryDay,
 } from './lib/subscription-math.js';
 import { PACK_BY_ID, GREEN_BY_KEY, greenCard } from './data/microgreens-packs.js';
 import { resolvedPack, effectiveSettings, resolveGreenImage } from './microgreens-admin-store.js';
 import { subscriptionsDb } from './subscriptions-db.js';
 import { trackSub } from './lib/subscription-events.js';
+import { istInstantMs } from './lib/dates.js';
 
 /** @type {Map<string, any>} id -> subscription (boxes live on the subscription) */
 const subscriptions = new Map();
@@ -165,6 +168,59 @@ export const listAll = () =>
 
 export const getById = (sid) => subscriptions.get(sid) || null;
 
+// ─────────────────────────────────────────────────────────────────────────────────────────────
+// Capacity & waitlist (R20). The owner caps how many subscriptions may start in a day and how many
+// may run at once (M3 settings capNewPerDay / capActive; 0 = no limit). When a cap is reached the
+// app offers "Join the waitlist" in place of "Subscribe", and enrolment records the interest instead
+// of taking money. In-memory for phase 1 (durable with the rest of the write-behind layer); the
+// owner sees the list and the counts on the dashboard.
+// ─────────────────────────────────────────────────────────────────────────────────────────────
+
+/** customerId -> { customerId, planId, sizeKey, communityId, at } — one standing entry per household. */
+const waitlist = new Map();
+
+/** Subscriptions counting against the "active at once" cap. */
+export const activeCount = () =>
+  [...subscriptions.values()].filter((s) => s.status === 'Active').length;
+
+const startedOn = (sub, day) => (sub.startedAt || sub.createdAt || '').slice(0, 10) === day;
+
+/** Subscriptions that began today, counting against the "new per day" cap. */
+export const newTodayCount = (today = todayIso()) =>
+  [...subscriptions.values()].filter((s) => startedOn(s, today)).length;
+
+/**
+ * Whether new subscriptions are open as of `today`, against the owner's caps (R20). A cap of 0 means
+ * no limit. `full` is true when either cap is reached, and `reason` says which one.
+ */
+export function capacityState(today = todayIso()) {
+  const { capActive = 0, capNewPerDay = 0 } = effectiveSettings();
+  const active = activeCount();
+  const newToday = newTodayCount(today);
+  let reason = null;
+  if (capActive > 0 && active >= capActive) reason = 'ACTIVE_FULL';
+  else if (capNewPerDay > 0 && newToday >= capNewPerDay) reason = 'DAILY_FULL';
+  return { active, newToday, capActive, capNewPerDay, full: !!reason, reason };
+}
+
+/** Record a household's interest when at capacity (R20). Idempotent per household; returns the entry. */
+export function joinWaitlist(
+  customerId,
+  { planId = null, sizeKey = null, communityId = null } = {},
+) {
+  const existing = waitlist.get(customerId);
+  const entry = existing || { customerId, at: new Date().toISOString() };
+  entry.planId = planId;
+  entry.sizeKey = sizeKey;
+  entry.communityId = communityId;
+  waitlist.set(customerId, entry);
+  return { entry, already: !!existing };
+}
+
+/** The standing waitlist, earliest first (owner view). */
+export const listWaitlist = () => [...waitlist.values()].sort((a, b) => (a.at < b.at ? -1 : 1));
+export const waitlistCount = () => waitlist.size;
+
 /** Owner-checked fetch: the caller may only touch their own subscription. */
 function own(sid, customerId) {
   const sub = subscriptions.get(sid);
@@ -240,6 +296,37 @@ export function resume(sid, customerId, resumeDate) {
   return { subscription: sub };
 }
 
+/**
+ * Price a size change WITHOUT applying it (R7): the per-box difference × the boxes still open to
+ * change. `diffPaise > 0` means the household owes the difference (collected before the larger boxes
+ * are scheduled); `< 0` means a wallet credit is due; `0` means no change. Lets the route decide
+ * whether to open a payment sheet or apply straight away.
+ */
+export function quoteSizeChange(sid, customerId, sizeKey) {
+  const o = own(sid, customerId);
+  if (o.error) return o;
+  const sub = o.sub;
+  if (sub.status !== 'Active')
+    return {
+      error: { status: 409, code: 'NOT_ACTIVE', message: 'This subscription is not active.' },
+    };
+  const plan = resolvedPack(sub.planId);
+  const size = plan?.sizes.find((s) => s.key === sizeKey);
+  if (!size) return { error: { status: 422, code: 'SIZE_NOT_FOUND', message: 'Choose a size.' } };
+  const open = sub.boxes.filter(
+    (b) => b.stage === 'Scheduled' && !isLocked(b.deliveryDate, todayIso(), sub.settings),
+  ).length;
+  const perDiff =
+    perBoxPaise(size.pricePaise, sub.settings) - perBoxPaise(sub.pricePaise, sub.settings);
+  return {
+    sub,
+    fromSize: sub.sizeKey,
+    toSize: sizeKey,
+    open,
+    diffPaise: sizeKey === sub.sizeKey ? 0 : perDiff * open,
+  };
+}
+
 /** Change the size for boxes still outside the notice window (R7); returns the per-remaining diff. */
 export function changeSize(sid, customerId, sizeKey) {
   const o = own(sid, customerId);
@@ -267,7 +354,8 @@ export function changeSize(sid, customerId, sizeKey) {
     to_size: sizeKey,
     amount_paise: per * open,
   });
-  // Phase 2: collect the difference (or credit the wallet) for `open` boxes via the payment rails.
+  // The money for the difference is handled by the caller (routes/subscriptions.js): a larger size
+  // is paid up front and this runs on capture; a smaller size credits the wallet here-after.
   return { subscription: sub, priceDiffPaise: per * open };
 }
 
@@ -504,6 +592,329 @@ export function adminReplaceBox(subId, boxId, { reason = null, actor = 'admin' }
   return { subscription: sub, box };
 }
 
+// ─────────────────────────────────────────────────────────────────────────────────────────────
+// Box → delivery order (M13). On its delivery day a box becomes a normal Order so it joins the
+// household's morning run and shows on the packing/delivery boards like anything else. The order
+// itself (money + address) is built in lib/subscription-cycle.js — store.js owns orders, and
+// importing it here would close the subscription-store→microgreens-admin-store→store.js chain into
+// a cycle. These seams only PICK the due boxes and LINK the order back once it exists.
+// ─────────────────────────────────────────────────────────────────────────────────────────────
+
+/** Pending boxes due on or before `today` that have no order yet (Active subscriptions only). */
+export function boxesDueForOrder(today = todayIso()) {
+  const due = [];
+  for (const sub of subscriptions.values()) {
+    if (sub.status !== 'Active') continue;
+    for (const box of sub.boxes) {
+      if (box.orderId) continue;
+      if (!PENDING_STAGES.has(box.stage)) continue;
+      if (box.deliveryDate > today) continue;
+      due.push({ sub, box });
+    }
+  }
+  return due.sort((a, b) => a.box.deliveryDate.localeCompare(b.box.deliveryDate));
+}
+
+/**
+ * Link a generated order to its box and move the box onto the delivery run (OnWay). Idempotent: a
+ * box that already carries an order is left exactly as it is, so a re-run creates no second order.
+ */
+export function attachBoxOrder(subId, boxId, orderId) {
+  const f = findBox(subId, boxId);
+  if (f.error) return f;
+  const { sub, box } = f;
+  if (box.orderId) return { subscription: sub, box, already: true };
+  box.orderId = orderId;
+  // No grower app yet, so a box usually jumps Scheduled→OnWay here; once the grower marks
+  // Sown/Harvested earlier in the week, this is just the next forward step.
+  if (canAdvanceTo(box.stage, 'OnWay')) box.stage = 'OnWay';
+  pushHistory(box, box.stage, `order ${orderId} generated`, 'system');
+  save(sub);
+  trackSub('box_scheduled', sub, {
+    box_number: box.boxNumber,
+    delivery_date: box.deliveryDate,
+    order_generated: true,
+  });
+  return { subscription: sub, box };
+}
+
+/**
+ * Boxes due on `targetDate` that still need the "arrives tomorrow" nudge (M10), on Active
+ * subscriptions. Dedupe is per box (`tomorrowReminded`), so the evening prompt goes out once.
+ */
+export function boxesForReminder(targetDate) {
+  const out = [];
+  for (const sub of subscriptions.values()) {
+    if (sub.status !== 'Active') continue;
+    for (const box of sub.boxes) {
+      if (box.tomorrowReminded) continue;
+      if (!PENDING_STAGES.has(box.stage)) continue;
+      if (box.deliveryDate === targetDate) out.push({ sub, box });
+    }
+  }
+  return out;
+}
+
+/** Record that the evening-before prompt for a box has gone out (M10). True the first time only. */
+export function markBoxReminded(subId, boxId) {
+  const sub = subscriptions.get(subId);
+  const box = sub?.boxes.find((b) => b.id === boxId);
+  if (!box || box.tomorrowReminded) return false;
+  box.tomorrowReminded = true;
+  save(sub);
+  return true;
+}
+
+/**
+ * Mark a box Delivered because its generated order was completed at the door (store.js fires this
+ * through onOrderDelivered). Idempotent and silent on anything it cannot match.
+ * @param {{id?:string, subscriptionId?:string, boxId?:string}} order
+ */
+export function markBoxDeliveredByOrder(order) {
+  if (!order?.subscriptionId || !order?.boxId) return;
+  const sub = subscriptions.get(order.subscriptionId);
+  if (!sub) return;
+  const box = sub.boxes.find((b) => b.id === order.boxId);
+  if (!box || box.stage === 'Delivered') return;
+  box.stage = 'Delivered';
+  pushHistory(box, 'Delivered', `order ${order.id || ''} delivered`.trim(), 'delivery');
+  save(sub);
+  trackSub('box_delivered', sub, { box_number: box.boxNumber, delivery_date: box.deliveryDate });
+}
+
+// ─────────────────────────────────────────────────────────────────────────────────────────────
+// Grower / ops lists (M16–M18). The grower works from three lists: what to sow today, what to
+// harvest and pack for tomorrow, and the label data. Until the grower-app login is live (blocked on
+// the grower's phone number), these are served behind the admin so ops can run them by hand. No
+// household PII is included — only pack, size, grams, order code and community (M15/R29).
+// ─────────────────────────────────────────────────────────────────────────────────────────────
+
+const SHELF_LIFE_DAYS = 7; // use-by = harvest/delivery day + this (M18; "best within 5–7 days")
+const packSize = (planId, sizeKey) =>
+  resolvedPack(planId)?.sizes.find((s) => s.key === sizeKey) || null;
+
+/** Boxes to SOW on `day` — their delivery is growDays out and they are not yet sown (M16). */
+export function growerSowingList(day = todayIso()) {
+  const { growDays } = effectiveSettings();
+  const out = [];
+  for (const sub of subscriptions.values()) {
+    if (sub.status !== 'Active') continue;
+    for (const box of sub.boxes) {
+      if (box.stage !== 'Scheduled') continue;
+      if (addDays(box.deliveryDate, -(growDays ?? 8)) !== day) continue;
+      out.push({
+        subscriptionId: sub.id,
+        boxId: box.id,
+        boxNumber: box.boxNumber,
+        packId: sub.planId,
+        packName: sub.planName,
+        sizeKey: sub.sizeKey,
+        gramsTotal: packSize(sub.planId, sub.sizeKey)?.gramsPerWeek ?? null,
+        community: sub.communityId,
+        deliveryDate: box.deliveryDate,
+      });
+    }
+  }
+  return out.sort(
+    (a, b) => a.packName.localeCompare(b.packName) || a.sizeKey.localeCompare(b.sizeKey),
+  );
+}
+
+/** Boxes to HARVEST & PACK for delivery on `day` (default tomorrow): pack, size, grams, code (M17). */
+export function growerHarvestList(day = addDays(todayIso(), 1)) {
+  const out = [];
+  for (const sub of subscriptions.values()) {
+    if (sub.status !== 'Active') continue;
+    for (const box of sub.boxes) {
+      if (!PENDING_STAGES.has(box.stage)) continue;
+      if (box.deliveryDate !== day) continue;
+      const size = packSize(sub.planId, sub.sizeKey);
+      out.push({
+        subscriptionId: sub.id,
+        boxId: box.id,
+        boxNumber: box.boxNumber,
+        packId: sub.planId,
+        packName: sub.planName,
+        sizeKey: sub.sizeKey,
+        sizeLabel: size?.label || sub.sizeKey,
+        gramsTotal: size?.gramsPerWeek ?? null,
+        orderCode: box.orderId || null,
+        community: sub.communityId,
+        deliveryDate: box.deliveryDate,
+        stage: box.stage,
+      });
+    }
+  }
+  return out.sort(
+    (a, b) => a.packName.localeCompare(b.packName) || a.sizeKey.localeCompare(b.sizeKey),
+  );
+}
+
+const ADDON_CUTOFF = '21:00'; // 9 PM IST — the cut-off to join today's microgreens delivery (M10/M11)
+
+/**
+ * R15/M11: may this household add vegetables with NO ₹200 minimum right now? True when the admin
+ * add-on switch is on, a box is being delivered to them today, and it is still before the 9 PM
+ * cut-off to ride along with that delivery. The order routes use this to waive the basket minimum.
+ */
+export function addOnWindowOpen(customerId, { today = todayIso(), now = Date.now() } = {}) {
+  if (effectiveSettings().addOnNoMinimum === false) return false;
+  if (now >= istInstantMs(today, ADDON_CUTOFF)) return false;
+  for (const sub of subscriptions.values()) {
+    if (sub.customerId !== customerId || sub.status !== 'Active') continue;
+    if (sub.boxes.some((b) => PENDING_STAGES.has(b.stage) && b.deliveryDate === today)) return true;
+  }
+  return false;
+}
+
+/** Label data per box for delivery on `day` (default tomorrow): pack, size, harvest + use-by (M18). */
+export function labelData(day = addDays(todayIso(), 1)) {
+  return growerHarvestList(day).map((b) => ({
+    orderCode: b.orderCode,
+    packName: b.packName,
+    sizeLabel: b.sizeLabel,
+    gramsTotal: b.gramsTotal,
+    community: b.community,
+    harvestDate: day,
+    useBy: addDays(day, SHELF_LIFE_DAYS),
+    deliveryDate: day,
+  }));
+}
+
+// ─────────────────────────────────────────────────────────────────────────────────────────────
+// Renewal & lapse (M9 / R12). A subscription is one month (four boxes). Near the end we remind the
+// household; a renewal is a fresh payment that EXTENDS this same subscription with next month's
+// boxes (never a new record). Un-renewed past the grace window, it lapses. The reminder MESSAGES
+// and the renewal PAYMENT live outside this store (lib/subscription-cycle.js, lib/capture.js); here
+// are the pure read and the two state transitions.
+// ─────────────────────────────────────────────────────────────────────────────────────────────
+
+const GRACE_DAYS = 14; // not renewed within this many days of the last box → it lapses (R12)
+
+/** The latest delivery date across a subscription's boxes. */
+const lastDeliveryOf = (sub) =>
+  sub.boxes.reduce(
+    (m, b) => (b.deliveryDate > m ? b.deliveryDate : m),
+    sub.boxes[0]?.deliveryDate || todayIso(),
+  );
+
+/**
+ * Where a subscription sits in its renewal cycle as of `today` (pure):
+ *  - 'due'     : inside the renewal window, boxes still being delivered — send the first reminder.
+ *  - 'overdue' : the last box has come and it is still not renewed — last chance.
+ *  - 'lapsing' : past the grace window with nothing left to deliver — it should lapse.
+ *  - 'none'    : nothing to do (not active, or not yet in the window).
+ */
+export function renewalStatus(sub, today = todayIso()) {
+  if (sub.status !== 'Active' || !sub.boxes.length) return { phase: 'none' };
+  const lastDate = lastDeliveryOf(sub);
+  const renewBy = renewByDate(lastDate, sub.settings);
+  const lapseOn = addDays(lastDate, GRACE_DAYS);
+  const pending = sub.boxes.some((b) => PENDING_STAGES.has(b.stage));
+  let phase = 'none';
+  if (!pending && today > lapseOn) phase = 'lapsing';
+  else if (today >= renewBy) phase = pending ? 'due' : 'overdue';
+  return { phase, lastDate, renewBy, lapseOn, pending };
+}
+
+/** Subscriptions that need a renewal reminder or a lapse right now — for the daily job. */
+export function renewalCandidates(today = todayIso()) {
+  const out = [];
+  for (const sub of subscriptions.values()) {
+    const st = renewalStatus(sub, today);
+    if (st.phase !== 'none') out.push({ sub, ...st });
+  }
+  return out;
+}
+
+/** Record that a renewal reminder of this kind went out, so the daily job sends each one only once.
+ * Returns true the first time a given key is seen (the caller then actually sends the message). */
+export function markRenewReminded(subId, key) {
+  const sub = subscriptions.get(subId);
+  if (!sub) return false;
+  sub.renewRemindedKeys ||= [];
+  if (sub.renewRemindedKeys.includes(key)) return false;
+  sub.renewRemindedKeys.push(key);
+  save(sub);
+  trackSub('renewal_reminded', sub, { phase: key });
+  return true;
+}
+
+/** Lapse a subscription that was not renewed in time (R12). Idempotent. */
+export function markLapsed(subId) {
+  const sub = subscriptions.get(subId);
+  if (!sub || sub.status === 'Lapsed') return { already: !!sub };
+  sub.status = 'Lapsed';
+  sub.lapsedAt = new Date().toISOString();
+  save(sub);
+  trackSub('subscription_lapsed', sub, { last_delivery_date: lastDeliveryOf(sub) });
+  return { subscription: sub };
+}
+
+/**
+ * Extend a subscription with next month's boxes once a renewal payment is captured
+ * (lib/capture.js). Priced at today's rate for the size; boxes continue the weekly cadence but
+ * never sooner than the greens can be grown (leadDays from today), so a late renewal simply starts
+ * fresh rather than scheduling an impossible date. Resets the reminder flags for the new cycle.
+ * Persist-first, like create/cancel.
+ * @param {string} subId
+ * @param {{ paidPaise?: number|null, paymentId?: string|null, today?: string }} [opts]
+ */
+export async function renewSubscription(
+  subId,
+  { paidPaise = null, paymentId = null, today = todayIso() } = {},
+) {
+  const sub = subscriptions.get(subId);
+  if (!sub)
+    return { error: { status: 404, code: 'NOT_FOUND', message: 'Subscription not found.' } };
+  if (sub.status === 'Cancelled' || sub.status === 'Ended')
+    return { error: { status: 409, code: 'ENDED', message: 'This subscription has ended.' } };
+  const plan = resolvedPack(sub.planId);
+  const size = plan?.sizes.find((s) => s.key === sub.sizeKey);
+  const pricePaise = size?.pricePaise ?? sub.pricePaise;
+  const { cadenceDays, leadDays, boxesTotal } = { ...DEFAULTS, ...sub.settings };
+  const lastDate = lastDeliveryOf(sub);
+  const continuity = addDays(lastDate, cadenceDays);
+  const grown = addDays(today, leadDays);
+  const start = continuity >= grown ? continuity : grown;
+  const lastNo = sub.boxes.reduce((m, b) => Math.max(m, b.boxNumber), 0);
+  const fresh = Array.from({ length: boxesTotal }, (_, i) =>
+    newBox({
+      boxNumber: lastNo + 1 + i,
+      deliveryDate: shiftToDeliveryDay(addDays(start, i * cadenceDays), sub.settings),
+    }),
+  );
+  const next = {
+    ...sub,
+    boxes: [...sub.boxes, ...fresh],
+    status: 'Active',
+    pricePaise,
+    paidPaise: (sub.paidPaise || 0) + (paidPaise ?? pricePaise),
+    lastPaymentId: paymentId,
+    renewedAt: new Date().toISOString(),
+    renewCount: (sub.renewCount || 0) + 1,
+    renewRemindedKeys: [],
+  };
+  try {
+    await saveDurable(next);
+  } catch {
+    return {
+      error: {
+        status: 503,
+        code: 'PERSIST_FAILED',
+        message: 'We could not renew your subscription just now — please try again.',
+      },
+    };
+  }
+  subscriptions.set(sub.id, next);
+  trackSub('subscription_renewed', next, {
+    amount_paise: paidPaise ?? pricePaise,
+    boxes_added: fresh.length,
+    cycle: next.renewCount,
+  });
+  return { subscription: next };
+}
+
 /**
  * The microgreens ops dashboard (M21), computed from what is in memory now — no dependency on the
  * (optionally-disabled) events table. Honest about what needs engines not yet built: renewalRate
@@ -552,6 +963,7 @@ export function adminDashboard({ today = todayIso(), horizonDays = 14 } = {}) {
       return m;
     }, {});
 
+  const capacity = capacityState(today);
   return {
     generatedAt: new Date().toISOString(),
     totals: {
@@ -559,7 +971,10 @@ export function adminDashboard({ today = todayIso(), horizonDays = 14 } = {}) {
       active: active.length,
       monthlyValuePaise: active.reduce((sum, s) => sum + (s.pricePaise || 0), 0),
       boxesDueNext14: Object.values(boxesDue).reduce((a, b) => a + b, 0),
+      waitlist: waitlistCount(),
     },
+    capacity, // R20: active/newToday against the caps, and whether new subs are open
+    waitlist: listWaitlist(),
     statusCounts,
     byCommunity,
     byPack,
@@ -597,6 +1012,7 @@ export function recordFeedback(sid, customerId, input = {}) {
 /** The customer-facing shape of a subscription (M7). */
 export function view(sub) {
   const plan = PACK_BY_ID[sub.planId];
+  const renewal = renewalStatus(sub);
   return {
     id: sub.id,
     planId: sub.planId,
@@ -608,8 +1024,13 @@ export function view(sub) {
     boxesTotal: sub.boxesTotal,
     boxesLeft: boxesLeft(sub),
     nextDeliveryDate: nextDelivery(sub),
+    // Renewal (M9): the app shows a "Renew" prompt once this is true, with the by-when date.
+    renewable: renewal.phase === 'due' || renewal.phase === 'overdue',
+    renewByDate: renewal.renewBy || null,
     skipsUsed: sub.skipsUsed,
     pausedAt: sub.pausedAt,
+    // M14: the first-box rating, once given — the app shows the two-tap check until this is set.
+    feedback: sub.feedback ? { rating: sub.feedback.rating, at: sub.feedback.at } : null,
     boxes: sub.boxes.map((b) => ({
       boxNumber: b.boxNumber,
       deliveryDate: b.deliveryDate,
@@ -630,4 +1051,5 @@ export function view(sub) {
 /** Test seam: wipe the store between tests. */
 export function _reset() {
   subscriptions.clear();
+  waitlist.clear();
 }

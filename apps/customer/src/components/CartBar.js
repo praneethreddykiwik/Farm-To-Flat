@@ -64,9 +64,14 @@ export function CartBar({ bottom }) {
   // Only a code that is really taking effect: one checkout would refuse is still on the basket,
   // with its reason, and must not be announced as applied (lib/coupon.js).
   const applied = appliedCoupon(cart);
+  const addOnWaiver = !!cart.addOnWaiver;
   let nudge;
   let chasing = true;
-  if (short > 0) {
+  if (addOnWaiver) {
+    // R15/M11: on a microgreens delivery day the minimum is waived — this basket rides with the box.
+    nudge = t('subAddOnWaiver', lang);
+    chasing = false;
+  } else if (short > 0) {
     const firstReward = nextCoupon && Number(nextCoupon.minOrderPaise) <= min ? nextCoupon : null;
     nudge = firstReward
       ? t('addMoreForOffer', lang, {
