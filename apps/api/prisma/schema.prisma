@@ -629,3 +629,37 @@ model OpsRecord {
 
   @@id([kind, id])
 }
+
+/// Microgreens weekly subscriptions (apps/api/src/subscriptions-db.js). OPTIONAL table, created by
+/// hand from SETUP_SQL (this project creates tables by hand — see CommunityGeo/DemandArea). Created
+/// only when the first month is paid; `boxes`/`settings` ride as JSON. RLS ON in the SQL so the
+/// public key cannot read the customer + payment ids.
+model Subscription {
+  id          String    @id
+  customerId  String
+  planId      String
+  planName    String
+  sizeKey     String
+  status      String    @default("Active")
+  pricePaise  Int
+  taxRatePct  Int       @default(0)
+  /// What was actually charged for the first month (the captured payment's amount).
+  paidPaise   Int       @default(0)
+  paymentId   String?
+  communityId String?
+  boxesTotal  Int       @default(4)
+  startDate   String
+  skipsUsed   Int       @default(0)
+  pausedAt    String?
+  boxes       Json      @default("[]")
+  settings    Json      @default("{}")
+  address     Json?
+  feedback    Json?
+  refundPaise Int?
+  startedAt   DateTime  @default(now())
+  createdAt   DateTime  @default(now())
+  cancelledAt DateTime?
+
+  @@index([customerId])
+  @@index([status])
+}

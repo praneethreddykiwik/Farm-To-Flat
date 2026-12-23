@@ -3,51 +3,71 @@
  * pricing, communities/windows, orders, and the fulfilment board — talking to the same /api/v1 the
  * mobile app uses, and sharing the design language of the customer app (see styles/theme.css).
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useState, lazy, Suspense } from 'react';
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
-import { Background, ConfirmHost, Toaster } from './components/ui.jsx';
+import { Background, ConfirmHost, TableSkeleton, Toaster } from './components/ui.jsx';
 import { Sidebar } from './components/Sidebar.jsx';
 import { RefundReasonHost } from './components/RefundReason.jsx';
 import { IconLeaf, IconMenu } from './components/icons.jsx';
-import { Dashboard } from './screens/Dashboard.jsx';
-import { Catalog } from './screens/Catalog.jsx';
-import { Pricing } from './screens/Pricing.jsx';
-import { Communities } from './screens/Communities.jsx';
-import { Demand } from './screens/Demand.jsx';
-import { Microgreens } from './screens/Microgreens.jsx';
-import { Customers } from './screens/Customers.jsx';
-import { Orders } from './screens/Orders.jsx';
-import { Fulfilment } from './screens/Fulfilment.jsx';
-import { Feedback } from './screens/Feedback.jsx';
-import { Growth } from './screens/Growth.jsx';
-import { Leaderboard } from './screens/Leaderboard.jsx';
-import { Insights } from './screens/Insights.jsx';
-import { Report } from './screens/Report.jsx';
-import { Finance } from './screens/Finance.jsx';
+// Small, chrome-free public pages and the sign-in gate stay eager: they are tiny and on the
+// critical path (the sign-in screen, a 404, the policy pages customers open from the app). PAGES is
+// also read synchronously in Root to route, so it must load up front.
 import { Join } from './screens/Join.jsx';
 import { AINotice } from './screens/AINotice.jsx';
-import { Statistics } from './screens/Statistics.jsx';
-import { CustomerAnalytics } from './screens/CustomerAnalytics.jsx';
-import { AiUsage } from './screens/AiUsage.jsx';
-import { Procurement } from './screens/Procurement.jsx';
-import { Access } from './screens/Access.jsx';
-import { Coupons } from './screens/Coupons.jsx';
-import { Settings } from './screens/Settings.jsx';
-import { Charges } from './screens/Charges.jsx';
-import Payments from './screens/Payments.jsx';
-import { Audit } from './screens/Audit.jsx';
-import { Wallets } from './screens/Wallets.jsx';
-import { Alerts } from './screens/Alerts.jsx';
-import { Tickets } from './screens/Tickets.jsx';
-import { Bags } from './screens/Bags.jsx';
 import { Privacy } from './screens/Privacy.jsx';
 import { Terms } from './screens/Terms.jsx';
 import { PolicyPage, PAGES } from './screens/PolicyPage.jsx';
 import { SignIn } from './screens/SignIn.jsx';
-import { Landing } from './screens/Landing.jsx';
 import { NotFound } from './screens/NotFound.jsx';
 import { getOperator, getToken, onAuthChange } from './lib/auth.js';
 import { isViewOnly } from './lib/nav-access.js';
+
+// Every heavy route is code-split so the operator console no longer downloads all thirty-odd
+// screens — and the public site's 3D Landing bundle — up front. That single eager import graph was
+// what made the admin slow to first render; now each screen's code loads only when its route opens.
+const named = (loader, name) => lazy(() => loader().then((m) => ({ default: m[name] })));
+const Landing = named(() => import('./screens/Landing.jsx'), 'Landing');
+const Dashboard = named(() => import('./screens/Dashboard.jsx'), 'Dashboard');
+const Catalog = named(() => import('./screens/Catalog.jsx'), 'Catalog');
+const Pricing = named(() => import('./screens/Pricing.jsx'), 'Pricing');
+const Communities = named(() => import('./screens/Communities.jsx'), 'Communities');
+const Demand = named(() => import('./screens/Demand.jsx'), 'Demand');
+const Microgreens = named(() => import('./screens/Microgreens.jsx'), 'Microgreens');
+const Subscribers = named(() => import('./screens/Subscribers.jsx'), 'Subscribers');
+const Tracking = named(() => import('./screens/Tracking.jsx'), 'Tracking');
+const Customers = named(() => import('./screens/Customers.jsx'), 'Customers');
+const Orders = named(() => import('./screens/Orders.jsx'), 'Orders');
+const Fulfilment = named(() => import('./screens/Fulfilment.jsx'), 'Fulfilment');
+const Feedback = named(() => import('./screens/Feedback.jsx'), 'Feedback');
+const Growth = named(() => import('./screens/Growth.jsx'), 'Growth');
+const Leaderboard = named(() => import('./screens/Leaderboard.jsx'), 'Leaderboard');
+const Insights = named(() => import('./screens/Insights.jsx'), 'Insights');
+const Report = named(() => import('./screens/Report.jsx'), 'Report');
+const Finance = named(() => import('./screens/Finance.jsx'), 'Finance');
+const Statistics = named(() => import('./screens/Statistics.jsx'), 'Statistics');
+const CustomerAnalytics = named(
+  () => import('./screens/CustomerAnalytics.jsx'),
+  'CustomerAnalytics',
+);
+const AiUsage = named(() => import('./screens/AiUsage.jsx'), 'AiUsage');
+const Procurement = named(() => import('./screens/Procurement.jsx'), 'Procurement');
+const Access = named(() => import('./screens/Access.jsx'), 'Access');
+const Coupons = named(() => import('./screens/Coupons.jsx'), 'Coupons');
+const Settings = named(() => import('./screens/Settings.jsx'), 'Settings');
+const Charges = named(() => import('./screens/Charges.jsx'), 'Charges');
+const Payments = lazy(() => import('./screens/Payments.jsx')); // default export
+const Audit = named(() => import('./screens/Audit.jsx'), 'Audit');
+const Wallets = named(() => import('./screens/Wallets.jsx'), 'Wallets');
+const Alerts = named(() => import('./screens/Alerts.jsx'), 'Alerts');
+const Tickets = named(() => import('./screens/Tickets.jsx'), 'Tickets');
+const Bags = named(() => import('./screens/Bags.jsx'), 'Bags');
+
+/** A light placeholder while a route's code-split chunk loads. */
+const RouteFallback = () => (
+  <div className="glass" style={{ padding: 24 }}>
+    <TableSkeleton rows={6} />
+  </div>
+);
 
 /** The operator app: sidebar + the admin screens. Everything except the public privacy page. */
 function AdminShell() {
@@ -103,39 +123,43 @@ function AdminShell() {
               hidden.
             </div>
           )}
-          <Routes>
-            <Route path="/admin" element={<Dashboard />} />
-            <Route path="/catalog" element={<Catalog />} />
-            <Route path="/pricing" element={<Pricing />} />
-            <Route path="/coupons" element={<Coupons />} />
-            <Route path="/communities" element={<Communities />} />
-            <Route path="/demand" element={<Demand />} />
-            <Route path="/microgreens" element={<Microgreens />} />
-            <Route path="/customers" element={<Customers />} />
-            <Route path="/orders" element={<Orders />} />
-            <Route path="/procurement" element={<Procurement />} />
-            <Route path="/fulfilment" element={<Fulfilment />} />
-            <Route path="/bags" element={<Bags />} />
-            {/* /complaints is the old address: it opens Feedback on the Complaints tab. */}
-            <Route path="/complaints" element={<Feedback />} />
-            <Route path="/feedback" element={<Feedback />} />
-            <Route path="/growth" element={<Growth />} />
-            <Route path="/leaderboard" element={<Leaderboard />} />
-            <Route path="/insights" element={<Insights />} />
-            <Route path="/report" element={<Report />} />
-            <Route path="/finance" element={<Finance />} />
-            <Route path="/stats" element={<Statistics />} />
-            <Route path="/customer-analytics" element={<CustomerAnalytics />} />
-            <Route path="/ai-usage" element={<AiUsage />} />
-            <Route path="/access" element={<Access />} />
-            <Route path="/settings" element={<Settings />} />
-            <Route path="/charges" element={<Charges />} />
-            <Route path="/payments" element={<Payments />} />
-            <Route path="/audit" element={<Audit />} />
-            <Route path="/wallets" element={<Wallets />} />
-            <Route path="/alerts" element={<Alerts />} />
-            <Route path="/tickets" element={<Tickets />} />
-          </Routes>
+          <Suspense fallback={<RouteFallback />}>
+            <Routes>
+              <Route path="/admin" element={<Dashboard />} />
+              <Route path="/catalog" element={<Catalog />} />
+              <Route path="/pricing" element={<Pricing />} />
+              <Route path="/coupons" element={<Coupons />} />
+              <Route path="/communities" element={<Communities />} />
+              <Route path="/demand" element={<Demand />} />
+              <Route path="/microgreens" element={<Microgreens />} />
+              <Route path="/subscribers" element={<Subscribers />} />
+              <Route path="/tracking" element={<Tracking />} />
+              <Route path="/customers" element={<Customers />} />
+              <Route path="/orders" element={<Orders />} />
+              <Route path="/procurement" element={<Procurement />} />
+              <Route path="/fulfilment" element={<Fulfilment />} />
+              <Route path="/bags" element={<Bags />} />
+              {/* /complaints is the old address: it opens Feedback on the Complaints tab. */}
+              <Route path="/complaints" element={<Feedback />} />
+              <Route path="/feedback" element={<Feedback />} />
+              <Route path="/growth" element={<Growth />} />
+              <Route path="/leaderboard" element={<Leaderboard />} />
+              <Route path="/insights" element={<Insights />} />
+              <Route path="/report" element={<Report />} />
+              <Route path="/finance" element={<Finance />} />
+              <Route path="/stats" element={<Statistics />} />
+              <Route path="/customer-analytics" element={<CustomerAnalytics />} />
+              <Route path="/ai-usage" element={<AiUsage />} />
+              <Route path="/access" element={<Access />} />
+              <Route path="/settings" element={<Settings />} />
+              <Route path="/charges" element={<Charges />} />
+              <Route path="/payments" element={<Payments />} />
+              <Route path="/audit" element={<Audit />} />
+              <Route path="/wallets" element={<Wallets />} />
+              <Route path="/alerts" element={<Alerts />} />
+              <Route path="/tickets" element={<Tickets />} />
+            </Routes>
+          </Suspense>
         </main>
       </div>
       <Toaster />
@@ -171,6 +195,8 @@ const ADMIN_PATHS = new Set([
   '/communities',
   '/demand',
   '/microgreens',
+  '/subscribers',
+  '/tracking',
   '/customers',
   '/orders',
   '/procurement',
@@ -222,7 +248,12 @@ function Root() {
 
   // The customer-facing site is what `/` is for now. The operator panel lives at /admin and the
   // screens below it; operators type that address, it is not linked from the public page.
-  if (pathname === '/') return <Landing />;
+  if (pathname === '/')
+    return (
+      <Suspense fallback={null}>
+        <Landing />
+      </Suspense>
+    );
   if (pathname === '/privacy') return <Privacy />;
   if (pathname === '/terms') return <Terms />;
   // A promoter's QR card and a neighbour's invite link land here: the code, and where to get the app.

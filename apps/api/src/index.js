@@ -37,6 +37,8 @@ import {
 import { replaceKnowledgeOverrides, setKnowledgeTableReady } from './lib/knowledge.js';
 import { demandDb } from './demand-db.js';
 import { hydrateDemand } from './demand-store.js';
+import { subscriptionsDb } from './subscriptions-db.js';
+import { hydrateSubscriptions } from './subscription-store.js';
 import { hydrate, hydrateOrders, enableOrderPersistence } from './store.js';
 import { IS_PROD } from './lib/env.js';
 import { hydrateStaff } from './access-store.js';
@@ -538,6 +540,9 @@ async function hydrateOnce() {
   // hydrate() on purpose — that replaced the community list, and the saved locations have to be
   // laid back over the new one. A missing table leaves that feature unable to save, and says so.
   hydrateDemand(await demandDb.loadAll());
+  // Microgreens subscriptions: one optional table (subscriptions-db.js), read defensively. A missing
+  // table leaves the store empty and dormant until the owner runs its SETUP_SQL — it never blocks boot.
+  hydrateSubscriptions(await subscriptionsDb.loadAll());
   // Promoters, referrals, waitlist, reviews, expenses, wastage… (one optional table, ops-store.js).
   await loadOps();
   // If the table is not there yet, keep looking — creating it then needs no restart.
