@@ -11,7 +11,22 @@ import { persist } from './persistence.js';
 /** @type {Map<string, any>} id -> staff */
 const staff = new Map();
 
-const byMobile = (mobile) => [...staff.values()].find((s) => s.mobile === mobile);
+/**
+ * Canonicalise a mobile to the bare 10-digit form the customer login stores (strip +91 / leading 0 /
+ * non-digits). Applied on BOTH sides of the lookup so a staff row saved with a country code — or an
+ * older row already stored that way — still resolves at sign-in. Mirrors lib/validators.js `mobile`.
+ */
+const normMobile = (m) => {
+  let d = String(m ?? '').replace(/\D/g, '');
+  if (d.length > 10 && d.startsWith('91')) d = d.slice(2);
+  if (d.length > 10 && d.startsWith('0')) d = d.replace(/^0+/, '');
+  return d;
+};
+
+const byMobile = (mobile) => {
+  const q = normMobile(mobile);
+  return [...staff.values()].find((s) => normMobile(s.mobile) === q);
+};
 
 /** Replace the seeded staff with the rows loaded from Supabase at boot. */
 export function hydrateStaff(rows) {
@@ -43,14 +58,15 @@ export const findStaffByMobile = (mobile) => byMobile(mobile) || null;
 
 /** @returns {StoreResult<{ staff: any }>} */
 export function addStaff({ mobile, role, name, aiAccess }) {
-  if (!/^[6-9]\d{9}$/.test(String(mobile)))
+  const canonical = normMobile(mobile);
+  if (!/^[6-9]\d{9}$/.test(canonical))
     return {
       error: { status: 422, code: 'VALIDATION', message: 'Enter a valid 10-digit mobile number.' },
     };
   // A Google-only role (View only) has no surface in the staff app, so it is never a phone's role.
   if (!isPhoneRole(role))
     return { error: { status: 422, code: 'VALIDATION', message: 'Choose a valid role.' } };
-  if (byMobile(mobile))
+  if (byMobile(canonical))
     return {
       error: {
         status: 409,
@@ -60,7 +76,7 @@ export function addStaff({ mobile, role, name, aiAccess }) {
     };
   const s = {
     id: id('stf', 8),
-    mobile: String(mobile),
+    mobile: canonical,
     name: name?.trim() || null,
     role,
     aiAccess: aiAccess ?? ROLE_META[role].ai,
