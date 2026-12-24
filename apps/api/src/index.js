@@ -314,9 +314,46 @@ function healthDetailsAllowed(req) {
   return got.length === exp.length && timingSafeEqual(got, exp);
 }
 
+// Supabase regions we might run in, by the code embedded in the pooler hostname.
+const DB_REGIONS = {
+  'ap-south-1': 'Mumbai',
+  'ap-northeast-1': 'Tokyo',
+  'ap-southeast-1': 'Singapore',
+  'ap-southeast-2': 'Sydney',
+  'us-east-1': 'N. Virginia',
+  'us-west-1': 'N. California',
+  'eu-west-1': 'Ireland',
+  'eu-central-1': 'Frankfurt',
+};
+/**
+ * Which Supabase database THIS running process is actually connected to, parsed from the live
+ * DATABASE_URL (falling back to SUPABASE_URL). This reflects the connection the process booted with,
+ * so it answers "did the env change take effect, and are we on Mumbai or Tokyo?" without touching
+ * either database. The region is embedded in the public pooler hostname and is not a credential, so
+ * it is safe to show; the identifying project ref is masked, and the password is never read.
+ *
+ * @returns {{ region: string|null, regionName: string|null, maskRef: string|null }}
+ */
+function dbIdentity() {
+  const url = process.env.DATABASE_URL || process.env.SUPABASE_URL || '';
+  const region = (url.match(/aws-\d+-([a-z]{2}-[a-z]+-\d+)\.pooler\.supabase\.com/) || [])[1] || null;
+  // The project ref is the pooled user `postgres.<ref>` or the `<ref>.supabase.co` subdomain — never
+  // the password, which sits after the `:` and is not captured here.
+  const ref =
+    (url.match(/postgres\.([a-z0-9]{16,})(?::|@)/) || [])[1] ||
+    (url.match(/https?:\/\/([a-z0-9]{16,})\.supabase\.co/) || [])[1] ||
+    null;
+  return {
+    region,
+    regionName: region ? DB_REGIONS[region] || region : null,
+    maskRef: ref ? `${ref.slice(0, 4)}…${ref.slice(-3)}` : null,
+  };
+}
+
 app.get('/health', (req, res) => {
   const degraded = (persistEnabled && !isPersistenceEnabled()) || shuttingDown;
   const details = healthDetailsAllowed(req);
+  const db = dbIdentity();
   res.status(degraded ? 503 : 200).json({
     ok: !degraded,
     ...(shuttingDown ? { shuttingDown: true } : {}),
@@ -345,8 +382,15 @@ app.get('/health', (req, res) => {
           sentry: sentryEnabled,
           payments: { mode: razorpayMode(), webhook: webhookEnabled },
           originLock: originLockEnabled(),
+          dbProject: db.maskRef,
         }
       : {}),
+    // Which region's database this process is actually connected to — the fast, safe answer to
+    // "are we on Mumbai or Tokyo?" without touching either database. The region is embedded in the
+    // public pooler hostname and is not a credential; the identifying project ref is masked and
+    // behind HEALTH_TOKEN (dbProject above). null means no DATABASE_URL (in-memory / local).
+    dbRegion: db.region,
+    dbRegionName: db.regionName,
     // Writes waiting for the database (review #12). Above zero means the database refused some
     // writes and they are being retried; it should drain back to 0 on its own within minutes.
     // Public on purpose: it is a count, and it is what an uptime monitor should alert on.
