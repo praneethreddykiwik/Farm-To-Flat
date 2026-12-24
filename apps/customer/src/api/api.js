@@ -29,6 +29,7 @@ export const api = createApi({
     'Onboarding',
     'Leaderboard',
     'Nudges',
+    'StandingOrders',
     'Subscriptions',
   ],
   endpoints: (b) => ({
@@ -453,6 +454,27 @@ export const api = createApi({
       query: (body) => ({ url: '/leaderboard/me', method: 'PUT', body }),
       invalidatesTags: ['Leaderboard'],
     }),
+    // ---- standing orders: a recurring weekly basket, filled into the cart on the chosen days ----
+    getStandingOrder: b.query({
+      query: () => '/standing-orders',
+      providesTags: ['StandingOrders'],
+    }),
+    saveStandingOrder: b.mutation({
+      query: (body) => ({ url: '/standing-orders', method: 'PUT', body }),
+      invalidatesTags: ['StandingOrders'],
+    }),
+    pauseStandingOrder: b.mutation({
+      query: (body = {}) => ({ url: '/standing-orders/pause', method: 'POST', body }),
+      invalidatesTags: ['StandingOrders'],
+    }),
+    resumeStandingOrder: b.mutation({
+      query: () => ({ url: '/standing-orders/resume', method: 'POST', body: {} }),
+      invalidatesTags: ['StandingOrders'],
+    }),
+    removeStandingOrder: b.mutation({
+      query: () => ({ url: '/standing-orders', method: 'DELETE' }),
+      invalidatesTags: ['StandingOrders'],
+    }),
     // ---- growth (17 Nov 2026 review): invites, promoter codes, waitlist, ratings ----
     getInvite: b.query({ query: () => '/growth/invite', providesTags: ['Growth'] }),
     checkCode: b.mutation({
@@ -570,6 +592,11 @@ export const {
   useGetLeaderboardCompareQuery,
   useGetLeaderboardProfileQuery,
   useSaveLeaderboardProfileMutation,
+  useGetStandingOrderQuery,
+  useSaveStandingOrderMutation,
+  usePauseStandingOrderMutation,
+  useResumeStandingOrderMutation,
+  useRemoveStandingOrderMutation,
   useGetNudgesQuery,
   useOfferPopupSeenMutation,
   useSetNudgePrefsMutation,

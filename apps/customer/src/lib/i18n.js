@@ -18,6 +18,7 @@ import { MEAL_STRINGS } from './i18n-meal.js';
 import { ORDER_STRINGS } from './i18n-orders.js';
 import { SHOP_STRINGS } from './i18n-shop.js';
 import { STAFF_STRINGS } from './i18n-staff.js';
+import { SO_STRINGS } from './i18n-standing.js';
 import { SUB_STRINGS } from './i18n-sub.js';
 
 export const LANGUAGES = [
@@ -2235,6 +2236,7 @@ export const AREA_STRINGS = {
   acct: ACCT_STRINGS,
   meal: MEAL_STRINGS,
   staff: STAFF_STRINGS,
+  standing: SO_STRINGS,
   sub: SUB_STRINGS,
 };
 for (const extra of Object.values(AREA_STRINGS))
