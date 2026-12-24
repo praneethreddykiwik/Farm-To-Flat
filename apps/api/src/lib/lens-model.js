@@ -320,8 +320,19 @@ export const CENTRE_CROP = 0.6;
  */
 export async function withCentreLook(buffer, first) {
   if (!first?.ranked?.length) return first ?? null;
+  const second = await classifyCentre(buffer);
+  return second ? averageLooks(first, second) : first;
+}
+
+/**
+ * The centre look on its own: the model run on the middle CENTRE_CROP of the (downscaled) frame,
+ * as a `{ ranked, gate }` just like {@link classify}. Split out from {@link withCentreLook} so the
+ * lens service can serve it over HTTP (`/classify?look=centre`) while the averaging stays pure and
+ * runs wherever the two looks are combined. Null when the model cannot be used.
+ */
+export async function classifyCentre(buffer) {
   const m = await getLensModel();
-  if (!m) return first;
+  if (!m) return null;
   const { gate } = m;
   // Cap the decode (bomb guard) and shrink before taking the raw RGB buffer - the old code decoded
   // the full image to raw (a big image became hundreds of MB and a slow second inference). The
@@ -344,8 +355,22 @@ export async function withCentreLook(buffer, first) {
     })
     .jpeg({ quality: 90 })
     .toBuffer();
-  const second = await underLens(async () => probabilities(m, await preprocess(crop, gate)));
-  const pOf = new Map(gate.keys.map((k, i) => [k, second[i]]));
+  const probs = await underLens(async () => probabilities(m, await preprocess(crop, gate)));
+  const ranked = probs
+    .map((p, i) => ({ key: gate.keys[i], productId: gate.productIds[gate.keys[i]] ?? null, p }))
+    .sort((a, b) => b.p - a.p);
+  return { ranked, gate };
+}
+
+/**
+ * Average a first (whole-frame) look with a second (centre) look into one ranking — the pure half of
+ * {@link withCentreLook}, so it works the same on a look computed here or returned by the lens
+ * service. Each class's probability is the mean of the two; the first look's gate is kept.
+ */
+export function averageLooks(first, second) {
+  if (!first?.ranked?.length) return first ?? null;
+  if (!second?.ranked?.length) return first;
+  const pOf = new Map(second.ranked.map((r) => [r.key, r.p]));
   const ranked = first.ranked
     .map((r) => ({ ...r, p: (r.p + (pOf.get(r.key) ?? 0)) / 2 }))
     .sort((a, b) => b.p - a.p);
