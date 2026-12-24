@@ -81,6 +81,70 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter admin exec vite build
 
+  # Row-Level-Security posture. Applies the Prisma schema to a throwaway Postgres, re-creates
+  # Supabase's public roles WITH the blanket grants it hands out, runs the RLS script (the same
+  # apply-rls.mjs that db:push / db:setup run), and asserts the default-deny invariants from
+  # supabase/tests/database/security.test.sql. This catches a schema change that would leave a table
+  # readable through Supabase's public REST endpoint. It never touches any real database.
+  rls:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: f2f_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PGHOST: localhost
+      PGPORT: "5432"
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: f2f_ci
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/f2f_ci
+      DIRECT_URL: postgresql://postgres:postgres@localhost:5432/f2f_ci
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter api exec prisma generate
+      - name: Install psql client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Apply the Prisma schema to the throwaway database
+        run: pnpm --filter api exec prisma db push --skip-generate --accept-data-loss
+      - name: Recreate Supabase's public roles and their default grants
+        # Without these the test would pass trivially on a plain Postgres that never granted anything
+        # to anon/authenticated; granting them here is what makes the revoke a real assertion.
+        run: |
+          psql -v ON_ERROR_STOP=1 -c "CREATE ROLE anon NOLOGIN; CREATE ROLE authenticated NOLOGIN;"
+          psql -v ON_ERROR_STOP=1 -c "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO anon, authenticated;"
+      - name: Apply the RLS posture
+        run: node apps/api/prisma/apply-rls.mjs
+      - name: Assert the security invariants
+        # Mirrors supabase/tests/database/security.test.sql (locally: `supabase test db`).
+        # ON_ERROR_STOP + RAISE EXCEPTION turns a violated invariant into a failed job.
+        run: |
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          DO $$
+          DECLARE n int;
+          BEGIN
+            SELECT count(*) INTO n FROM pg_tables WHERE schemaname = 'public' AND rowsecurity = false;
+            IF n > 0 THEN RAISE EXCEPTION 'RLS is OFF on % public table(s)', n; END IF;
+            SELECT count(*) INTO n FROM information_schema.role_table_grants
+              WHERE table_schema = 'public' AND grantee IN ('anon', 'authenticated');
+            IF n > 0 THEN RAISE EXCEPTION 'anon/authenticated still hold % privilege(s) on public tables', n; END IF;
+            RAISE NOTICE 'RLS posture OK: every public table is RLS-on and denies anon/authenticated';
+          END $$;
+          SQL
+
   # Supply-chain gate: fail on a known HIGH/CRITICAL advisory in a production dependency. The manual
   # Reports `pnpm audit` over the production dependency tree as an awareness signal, not a hard gate.
   # The repo carries pre-existing transitive advisories — almost all in the Expo/React-Native build
