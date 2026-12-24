@@ -28,6 +28,48 @@ export function lensServiceUrl(env = process.env) {
     .replace(/\/+$/, '');
 }
 
+/**
+ * One-shot reachability check of the lens service, for /health?lens=1 — so the API→lens link can be
+ * confirmed with a single curl, no app needed. Hits the service's own public /health (no token), with
+ * a short timeout, and never throws. `configured:false` means no LENS_SERVICE_URL is set (the model
+ * runs in-process). The fixed, env-configured target is not caller-controlled, so this is not an SSRF.
+ *
+ * @returns {Promise<{ configured: boolean, reachable?: boolean, status?: number, model?: string|null, ms?: number, error?: string }>}
+ */
+export async function pingLensService(env = process.env) {
+  if (!lensServiceUrl(env)) return { configured: false };
+  const base = lensServiceUrl(env);
+  const timeoutMs = Math.min(4000, Math.max(1000, Number(env.LENS_SERVICE_TIMEOUT_MS) || 8000));
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), timeoutMs);
+  const t0 = Date.now();
+  try {
+    const res = await fetch(`${base}/health`, { signal: ac.signal });
+    let body = null;
+    try {
+      body = await res.json();
+    } catch {
+      /* a non-JSON body still proves the service answered */
+    }
+    return {
+      configured: true,
+      reachable: res.ok,
+      status: res.status,
+      model: body?.model?.state ?? null,
+      ms: Date.now() - t0,
+    };
+  } catch (e) {
+    return {
+      configured: true,
+      reachable: false,
+      error: String(e?.message || e).slice(0, 120),
+      ms: Date.now() - t0,
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 let warnedDown = false;
 function warnOnce(err) {
   if (warnedDown) return;
