@@ -65,7 +65,7 @@ import { notificationsRouter } from './routes/notifications.js';
 import { aiRouter } from './routes/ai.js';
 import { aiFeature, flushAiUsage, pruneAiUsage, withAi } from './lib/ai-usage.js';
 import { warmLensModel } from './lib/lens-model.js';
-import { lensServiceUrl } from './lib/lens-client.js';
+import { lensServiceUrl, pingLensService } from './lib/lens-client.js';
 import { mealsRouter } from './routes/meals.js';
 import { demandRouter } from './routes/demand.js';
 import { subscriptionsRouter } from './routes/subscriptions.js';
@@ -351,10 +351,15 @@ function dbIdentity() {
   };
 }
 
-app.get('/health', (req, res) => {
+app.get('/health', async (req, res) => {
   const degraded = (persistEnabled && !isPersistenceEnabled()) || shuttingDown;
   const details = healthDetailsAllowed(req);
   const db = dbIdentity();
+  // On-demand only (/health?lens=1): the API pings the lens service so the API→lens link can be
+  // confirmed with one curl. Kept off the default probe so Render's frequent health check never waits
+  // on a network call. The target is the fixed LENS_SERVICE_URL, not caller-supplied.
+  const wantLens = req.query.lens != null && !['0', 'false', ''].includes(String(req.query.lens));
+  const lens = wantLens ? await pingLensService() : null;
   res.status(degraded ? 503 : 200).json({
     ok: !degraded,
     ...(shuttingDown ? { shuttingDown: true } : {}),
@@ -392,6 +397,9 @@ app.get('/health', (req, res) => {
     // behind HEALTH_TOKEN (dbProject above). null means no DATABASE_URL (in-memory / local).
     dbRegion: db.region,
     dbRegionName: db.regionName,
+    // Only present with ?lens=1: whether this API can reach the Drishti lens service right now
+    // ({ configured:false } = none set, so the model runs in-process). See lib/lens-client.js.
+    ...(lens ? { lens } : {}),
     // Writes waiting for the database (review #12). Above zero means the database refused some
     // writes and they are being retried; it should drain back to 0 on its own within minutes.
     // Public on purpose: it is a count, and it is what an uptime monitor should alert on.

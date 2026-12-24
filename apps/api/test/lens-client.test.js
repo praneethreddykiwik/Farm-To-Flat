@@ -15,9 +15,8 @@ vi.mock('../src/lib/lens-model.js', () => ({
   withCentreLook: vi.fn(async () => LOCAL_CENTRE),
 }));
 
-const { classifyPhoto, secondLook, lensServiceUrl, _resetLensClientWarn } = await import(
-  '../src/lib/lens-client.js'
-);
+const { classifyPhoto, secondLook, lensServiceUrl, pingLensService, _resetLensClientWarn } =
+  await import('../src/lib/lens-client.js');
 const lensModel = await import('../src/lib/lens-model.js');
 
 const REMOTE = { LENS_SERVICE_URL: 'http://lens.test', LENS_SERVICE_TOKEN: 'tok' };
@@ -86,6 +85,30 @@ describe('classifyPhoto', () => {
     const r = await classifyPhoto(buf, REMOTE);
     expect(r).toBe(FULL);
     expect(lensModel.classify).toHaveBeenCalledOnce();
+  });
+});
+
+describe('pingLensService', () => {
+  it('reports not-configured when no service URL is set', async () => {
+    expect(await pingLensService({})).toEqual({ configured: false });
+    expect(global.fetch).toBeUndefined();
+  });
+
+  it('reports reachable + model state when the service answers', async () => {
+    fetchReturns({ status: 200, body: { ok: true, model: { state: 'ready' } } });
+    const r = await pingLensService(REMOTE);
+    expect(r).toMatchObject({ configured: true, reachable: true, status: 200, model: 'ready' });
+    expect(typeof r.ms).toBe('number');
+    expect(global.fetch.mock.calls[0][0]).toBe('http://lens.test/health');
+  });
+
+  it('reports unreachable (never throws) when the service is down', async () => {
+    global.fetch = vi.fn(async () => {
+      throw new Error('ECONNREFUSED');
+    });
+    const r = await pingLensService(REMOTE);
+    expect(r).toMatchObject({ configured: true, reachable: false });
+    expect(r.error).toContain('ECONNREFUSED');
   });
 });
 
