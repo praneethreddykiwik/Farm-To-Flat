@@ -169,7 +169,13 @@ export function CommunityTowers({
     const y0 = minY - padTop;
     const w = maxX - minX + padX * 2;
     const h = maxY - minY + padTop + padBot;
-    return { str: `${x0.toFixed(1)} ${y0.toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)}`, minX: x0, minY: y0, w, h };
+    return {
+      str: `${x0.toFixed(1)} ${y0.toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)}`,
+      minX: x0,
+      minY: y0,
+      w,
+      h,
+    };
   }, [model]);
 
   // Re-sort front-to-back only every 15°: the paint order changes slowly, the motion stays per-frame.
@@ -236,7 +242,14 @@ export function CommunityTowers({
 
   const scene = (
     <Svg width="100%" height="100%" viewBox={vb.str} preserveAspectRatio="xMidYMid meet">
-      <Ellipse cx={0} cy={0} rx={vb.w * 0.42} ry={vb.w * 0.2} fill={colors.canvasDeep} opacity={0.9} />
+      <Ellipse
+        cx={0}
+        cy={0}
+        rx={vb.w * 0.42}
+        ry={vb.w * 0.2}
+        fill={colors.canvasDeep}
+        opacity={0.9}
+      />
       {order.map((idx) => (
         <Building
           key={list[idx].key}
@@ -396,9 +409,19 @@ function Building({ b, item, theta, reduced, leader, selected, dim }) {
       <AnimatedPolygon animatedProps={liq1} fill={liqR} />
       <AnimatedPolygon animatedProps={wall0} fill={wallL} stroke={edge} strokeWidth={edgeW} />
       <AnimatedPolygon animatedProps={liq0} fill={liqL} />
-      <AnimatedPolygon animatedProps={roofProps} fill={roofFill} stroke={edge} strokeWidth={edgeW} />
+      <AnimatedPolygon
+        animatedProps={roofProps}
+        fill={roofFill}
+        stroke={edge}
+        strokeWidth={edgeW}
+      />
       {leader ? (
-        <AnimatedPolygon animatedProps={crownProps} fill={colors.amber} stroke={colors.white} strokeWidth={0.8} />
+        <AnimatedPolygon
+          animatedProps={crownProps}
+          fill={colors.amber}
+          stroke={colors.white}
+          strokeWidth={0.8}
+        />
       ) : null}
       <AnimatedText
         animatedProps={labelProps}

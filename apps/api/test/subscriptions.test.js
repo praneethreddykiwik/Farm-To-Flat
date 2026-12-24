@@ -44,7 +44,10 @@ describe('subscription plans (M1, M2)', () => {
     const r = await request(app).get('/api/v1/subscriptions/plans').set(auth(token));
     expect(r.status).toBe(200);
     expect(r.body.plans.map((p) => p.id)).toEqual([
-      'daily-wellness', 'immunity-antioxidant', 'diabetic-wellness', 'ultimate-wellness',
+      'daily-wellness',
+      'immunity-antioxidant',
+      'diabetic-wellness',
+      'ultimate-wellness',
     ]);
     const daily = r.body.plans[0];
     expect(daily.sizes.find((s) => s.key === 'single').pricePaise).toBe(120000);
@@ -125,7 +128,9 @@ describe('manage a paid subscription (M7, M8)', () => {
     const id = sub.id;
     const lastBefore = sub.boxes[3].deliveryDate;
 
-    const s = await request(app).patch(`/api/v1/subscriptions/${id}`).set(auth(token))
+    const s = await request(app)
+      .patch(`/api/v1/subscriptions/${id}`)
+      .set(auth(token))
       .send({ action: 'skip', boxNumber: 3 });
     expect(s.status).toBe(200);
     expect(s.body.subscription.skipsUsed).toBe(1);
@@ -138,9 +143,15 @@ describe('manage a paid subscription (M7, M8)', () => {
     const token = await login('9700001013');
     const { sub } = await enrollAndPay(token, 'immunity-antioxidant', 'single');
     const id = sub.id;
-    const p = await request(app).patch(`/api/v1/subscriptions/${id}`).set(auth(token)).send({ action: 'pause' });
+    const p = await request(app)
+      .patch(`/api/v1/subscriptions/${id}`)
+      .set(auth(token))
+      .send({ action: 'pause' });
     expect(p.body.subscription.status).toBe('Paused');
-    const r = await request(app).patch(`/api/v1/subscriptions/${id}`).set(auth(token)).send({ action: 'resume' });
+    const r = await request(app)
+      .patch(`/api/v1/subscriptions/${id}`)
+      .set(auth(token))
+      .send({ action: 'resume' });
     expect(r.body.subscription.status).toBe('Active');
   });
 
@@ -179,8 +190,10 @@ describe('manage a paid subscription (M7, M8)', () => {
   it('records a first-box rating (M14)', async () => {
     const token = await login('9700001017');
     const { sub } = await enrollAndPay(token, 'daily-wellness', 'single');
-    const r = await request(app).post(`/api/v1/subscriptions/${sub.id}/feedback`)
-      .set(auth(token)).send({ rating: 'loved', comment: 'Lovely on curd rice' });
+    const r = await request(app)
+      .post(`/api/v1/subscriptions/${sub.id}/feedback`)
+      .set(auth(token))
+      .send({ rating: 'loved', comment: 'Lovely on curd rice' });
     expect(r.status).toBe(200);
     expect(r.body.ok).toBe(true);
   });

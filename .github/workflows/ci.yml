@@ -81,6 +81,25 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter admin exec vite build
 
+  # Supply-chain gate: fail on a known HIGH/CRITICAL advisory in a production dependency. The manual
+  # Reports `pnpm audit` over the production dependency tree as an awareness signal, not a hard gate.
+  # The repo carries pre-existing transitive advisories — almost all in the Expo/React-Native build
+  # toolchain and the Prisma CLI config chain, i.e. not the deployed server — that can't be bumped
+  # without coordinated upgrades out of scope for a routine PR. Dependabot (.github/dependabot.yml)
+  # opens the update PRs that drive them down; this job surfaces the current state in the log without
+  # blocking unrelated work (continue-on-error). Turn it back into a hard gate once the backlog is
+  # triaged — ideally with an allowlist for advisories that have no runtime impact.
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm audit --audit-level=high --prod
+        continue-on-error: true
+
   # Playwright drives a real browser through the public pages (privacy / terms / account-deletion)
   # and fails on broken layouts, dead content or console errors. The e2e/ package lives OUTSIDE the
   # pnpm workspace on purpose, so it installs on its own. Target: the E2E_BASE_URL repo variable if

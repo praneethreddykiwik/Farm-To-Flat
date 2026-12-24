@@ -19,8 +19,21 @@ import { Terms } from './screens/Terms.jsx';
 import { PolicyPage, PAGES } from './screens/PolicyPage.jsx';
 import { SignIn } from './screens/SignIn.jsx';
 import { NotFound } from './screens/NotFound.jsx';
-import { getOperator, getToken, onAuthChange } from './lib/auth.js';
-import { isViewOnly } from './lib/nav-access.js';
+import { getCredential, getOperator, getToken, onAuthChange } from './lib/auth.js';
+import { isViewOnly, mayOpenPage } from './lib/nav-access.js';
+
+/**
+ * Defence in depth for the client router. The server is the real gate — every admin API answers 403
+ * for a role that may not use a page — but a page a role cannot use should not mount at all: an
+ * operator who types /wallets or /audit straight into the address bar gets the same not-found screen
+ * the sidebar already implies, rather than a half-rendered page firing requests that all 403. Mirrors
+ * Sidebar's own mayOpenPage(role, sharedToken) check exactly, so the menu and the router never drift.
+ */
+function Guarded({ path, children }) {
+  const role = getOperator()?.role;
+  const sharedToken = getCredential()?.kind === 'token';
+  return mayOpenPage(path, role, sharedToken) ? children : <NotFound />;
+}
 
 // Every heavy route is code-split so the operator console no longer downloads all thirty-odd
 // screens — and the public site's 3D Landing bundle — up front. That single eager import graph was
@@ -125,39 +138,263 @@ function AdminShell() {
           )}
           <Suspense fallback={<RouteFallback />}>
             <Routes>
-              <Route path="/admin" element={<Dashboard />} />
-              <Route path="/catalog" element={<Catalog />} />
-              <Route path="/pricing" element={<Pricing />} />
-              <Route path="/coupons" element={<Coupons />} />
-              <Route path="/communities" element={<Communities />} />
-              <Route path="/demand" element={<Demand />} />
-              <Route path="/microgreens" element={<Microgreens />} />
-              <Route path="/subscribers" element={<Subscribers />} />
-              <Route path="/tracking" element={<Tracking />} />
-              <Route path="/customers" element={<Customers />} />
-              <Route path="/orders" element={<Orders />} />
-              <Route path="/procurement" element={<Procurement />} />
-              <Route path="/fulfilment" element={<Fulfilment />} />
-              <Route path="/bags" element={<Bags />} />
+              <Route
+                path="/admin"
+                element={
+                  <Guarded path="/admin">
+                    <Dashboard />
+                  </Guarded>
+                }
+              />
+              <Route
+                path="/catalog"
+                element={
+                  <Guarded path="/catalog">
+                    <Catalog />
+                  </Guarded>
+                }
+              />
+              <Route
+                path="/pricing"
+                element={
+                  <Guarded path="/pricing">
+                    <Pricing />
+                  </Guarded>
+                }
+              />
+              <Route
+                path="/coupons"
+                element={
+                  <Guarded path="/coupons">
+                    <Coupons />
+                  </Guarded>
+                }
+              />
+              <Route
+                path="/communities"
+                element={
+                  <Guarded path="/communities">
+                    <Communities />
+                  </Guarded>
+                }
+              />
+              <Route
+                path="/demand"
+                element={
+                  <Guarded path="/demand">
+                    <Demand />
+                  </Guarded>
+                }
+              />
+              <Route
+                path="/microgreens"
+                element={
+                  <Guarded path="/microgreens">
+                    <Microgreens />
+                  </Guarded>
+                }
+              />
+              <Route
+                path="/subscribers"
+                element={
+                  <Guarded path="/subscribers">
+                    <Subscribers />
+                  </Guarded>
+                }
+              />
+              <Route
+                path="/tracking"
+                element={
+                  <Guarded path="/tracking">
+                    <Tracking />
+                  </Guarded>
+                }
+              />
+              <Route
+                path="/customers"
+                element={
+                  <Guarded path="/customers">
+                    <Customers />
+                  </Guarded>
+                }
+              />
+              <Route
+                path="/orders"
+                element={
+                  <Guarded path="/orders">
+                    <Orders />
+                  </Guarded>
+                }
+              />
+              <Route
+                path="/procurement"
+                element={
+                  <Guarded path="/procurement">
+                    <Procurement />
+                  </Guarded>
+                }
+              />
+              <Route
+                path="/fulfilment"
+                element={
+                  <Guarded path="/fulfilment">
+                    <Fulfilment />
+                  </Guarded>
+                }
+              />
+              <Route
+                path="/bags"
+                element={
+                  <Guarded path="/bags">
+                    <Bags />
+                  </Guarded>
+                }
+              />
               {/* /complaints is the old address: it opens Feedback on the Complaints tab. */}
-              <Route path="/complaints" element={<Feedback />} />
-              <Route path="/feedback" element={<Feedback />} />
-              <Route path="/growth" element={<Growth />} />
-              <Route path="/leaderboard" element={<Leaderboard />} />
-              <Route path="/insights" element={<Insights />} />
-              <Route path="/report" element={<Report />} />
-              <Route path="/finance" element={<Finance />} />
-              <Route path="/stats" element={<Statistics />} />
-              <Route path="/customer-analytics" element={<CustomerAnalytics />} />
-              <Route path="/ai-usage" element={<AiUsage />} />
-              <Route path="/access" element={<Access />} />
-              <Route path="/settings" element={<Settings />} />
-              <Route path="/charges" element={<Charges />} />
-              <Route path="/payments" element={<Payments />} />
-              <Route path="/audit" element={<Audit />} />
-              <Route path="/wallets" element={<Wallets />} />
-              <Route path="/alerts" element={<Alerts />} />
-              <Route path="/tickets" element={<Tickets />} />
+              <Route
+                path="/complaints"
+                element={
+                  <Guarded path="/complaints">
+                    <Feedback />
+                  </Guarded>
+                }
+              />
+              <Route
+                path="/feedback"
+                element={
+                  <Guarded path="/feedback">
+                    <Feedback />
+                  </Guarded>
+                }
+              />
+              <Route
+                path="/growth"
+                element={
+                  <Guarded path="/growth">
+                    <Growth />
+                  </Guarded>
+                }
+              />
+              <Route
+                path="/leaderboard"
+                element={
+                  <Guarded path="/leaderboard">
+                    <Leaderboard />
+                  </Guarded>
+                }
+              />
+              <Route
+                path="/insights"
+                element={
+                  <Guarded path="/insights">
+                    <Insights />
+                  </Guarded>
+                }
+              />
+              <Route
+                path="/report"
+                element={
+                  <Guarded path="/report">
+                    <Report />
+                  </Guarded>
+                }
+              />
+              <Route
+                path="/finance"
+                element={
+                  <Guarded path="/finance">
+                    <Finance />
+                  </Guarded>
+                }
+              />
+              <Route
+                path="/stats"
+                element={
+                  <Guarded path="/stats">
+                    <Statistics />
+                  </Guarded>
+                }
+              />
+              <Route
+                path="/customer-analytics"
+                element={
+                  <Guarded path="/customer-analytics">
+                    <CustomerAnalytics />
+                  </Guarded>
+                }
+              />
+              <Route
+                path="/ai-usage"
+                element={
+                  <Guarded path="/ai-usage">
+                    <AiUsage />
+                  </Guarded>
+                }
+              />
+              <Route
+                path="/access"
+                element={
+                  <Guarded path="/access">
+                    <Access />
+                  </Guarded>
+                }
+              />
+              <Route
+                path="/settings"
+                element={
+                  <Guarded path="/settings">
+                    <Settings />
+                  </Guarded>
+                }
+              />
+              <Route
+                path="/charges"
+                element={
+                  <Guarded path="/charges">
+                    <Charges />
+                  </Guarded>
+                }
+              />
+              <Route
+                path="/payments"
+                element={
+                  <Guarded path="/payments">
+                    <Payments />
+                  </Guarded>
+                }
+              />
+              <Route
+                path="/audit"
+                element={
+                  <Guarded path="/audit">
+                    <Audit />
+                  </Guarded>
+                }
+              />
+              <Route
+                path="/wallets"
+                element={
+                  <Guarded path="/wallets">
+                    <Wallets />
+                  </Guarded>
+                }
+              />
+              <Route
+                path="/alerts"
+                element={
+                  <Guarded path="/alerts">
+                    <Alerts />
+                  </Guarded>
+                }
+              />
+              <Route
+                path="/tickets"
+                element={
+                  <Guarded path="/tickets">
+                    <Tickets />
+                  </Guarded>
+                }
+              />
             </Routes>
           </Suspense>
         </main>

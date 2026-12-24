@@ -62,9 +62,12 @@ const unreachable = () =>
 function model() {
   const m = /** @type {any} */ (prisma).subscription;
   if (!m)
-    throw Object.assign(new Error('The table Subscription does not exist in the generated client.'), {
-      code: 'P2021',
-    });
+    throw Object.assign(
+      new Error('The table Subscription does not exist in the generated client.'),
+      {
+        code: 'P2021',
+      },
+    );
   return m;
 }
 

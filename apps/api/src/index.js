@@ -647,6 +647,14 @@ async function boot() {
   const server = app.listen(PORT, HOST, () => {
     // eslint-disable-next-line no-console
     console.log(`f2f-api listening on http://${HOST}:${PORT}  (data: ${source})`);
+    // Loud warning on a production boot without the Cloudflare origin lock: in that state
+    // requireCloudflare/clientIp are no-ops, so per-IP limits collapse onto the edge IP and the
+    // Render host is reachable directly, bypassing the WAF. Mirrors the CORS fail-closed warning above.
+    if (IS_PROD && !originLockEnabled())
+      // eslint-disable-next-line no-console
+      console.error(
+        '[boot] WARNING: ORIGIN_SHARED_SECRET unset in production — origin lock OFF: per-IP rate limits mis-key and the origin is reachable directly. Set it and the matching Cloudflare header rule.',
+      );
     // Which AI services this process can see, by name and model, never by key.
     // eslint-disable-next-line no-console
     console.log(describeAi());
@@ -658,6 +666,13 @@ async function boot() {
     void pruneAiUsage().catch(() => {});
     setInterval(() => void pruneAiUsage().catch(() => {}), 24 * 3600_000).unref();
   });
+
+  // Explicit header / keep-alive timeouts tighten the slow-header (Slowloris) window beyond what
+  // Cloudflare absorbs at the edge. requestTimeout is deliberately left at Node's generous default so
+  // a slow 8 MB photo upload on a weak mobile link is not cut off; headersTimeout must exceed
+  // keepAliveTimeout per Node.
+  server.keepAliveTimeout = 15_000;
+  server.headersTimeout = 30_000;
 
   /**
    * Shut down without dropping anything.

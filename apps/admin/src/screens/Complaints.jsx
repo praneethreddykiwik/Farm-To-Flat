@@ -17,7 +17,7 @@ import { api } from '../lib/api.js';
 import { viewOnlyNow } from '../lib/nav-access.js';
 import { ErrorNote } from '../components/ui.jsx';
 import { IconAlert } from '../components/icons.jsx';
-import { inr, titleCase } from '../lib/format.js';
+import { inr, safeHref, titleCase } from '../lib/format.js';
 
 const TABS = [
   { key: 'OPEN', label: 'Waiting' },
@@ -291,7 +291,7 @@ function ComplaintCard({ iss, busy, onAnswer, onPhotoError }) {
         <div className="hstack" style={{ gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
           {iss.photos.map((u) => (
             // Opens full size: a bruise or a short weight is often invisible in a thumbnail.
-            <a key={u} href={u} target="_blank" rel="noreferrer">
+            <a key={u} href={safeHref(u)} target="_blank" rel="noreferrer">
               <img
                 // A 104px square does not need a 1080x2400 photograph; the API resizes on the way
                 // out. The anchor above still opens the full-size original.
