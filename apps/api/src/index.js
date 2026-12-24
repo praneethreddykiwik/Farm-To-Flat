@@ -66,6 +66,7 @@ import { aiRouter } from './routes/ai.js';
 import { aiFeature, flushAiUsage, pruneAiUsage, withAi } from './lib/ai-usage.js';
 import { warmLensModel } from './lib/lens-model.js';
 import { lensServiceUrl, pingLensService } from './lib/lens-client.js';
+import { hydrateMicrogreensAdmin } from './microgreens-admin-store.js';
 import { mealsRouter } from './routes/meals.js';
 import { demandRouter } from './routes/demand.js';
 import { subscriptionsRouter } from './routes/subscriptions.js';
@@ -606,6 +607,9 @@ async function hydrateOnce() {
   await loadOps();
   // If the table is not there yet, keep looking — creating it then needs no restart.
   startOpsRecheck();
+  // Microgreens admin edits (prices, availability, M3 settings, green photos) are saved in OpsRecord;
+  // lay them back over the code defaults now that loadOps() has run, so a restart no longer resets them.
+  hydrateMicrogreensAdmin();
   hydrateStaff(data.staff);
   const tx = await loadTransactional();
   hydrateCustomerData(tx);

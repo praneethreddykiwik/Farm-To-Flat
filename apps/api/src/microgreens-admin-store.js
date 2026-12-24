@@ -14,6 +14,7 @@
 import { DEFAULTS } from './lib/subscription-math.js';
 import { PACKS, PACK_BY_ID, GREENS, GREEN_BY_KEY, packView } from './data/microgreens-packs.js';
 import { listCommunities } from './store.js';
+import { putOpsSoft, listOps, removeOps } from './ops-store.js';
 
 /** M3 settings — the spec's starting values plus the two capacity caps (R20). */
 let settings = {
@@ -38,6 +39,40 @@ const overrides = new Map();
 const greenImages = new Map();
 
 const ov = (id) => overrides.get(id) || {};
+
+/**
+ * Durable persistence (25 Dec 2026). `settings`, `overrides` and `greenImages` used to be
+ * memory-only, so every API restart or deploy silently reset the owner's prices, availability and
+ * photos to defaults — a real data-loss bug even on one server. They now write through to the
+ * OpsRecord table (kind 'microgreensAdmin') on the SOFT, retried path — so an admin save is never
+ * blocked by the table being momentarily unreachable — and hydrateMicrogreensAdmin() lays them back
+ * over the code defaults at boot. Ids: 'settings', 'pack:<packId>', 'green:<greenKey>'.
+ */
+const MG = 'microgreensAdmin';
+const persist = (id, data) => {
+  try {
+    putOpsSoft(MG, id, data);
+  } catch {
+    /* persistence must never break an admin edit */
+  }
+};
+const forget = (id) => {
+  try {
+    removeOps(MG, id)?.catch?.(() => {});
+  } catch {
+    /* ignore */
+  }
+};
+
+/** Lay the saved admin edits back over the code defaults. Call once at boot, after loadOps(). */
+export function hydrateMicrogreensAdmin() {
+  for (const rec of listOps(MG)) {
+    const { id, ...data } = rec;
+    if (id === 'settings') settings = { ...settings, ...data };
+    else if (id.startsWith('pack:')) overrides.set(id.slice(5), data);
+    else if (id.startsWith('green:') && data.image) greenImages.set(id.slice(6), data.image);
+  }
+}
 
 /** The owner's uploaded photo for a green, or null (then the app draws its designed leaf tile). */
 export const resolveGreenImage = (key) => greenImages.get(key) ?? null;
@@ -150,6 +185,7 @@ export function updatePack(id, patch = {}) {
   }
   if (patch.image !== undefined) next.image = patch.image || null; // '' / null both clear the photo
   overrides.set(id, next);
+  persist(`pack:${id}`, next);
   return adminCatalog().packs.find((p) => p.id === id);
 }
 
@@ -157,8 +193,13 @@ export function updatePack(id, patch = {}) {
 export function updateGreen(key, patch = {}) {
   const base = GREEN_BY_KEY[key];
   if (!base) return null;
-  if (patch.image) greenImages.set(key, patch.image);
-  else greenImages.delete(key);
+  if (patch.image) {
+    greenImages.set(key, patch.image);
+    persist(`green:${key}`, { image: patch.image });
+  } else {
+    greenImages.delete(key);
+    forget(`green:${key}`);
+  }
   return { key, name: base.name, names: base.names, image: resolveGreenImage(key) };
 }
 
@@ -189,6 +230,7 @@ export function updateSettings(patch = {}) {
     );
   }
   settings = s;
+  persist('settings', settings);
   return effectiveSettings();
 }
 

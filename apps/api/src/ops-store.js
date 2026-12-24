@@ -124,6 +124,10 @@ export const OPS_KINDS = [
   'lateNotice',
   // 14 Dec 2026: every AI model call (ours and Groq's), one record per IST day (lib/ai-usage.js)
   'aiUsage',
+  // 25 Dec 2026: microgreens admin edits (per-size prices, on-sale, per-community availability, the
+  // M3 settings, uploaded green photos) used to live only in memory and reset on every restart /
+  // deploy — a genuine data-loss bug. Now written through here (microgreens-admin-store.js).
+  'microgreensAdmin',
 ];
 
 /**
