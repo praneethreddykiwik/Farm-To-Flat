@@ -20,7 +20,7 @@ import {
   sentence,
   useDateRange,
 } from '../components/business.jsx';
-import { dateTime } from '../lib/format.js';
+import { dateTime, safeHref } from '../lib/format.js';
 import { ComplaintsPanel } from './Complaints.jsx';
 
 const TABS = [
@@ -232,7 +232,7 @@ function StoreReviews() {
               )}
               <div className="hstack" style={{ gap: 12, marginTop: 8 }}>
                 {r.url && /^https:\/\//.test(r.url) && (
-                  <a href={r.url} target="_blank" rel="noreferrer">
+                  <a href={safeHref(r.url)} target="_blank" rel="noreferrer">
                     Open
                   </a>
                 )}

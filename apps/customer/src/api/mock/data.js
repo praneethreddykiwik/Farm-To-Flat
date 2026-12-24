@@ -798,6 +798,21 @@ export const COMMUNITIES = [
 
 export const COUPONS = [
   {
+    // R16: a microgreens-subscription-only code — it comes off the first month, and is refused on
+    // the cart (COUPON_WRONG_SCOPE), the mirror of the ORDER codes below.
+    code: 'MGSUB10',
+    batchId: 'batch_microgreens',
+    type: 'PERCENT',
+    valueBp: 1000,
+    minOrderPaise: 0,
+    expiresAt: '2027-12-31T23:59:59+05:30',
+    globalCap: null,
+    redeemedCount: 0,
+    isActive: true,
+    appliesTo: 'SUBSCRIPTION',
+    label: '10% off your first microgreens month',
+  },
+  {
     code: 'FARM-WELCOME',
     batchId: 'batch_launch',
     type: 'PERCENT',

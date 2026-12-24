@@ -7,12 +7,15 @@
   "scripts": {
     "dev": "node --watch src/index.js",
     "start": "node src/index.js",
+    "start:lens": "node src/lens-server.js",
     "lint": "eslint .",
     "typecheck": "tsc -p jsconfig.json --noEmit",
     "test": "vitest run",
-    "db:push": "prisma db push",
+    "db:push": "prisma db push && pnpm db:rls",
+    "db:rls": "node --env-file=.env prisma/apply-rls.mjs",
+    "db:rls:verify": "node --env-file=.env prisma/verify-rls.mjs",
     "db:seed": "node --env-file=.env prisma/seed.mjs",
-    "db:setup": "prisma db push && node --env-file=.env prisma/seed.mjs",
+    "db:setup": "prisma db push && pnpm db:rls && node --env-file=.env prisma/seed.mjs",
     "db:reset": "node scripts/guard-db-reset.mjs",
     "db:studio": "prisma studio",
     "db:storage": "node --env-file=.env prisma/storage-setup.mjs"

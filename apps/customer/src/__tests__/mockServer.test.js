@@ -97,3 +97,50 @@ describe('mock /api/v1 contract', () => {
     expect(body).not.toMatch(/margin|procurementCost|consumablesCost|costPaise/);
   });
 });
+
+describe('mock microgreens subscription — pay, then create', () => {
+  it('mints an intent, creates the sub only on capture (idempotent), and refunds a cancel to the wallet', async () => {
+    const count = async () => (await ok('GET', '/subscriptions/mine')).subscriptions.length;
+    const before = await count();
+
+    // Enrol mints a payment intent and creates nothing yet.
+    const e = await ok('POST', '/subscriptions', { planId: 'daily-wellness', sizeKey: 'couple' });
+    expect(e.paymentIntent.paymentId).toMatch(/^pay_/);
+    expect(e.subscription).toBeUndefined();
+    expect(await count()).toBe(before);
+
+    // Capture creates exactly one subscription.
+    const v = await ok('POST', '/payments/verify', {
+      paymentId: e.paymentIntent.paymentId,
+      success: true,
+    });
+    expect(v.status).toBe('CAPTURED');
+    expect(v.subscription.status).toBe('Active');
+    const id = v.subscription.id;
+    expect(await count()).toBe(before + 1);
+
+    // A second verify is a no-op — no second subscription.
+    await ok('POST', '/payments/verify', { paymentId: e.paymentIntent.paymentId, success: true });
+    expect(await count()).toBe(before + 1);
+
+    // Cancel refunds the un-sown boxes to the wallet (couple = 240000 → 60000/box, 4 boxes).
+    const walletBefore = Number((await ok('GET', '/wallet')).balancePaise);
+    const d = await ok('DELETE', `/subscriptions/${id}`);
+    expect(d.subscription.status).toBe('Cancelled');
+    expect(d.refundPaise).toBe(240000);
+    expect(Number((await ok('GET', '/wallet')).balancePaise)).toBe(walletBefore + 240000);
+  });
+
+  it('keeps a payment that cannot be matched safe in the wallet (orphan)', async () => {
+    const e = await ok('POST', '/subscriptions', { planId: 'daily-wellness', sizeKey: 'single' });
+    // Corrupt the stored enrolment detail, as a restart between enrol and capture would.
+    mockState.payments[e.paymentIntent.paymentId].meta = { planId: 'gone', sizeKey: 'single' };
+    const walletBefore = Number((await ok('GET', '/wallet')).balancePaise);
+    const v = await ok('POST', '/payments/verify', {
+      paymentId: e.paymentIntent.paymentId,
+      success: true,
+    });
+    expect(v.orphaned).toBe(true);
+    expect(Number((await ok('GET', '/wallet')).balancePaise)).toBe(walletBefore + 120000);
+  });
+});

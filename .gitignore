@@ -40,5 +40,14 @@ docs/final-status-*
 docs/owner-setup-guide-*
 docs/launch-readiness-*
 
+# These confidential QA / security / mobile-scan reports were committed to this PUBLIC repo by
+# mistake and are being untracked (kept on disk). A public repo must not hand attackers a roadmap of
+# open findings. Keep security reports local; `git add -f` only if one is deliberately meant to ship.
+/Fooducia_QA_Security_Report.pdf
+*_Security_Report.pdf
+*VAPT*
+*mobsf*
+docs/delivery-record-*
+
 # Rendered video and stills
 story-film/out/

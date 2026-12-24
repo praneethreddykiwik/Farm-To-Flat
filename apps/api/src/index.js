@@ -37,7 +37,10 @@ import {
 import { replaceKnowledgeOverrides, setKnowledgeTableReady } from './lib/knowledge.js';
 import { demandDb } from './demand-db.js';
 import { hydrateDemand } from './demand-store.js';
-import { hydrate, hydrateOrders, enableOrderPersistence } from './store.js';
+import { subscriptionsDb } from './subscriptions-db.js';
+import { hydrateSubscriptions, markBoxDeliveredByOrder } from './subscription-store.js';
+import { hydrate, hydrateOrders, enableOrderPersistence, onOrderDelivered } from './store.js';
+import { startSubscriptionCycle } from './lib/subscription-cycle.js';
 import { IS_PROD } from './lib/env.js';
 import { hydrateStaff } from './access-store.js';
 import { isLeader, releaseLeadership, startLeaderLease } from './lib/leader.js';
@@ -63,6 +66,8 @@ import { notificationsRouter } from './routes/notifications.js';
 import { aiRouter } from './routes/ai.js';
 import { aiFeature, flushAiUsage, pruneAiUsage, withAi } from './lib/ai-usage.js';
 import { warmLensModel } from './lib/lens-model.js';
+import { lensServiceUrl, pingLensService } from './lib/lens-client.js';
+import { hydrateMicrogreensAdmin } from './microgreens-admin-store.js';
 import { mealsRouter } from './routes/meals.js';
 import { demandRouter } from './routes/demand.js';
 import { subscriptionsRouter } from './routes/subscriptions.js';
@@ -113,6 +118,11 @@ import { accessRouter } from './routes/access.js';
 import { ipOf, largeBodyLimit, rateLimit } from './lib/rate-limit.js';
 import { requireCloudflare, originLockEnabled } from './lib/edge.js';
 import { degradedGuard, masterDataProblem } from './lib/degraded.js';
+
+// A microgreens box order, once delivered at the door, marks its box Delivered on the subscription
+// tracker. Wired here (not inside store.js) to keep store.js from importing subscription-store back
+// into a cycle. Registered at module load so it holds in tests too, where index.js is imported.
+onOrderDelivered(markBoxDeliveredByOrder);
 
 const app = express();
 app.disable('x-powered-by');
@@ -307,9 +317,51 @@ function healthDetailsAllowed(req) {
   return got.length === exp.length && timingSafeEqual(got, exp);
 }
 
-app.get('/health', (req, res) => {
+// Supabase regions we might run in, by the code embedded in the pooler hostname.
+const DB_REGIONS = {
+  'ap-south-1': 'Mumbai',
+  'ap-northeast-1': 'Tokyo',
+  'ap-southeast-1': 'Singapore',
+  'ap-southeast-2': 'Sydney',
+  'us-east-1': 'N. Virginia',
+  'us-west-1': 'N. California',
+  'eu-west-1': 'Ireland',
+  'eu-central-1': 'Frankfurt',
+};
+/**
+ * Which Supabase database THIS running process is actually connected to, parsed from the live
+ * DATABASE_URL (falling back to SUPABASE_URL). This reflects the connection the process booted with,
+ * so it answers "did the env change take effect, and are we on Mumbai or Tokyo?" without touching
+ * either database. The region is embedded in the public pooler hostname and is not a credential, so
+ * it is safe to show; the identifying project ref is masked, and the password is never read.
+ *
+ * @returns {{ region: string|null, regionName: string|null, maskRef: string|null }}
+ */
+function dbIdentity() {
+  const url = process.env.DATABASE_URL || process.env.SUPABASE_URL || '';
+  const region = (url.match(/aws-\d+-([a-z]{2}-[a-z]+-\d+)\.pooler\.supabase\.com/) || [])[1] || null;
+  // The project ref is the pooled user `postgres.<ref>` or the `<ref>.supabase.co` subdomain — never
+  // the password, which sits after the `:` and is not captured here.
+  const ref =
+    (url.match(/postgres\.([a-z0-9]{16,})(?::|@)/) || [])[1] ||
+    (url.match(/https?:\/\/([a-z0-9]{16,})\.supabase\.co/) || [])[1] ||
+    null;
+  return {
+    region,
+    regionName: region ? DB_REGIONS[region] || region : null,
+    maskRef: ref ? `${ref.slice(0, 4)}…${ref.slice(-3)}` : null,
+  };
+}
+
+app.get('/health', async (req, res) => {
   const degraded = (persistEnabled && !isPersistenceEnabled()) || shuttingDown;
   const details = healthDetailsAllowed(req);
+  const db = dbIdentity();
+  // On-demand only (/health?lens=1): the API pings the lens service so the API→lens link can be
+  // confirmed with one curl. Kept off the default probe so Render's frequent health check never waits
+  // on a network call. The target is the fixed LENS_SERVICE_URL, not caller-supplied.
+  const wantLens = req.query.lens != null && !['0', 'false', ''].includes(String(req.query.lens));
+  const lens = wantLens ? await pingLensService() : null;
   res.status(degraded ? 503 : 200).json({
     ok: !degraded,
     ...(shuttingDown ? { shuttingDown: true } : {}),
@@ -338,8 +390,18 @@ app.get('/health', (req, res) => {
           sentry: sentryEnabled,
           payments: { mode: razorpayMode(), webhook: webhookEnabled },
           originLock: originLockEnabled(),
+          dbProject: db.maskRef,
         }
       : {}),
+    // Which region's database this process is actually connected to — the fast, safe answer to
+    // "are we on Mumbai or Tokyo?" without touching either database. The region is embedded in the
+    // public pooler hostname and is not a credential; the identifying project ref is masked and
+    // behind HEALTH_TOKEN (dbProject above). null means no DATABASE_URL (in-memory / local).
+    dbRegion: db.region,
+    dbRegionName: db.regionName,
+    // Only present with ?lens=1: whether this API can reach the Drishti lens service right now
+    // ({ configured:false } = none set, so the model runs in-process). See lib/lens-client.js.
+    ...(lens ? { lens } : {}),
     // Writes waiting for the database (review #12). Above zero means the database refused some
     // writes and they are being retried; it should drain back to 0 on its own within minutes.
     // Public on purpose: it is a count, and it is what an uptime monitor should alert on.
@@ -540,10 +602,16 @@ async function hydrateOnce() {
   // hydrate() on purpose — that replaced the community list, and the saved locations have to be
   // laid back over the new one. A missing table leaves that feature unable to save, and says so.
   hydrateDemand(await demandDb.loadAll());
+  // Microgreens subscriptions: one optional table (subscriptions-db.js), read defensively. A missing
+  // table leaves the store empty and dormant until the owner runs its SETUP_SQL — it never blocks boot.
+  hydrateSubscriptions(await subscriptionsDb.loadAll());
   // Promoters, referrals, waitlist, reviews, expenses, wastage… (one optional table, ops-store.js).
   await loadOps();
   // If the table is not there yet, keep looking — creating it then needs no restart.
   startOpsRecheck();
+  // Microgreens admin edits (prices, availability, M3 settings, green photos) are saved in OpsRecord;
+  // lay them back over the code defaults now that loadOps() has run, so a restart no longer resets them.
+  hydrateMicrogreensAdmin();
   hydrateStaff(data.staff);
   const tx = await loadTransactional();
   hydrateCustomerData(tx);
@@ -570,6 +638,8 @@ async function hydrateOnce() {
     startLeaderboardMonthEnd(isLeader);
     // A log line of record counts and memory, so growth is visible before it is an outage.
     startMemoryLog();
+    // Microgreens: turn each box due today into a prepaid delivery order (M13), hourly on the leader.
+    startSubscriptionCycle();
   }
   return `Supabase (${data.products.length} products, ${tx.customers.length} customers, ${tx.orders.length} orders)`;
 }
@@ -636,17 +706,36 @@ async function boot() {
   const server = app.listen(PORT, HOST, () => {
     // eslint-disable-next-line no-console
     console.log(`f2f-api listening on http://${HOST}:${PORT}  (data: ${source})`);
+    // Loud warning on a production boot without the Cloudflare origin lock: in that state
+    // requireCloudflare/clientIp are no-ops, so per-IP limits collapse onto the edge IP and the
+    // Render host is reachable directly, bypassing the WAF. Mirrors the CORS fail-closed warning above.
+    if (IS_PROD && !originLockEnabled())
+      // eslint-disable-next-line no-console
+      console.error(
+        '[boot] WARNING: ORIGIN_SHARED_SECRET unset in production — origin lock OFF: per-IP rate limits mis-key and the origin is reachable directly. Set it and the matching Cloudflare header rule.',
+      );
     // Which AI services this process can see, by name and model, never by key.
     // eslint-disable-next-line no-console
     console.log(describeAi());
     // Our photo model (Drishti) loads now, not on the first customer's photo. Off = nothing happens.
-    void warmLensModel().catch((e) =>
-      console.warn('[lens-model] warm-up failed:', e?.message || e),
-    );
+    // When a lens SERVICE is configured (Track C), the model runs there, not here — so this process
+    // stays a thin client and never loads the 94 MB model at boot. It would still load lazily only if
+    // the service became unreachable and the in-process fallback had to run.
+    if (!lensServiceUrl())
+      void warmLensModel().catch((e) =>
+        console.warn('[lens-model] warm-up failed:', e?.message || e),
+      );
     // AI usage records older than 60 days go; checked at start and once a day.
     void pruneAiUsage().catch(() => {});
     setInterval(() => void pruneAiUsage().catch(() => {}), 24 * 3600_000).unref();
   });
+
+  // Explicit header / keep-alive timeouts tighten the slow-header (Slowloris) window beyond what
+  // Cloudflare absorbs at the edge. requestTimeout is deliberately left at Node's generous default so
+  // a slow 8 MB photo upload on a weak mobile link is not cut off; headersTimeout must exceed
+  // keepAliveTimeout per Node.
+  server.keepAliveTimeout = 15_000;
+  server.headersTimeout = 30_000;
 
   /**
    * Shut down without dropping anything.

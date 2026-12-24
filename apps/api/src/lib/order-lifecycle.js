@@ -409,9 +409,12 @@ export async function retryRefundNow(paymentId) {
   };
 }
 
+// Leader-gated like the expiry timer below: with more than one instance, only the lease-holder runs
+// the refund-retry pass, so two servers can't both chase (and duplicate) the same failed refund.
 if (!IS_TEST)
   setInterval(
     () =>
+      isLeader() &&
       retryFailedRefunds().catch((e) =>
         // eslint-disable-next-line no-console
         console.error('[refund] retry pass failed', e?.message || e),

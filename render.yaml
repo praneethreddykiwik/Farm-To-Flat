@@ -25,16 +25,17 @@ services:
     buildCommand: pnpm install --frozen-lockfile && pnpm --filter api exec prisma generate
     startCommand: node apps/api/src/index.js
     healthCheckPath: /health
-    # PRODUCTION DOES NOT AUTO-DEPLOY.
+    # PRODUCTION AUTO-DEPLOYS FROM main — CI is the gate.
     #
-    # Every commit used to go straight to the thing customers are using, with no step in between
-    # where anyone could look at it. That is why a change could behave one way locally and another
-    # way live with nobody finding out until a customer did.
+    # The CI workflow on main blocks a red build (lint, typecheck, tests, RLS posture, e2e), so a
+    # merge to main has already been reviewed and verified before it ships. The failure mode that
+    # actually bit this project was the opposite of a bad deploy: fixes merged, verified, and then
+    # left UNRELEASED while main drifted 56 commits ahead of production. Auto-deploy closes that gap.
+    # (f2f-api-staging also auto-deploys; the f2f-lens service below stays manual on purpose.)
     #
-    # Now: a push to main deploys f2f-api-staging automatically; production is a deliberate
-    # "Manual Deploy → Deploy latest commit" once staging looks right. Same commit, same build,
-    # promoted rather than rebuilt.
-    autoDeploy: false
+    # NOTE: Render applies this on a blueprint sync. If this service was created by hand rather than
+    # from the blueprint, also switch Auto-Deploy on in the dashboard (Settings → Build & Deploy).
+    autoDeploy: true
     envVars:
       - key: NODE_VERSION
         value: "22"
@@ -158,10 +159,61 @@ services:
         sync: false
       - key: MSG91_WA_TEMPLATE_COMPLAINT # e.g. ftf_complaint_update
         sync: false
+      # ── Drishti photo model on its own server (Track C) ──
+      # Point this API at the f2f-lens service below so photo searches run THERE, off the order path.
+      # Unset ⇒ the model runs in-process exactly as before. LENS_SERVICE_TOKEN is the shared secret
+      # both sides check — use the SAME value here and on f2f-lens. With the service set, leave
+      # LENS_MODEL unset here: the model then loads on this box only as a fallback if the service is
+      # unreachable (lib/lens-client.js). Set LENS_MODEL=on here too if you want that fallback warm.
+      - key: LENS_SERVICE_URL # e.g. https://f2f-lens.onrender.com — unset to run in-process
+        sync: false
+      - key: LENS_SERVICE_TOKEN
+        sync: false
       # optional: MSG91_WA_TEMPLATE_NAMESPACE (only if the WABA demands one),
       # MSG91_WA_TEMPLATE_BUTTON=0 (template has no copy-code button),
       # OTP_FALLBACK_SMS=1 + MSG91_SENDER_ID + MSG91_OTP_TEMPLATE_ID (SMS fallback — needs DLT),
       # REDIS_URL, SENTRY_DSN
+
+  # ── Drishti (photo model) on its own server — Track C ───────────────────────────
+  # The SAME codebase as f2f-api, started in "lens mode" (node apps/api/src/lens-server.js). It runs
+  # ONLY the camera-lens model, so a burst of photo searches pins its OWN cpu and never slows order
+  # handling on f2f-api. f2f-api reaches it through LENS_SERVICE_URL + LENS_SERVICE_TOKEN (set on
+  # f2f-api above). It has no database and holds no secret beyond the shared token; if it is down,
+  # f2f-api falls back to running the model in-process, so this service can never make search worse.
+  - type: web
+    name: f2f-lens
+    runtime: node
+    # The model wants cpu, not the API's timers. A standard instance (1 CPU / 2 GB) loads the 94 MB
+    # model (~200 MB resident) and serves it comfortably; raise the plan if the memory graph is tight.
+    plan: standard
+    rootDir: .
+    branch: main
+    # Same build as f2f-api (one lockfile); `prisma generate` is harmless here and keeps the two
+    # services byte-identical so a promoted commit behaves the same on both.
+    buildCommand: pnpm install --frozen-lockfile && pnpm --filter api exec prisma generate
+    startCommand: node apps/api/src/lens-server.js
+    healthCheckPath: /health
+    # Matches production: promote the same commit by hand after it looks right on f2f-api.
+    autoDeploy: false
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0
+      # This service exists to run the model, so it is always on here.
+      - key: LENS_MODEL
+        value: "on"
+      # MUST equal LENS_SERVICE_TOKEN on f2f-api. Without it, every /classify is refused (fail-closed).
+      - key: LENS_SERVICE_TOKEN
+        sync: false
+      # Optional tuning (lib/lens-model.js): how many inferences run at once, and how many may queue
+      # before the service answers "busy" (503) instead of piling up.
+      - key: LENS_MAX_CONCURRENT
+        sync: false
+      - key: LENS_MAX_QUEUE
+        sync: false
 
   # ── Staging ───────────────────────────────────────────────────────────────────
   # The same code as production, on its own database, deployed automatically on every push to

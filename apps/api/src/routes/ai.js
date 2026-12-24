@@ -32,14 +32,15 @@ import { aiReady, chatJSON } from '../lib/ai-providers.js';
 import { plannerAccessFor } from '../lib/planner-access.js';
 import { productPublic } from '../serialize.js';
 import {
-  classify,
   lensGroqEnabled,
   lensModelEnabled,
   modelAnswer,
   modelGuess,
   modelOnly,
-  withCentreLook,
 } from '../lib/lens-model.js';
+// classifyPhoto / secondLook run the model on its own server when one is configured (Track C), and
+// in-process otherwise — see lib/lens-client.js. The decision functions above stay here.
+import { classifyPhoto, secondLook } from '../lib/lens-client.js';
 import { OWN_MODEL_ID, OWN_MODEL_NAME, lastWinner, recordAi } from '../lib/ai-usage.js';
 
 /** The letter shown for an answer from an outside service: G for Groq (and Gemini), T for Together. */
@@ -449,7 +450,7 @@ aiRouter.post(
         .map((r) => r.productId);
     const t0 = Date.now();
     try {
-      own = await classify(buffer);
+      own = await classifyPhoto(buffer);
     } catch (e) {
       ownErr = 'error';
       req.log?.warn({ err: e }, '[identify] own model failed; asking Groq');
@@ -466,7 +467,7 @@ aiRouter.post(
       if (own && !modelAnswer(own, products)) {
         const t1 = Date.now();
         try {
-          looks = await withCentreLook(buffer, own);
+          looks = await secondLook(buffer, own);
         } catch (e) {
           req.log?.warn({ err: e }, '[identify] second look failed; using the first');
         }

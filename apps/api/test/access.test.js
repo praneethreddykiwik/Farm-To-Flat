@@ -67,6 +67,28 @@ describe('access & roles', () => {
     expect(on.body.staff.aiAccess).toBe(true);
   });
 
+  it('recognises a grant made WITH a country code at a bare-number login (normalisation)', async () => {
+    // Operator grants the role typing the number with +91 and spaces (as it shows in contacts).
+    const add = await request(app)
+      .post('/api/v1/admin/access')
+      .send({ mobile: '+91 97000 55555', role: 'PROCUREMENT', name: 'Grower' });
+    expect(add.status).toBe(201);
+    expect(add.body.staff.mobile).toBe('9700055555'); // stored canonical, not the +91 form
+
+    // The real person signs into the app with their bare 10-digit number and IS recognised as staff.
+    const token = await login('9700055555');
+    const resolve = await request(app)
+      .get('/api/v1/access/resolve')
+      .set('Authorization', `Bearer ${token}`);
+    expect(resolve.body).toMatchObject({ isStaff: true, role: 'PROCUREMENT' });
+
+    // The same human number, prefixed again, is a duplicate — not a second row.
+    const dup = await request(app)
+      .post('/api/v1/admin/access')
+      .send({ mobile: '919700055555', role: 'ADMIN' });
+    expect(dup.status).toBe(409);
+  });
+
   it('rejects a duplicate number and a bad mobile', async () => {
     await request(app).post('/api/v1/admin/access').send({ mobile: '9848044444', role: 'ADMIN' });
     const dup = await request(app)

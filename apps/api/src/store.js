@@ -118,9 +118,56 @@ function makeLine(productId, qty, note = null, free = false) {
 }
 
 /**
+ * A line that is NOT a catalogue product. The shop's lines all resolve through `makeLine`, which
+ * looks the product up in `db.products` and drops anything it cannot find — so a thing that must
+ * never appear in the catalogue, search or basket (a microgreens subscription box) could not be an
+ * order line at all. This builds a line from its own name and price instead, same shape as a real
+ * one, with `custom: true` and no `productId`. The box→order generator (lib/subscription-cycle.js)
+ * is the only caller today.
+ * @param {{name?:string, unit?:string|null, quantity?:number, pricePaise?:number, unitPricePaise?:number, costPaise?:number, unitCostPaise?:number, image?:string|null, tint?:string|null, categoryId?:string|null, note?:string|null}} l
+ */
+function makeCustomLine(l) {
+  const quantity = Number(l.quantity ?? 1) || 1;
+  const unitPricePaise = Math.max(0, Math.round(Number(l.pricePaise ?? l.unitPricePaise ?? 0)));
+  const unitCostPaise = Math.max(0, Math.round(Number(l.costPaise ?? l.unitCostPaise ?? 0)));
+  return {
+    id: id('ci', 8),
+    productId: null,
+    custom: true,
+    name: String(l.name || 'Item'),
+    unit: l.unit || null,
+    increment: null,
+    image: l.image || null,
+    tint: l.tint || null,
+    variableWeight: false,
+    categoryId: l.categoryId || null,
+    quantity: quantity.toFixed(3),
+    unitPricePaise,
+    unitCostPaise,
+    lineTotalPaise: Math.round(unitPricePaise * quantity),
+    lineCostPaise: Math.round(unitCostPaise * quantity),
+    note: l.note || null,
+  };
+}
+
+/**
+ * Listeners run when an order reaches DELIVERED. Kept as a registry, not a direct import, because
+ * subscription-store → microgreens-admin-store → store.js already forms a chain, so store.js must
+ * not import subscription-store back (that would be a cycle). index.js wires the box→delivered sync
+ * here at boot. Listeners are called with a CLONE of the order and must never throw.
+ * @type {Array<(order:any)=>void>}
+ */
+const orderDeliveredListeners = [];
+/** Register a callback fired (with an order clone) each time an order is completed as DELIVERED. */
+export function onOrderDelivered(fn) {
+  if (typeof fn === 'function') orderDeliveredListeners.push(fn);
+}
+
+/**
  * Create + store an order. Used by the seed, the "incoming order" simulator, and the real customer
  * order transaction (POST /orders). Lines may be `[productId, qty]` pairs or
- * `{ productId, quantity, note }` objects. Money fields default sensibly when omitted.
+ * `{ productId, quantity, note }` objects; a line with `custom: true` carries its own name/price
+ * (microgreens subscription boxes). Money fields default sensibly when omitted.
  * @param {any} input
  */
 export function createOrder(input) {
@@ -129,7 +176,9 @@ export function createOrder(input) {
     .map((l) =>
       Array.isArray(l)
         ? makeLine(l[0], l[1])
-        : makeLine(l.productId, l.quantity, l.note, l.free === true),
+        : l.custom
+          ? makeCustomLine(l)
+          : makeLine(l.productId, l.quantity, l.note, l.free === true),
     )
     .filter(Boolean);
   const subtotal = items.reduce((s, l) => s + l.lineTotalPaise, 0);
@@ -209,6 +258,12 @@ export function createOrder(input) {
     deliveryOtp: null,
     deliveryOtpIssuedAt: null,
     deliveredAt: null,
+    // Set only on a microgreens subscription box order (lib/subscription-cycle.js): which
+    // subscription and box this delivery is for, so completing the delivery can mark the box
+    // Delivered on the tracker without staff re-entering it.
+    subscriptionId: input.subscriptionId || null,
+    boxId: input.boxId || null,
+    boxNumber: input.boxNumber ?? null,
     issues: [],
     createdAt,
     timeline: [{ status, at: createdAt }],
@@ -898,6 +953,10 @@ export function createCoupon(data) {
     globalCap: null,
     redeemedCount: 0,
     isActive: true,
+    // R16: a coupon applies to one world or the other. The cart/launch coupons are 'ORDER' (the
+    // default, so every existing coupon stays cart-only); a 'SUBSCRIPTION' coupon applies only to a
+    // microgreens enrolment and never to the basket, and vice versa.
+    appliesTo: 'ORDER',
     ...data,
     code: String(data.code).toUpperCase(),
   };
@@ -1232,7 +1291,17 @@ export function completeDelivery(oid, { otp, collectedPaise, doorPhoto } = {}) {
     ...(leftAtDoor ? { leftAtDoor: true, doorPhoto: String(doorPhoto) } : {}),
   });
   if (orderPersist) persist.orderUpsert(o);
-  return { order: clone(o) };
+  const delivered = clone(o);
+  // Sync the microgreens box tracker when this was a subscription box order. Listeners never throw.
+  if (o.subscriptionId && o.boxId)
+    for (const fn of orderDeliveredListeners) {
+      try {
+        fn(delivered);
+      } catch {
+        /* a tracker-sync failure must never fail the delivery itself */
+      }
+    }
+  return { order: delivered };
 }
 
 /**

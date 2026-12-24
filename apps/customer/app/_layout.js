@@ -454,11 +454,38 @@ function Root() {
           <Stack.Screen name="support/[id]" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="confirm/[date]" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="calendar" options={{ animation: 'slide_from_right' }} />
-          {/* Microgreens weekly subscription (browse → pack → checkout → your subscription). */}
-          <Stack.Screen name="subscription/index" options={{ animation: 'slide_from_right' }} />
-          <Stack.Screen name="subscription/[planId]" options={{ animation: 'slide_from_right' }} />
-          <Stack.Screen name="subscription/checkout" options={{ animation: 'slide_from_right' }} />
-          <Stack.Screen name="subscription/mine" options={{ animation: 'slide_from_right' }} />
+          {/* Microgreens weekly subscription (browse → pack → checkout → your subscription).
+              These screens run as a dark "night" surface, so the stack's own background (and with
+              it the status-bar inset) must be night too — otherwise the default canvas paints a
+              white strip above the content. Mirrors each screen's own colors.night root. */}
+          <Stack.Screen
+            name="subscription/index"
+            options={{
+              animation: 'slide_from_right',
+              contentStyle: { backgroundColor: colors.night },
+            }}
+          />
+          <Stack.Screen
+            name="subscription/[planId]"
+            options={{
+              animation: 'slide_from_right',
+              contentStyle: { backgroundColor: colors.night },
+            }}
+          />
+          <Stack.Screen
+            name="subscription/checkout"
+            options={{
+              animation: 'slide_from_right',
+              contentStyle: { backgroundColor: colors.night },
+            }}
+          />
+          <Stack.Screen
+            name="subscription/mine"
+            options={{
+              animation: 'slide_from_right',
+              contentStyle: { backgroundColor: colors.night },
+            }}
+          />
           <Stack.Screen name="search" options={{ animation: 'fade' }} />
           <Stack.Screen
             name="address/new"
