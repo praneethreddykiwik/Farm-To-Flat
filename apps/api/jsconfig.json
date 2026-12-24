@@ -2,6 +2,10 @@
   "compilerOptions": {
     "checkJs": true,
     "strict": false,
+    "strictFunctionTypes": true,
+    "strictBindCallApply": true,
+    "noImplicitThis": true,
+    "alwaysStrict": true,
     "noEmit": true,
     "maxNodeModuleJsDepth": 0,
     "target": "ES2022",

@@ -3,7 +3,8 @@ import { test, expect, type Page } from '@playwright/test';
 /**
  * Smoke tests for the public, no-login pages. These are the ones Google's reviewer, a new customer
  * and a compliance auditor all reach without an account, so they must render, say what they are, and
- * throw no console errors. Authenticated operator-console specs go below once a login fixture exists.
+ * throw no console errors. The authenticated operator-console flows now live in
+ * operator-console.spec.ts (local-only — it signs in and is skipped against the public/prod target).
  */
 
 // Fail a test if the page logged an error to the console (a broken import, a null deref in render).
@@ -42,11 +43,5 @@ test('privacy page is not horizontally scrollable on a phone', async ({ page }) 
   expect(overflow, 'page overflows horizontally at 375px').toBe(false);
 });
 
-// --- Authenticated operator-console flows (enable once a login fixture is wired) -------------------
-// test.describe('operator console', () => {
-//   test.use({ storageState: 'playwright/.auth/operator.json' });
-//   test('dashboard loads orders', async ({ page }) => {
-//     await page.goto('/orders');
-//     await expect(page.getByRole('heading', { name: /orders/i })).toBeVisible();
-//   });
-// });
+// Authenticated operator-console flows: see operator-console.spec.ts (runs only against a local
+// admin dev server; skipped here, where the target is the public/prod site).
