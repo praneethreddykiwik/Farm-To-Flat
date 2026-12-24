@@ -65,6 +65,7 @@ import { notificationsRouter } from './routes/notifications.js';
 import { aiRouter } from './routes/ai.js';
 import { aiFeature, flushAiUsage, pruneAiUsage, withAi } from './lib/ai-usage.js';
 import { warmLensModel } from './lib/lens-model.js';
+import { lensServiceUrl } from './lib/lens-client.js';
 import { mealsRouter } from './routes/meals.js';
 import { demandRouter } from './routes/demand.js';
 import { subscriptionsRouter } from './routes/subscriptions.js';
@@ -703,9 +704,13 @@ async function boot() {
     // eslint-disable-next-line no-console
     console.log(describeAi());
     // Our photo model (Drishti) loads now, not on the first customer's photo. Off = nothing happens.
-    void warmLensModel().catch((e) =>
-      console.warn('[lens-model] warm-up failed:', e?.message || e),
-    );
+    // When a lens SERVICE is configured (Track C), the model runs there, not here — so this process
+    // stays a thin client and never loads the 94 MB model at boot. It would still load lazily only if
+    // the service became unreachable and the in-process fallback had to run.
+    if (!lensServiceUrl())
+      void warmLensModel().catch((e) =>
+        console.warn('[lens-model] warm-up failed:', e?.message || e),
+      );
     // AI usage records older than 60 days go; checked at start and once a day.
     void pruneAiUsage().catch(() => {});
     setInterval(() => void pruneAiUsage().catch(() => {}), 24 * 3600_000).unref();
