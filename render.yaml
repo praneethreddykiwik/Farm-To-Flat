@@ -25,16 +25,17 @@ services:
     buildCommand: pnpm install --frozen-lockfile && pnpm --filter api exec prisma generate
     startCommand: node apps/api/src/index.js
     healthCheckPath: /health
-    # PRODUCTION DOES NOT AUTO-DEPLOY.
+    # PRODUCTION AUTO-DEPLOYS FROM main — CI is the gate.
     #
-    # Every commit used to go straight to the thing customers are using, with no step in between
-    # where anyone could look at it. That is why a change could behave one way locally and another
-    # way live with nobody finding out until a customer did.
+    # The CI workflow on main blocks a red build (lint, typecheck, tests, RLS posture, e2e), so a
+    # merge to main has already been reviewed and verified before it ships. The failure mode that
+    # actually bit this project was the opposite of a bad deploy: fixes merged, verified, and then
+    # left UNRELEASED while main drifted 56 commits ahead of production. Auto-deploy closes that gap.
+    # (f2f-api-staging also auto-deploys; the f2f-lens service below stays manual on purpose.)
     #
-    # Now: a push to main deploys f2f-api-staging automatically; production is a deliberate
-    # "Manual Deploy → Deploy latest commit" once staging looks right. Same commit, same build,
-    # promoted rather than rebuilt.
-    autoDeploy: false
+    # NOTE: Render applies this on a blueprint sync. If this service was created by hand rather than
+    # from the blueprint, also switch Auto-Deploy on in the dashboard (Settings → Build & Deploy).
+    autoDeploy: true
     envVars:
       - key: NODE_VERSION
         value: "22"
