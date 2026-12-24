@@ -23,6 +23,7 @@ import { colors, radius, shadow } from '../../src/theme';
 import { DARK, NEON } from '../../src/features/microgreens/dark';
 import { NeonGlow } from '../../src/features/microgreens/NeonGlow';
 import { premiumPackId } from '../../src/features/microgreens/packTint';
+import { MicrogreenArt } from '../../src/features/microgreens/MicrogreenArt';
 import { useScreenFocused } from '../../src/hooks/useScreenFocused';
 import { selectLanguage } from '../../src/features/ui/uiSlice';
 import { t } from '../../src/lib/i18n';
@@ -52,14 +53,18 @@ function PackCard({ plan, lang, premium = false, delay = 0, onPress }) {
           style={premium ? styles.cardGlow : styles.cardShadow}
         >
           <View style={styles.banner}>
-            <ProductImage
-              uri={plan.image}
-              name={plan.name}
-              tint="mint"
-              size="fill"
-              radius={0}
-              renderWidth={960}
-            />
+            {plan.image ? (
+              <ProductImage
+                uri={plan.image}
+                name={plan.name}
+                tint="mint"
+                size="fill"
+                radius={0}
+                renderWidth={960}
+              />
+            ) : (
+              <MicrogreenArt kind="pack" item={plan} size="fill" radius={0} />
+            )}
             {/* a faint light rake across the top, then the deep scrim the price sits on */}
             <LinearGradient
               colors={['rgba(255,255,255,0.14)', 'rgba(255,255,255,0)']}

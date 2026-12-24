@@ -22,6 +22,7 @@ import {
 } from '../../src/ui';
 import { colors, radius, shadow } from '../../src/theme';
 import { DARK, NEON } from '../../src/features/microgreens/dark';
+import { MicrogreenArt } from '../../src/features/microgreens/MicrogreenArt';
 import { useScreenFocused } from '../../src/hooks/useScreenFocused';
 import { selectLanguage } from '../../src/features/ui/uiSlice';
 import { t } from '../../src/lib/i18n';
@@ -112,15 +113,19 @@ export default function PackDetail() {
 
         {/* Photo hero — the pack's own photograph, its name read over a gradient. */}
         <Animated.View entering={FadeIn.duration(420)} style={styles.heroWrap}>
-          <ProductImage
-            uri={plan.image}
-            name={plan.name}
-            tint="mint"
-            size="fill"
-            radius={0}
-            renderWidth={960}
-            transition={0}
-          />
+          {plan.image ? (
+            <ProductImage
+              uri={plan.image}
+              name={plan.name}
+              tint="mint"
+              size="fill"
+              radius={0}
+              renderWidth={960}
+              transition={0}
+            />
+          ) : (
+            <MicrogreenArt kind="pack" item={plan} size="fill" radius={0} />
+          )}
           <LinearGradient
             colors={['rgba(5,11,8,0.12)', 'transparent', 'rgba(5,11,8,0.86)']}
             locations={[0, 0.4, 1]}
@@ -210,13 +215,17 @@ export default function PackDetail() {
           <View style={{ gap: 10, marginTop: 10 }}>
             {(plan.greens || []).map((g) => (
               <Glass key={g.key} tone="dark" radius={radius.lg} innerStyle={styles.greenRow}>
-                <ProductImage
-                  uri={g.image}
-                  name={greenName(g, lang)}
-                  tint="mint"
-                  size={66}
-                  radius={16}
-                />
+                {g.image ? (
+                  <ProductImage
+                    uri={g.image}
+                    name={greenName(g, lang)}
+                    tint="mint"
+                    size={66}
+                    radius={16}
+                  />
+                ) : (
+                  <MicrogreenArt kind="green" item={g} size={66} radius={16} />
+                )}
                 <View style={{ flex: 1 }}>
                   <Text variant="bodyMedium" color={DARK.text}>
                     {greenName(g, lang)}
