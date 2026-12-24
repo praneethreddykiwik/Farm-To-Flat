@@ -13,6 +13,7 @@
     "test": "vitest run",
     "db:push": "prisma db push && pnpm db:rls",
     "db:rls": "node --env-file=.env prisma/apply-rls.mjs",
+    "db:rls:verify": "node --env-file=.env prisma/verify-rls.mjs",
     "db:seed": "node --env-file=.env prisma/seed.mjs",
     "db:setup": "prisma db push && pnpm db:rls && node --env-file=.env prisma/seed.mjs",
     "db:reset": "node scripts/guard-db-reset.mjs",
