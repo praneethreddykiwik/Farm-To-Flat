@@ -17,6 +17,7 @@
  * failed search.
  */
 import sharp from 'sharp';
+import { stripImageMetadata } from './strip-metadata.js';
 
 /** Longest side, in pixels, of the copy the model sees. */
 export const VISION_MAX_SIDE = 640;
@@ -44,9 +45,16 @@ export async function shrinkForVision(buffer, contentType) {
       })
       .jpeg({ quality: VISION_JPEG_QUALITY, mozjpeg: true })
       .toBuffer({ resolveWithObject: true });
-    // Never make it bigger: a small, already-compressed photo goes as it came.
+    // Never make it bigger: a small, already-compressed photo goes as it came — but still strip
+    // EXIF/GPS from it first (metadata-only, pixels untouched), so a meal/complaint photo's location
+    // never leaves to the vision provider on this fallback path.
     if (out.data.length >= buffer.length)
-      return { buffer, contentType, shrunk: false, ms: Date.now() - started };
+      return {
+        buffer: stripImageMetadata(buffer),
+        contentType,
+        shrunk: false,
+        ms: Date.now() - started,
+      };
     return {
       buffer: out.data,
       contentType: 'image/jpeg',
@@ -56,7 +64,14 @@ export async function shrinkForVision(buffer, contentType) {
       to: { width: out.info.width, height: out.info.height },
     };
   } catch {
-    return { buffer, contentType, shrunk: false, ms: Date.now() - started };
+    // Shrink failed (corrupt/odd image): send the original rather than fail the search, but still
+    // strip metadata first so EXIF/GPS never leaves on this path either.
+    return {
+      buffer: stripImageMetadata(buffer),
+      contentType,
+      shrunk: false,
+      ms: Date.now() - started,
+    };
   }
 }
 

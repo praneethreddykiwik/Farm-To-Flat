@@ -18,7 +18,10 @@ const adminPaths = new Set(
     ),
   ].map((m) => m[1]),
 );
-const routes = [...app.matchAll(/<Route path="([^"]+)"/g)].map((m) => m[1]);
+// Match `path="…"` anywhere in the <Route> opening tag, not only right after `<Route `: wrapping
+// each element in <Guarded> makes Prettier reflow the tag across lines, which a single-line pattern
+// would miss (it did, turning this whole check red while the lists were actually still in step).
+const routes = [...app.matchAll(/<Route\b[^>]*?\bpath="([^"]+)"/g)].map((m) => m[1]);
 const menu = [...sidebar.matchAll(/to: '([^']+)'/g)].map((m) => m[1]);
 
 describe('operator console addresses', () => {

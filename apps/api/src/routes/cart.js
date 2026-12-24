@@ -16,13 +16,18 @@ import {
   validateCoupon,
 } from '../customer-store.js';
 import { constants } from '../store.js';
+import { addOnWindowOpen } from '../subscription-store.js';
 
 export const cartRouter = Router();
 
 cartRouter.get(
   '/',
   asyncHandler(async (req, res) => {
-    res.json({ cart: priceCart(req.customerId) });
+    // R15/M11: on a microgreens delivery day (before the 9 PM cut-off) the ₹200 minimum is waived —
+    // the basket rides along with the box. The flag lets the app say so; meetsMinimum reflects it.
+    const cart = priceCart(req.customerId);
+    const addOnWaiver = addOnWindowOpen(req.customerId);
+    res.json({ cart: { ...cart, addOnWaiver, meetsMinimum: cart.meetsMinimum || addOnWaiver } });
   }),
 );
 
@@ -53,9 +58,11 @@ cartRouter.post(
   asyncHandler(async (req, res) => {
     const c = priceCart(req.customerId, req.body.items);
     const cod = constants().cod;
+    const addOnWaiver = addOnWindowOpen(req.customerId);
     res.json({
       quote: {
         itemCount: c.items.length,
+        addOnWaiver,
         // Products the catalogue no longer has: priced as if they were not there, and named so the
         // app does not offer a one-tap order that is missing something.
         missing: req.body.items
@@ -67,7 +74,7 @@ cartRouter.post(
         taxPaise: c.taxPaise,
         totalPaise: c.totalPaise,
         minOrderValuePaise: c.minOrderValuePaise,
-        meetsMinimum: c.meetsMinimum,
+        meetsMinimum: c.meetsMinimum || addOnWaiver,
         couponError: c.couponError,
         walletBalancePaise: c.walletBalancePaise,
         // Cash is decided by the live setting, and by the order being small enough for it.

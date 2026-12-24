@@ -10,6 +10,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { asyncHandler, fail } from '../../http.js';
 import { validateBody } from '../../validate.js';
+import { mobile } from '../../lib/validators.js';
 import { ROLES, ROLE_META, hasAi } from '../../lib/roles.js';
 import { addStaff, getStaff, listStaff, removeStaff, updateStaff } from '../../access-store.js';
 
@@ -37,7 +38,10 @@ adminAccessRouter.get(
 );
 
 const CreateBody = z.object({
-  mobile: z.string(),
+  // Use the shared mobile rule so the number is canonicalised (strip +91 / leading 0 / spaces)
+  // to the same bare 10-digit form the customer login stores — otherwise a staff grant made with a
+  // country code never matches at sign-in and the person is not recognised as an admin.
+  mobile,
   role: z.enum(ROLES),
   name: z.string().max(80).optional(),
   aiAccess: z.boolean().optional(),

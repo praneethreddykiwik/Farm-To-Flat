@@ -37,7 +37,10 @@ import {
 import { replaceKnowledgeOverrides, setKnowledgeTableReady } from './lib/knowledge.js';
 import { demandDb } from './demand-db.js';
 import { hydrateDemand } from './demand-store.js';
-import { hydrate, hydrateOrders, enableOrderPersistence } from './store.js';
+import { subscriptionsDb } from './subscriptions-db.js';
+import { hydrateSubscriptions, markBoxDeliveredByOrder } from './subscription-store.js';
+import { hydrate, hydrateOrders, enableOrderPersistence, onOrderDelivered } from './store.js';
+import { startSubscriptionCycle } from './lib/subscription-cycle.js';
 import { IS_PROD } from './lib/env.js';
 import { hydrateStaff } from './access-store.js';
 import { isLeader, releaseLeadership, startLeaderLease } from './lib/leader.js';
@@ -64,6 +67,7 @@ import { aiFeature, flushAiUsage, pruneAiUsage, withAi } from './lib/ai-usage.js
 import { warmLensModel } from './lib/lens-model.js';
 import { mealsRouter } from './routes/meals.js';
 import { demandRouter } from './routes/demand.js';
+import { subscriptionsRouter } from './routes/subscriptions.js';
 import { growthRouter } from './routes/growth.js';
 import { eventsRouter, linksRouter } from './routes/events.js';
 import { nudgesRouter } from './routes/nudges.js';
@@ -99,6 +103,7 @@ import { leaderboardRouter } from './routes/leaderboard.js';
 import { startLeaderboardMonthEnd } from './lib/leaderboard.js';
 import { adminBagsRouter } from './routes/admin/bags.js';
 import { adminManageRouter } from './routes/admin/manage.js';
+import { adminMicrogreensRouter } from './routes/admin/microgreens.js';
 import { listOps, loadOps, startOpsRecheck } from './ops-store.js';
 import { startDeletionSweep } from './lib/account-deletion.js';
 import { startCutoffReminders } from './lib/reminders.js';
@@ -110,6 +115,11 @@ import { accessRouter } from './routes/access.js';
 import { ipOf, largeBodyLimit, rateLimit } from './lib/rate-limit.js';
 import { requireCloudflare, originLockEnabled } from './lib/edge.js';
 import { degradedGuard, masterDataProblem } from './lib/degraded.js';
+
+// A microgreens box order, once delivered at the door, marks its box Delivered on the subscription
+// tracker. Wired here (not inside store.js) to keep store.js from importing subscription-store back
+// into a cycle. Registered at module load so it holds in tests too, where index.js is imported.
+onOrderDelivered(markBoxDeliveredByOrder);
 
 const app = express();
 app.disable('x-powered-by');
@@ -395,6 +405,7 @@ const aiTagByPath = (req, res, next) =>
 app.use(`${v1}/ai`, requireAuth, aiTagByPath, aiRouter);
 app.use(`${v1}/meals`, requireAuth, aiFeature('calories'), mealsRouter);
 app.use(`${v1}/demand`, requireAuth, demandRouter);
+app.use(`${v1}/subscriptions`, requireAuth, subscriptionsRouter); // microgreens weekly subscriptions (M1–M8)
 app.use(`${v1}/growth`, requireAuth, growthRouter);
 app.use(`${v1}/leaderboard`, requireAuth, leaderboardRouter);
 app.use(`${v1}/events`, requireAuth, eventsRouter);
@@ -447,6 +458,7 @@ admin.use(adminAiUsageRouter);
 admin.use(adminLeaderboardRouter);
 admin.use(adminBagsRouter);
 admin.use(adminManageRouter);
+admin.use(adminMicrogreensRouter); // microgreens setup: packs/prices (M2), settings (M3)
 admin.use(adminTicketsRouter);
 app.use(`${v1}/admin`, admin);
 
@@ -534,6 +546,9 @@ async function hydrateOnce() {
   // hydrate() on purpose — that replaced the community list, and the saved locations have to be
   // laid back over the new one. A missing table leaves that feature unable to save, and says so.
   hydrateDemand(await demandDb.loadAll());
+  // Microgreens subscriptions: one optional table (subscriptions-db.js), read defensively. A missing
+  // table leaves the store empty and dormant until the owner runs its SETUP_SQL — it never blocks boot.
+  hydrateSubscriptions(await subscriptionsDb.loadAll());
   // Promoters, referrals, waitlist, reviews, expenses, wastage… (one optional table, ops-store.js).
   await loadOps();
   // If the table is not there yet, keep looking — creating it then needs no restart.
@@ -564,6 +579,8 @@ async function hydrateOnce() {
     startLeaderboardMonthEnd(isLeader);
     // A log line of record counts and memory, so growth is visible before it is an outage.
     startMemoryLog();
+    // Microgreens: turn each box due today into a prepaid delivery order (M13), hourly on the leader.
+    startSubscriptionCycle();
   }
   return `Supabase (${data.products.length} products, ${tx.customers.length} customers, ${tx.orders.length} orders)`;
 }
@@ -630,6 +647,14 @@ async function boot() {
   const server = app.listen(PORT, HOST, () => {
     // eslint-disable-next-line no-console
     console.log(`f2f-api listening on http://${HOST}:${PORT}  (data: ${source})`);
+    // Loud warning on a production boot without the Cloudflare origin lock: in that state
+    // requireCloudflare/clientIp are no-ops, so per-IP limits collapse onto the edge IP and the
+    // Render host is reachable directly, bypassing the WAF. Mirrors the CORS fail-closed warning above.
+    if (IS_PROD && !originLockEnabled())
+      // eslint-disable-next-line no-console
+      console.error(
+        '[boot] WARNING: ORIGIN_SHARED_SECRET unset in production — origin lock OFF: per-IP rate limits mis-key and the origin is reachable directly. Set it and the matching Cloudflare header rule.',
+      );
     // Which AI services this process can see, by name and model, never by key.
     // eslint-disable-next-line no-console
     console.log(describeAi());
@@ -641,6 +666,13 @@ async function boot() {
     void pruneAiUsage().catch(() => {});
     setInterval(() => void pruneAiUsage().catch(() => {}), 24 * 3600_000).unref();
   });
+
+  // Explicit header / keep-alive timeouts tighten the slow-header (Slowloris) window beyond what
+  // Cloudflare absorbs at the edge. requestTimeout is deliberately left at Node's generous default so
+  // a slow 8 MB photo upload on a weak mobile link is not cut off; headersTimeout must exceed
+  // keepAliveTimeout per Node.
+  server.keepAliveTimeout = 15_000;
+  server.headersTimeout = 30_000;
 
   /**
    * Shut down without dropping anything.

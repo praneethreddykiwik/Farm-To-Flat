@@ -83,7 +83,7 @@ authRouter.post(
   validateBody(
     z.object({
       mobile,
-      otp: z.string().regex(/^\d{4,8}$/, 'Enter the code we sent.'),
+      otp: z.string().regex(/^\d{6}$/, 'Enter the code we sent.'),
       // The two boxes ticked on the sign-in screen (DPDP §6, §9). Optional so an app from before
       // 21 Nov 2026 can still sign in; such customers are asked once in the app instead.
       consent: z.object({ version: z.string().max(60), adult: z.boolean() }).optional(),

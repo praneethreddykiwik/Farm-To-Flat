@@ -34,6 +34,7 @@ import {
   placedTemplate,
   refundTemplate,
   sendTemplate,
+  subscriptionStartedTemplate,
   whatsappEnabled,
 } from './msg91.js';
 
@@ -176,5 +177,18 @@ export function waFeedbackInvite(order, customer) {
   sendLifecycle(`feedback ${order?.orderNumber}`, feedbackTemplate, customer?.mobile, [
     firstName(customer),
     order?.orderNumber,
+  ]);
+}
+
+/**
+ * "Your weekly microgreens subscription is active" — sent once, when the first month is paid.
+ * Params: name, pack name, first delivery date (a full date or a neutral word Meta will accept).
+ * Dormant until the owner approves MSG91_WA_TEMPLATE_SUB_STARTED (see the owner steps doc).
+ */
+export function waSubscriptionStarted(sub, customer) {
+  sendLifecycle(`subscription ${sub?.id}`, subscriptionStartedTemplate, customer?.mobile, [
+    firstName(customer),
+    String(sub?.planName || 'microgreens'),
+    String(sub?.boxes?.[0]?.deliveryDate || 'soon'),
   ]);
 }

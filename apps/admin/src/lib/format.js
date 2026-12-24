@@ -4,6 +4,18 @@
  */
 
 /**
+ * Only an http(s) URL may become a link target. Several admin screens render URLs that arrive from
+ * the API (signed photo / invoice links); this guarantees a `javascript:`, `data:` or other scheme
+ * can never reach an href even if one were ever reflected through the API. Anything else is inert.
+ * @param {unknown} url
+ * @returns {string} the URL if it is http(s), else '#'
+ */
+export function safeHref(url) {
+  const s = String(url ?? '').trim();
+  return /^https?:\/\//i.test(s) ? s : '#';
+}
+
+/**
  * "3600" (paise) -> "₹36" ; keeps paise if non-round.
  * @param {number|string} paise
  * @param {{ decimals?: number }} [opts]
@@ -61,11 +73,23 @@ export const inrSigned = (paise) =>
  * Input sanitizers — keep bad data out of the admin fields. Money/quantity stay non-negative
  * numeric strings (callers still convert rupees → integer paise on save — never store a float).
  */
-/** Strip to digits and cap length — for numeric text inputs (e.g. a mobile number). */
+/** Strip to digits and cap length — for numeric text inputs (e.g. a numeric code). */
 export const digits = (v, max = 10) =>
   String(v ?? '')
     .replace(/\D/g, '')
     .slice(0, max);
+/**
+ * Canonicalise a typed/pasted mobile to a bare 10-digit number: strip a +91 / 91 country code and a
+ * leading 0 BEFORE capping to 10, so pasting "+91 98765 43210" yields "9876543210" and not a
+ * truncated "9198765432". Must match the API's lib/validators.js `mobile`, so a staff grant is stored
+ * the same way the customer login stores it — otherwise the grant never matches at sign-in.
+ */
+export const mobileDigits = (v) => {
+  let d = String(v ?? '').replace(/\D/g, '');
+  if (d.length > 10 && d.startsWith('91')) d = d.slice(2);
+  if (d.length > 10 && d.startsWith('0')) d = d.replace(/^0+/, '');
+  return d.slice(0, 10);
+};
 /** Valid Indian mobile: 10 digits starting 6–9. */
 export const isMobile = (v) => /^[6-9]\d{9}$/.test(String(v || ''));
 /** Basic email shape. */

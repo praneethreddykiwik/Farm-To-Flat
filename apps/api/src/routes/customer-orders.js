@@ -74,6 +74,7 @@ import {
 } from '../lib/storage.js';
 import { baseUrlOf } from '../lib/media.js';
 import { checkCode, recordOrderSource, trackOrderPlaced } from '../lib/growth.js';
+import { addOnWindowOpen } from '../subscription-store.js';
 import { firstOrderFreeItem, launchOfferFor } from '../lib/launch-offer.js';
 import { track } from '../lib/events.js';
 import { recordRefundReason } from '../lib/refund-reasons.js';
@@ -154,7 +155,9 @@ customerOrdersRouter.post(
     });
     const priced = priceCart(cid);
     if (priced.items.length === 0) throw fail(422, 'CART_EMPTY', 'Your basket is empty.');
-    if (!priced.meetsMinimum)
+    // R15/M11: on a microgreens delivery day (before the 9 PM cut-off) the household may add veg with
+    // no minimum — the order rides along with that day's box.
+    if (!priced.meetsMinimum && !addOnWindowOpen(cid))
       throw fail(
         422,
         'MIN_ORDER_NOT_MET',
@@ -1016,7 +1019,10 @@ const IssueBody = z.object({
     .array(
       z.object({
         contentType: z.enum(/** @type {any} */ (allowedImageTypes)),
-        dataBase64: z.string().min(1),
+        // Cap the base64 string before it is decoded (≈ the 6 MB decoded limit enforced below),
+        // matching the meals endpoints, so an oversized payload is rejected pre-decode rather than
+        // only after a full Buffer.from. 8.4 M chars ≈ 6.3 MB of bytes, just above the 6 MB cap.
+        dataBase64: z.string().min(1).max(8_400_000),
       }),
     )
     .max(5)
