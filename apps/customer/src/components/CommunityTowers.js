@@ -1,12 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useSelector } from 'react-redux';
-import Svg, { Ellipse, Polygon, Text as SvgText } from 'react-native-svg';
+import Svg, { Ellipse, Polygon } from 'react-native-svg';
 import Animated, {
   Easing,
   runOnJS,
   useAnimatedProps,
   useAnimatedReaction,
+  useAnimatedStyle,
   useSharedValue,
   withDecay,
   withDelay,
@@ -19,7 +20,7 @@ import { clamp01, leaderIndex, shortLabel } from '../lib/leaderboard';
 import { colors, fonts } from '../theme';
 
 const AnimatedPolygon = Animated.createAnimatedComponent(Polygon);
-const AnimatedText = Animated.createAnimatedComponent(SvgText);
+const LABEL_W = 40; // half-width box each tower label is centred in (screen px)
 
 // Scene is a small town of boxes on the ground plane (y up). We place one box per tower on a grid,
 // then view it through a fixed 2:1 isometric camera whose azimuth (`theta`) the finger spins. All the
@@ -240,6 +241,11 @@ export function CommunityTowers({
 
   if (!list.length) return null;
 
+  // Screen scale the SVG resolves to (xMidYMid meet), used to size the overlay letters so they match
+  // the buildings on any card width.
+  const labelScale = vb.w > 0 && vb.h > 0 ? Math.min(box.w / vb.w, box.h / vb.h) : 1;
+  const labelFont = Math.max(7, Math.min(13, 9 * labelScale));
+
   const scene = (
     <Svg width="100%" height="100%" viewBox={vb.str} preserveAspectRatio="xMidYMid meet">
       <Ellipse
@@ -282,6 +288,22 @@ export function CommunityTowers({
       ) : (
         scene
       )}
+      {/* Letters as an overlay, moved on the UI thread in lockstep with the buildings (see
+          TowerLabel). pointerEvents none so the spin/tap gestures still reach the scene. */}
+      <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+        {list.map((it, idx) => (
+          <TowerLabel
+            key={it.key}
+            b={model[idx]}
+            item={it}
+            theta={theta}
+            box={box}
+            vb={vb}
+            fontSize={labelFont}
+            color={dim && !it.mine ? colors.ink2 : colors.white}
+          />
+        ))}
+      </View>
     </View>
   );
 }
@@ -375,13 +397,6 @@ function Building({ b, item, theta, reduced, leader, selected, dim }) {
     };
   });
 
-  const labelProps = useAnimatedProps(() => {
-    const c = Math.cos(theta.value);
-    const sn = Math.sin(theta.value);
-    const p = proj(b.wx, b.hy, b.wz, c, sn);
-    return { x: p[0], y: p[1] + 3 };
-  });
-
   const crownProps = useAnimatedProps(() => {
     const c = Math.cos(theta.value);
     const sn = Math.sin(theta.value);
@@ -423,15 +438,44 @@ function Building({ b, item, theta, reduced, leader, selected, dim }) {
           strokeWidth={0.8}
         />
       ) : null}
-      <AnimatedText
-        animatedProps={labelProps}
-        fontSize={9}
-        fontFamily={fonts.bodyMedium}
-        fill={dim && !item.mine ? colors.ink2 : colors.white}
-        textAnchor="middle"
-      >
-        {shortLabel(item.label)}
-      </AnimatedText>
     </>
   );
 }
+
+/**
+ * The tower's letter, rendered as a reanimated RN <Text> laid over the SVG rather than as an SVG
+ * <Text>: in react-native-svg 15 an animated SVG Text updates off the UI thread and trails the
+ * Polygon buildings during a spin (the letters slide off their roofs). An Animated.View transform is
+ * the canonical UI-thread path, so it moves in exact lockstep with the walls. We project the roof
+ * centre on the UI thread, then map viewBox space → screen with the same xMidYMid-meet maths the
+ * <Svg> uses, so the letter sits where the SVG would have drawn it.
+ */
+function TowerLabel({ b, item, theta, box, vb, fontSize, color }) {
+  const style = useAnimatedStyle(() => {
+    const scale = vb.w > 0 && vb.h > 0 ? Math.min(box.w / vb.w, box.h / vb.h) : 0;
+    const offX = (box.w - vb.w * scale) / 2;
+    const offY = (box.h - vb.h * scale) / 2;
+    const c = Math.cos(theta.value);
+    const sn = Math.sin(theta.value);
+    const [px, py] = proj(b.wx, b.hy, b.wz, c, sn);
+    const sx = offX + (px - vb.minX) * scale;
+    const sy = offY + (py - vb.minY) * scale + 3 * scale;
+    return /** @type {any} */ ({
+      transform: [{ translateX: sx - LABEL_W / 2 }, { translateY: sy - fontSize * 0.6 }],
+    });
+  });
+  return (
+    <Animated.View style={[styles.label, style]} pointerEvents="none">
+      <Text
+        numberOfLines={1}
+        style={{ fontSize, fontFamily: fonts.bodyMedium, color, textAlign: 'center' }}
+      >
+        {shortLabel(item.label)}
+      </Text>
+    </Animated.View>
+  );
+}
+
+const styles = StyleSheet.create({
+  label: { position: 'absolute', left: 0, top: 0, width: LABEL_W },
+});
