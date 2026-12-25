@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSelector } from 'react-redux';
 import { Sprout } from 'lucide-react-native';
@@ -47,12 +47,9 @@ export function MicrogreensHeaderButton() {
       accessibilityRole="button"
       style={[styles.btn, styles.halo]}
     >
-      {/* Outer grow-light halo — sits behind the core, poking past the ring. */}
+      {/* Outer grow-light halo — sits behind the core, poking past the ring. The core itself stays
+          dark: the glow lights the ring and the air around the button, not the centre. */}
       <NeonGlow width={118} height={118} color={RING} style={styles.haloGlow} />
-      {/* Inner glow, clipped to the ring so the core reads lit rather than flat black. */}
-      <View style={styles.fill} pointerEvents="none">
-        <NeonGlow width={64} height={64} color={RING} style={styles.innerGlow} />
-      </View>
       <Sprout size={22} color={SPROUT} strokeWidth={2.3} />
     </Pressy>
   );
@@ -77,17 +74,4 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 0 },
   },
   haloGlow: { position: 'absolute', top: (SIZE - 118) / 2, left: (SIZE - 118) / 2 },
-  // A separate clipped layer so the inner glow stays inside the ring.
-  fill: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    borderRadius: SIZE / 2,
-    overflow: 'hidden',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  innerGlow: { position: 'absolute' },
 });
