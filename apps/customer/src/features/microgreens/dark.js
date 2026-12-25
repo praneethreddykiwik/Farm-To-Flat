@@ -5,6 +5,12 @@
  * Glass tone="dark"); every microgreens screen pulls from here so they stay in step.
  */
 export const DARK = {
+  /** The total-black ground the microgreens flow sits on (pairs with Ambient variant="noir"). */
+  bg: '#050705',
+  /** A raised near-black well: banners, art placeholders, image backdrops. */
+  bg2: '#0C120C',
+  /** A card surface a touch above the ground, for bento tiles and pass stubs. */
+  card: '#111811',
   /** Primary text on night. */
   text: '#F3F5EF',
   /** Secondary / supporting text. */

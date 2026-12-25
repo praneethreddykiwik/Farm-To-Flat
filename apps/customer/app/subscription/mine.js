@@ -13,6 +13,7 @@ import {
   Settings2,
   SkipForward,
   Sprout,
+  Ticket,
   Trash2,
 } from 'lucide-react-native';
 import {
@@ -23,6 +24,7 @@ import {
   Glass,
   Label,
   Money,
+  Mono,
   Pressy,
   Sheet,
   Skeleton,
@@ -152,7 +154,7 @@ export default function MySubscription() {
     return (
       <View style={styles.root}>
         <StatusBar style={focused ? 'light' : 'dark'} />
-        <Ambient variant="night" />
+        <Ambient variant="noir" />
         <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 20 }}>
           <Header lang={lang} onBack={() => router.back()} />
           <Skeleton height={150} radius={radius.lg} style={{ marginTop: 8 }} />
@@ -166,7 +168,7 @@ export default function MySubscription() {
     return (
       <View style={styles.root}>
         <StatusBar style={focused ? 'light' : 'dark'} />
-        <Ambient variant="night" />
+        <Ambient variant="noir" />
         <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 20, flex: 1 }}>
           <Header lang={lang} onBack={() => router.back()} />
           <EmptyState
@@ -191,7 +193,7 @@ export default function MySubscription() {
   return (
     <View style={styles.root}>
       <StatusBar style={focused ? 'light' : 'dark'} />
-      <Ambient variant="night" />
+      <Ambient variant="noir" />
       <ScrollView
         contentContainerStyle={{
           paddingTop: insets.top + 8,
@@ -220,6 +222,11 @@ export default function MySubscription() {
               style={styles.statusSheen}
               pointerEvents="none"
             />
+            {/* Pass stub — the plan reads as a weekly microgreens pass. */}
+            <View style={styles.passKicker}>
+              <Mono style={styles.passSerial}>{t('subPassLabel', lang)}</Mono>
+              <Ticket size={16} color={colors.sprout} />
+            </View>
             <View style={styles.topRow}>
               <View style={{ flex: 1 }}>
                 <Text variant="h3" color={DARK.text}>
@@ -234,6 +241,15 @@ export default function MySubscription() {
               <View style={[styles.pill, { backgroundColor: status.bg }]}>
                 <Small style={{ color: status.fg }}>{t(status.key, lang)}</Small>
               </View>
+            </View>
+
+            {/* perforation — the tear line of the pass */}
+            <View style={styles.perf}>
+              <View style={[styles.notch, styles.notchLeft]} />
+              {Array.from({ length: 26 }).map((_, i) => (
+                <View key={i} style={styles.perfDash} />
+              ))}
+              <View style={[styles.notch, styles.notchRight]} />
             </View>
 
             {live ? (
@@ -570,13 +586,41 @@ function Header({ lang, onBack }) {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.night },
+  root: { flex: 1, backgroundColor: DARK.bg },
   header: { flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 16 },
   iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   statusWrap: { position: 'relative' },
   statusGlow: { position: 'absolute', top: -46, alignSelf: 'center' },
   statusGlowCard: { ...shadow.glow },
   statusSheen: { position: 'absolute', top: 0, left: 0, right: 0, height: '70%' },
+  passKicker: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 14,
+  },
+  passSerial: { fontSize: 11, letterSpacing: 2, textTransform: 'uppercase', color: colors.sprout },
+  perf: {
+    position: 'relative',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    height: 2,
+    marginVertical: 16,
+    // let the notch circles poke to the card edge, where the card's overflow:hidden bites them in
+    marginHorizontal: -2,
+  },
+  perfDash: { width: 6, height: 2, borderRadius: 1, backgroundColor: DARK.hair },
+  notch: {
+    position: 'absolute',
+    top: -11,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: DARK.bg,
+  },
+  notchLeft: { left: -30 },
+  notchRight: { right: -30 },
   topRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   pill: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999 },
   grownChip: {

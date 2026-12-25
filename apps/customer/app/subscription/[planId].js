@@ -6,7 +6,16 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSelector } from 'react-redux';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
-import { ArrowLeft, Check, Info, Refrigerator, Sparkles, Sprout } from 'lucide-react-native';
+import {
+  ArrowLeft,
+  CalendarClock,
+  Check,
+  ChevronRight,
+  Info,
+  Package,
+  Refrigerator,
+  Sparkles,
+} from 'lucide-react-native';
 import {
   Ambient,
   Button,
@@ -66,7 +75,7 @@ export default function PackDetail() {
     return (
       <View style={styles.root}>
         <StatusBar style={focused ? 'light' : 'dark'} />
-        <Ambient variant="night" />
+        <Ambient variant="noir" />
         <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 20 }}>
           <View style={styles.header}>
             <Pressy onPress={() => router.back()} haptics="select">
@@ -147,12 +156,23 @@ export default function PackDetail() {
           </View>
         </Animated.View>
 
-        {/* Grown-to-order signature chip. */}
-        <Animated.View entering={FadeInDown.delay(20).duration(360).springify().damping(18)}>
-          <View style={styles.grownChip}>
-            <Sprout size={14} color={colors.sprout} strokeWidth={2.4} />
-            <Small style={styles.grownChipTxt}>{t('subGrownToOrder', lang)}</Small>
-          </View>
+        {/* Bento — the plan at a glance, two tiles on the night. */}
+        <Animated.View
+          entering={FadeInDown.delay(20).duration(360).springify().damping(18)}
+          style={styles.bentoRow}
+        >
+          <Glass tone="dark" radius={radius.lg} innerStyle={styles.bentoTile}>
+            <CalendarClock size={20} color={colors.sprout} strokeWidth={1.9} />
+            <Small style={{ marginTop: 10, lineHeight: 17, color: DARK.text }}>
+              {t('subGrownToOrder', lang)}
+            </Small>
+          </Glass>
+          <Glass tone="dark" radius={radius.lg} innerStyle={styles.bentoTile}>
+            <Package size={20} color={colors.sprout} strokeWidth={1.9} />
+            <Small style={{ marginTop: 10, lineHeight: 17, color: DARK.text }}>
+              {t('subFourBoxes', lang)}
+            </Small>
+          </Glass>
         </Animated.View>
 
         {/* Size */}
@@ -214,42 +234,57 @@ export default function PackDetail() {
         >
           <View style={{ gap: 10, marginTop: 10 }}>
             {(plan.greens || []).map((g) => (
-              <Glass key={g.key} tone="dark" radius={radius.lg} innerStyle={styles.greenRow}>
-                {g.image ? (
-                  <ProductImage
-                    uri={g.image}
-                    name={greenName(g, lang)}
-                    tint="mint"
-                    size={66}
-                    radius={16}
-                  />
-                ) : (
-                  <MicrogreenArt kind="green" item={g} size={66} radius={16} />
-                )}
-                <View style={{ flex: 1 }}>
-                  <Text variant="bodyMedium" color={DARK.text}>
-                    {greenName(g, lang)}
-                  </Text>
-                  {g.hook ? (
-                    <Small style={{ marginTop: 3, lineHeight: 18, color: DARK.muted }}>
-                      {g.hook}
-                    </Small>
-                  ) : null}
-                  <View style={{ marginTop: 8, gap: 2 }}>
-                    {g.taste ? (
-                      <Small style={{ color: DARK.muted }}>
-                        <Small color={colors.sprout}>{t('subTasteLabel', lang)}:</Small> {g.taste}
+              <Pressy
+                key={g.key}
+                haptics="soft"
+                scale={0.99}
+                accessibilityRole="button"
+                accessibilityLabel={`${greenName(g, lang)} — ${t('subViewPack', lang)}`}
+                onPress={() =>
+                  router.push({
+                    pathname: '/subscription/green',
+                    params: { planId: plan.id, greenKey: g.key },
+                  })
+                }
+              >
+                <Glass tone="dark" radius={radius.lg} innerStyle={styles.greenRow}>
+                  {g.image ? (
+                    <ProductImage
+                      uri={g.image}
+                      name={greenName(g, lang)}
+                      tint="mint"
+                      size={66}
+                      radius={16}
+                    />
+                  ) : (
+                    <MicrogreenArt kind="green" item={g} size={66} radius={16} />
+                  )}
+                  <View style={{ flex: 1 }}>
+                    <Text variant="bodyMedium" color={DARK.text}>
+                      {greenName(g, lang)}
+                    </Text>
+                    {g.hook ? (
+                      <Small style={{ marginTop: 3, lineHeight: 18, color: DARK.muted }}>
+                        {g.hook}
                       </Small>
                     ) : null}
-                    {g.uses && g.uses.length ? (
-                      <Small style={{ color: DARK.muted }}>
-                        <Small color={colors.sprout}>{t('subTryWith', lang)}:</Small>{' '}
-                        {asList(g.uses)}
-                      </Small>
-                    ) : null}
+                    <View style={{ marginTop: 8, gap: 2 }}>
+                      {g.taste ? (
+                        <Small style={{ color: DARK.muted }}>
+                          <Small color={colors.sprout}>{t('subTasteLabel', lang)}:</Small> {g.taste}
+                        </Small>
+                      ) : null}
+                      {g.uses && g.uses.length ? (
+                        <Small style={{ color: DARK.muted }}>
+                          <Small color={colors.sprout}>{t('subTryWith', lang)}:</Small>{' '}
+                          {asList(g.uses)}
+                        </Small>
+                      ) : null}
+                    </View>
                   </View>
-                </View>
-              </Glass>
+                  <ChevronRight size={18} color={DARK.faint} style={{ alignSelf: 'center' }} />
+                </Glass>
+              </Pressy>
             ))}
           </View>
           {plan.greensProvisional ? (
@@ -351,7 +386,7 @@ export default function PackDetail() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.night },
+  root: { flex: 1, backgroundColor: DARK.bg },
   header: { flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 12 },
   iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   heroWrap: {
@@ -359,9 +394,11 @@ const styles = StyleSheet.create({
     borderRadius: radius.xl,
     overflow: 'hidden',
     justifyContent: 'flex-end',
-    backgroundColor: colors.night2,
+    backgroundColor: DARK.bg2,
   },
   heroText: { padding: 18 },
+  bentoRow: { flexDirection: 'row', gap: 12, marginTop: 14 },
+  bentoTile: { flex: 1, padding: 16, minHeight: 92, justifyContent: 'space-between' },
   grownChip: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -179,7 +179,7 @@ export default function SubscriptionCheckout() {
   return (
     <View style={styles.root}>
       <StatusBar style={focused ? 'light' : 'dark'} />
-      <Ambient variant="night" />
+      <Ambient variant="noir" />
       <ScrollView
         contentContainerStyle={{
           paddingTop: insets.top + 8,
@@ -347,7 +347,7 @@ export default function SubscriptionCheckout() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.night },
+  root: { flex: 1, backgroundColor: DARK.bg },
   header: { flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 16 },
   iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   row: {

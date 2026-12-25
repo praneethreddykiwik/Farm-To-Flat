@@ -18,7 +18,7 @@ import { selectReducedMotion } from '../features/ui/uiSlice';
 /**
  * Ambient background: three soft colour fields drifting very slowly behind the glass.
  * This is what makes the frost read as glass rather than grey boxes. Respects reduced motion.
- * @param {{ variant?: 'canvas'|'night', intensity?: number }} props
+ * @param {{ variant?: 'canvas'|'night'|'noir', intensity?: number }} props
  */
 /** Richer versions of the ambient tints (mint / butter / sky), for the background glows only. */
 const VIVID = { mint: '#A6E3C0', butter: '#F7E08E', sky: '#B7D5F2' };
@@ -72,7 +72,10 @@ export function Ambient({ variant = 'canvas', intensity = 1 }) {
   }));
 
   const night = variant === 'night';
-  const a = intensity;
+  // "noir" is the microgreens total-black ground: a near-black base with only a faint deep-green
+  // breath, so the subscription flow reads as its own, darker place than the ordinary night screens.
+  const noir = variant === 'noir';
+  const a = intensity * (noir ? 0.5 : 1);
   // The background glows are drawn richer than the pastel tokens (owner, 21 Nov 2026: "bright on
   // the simulator, lighter on my phone"). A Mac screen shows pale pastels at high brightness in wide
   // colour; a phone at everyday brightness — with True Tone, a Xiaomi/Samsung colour profile, or
@@ -82,13 +85,22 @@ export function Ambient({ variant = 'canvas', intensity = 1 }) {
   return (
     <View
       pointerEvents="none"
-      style={[StyleSheet.absoluteFill, { backgroundColor: night ? colors.night : colors.canvas }]}
+      style={[
+        StyleSheet.absoluteFill,
+        { backgroundColor: noir ? '#050705' : night ? colors.night : colors.canvas },
+      ]}
     >
       <Animated.View
         style={[styles.blob, { top: -120, left: -80, width: 360, height: 360, opacity: 1 * a }, b1]}
       >
         <LinearGradient
-          colors={night ? ['#1E7A4C', 'rgba(30,122,76,0)'] : [glow.mint, 'rgba(166,227,192,0)']}
+          colors={
+            noir
+              ? ['#0E3A24', 'rgba(14,58,36,0)']
+              : night
+                ? ['#1E7A4C', 'rgba(30,122,76,0)']
+                : [glow.mint, 'rgba(166,227,192,0)']
+          }
           style={styles.fill}
           start={{ x: 0.3, y: 0.2 }}
           end={{ x: 0.9, y: 1 }}
@@ -102,7 +114,13 @@ export function Ambient({ variant = 'canvas', intensity = 1 }) {
         ]}
       >
         <LinearGradient
-          colors={night ? ['#3C5A2A', 'rgba(60,90,42,0)'] : [glow.butter, 'rgba(247,224,142,0)']}
+          colors={
+            noir
+              ? ['#13220E', 'rgba(19,34,14,0)']
+              : night
+                ? ['#3C5A2A', 'rgba(60,90,42,0)']
+                : [glow.butter, 'rgba(247,224,142,0)']
+          }
           style={styles.fill}
           start={{ x: 0.5, y: 0 }}
           end={{ x: 0.5, y: 1 }}
@@ -116,7 +134,13 @@ export function Ambient({ variant = 'canvas', intensity = 1 }) {
         ]}
       >
         <LinearGradient
-          colors={night ? ['#12352A', 'rgba(18,53,42,0)'] : [glow.sky, 'rgba(183,213,242,0)']}
+          colors={
+            noir
+              ? ['#0A241C', 'rgba(10,36,28,0)']
+              : night
+                ? ['#12352A', 'rgba(18,53,42,0)']
+                : [glow.sky, 'rgba(183,213,242,0)']
+          }
           style={styles.fill}
           start={{ x: 0.2, y: 0.1 }}
           end={{ x: 0.8, y: 1 }}
@@ -128,13 +152,19 @@ export function Ambient({ variant = 'canvas', intensity = 1 }) {
 
 /**
  * Standard screen shell: ambient background + safe-area padding.
- * @param {{ children: any, variant?: 'canvas'|'night', edges?: ('top'|'bottom')[], style?: any, padded?: boolean }} props
+ * @param {{ children: any, variant?: 'canvas'|'night'|'noir', edges?: ('top'|'bottom')[], style?: any, padded?: boolean }} props
  */
 export function Screen({ children, variant = 'canvas', edges = ['top'], style, padded = true }) {
   const insets = useSafeAreaInsets();
   return (
     <View
-      style={[styles.root, { backgroundColor: variant === 'night' ? colors.night : colors.canvas }]}
+      style={[
+        styles.root,
+        {
+          backgroundColor:
+            variant === 'noir' ? '#050705' : variant === 'night' ? colors.night : colors.canvas,
+        },
+      ]}
     >
       <Ambient variant={variant} />
       <View
