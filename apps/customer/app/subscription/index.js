@@ -1,14 +1,21 @@
-import React from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import React, { useState } from 'react';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Redirect, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSelector } from 'react-redux';
-import Animated, { FadeInDown } from 'react-native-reanimated';
+import Animated, {
+  FadeInDown,
+  interpolate,
+  useAnimatedScrollHandler,
+  useAnimatedStyle,
+  useSharedValue,
+} from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ArrowLeft, ChevronRight, Leaf, Sprout } from 'lucide-react-native';
 import {
   Ambient,
+  Button,
   Display,
   EmptyState,
   Glass,
@@ -20,9 +27,8 @@ import {
   Text,
 } from '../../src/ui';
 import { colors, radius, shadow } from '../../src/theme';
-import { DARK, NEON } from '../../src/features/microgreens/dark';
-import { NeonGlow } from '../../src/features/microgreens/NeonGlow';
-import { premiumPackId } from '../../src/features/microgreens/packTint';
+import { DARK } from '../../src/features/microgreens/dark';
+import { packTier, premiumPackId } from '../../src/features/microgreens/packTint';
 import { MicrogreenArt } from '../../src/features/microgreens/MicrogreenArt';
 import { useScreenFocused } from '../../src/hooks/useScreenFocused';
 import { selectLanguage } from '../../src/features/ui/uiSlice';
@@ -34,22 +40,29 @@ import { useSubPlansQuery, useMySubscriptionsQuery } from '../../src/api/api';
 const fromPaise = (plan) =>
   Math.min(...(plan.sizes || []).map((s) => Number(s.pricePaise) || 0).filter((n) => n > 0));
 
+const GAP = 14;
+
 /**
- * A pack card on the night canvas: the pack photo under a dark scrim with a sprout price pill, then
- * its name, a line about it, and the weekly rhythm. The premium (all-greens) pack gets a sprout tag.
- * @param {{ plan: any, lang: string, premium?: boolean, delay?: number, onPress: () => void }} props
+ * One pack on the carousel: the pack photo under a dark scrim with a sprout price pill, then its
+ * name, a line about it, and the weekly rhythm. Neighbours dim and shrink as they drift off-centre,
+ * so the one in the middle reads as the chosen pack. The premium (all-greens) pack keeps its tag.
+ * @param {{ plan: any, lang: string, tier: any, premium?: boolean, width: number, index: number, scrollX: any, onPress: () => void }} props
  */
-function PackCard({ plan, lang, premium = false, delay = 0, onPress }) {
+function PackCard({ plan, lang, tier, premium = false, width, index, scrollX, onPress }) {
+  const snap = width + GAP;
+  const anim = useAnimatedStyle(() => {
+    const d = scrollX.value - index * snap;
+    const scale = interpolate(d, [-snap, 0, snap], [0.92, 1, 0.92], 'clamp');
+    const opacity = interpolate(d, [-snap, 0, snap], [0.4, 1, 0.4], 'clamp');
+    return { transform: [{ scale }], opacity };
+  });
   return (
-    <Animated.View
-      entering={FadeInDown.delay(delay).duration(360).springify().damping(18)}
-      style={{ marginTop: 12 }}
-    >
+    <Animated.View style={[{ width, marginRight: GAP }, anim]}>
       <Pressy onPress={onPress} haptics="soft" scale={0.99}>
         <Glass
           tone="dark"
           radius={radius.lg}
-          innerStyle={styles.card}
+          innerStyle={[styles.card, { borderWidth: 1, borderColor: tier.edge }]}
           style={premium ? styles.cardGlow : styles.cardShadow}
         >
           <View style={styles.banner}>
@@ -65,26 +78,25 @@ function PackCard({ plan, lang, premium = false, delay = 0, onPress }) {
             ) : (
               <MicrogreenArt kind="pack" item={plan} size="fill" radius={0} />
             )}
-            {/* a faint light rake across the top, then the deep scrim the price sits on */}
             <LinearGradient
               colors={['rgba(255,255,255,0.14)', 'rgba(255,255,255,0)']}
               style={styles.bannerSheen}
               pointerEvents="none"
             />
             <LinearGradient
-              colors={['transparent', 'rgba(5,11,8,0.86)']}
+              colors={['transparent', 'rgba(3,6,4,0.9)']}
               style={StyleSheet.absoluteFill}
               pointerEvents="none"
             />
             {premium ? (
-              <View style={styles.tag}>
-                <Sprout size={11} color={colors.night} strokeWidth={2.6} />
-                <Small style={styles.tagTxt}>{t('subAllGreens', lang)}</Small>
+              <View style={[styles.tag, { backgroundColor: tier.accent }]}>
+                <Sprout size={11} color={tier.ink} strokeWidth={2.6} />
+                <Small style={[styles.tagTxt, { color: tier.ink }]}>{t('subAllGreens', lang)}</Small>
               </View>
             ) : null}
-            <View style={styles.pricePill}>
-              <Money paise={fromPaise(plan)} variant="smallMedium" color={colors.night} />
-              <Small style={{ color: 'rgba(11,21,16,0.7)' }}>{t('subPerMonth', lang)}</Small>
+            <View style={[styles.pricePill, { backgroundColor: tier.accent }]}>
+              <Money paise={fromPaise(plan)} variant="smallMedium" color={tier.ink} />
+              <Small style={{ color: tier.ink, opacity: 0.7 }}>{t('subPerMonth', lang)}</Small>
             </View>
           </View>
           <View style={{ padding: 16 }}>
@@ -94,10 +106,7 @@ function PackCard({ plan, lang, premium = false, delay = 0, onPress }) {
                   {plan.name}
                 </Text>
                 {plan.summary ? (
-                  <Small
-                    numberOfLines={2}
-                    style={{ marginTop: 3, lineHeight: 18, color: DARK.muted }}
-                  >
+                  <Small numberOfLines={2} style={{ marginTop: 3, lineHeight: 18, color: DARK.muted }}>
                     {plan.summary}
                   </Small>
                 ) : null}
@@ -105,7 +114,7 @@ function PackCard({ plan, lang, premium = false, delay = 0, onPress }) {
               <ChevronRight size={20} color={DARK.faint} />
             </View>
             <View style={styles.cardFoot}>
-              <Leaf size={14} color={colors.sprout} />
+              <Leaf size={14} color={tier.accent} />
               <Small style={{ color: DARK.muted }}>{t('subFourBoxes', lang)}</Small>
             </View>
           </View>
@@ -120,6 +129,7 @@ export default function MicrogreensBrowse() {
   const insets = useSafeAreaInsets();
   const focused = useScreenFocused();
   const lang = useSelector(selectLanguage);
+  const { width } = useWindowDimensions();
   const { data, isLoading, error, refetch } = useSubPlansQuery(undefined, {
     skip: !env.microgreens,
   });
@@ -130,28 +140,32 @@ export default function MicrogreensBrowse() {
     (s) => s.status === 'Active' || s.status === 'Paused',
   );
 
+  // The card is most of the width with its neighbours peeking in; snapping centres each one.
+  const CARD_W = Math.round(Math.min(width - 40, 360) * 0.86);
+  const snap = CARD_W + GAP;
+  const sidePad = Math.max((width - CARD_W) / 2, 20);
+  const scrollX = useSharedValue(0);
+  const [active, setActive] = useState(0);
+  const onScroll = useAnimatedScrollHandler((e) => {
+    scrollX.value = e.contentOffset.x;
+  });
+  const openPack = (p) =>
+    router.push({ pathname: '/subscription/[planId]', params: { planId: p.id } });
+
   // Module is build-flagged off until payment ships (phase 2); keep the flow unreachable, so even a
   // stray deep link lands back on Home rather than an unfinished enroll screen.
   if (!env.microgreens) return <Redirect href="/(tabs)" />;
 
+  const activePack = plans[active];
+  const activeTier = packTier(activePack, plans);
+
   return (
     <View style={styles.root}>
       <StatusBar style={focused ? 'light' : 'dark'} />
-      <Ambient variant="night" />
-      <ScrollView
-        contentContainerStyle={{
-          paddingTop: insets.top + 8,
-          paddingHorizontal: 20,
-          paddingBottom: insets.bottom + 40,
-        }}
-        showsVerticalScrollIndicator={false}
-      >
+      <Ambient variant="noir" />
+      <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 20 }}>
         <View style={styles.header}>
-          <Pressy
-            onPress={() => router.back()}
-            haptics="select"
-            accessibilityLabel={t('back', lang)}
-          >
+          <Pressy onPress={() => router.back()} haptics="select" accessibilityLabel={t('back', lang)}>
             <Glass tone="dark" radius={radius.pill} innerStyle={styles.iconBtn}>
               <ArrowLeft size={20} color={DARK.text} />
             </Glass>
@@ -159,146 +173,137 @@ export default function MicrogreensBrowse() {
           <Display color={DARK.text}>{t('subTitle', lang)}</Display>
         </View>
 
-        {/* Intro — the grow-light glow breathes behind a lit glass card */}
-        <Animated.View
-          entering={FadeInDown.duration(360).springify().damping(18)}
-          style={styles.heroWrap}
-        >
-          <NeonGlow width={360} height={240} style={styles.heroGlow} />
-          <Glass tone="dark" radius={radius.xl} innerStyle={styles.hero} style={styles.heroCard}>
-            <LinearGradient
-              colors={NEON.sheen}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 0.6, y: 1 }}
-              style={styles.sheen}
-              pointerEvents="none"
-            />
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-              <View style={styles.heroIcon}>
-                <Sprout size={22} color={colors.night} strokeWidth={2.4} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text variant="bodyMedium" color={DARK.text}>
-                  {t('subHero', lang)}
-                </Text>
-                <Small style={{ marginTop: 4, color: DARK.muted }}>{t('subRhythm', lang)}</Small>
-              </View>
-            </View>
-            <View style={styles.grownChip}>
-              <Sprout size={14} color={colors.sprout} strokeWidth={2.4} />
-              <Small style={styles.grownChipTxt}>{t('subGrownToOrder', lang)}</Small>
-            </View>
-          </Glass>
-        </Animated.View>
-
         {activeSub ? (
-          <Animated.View
-            entering={FadeInDown.delay(60).duration(360).springify().damping(18)}
-            style={{ marginTop: 12 }}
+          <Pressy onPress={() => router.push('/subscription/mine')} haptics="soft" scale={0.99}>
+            <Glass tone="dark" radius={radius.lg} innerStyle={styles.manageRow}>
+              <Sprout size={16} color={colors.sprout} strokeWidth={2.4} />
+              <View style={{ flex: 1 }}>
+                <Text variant="small" color={DARK.text}>
+                  {t('subMineTitle', lang)}
+                </Text>
+                <Small style={{ color: DARK.muted }}>
+                  {activeSub.planName} ·{' '}
+                  {t(activeSub.status === 'Paused' ? 'subStatusPaused' : 'subStatusActive', lang)}
+                </Small>
+              </View>
+              <ChevronRight size={18} color={DARK.faint} />
+            </Glass>
+          </Pressy>
+        ) : null}
+
+        <View style={styles.pickRow}>
+          <Small style={styles.sectionLabel}>{t('subChoosePack', lang).toUpperCase()}</Small>
+          {plans.length > 1 ? (
+            <Small style={{ color: DARK.faint }}>
+              {active + 1} / {plans.length}
+            </Small>
+          ) : null}
+        </View>
+      </View>
+
+      {isLoading ? (
+        <View style={{ paddingHorizontal: sidePad, marginTop: 14 }}>
+          <Skeleton height={300} radius={radius.lg} width={CARD_W} />
+        </View>
+      ) : error ? (
+        <EmptyState
+          title={t('subPacksEmpty', lang)}
+          message={t('subPacksEmptySub', lang)}
+          action={{ title: t('tryAgain', lang), onPress: refetch }}
+          style={{ marginTop: 24, paddingHorizontal: 20 }}
+        />
+      ) : plans.length === 0 ? (
+        <EmptyState
+          title={t('subPacksEmpty', lang)}
+          message={t('subPacksEmptySub', lang)}
+          style={{ marginTop: 24, paddingHorizontal: 20 }}
+        />
+      ) : (
+        <>
+          <Animated.ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            snapToInterval={snap}
+            decelerationRate="fast"
+            disableIntervalMomentum
+            onScroll={onScroll}
+            scrollEventThrottle={16}
+            onMomentumScrollEnd={(e) =>
+              setActive(
+                Math.max(0, Math.min(plans.length - 1, Math.round(e.nativeEvent.contentOffset.x / snap))),
+              )
+            }
+            contentContainerStyle={{ paddingHorizontal: sidePad, paddingTop: 14, paddingBottom: 8 }}
+            style={{ flexGrow: 0 }}
           >
-            <Pressy onPress={() => router.push('/subscription/mine')} haptics="soft" scale={0.99}>
-              <Glass tone="dark" radius={radius.lg} innerStyle={styles.manageRow}>
-                <View style={{ flex: 1 }}>
-                  <Text variant="bodyMedium" color={DARK.text}>
-                    {t('subMineTitle', lang)}
-                  </Text>
-                  <Small style={{ marginTop: 2, color: DARK.muted }}>
-                    {activeSub.planName} ·{' '}
-                    {t(activeSub.status === 'Paused' ? 'subStatusPaused' : 'subStatusActive', lang)}
-                  </Small>
-                </View>
-                <ChevronRight size={20} color={DARK.faint} />
-              </Glass>
-            </Pressy>
-          </Animated.View>
-        ) : null}
+            {plans.map((p, i) => (
+              <PackCard
+                key={p.id}
+                plan={p}
+                lang={lang}
+                tier={packTier(p, plans)}
+                premium={p.id === premiumId}
+                width={CARD_W}
+                index={i}
+                scrollX={scrollX}
+                onPress={() => openPack(p)}
+              />
+            ))}
+          </Animated.ScrollView>
 
-        <View style={{ height: 20 }} />
-        <Small style={styles.sectionLabel}>{t('subChoosePack', lang).toUpperCase()}</Small>
-
-        {isLoading ? (
-          <View style={{ gap: 12, marginTop: 12 }}>
-            <Skeleton height={230} radius={radius.lg} />
-            <Skeleton height={230} radius={radius.lg} />
+          <View style={styles.dots}>
+            {plans.map((p, i) => (
+              <View
+                key={p.id}
+                style={[
+                  styles.dot,
+                  i === active ? [styles.dotActive, { backgroundColor: activeTier.accent }] : null,
+                ]}
+              />
+            ))}
           </View>
-        ) : error ? (
-          <EmptyState
-            title={t('subPacksEmpty', lang)}
-            message={t('subPacksEmptySub', lang)}
-            action={{ title: t('tryAgain', lang), onPress: refetch }}
-            style={{ marginTop: 24 }}
-          />
-        ) : plans.length === 0 ? (
-          <EmptyState
-            title={t('subPacksEmpty', lang)}
-            message={t('subPacksEmptySub', lang)}
-            style={{ marginTop: 24 }}
-          />
-        ) : (
-          plans.map((p, i) => (
-            <PackCard
-              key={p.id}
-              plan={p}
-              lang={lang}
-              premium={p.id === premiumId}
-              delay={80 + i * 40}
-              onPress={() =>
-                router.push({ pathname: '/subscription/[planId]', params: { planId: p.id } })
-              }
-            />
-          ))
-        )}
 
-        {plans.length > 0 ? (
-          <Small center style={{ marginTop: 18, color: DARK.faint }}>
-            {t('subGreensVary', lang)}
-          </Small>
-        ) : null}
-      </ScrollView>
+          <Animated.View
+            entering={FadeInDown.duration(360).springify().damping(18)}
+            style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 16) }]}
+          >
+            <Small center style={{ color: DARK.faint, marginBottom: 12 }}>
+              {t('subGreensVary', lang)}
+            </Small>
+            <Button
+              title={t('subViewPack', lang)}
+              variant="accent"
+              size="md"
+              accentColor={activeTier.accent}
+              accentInk={activeTier.ink}
+              disabled={!activePack}
+              onPress={() => activePack && openPack(activePack)}
+            />
+          </Animated.View>
+        </>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.night },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 16 },
+  root: { flex: 1, backgroundColor: DARK.bg },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 14 },
   iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
 
-  heroWrap: { position: 'relative' },
-  heroGlow: { position: 'absolute', top: -56, alignSelf: 'center' },
-  heroCard: { ...shadow.glow },
-  hero: { padding: 16, overflow: 'hidden' },
-  sheen: { position: 'absolute', top: 0, left: 0, right: 0, height: '70%' },
-  heroIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.sprout,
-    alignItems: 'center',
-    justifyContent: 'center',
-    ...shadow.glow,
-  },
-  grownChip: {
+  manageRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 },
+  pickRow: {
+    marginTop: 18,
     flexDirection: 'row',
     alignItems: 'center',
-    alignSelf: 'flex-start',
-    gap: 6,
-    marginTop: 14,
-    backgroundColor: DARK.chip,
-    borderWidth: 1,
-    borderColor: NEON.edge,
-    borderRadius: radius.pill,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
+    justifyContent: 'space-between',
   },
-  grownChipTxt: { color: colors.sprout, fontWeight: '600' },
-
-  manageRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16 },
+  sectionLabel: { letterSpacing: 1, marginLeft: 4, color: DARK.faint },
 
   card: { padding: 0, overflow: 'hidden' },
   cardShadow: { ...shadow.soft },
   cardGlow: { ...shadow.glow },
-  banner: { height: 160, width: '100%', backgroundColor: colors.night2 },
+  banner: { height: 190, width: '100%', backgroundColor: DARK.bg2 },
   bannerSheen: { position: 'absolute', top: 0, left: 0, right: 0, height: '55%' },
   tag: {
     position: 'absolute',
@@ -337,5 +342,10 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: DARK.hair,
   },
-  sectionLabel: { letterSpacing: 1, marginLeft: 4, color: DARK.faint },
+
+  dots: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 7, marginTop: 10 },
+  dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: 'rgba(243,245,239,0.2)' },
+  dotActive: { width: 22, backgroundColor: colors.sprout },
+
+  footer: { marginTop: 'auto', paddingHorizontal: 20, paddingTop: 12 },
 });

@@ -13,6 +13,7 @@ import {
   Settings2,
   SkipForward,
   Sprout,
+  Ticket,
   Trash2,
 } from 'lucide-react-native';
 import {
@@ -23,6 +24,7 @@ import {
   Glass,
   Label,
   Money,
+  Mono,
   Pressy,
   Sheet,
   Skeleton,
@@ -34,6 +36,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { colors, radius, shadow } from '../../src/theme';
 import { DARK, NEON } from '../../src/features/microgreens/dark';
 import { NeonGlow } from '../../src/features/microgreens/NeonGlow';
+import { packTier } from '../../src/features/microgreens/packTint';
 import { useScreenFocused } from '../../src/hooks/useScreenFocused';
 import { selectLanguage, showToast } from '../../src/features/ui/uiSlice';
 import { t } from '../../src/lib/i18n';
@@ -42,6 +45,7 @@ import { haptic } from '../../src/lib/haptics';
 import {
   useMySubscriptionsQuery,
   useSubPlanQuery,
+  useSubPlansQuery,
   useUpdateSubscriptionMutation,
   useCancelSubscriptionMutation,
   useSubFeedbackMutation,
@@ -90,6 +94,10 @@ export default function MySubscription() {
 
   const plan = useSubPlanQuery(sub?.planId, { skip: !sub?.planId });
   const sizes = plan.data?.plan?.sizes || [];
+  const { data: plansData } = useSubPlansQuery();
+  // The pass wears the pack's premium tier colour (price rank among all packs) — so the ticket a
+  // customer holds is the same colour as the pack they chose.
+  const tier = packTier({ id: sub?.planId }, plansData?.plans || []);
   const [update, { isLoading: updating }] = useUpdateSubscriptionMutation();
   const [cancelSub, { isLoading: cancelling }] = useCancelSubscriptionMutation();
   const [sendFeedback, { isLoading: rating }] = useSubFeedbackMutation();
@@ -152,7 +160,7 @@ export default function MySubscription() {
     return (
       <View style={styles.root}>
         <StatusBar style={focused ? 'light' : 'dark'} />
-        <Ambient variant="night" />
+        <Ambient variant="noir" />
         <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 20 }}>
           <Header lang={lang} onBack={() => router.back()} />
           <Skeleton height={150} radius={radius.lg} style={{ marginTop: 8 }} />
@@ -166,7 +174,7 @@ export default function MySubscription() {
     return (
       <View style={styles.root}>
         <StatusBar style={focused ? 'light' : 'dark'} />
-        <Ambient variant="night" />
+        <Ambient variant="noir" />
         <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 20, flex: 1 }}>
           <Header lang={lang} onBack={() => router.back()} />
           <EmptyState
@@ -185,13 +193,16 @@ export default function MySubscription() {
 
   const status = STATUS[sub.status] || STATUS.Ended;
   const live = sub.status === 'Active' || sub.status === 'Paused';
+  // An active pass shows its tier colour on the status pill; paused/cancelled keep their own cue.
+  const statusBg = sub.status === 'Active' ? tier.chip : status.bg;
+  const statusFg = sub.status === 'Active' ? tier.accent : status.fg;
   // M14: once their first box has arrived and they haven't rated, ask how it was (two taps).
   const showFeedback = !sub.feedback && (sub.boxes || []).some((b) => b.stage === 'Delivered');
 
   return (
     <View style={styles.root}>
       <StatusBar style={focused ? 'light' : 'dark'} />
-      <Ambient variant="night" />
+      <Ambient variant="noir" />
       <ScrollView
         contentContainerStyle={{
           paddingTop: insets.top + 8,
@@ -206,7 +217,7 @@ export default function MySubscription() {
           entering={FadeInDown.duration(360).springify().damping(18)}
           style={styles.statusWrap}
         >
-          <NeonGlow width={360} height={220} style={styles.statusGlow} />
+          <NeonGlow width={360} height={220} color={tier.accent} style={styles.statusGlow} />
           <Glass
             tone="dark"
             radius={radius.lg}
@@ -214,12 +225,19 @@ export default function MySubscription() {
             innerStyle={{ padding: 18, overflow: 'hidden' }}
           >
             <LinearGradient
-              colors={NEON.sheen}
+              colors={tier.grad}
               start={{ x: 0, y: 0 }}
               end={{ x: 0.6, y: 1 }}
               style={styles.statusSheen}
               pointerEvents="none"
             />
+            {/* Pass stub — the plan reads as a weekly microgreens pass, in the pack's tier colour. */}
+            <View style={styles.passKicker}>
+              <Mono style={[styles.passSerial, { color: tier.accent }]}>
+                {t('subPassLabel', lang)}
+              </Mono>
+              <Ticket size={16} color={tier.accent} />
+            </View>
             <View style={styles.topRow}>
               <View style={{ flex: 1 }}>
                 <Text variant="h3" color={DARK.text}>
@@ -231,15 +249,26 @@ export default function MySubscription() {
                   {t('subPerMonth', lang)}
                 </Small>
               </View>
-              <View style={[styles.pill, { backgroundColor: status.bg }]}>
-                <Small style={{ color: status.fg }}>{t(status.key, lang)}</Small>
+              <View style={[styles.pill, { backgroundColor: statusBg }]}>
+                <Small style={{ color: statusFg }}>{t(status.key, lang)}</Small>
               </View>
             </View>
 
+            {/* perforation — the tear line of the pass */}
+            <View style={styles.perf}>
+              <View style={[styles.notch, styles.notchLeft]} />
+              {Array.from({ length: 26 }).map((_, i) => (
+                <View key={i} style={styles.perfDash} />
+              ))}
+              <View style={[styles.notch, styles.notchRight]} />
+            </View>
+
             {live ? (
-              <View style={styles.grownChip}>
-                <Sprout size={14} color={colors.sprout} strokeWidth={2.4} />
-                <Small style={styles.grownChipTxt}>{t('subGrownToOrder', lang)}</Small>
+              <View style={[styles.grownChip, { borderColor: tier.edge }]}>
+                <Sprout size={14} color={tier.accent} strokeWidth={2.4} />
+                <Small style={[styles.grownChipTxt, { color: tier.accent }]}>
+                  {t('subGrownToOrder', lang)}
+                </Small>
               </View>
             ) : null}
 
@@ -247,7 +276,7 @@ export default function MySubscription() {
               <Small style={{ marginTop: 12, color: DARK.muted }}>{t('subPausedNote', lang)}</Small>
             ) : sub.nextDeliveryDate ? (
               <View style={styles.nextRow}>
-                <CalendarClock size={16} color={colors.sprout} />
+                <CalendarClock size={16} color={tier.accent} />
                 <Small style={{ color: DARK.muted }}>
                   {t('subNextBox', lang, { date: formatDateShort(sub.nextDeliveryDate) })}
                 </Small>
@@ -271,6 +300,8 @@ export default function MySubscription() {
                   title={t('subRenewCta', lang)}
                   variant="accent"
                   size="md"
+                  accentColor={tier.accent}
+                  accentInk={tier.ink}
                   onPress={() =>
                     router.push({
                       pathname: '/subscription/checkout',
@@ -364,8 +395,8 @@ export default function MySubscription() {
             </Label>
             <View style={styles.chips}>
               {sub.thisWeeksGreens.map((g) => (
-                <View key={g.key} style={styles.chip}>
-                  <Small style={{ color: colors.sprout }}>{greenName(g, lang)}</Small>
+                <View key={g.key} style={[styles.chip, { borderWidth: 1, borderColor: tier.edge }]}>
+                  <Small style={{ color: tier.accent }}>{greenName(g, lang)}</Small>
                 </View>
               ))}
             </View>
@@ -384,7 +415,7 @@ export default function MySubscription() {
             {(sub.boxes || []).map((b, i) => (
               <View key={b.boxNumber} style={[styles.boxRow, i > 0 && styles.boxDivider]}>
                 <View style={styles.boxNum}>
-                  <Small style={{ color: colors.sprout }}>{b.boxNumber}</Small>
+                  <Small style={{ color: tier.accent }}>{b.boxNumber}</Small>
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text variant="small" color={DARK.text}>
@@ -570,13 +601,41 @@ function Header({ lang, onBack }) {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.night },
+  root: { flex: 1, backgroundColor: DARK.bg },
   header: { flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 16 },
   iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   statusWrap: { position: 'relative' },
   statusGlow: { position: 'absolute', top: -46, alignSelf: 'center' },
   statusGlowCard: { ...shadow.glow },
   statusSheen: { position: 'absolute', top: 0, left: 0, right: 0, height: '70%' },
+  passKicker: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 14,
+  },
+  passSerial: { fontSize: 11, letterSpacing: 2, textTransform: 'uppercase', color: colors.sprout },
+  perf: {
+    position: 'relative',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    height: 2,
+    marginVertical: 16,
+    // let the notch circles poke to the card edge, where the card's overflow:hidden bites them in
+    marginHorizontal: -2,
+  },
+  perfDash: { width: 6, height: 2, borderRadius: 1, backgroundColor: DARK.hair },
+  notch: {
+    position: 'absolute',
+    top: -11,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: DARK.bg,
+  },
+  notchLeft: { left: -30 },
+  notchRight: { right: -30 },
   topRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   pill: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999 },
   grownChip: {

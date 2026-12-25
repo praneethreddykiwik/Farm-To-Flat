@@ -8,7 +8,8 @@ import { colors, radius, shadow } from '../theme';
 /**
  * @param {{
  *  title: string, onPress?: () => void, variant?: 'primary'|'accent'|'glass'|'ghost'|'danger',
- *  size?: 'md'|'lg'|'sm', loading?: boolean, disabled?: boolean, icon?: any, trailing?: any, style?: any, full?: boolean
+ *  size?: 'md'|'lg'|'sm', loading?: boolean, disabled?: boolean, icon?: any, trailing?: any, style?: any, full?: boolean,
+ *  accentColor?: string, accentInk?: string
  * }} props
  */
 export function Button({
@@ -22,14 +23,17 @@ export function Button({
   trailing,
   style,
   full = true,
+  accentColor,
+  accentInk,
 }) {
   const isDisabled = disabled || loading;
   const h = size === 'lg' ? 56 : size === 'md' ? 48 : 38;
+  // accentColor/accentInk let a caller paint the accent button in a pack's premium tier colour.
   const textColor =
     variant === 'primary'
       ? colors.inkOnDark
       : variant === 'accent'
-        ? colors.ink
+        ? accentInk || colors.ink
         : variant === 'danger'
           ? colors.tomato
           : colors.ink;
@@ -77,7 +81,7 @@ export function Button({
     variant === 'primary'
       ? colors.night
       : variant === 'accent'
-        ? colors.sprout
+        ? accentColor || colors.sprout
         : variant === 'danger'
           ? colors.tomatoSoft
           : 'transparent';
