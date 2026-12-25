@@ -38,6 +38,7 @@ import { SeasonalRail } from '../../src/components/SeasonalRail';
 import { LanguageRail } from '../../src/components/LanguageRail';
 import { LensResult } from '../../src/components/LensResult';
 import { useSlowHint, WAKING_MESSAGE } from '../../src/hooks/useSlowHint';
+import { useDeferredMount } from '../../src/hooks/useDeferredMount';
 import { useGetCatalogQuery, useGetMeQuery, useGetWindowsQuery } from '../../src/api/api';
 import { selectCustomer } from '../../src/features/auth/authSlice';
 import { filterByDiet, selectDietPref, selectLanguage } from '../../src/features/ui/uiSlice';
@@ -93,6 +94,12 @@ export default function Home() {
     [data, dietPref],
   );
   const nextWindow = windows.data?.windows?.find((w) => w.isOpen) || null;
+
+  // The header stacks a dozen cards, and a FlashList renders its ListHeaderComponent in full on the
+  // first frame (it is not virtualised). Only the greeting, search and the live-order card are above
+  // the fold; everything under them hydrates one frame later so the first paint — what the cold-open
+  // hang timer measures — stays cheap. The user has not scrolled past the order card by then.
+  const showRest = useDeferredMount();
 
   // Sticky glass search bar: fades in as the header scrolls away.
   // The sticky search bar is invisible until the header scrolls away; while invisible it must not
@@ -171,21 +178,26 @@ export default function Home() {
         <LanguageRail scrollY={y} endY={railEnd} />
       </View>
       {/* An order on its way outranks everything else on this screen: it is the one thing the
-          customer is actually waiting for. */}
+          customer is actually waiting for — so it, and the greeting above it, paint on the first
+          frame. The rest waits for showRest (see useDeferredMount above). */}
       <LiveOrderCard style={{ paddingHorizontal: CARD_INSET, marginBottom: 12 }} />
-      <ConfirmBanner style={{ paddingHorizontal: CARD_INSET, marginBottom: 12 }} />
-      <PlannerNudge style={{ paddingHorizontal: CARD_INSET, marginBottom: 12 }} />
-      {/* Rapture7 rows 9 and 10: the second-order offer's countdown and tomorrow's basket. */}
-      <SecondOfferBanner style={{ paddingHorizontal: CARD_INSET, marginBottom: 12 }} />
-      <TomorrowBasketCard style={{ paddingHorizontal: CARD_INSET, marginBottom: 12 }} />
-      <StandingOrderHomeCard style={{ paddingHorizontal: CARD_INSET, marginBottom: 12 }} />
-      <HomeNudges nextWindow={nextWindow} />
-      <LeaderboardHomeCard style={{ paddingHorizontal: CARD_INSET, marginBottom: 12 }} />
-      <MicrogreensBanner style={{ paddingHorizontal: CARD_INSET, marginBottom: 12 }} />
-      <View style={{ marginTop: 4 }}>
-        <HarvestBanner nextWindow={nextWindow} onPress={buildBasket} />
-      </View>
-      {!category ? <SeasonalRail products={seasonal} /> : null}
+      {showRest ? (
+        <>
+          <ConfirmBanner style={{ paddingHorizontal: CARD_INSET, marginBottom: 12 }} />
+          <PlannerNudge style={{ paddingHorizontal: CARD_INSET, marginBottom: 12 }} />
+          {/* Rapture7 rows 9 and 10: the second-order offer's countdown and tomorrow's basket. */}
+          <SecondOfferBanner style={{ paddingHorizontal: CARD_INSET, marginBottom: 12 }} />
+          <TomorrowBasketCard style={{ paddingHorizontal: CARD_INSET, marginBottom: 12 }} />
+          <StandingOrderHomeCard style={{ paddingHorizontal: CARD_INSET, marginBottom: 12 }} />
+          <HomeNudges nextWindow={nextWindow} />
+          <LeaderboardHomeCard style={{ paddingHorizontal: CARD_INSET, marginBottom: 12 }} />
+          <MicrogreensBanner style={{ paddingHorizontal: CARD_INSET, marginBottom: 12 }} />
+          <View style={{ marginTop: 4 }}>
+            <HarvestBanner nextWindow={nextWindow} onPress={buildBasket} />
+          </View>
+          {!category ? <SeasonalRail products={seasonal} /> : null}
+        </>
+      ) : null}
       <View
         onLayout={(e) => {
           catalogY.current = e.nativeEvent.layout.y;
