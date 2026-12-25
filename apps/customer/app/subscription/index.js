@@ -28,7 +28,7 @@ import {
 } from '../../src/ui';
 import { colors, radius, shadow } from '../../src/theme';
 import { DARK } from '../../src/features/microgreens/dark';
-import { premiumPackId } from '../../src/features/microgreens/packTint';
+import { packTier, premiumPackId } from '../../src/features/microgreens/packTint';
 import { MicrogreenArt } from '../../src/features/microgreens/MicrogreenArt';
 import { useScreenFocused } from '../../src/hooks/useScreenFocused';
 import { selectLanguage } from '../../src/features/ui/uiSlice';
@@ -46,9 +46,9 @@ const GAP = 14;
  * One pack on the carousel: the pack photo under a dark scrim with a sprout price pill, then its
  * name, a line about it, and the weekly rhythm. Neighbours dim and shrink as they drift off-centre,
  * so the one in the middle reads as the chosen pack. The premium (all-greens) pack keeps its tag.
- * @param {{ plan: any, lang: string, premium?: boolean, width: number, index: number, scrollX: any, onPress: () => void }} props
+ * @param {{ plan: any, lang: string, tier: any, premium?: boolean, width: number, index: number, scrollX: any, onPress: () => void }} props
  */
-function PackCard({ plan, lang, premium = false, width, index, scrollX, onPress }) {
+function PackCard({ plan, lang, tier, premium = false, width, index, scrollX, onPress }) {
   const snap = width + GAP;
   const anim = useAnimatedStyle(() => {
     const d = scrollX.value - index * snap;
@@ -62,7 +62,7 @@ function PackCard({ plan, lang, premium = false, width, index, scrollX, onPress 
         <Glass
           tone="dark"
           radius={radius.lg}
-          innerStyle={styles.card}
+          innerStyle={[styles.card, { borderWidth: 1, borderColor: tier.edge }]}
           style={premium ? styles.cardGlow : styles.cardShadow}
         >
           <View style={styles.banner}>
@@ -89,14 +89,14 @@ function PackCard({ plan, lang, premium = false, width, index, scrollX, onPress 
               pointerEvents="none"
             />
             {premium ? (
-              <View style={styles.tag}>
-                <Sprout size={11} color={colors.night} strokeWidth={2.6} />
-                <Small style={styles.tagTxt}>{t('subAllGreens', lang)}</Small>
+              <View style={[styles.tag, { backgroundColor: tier.accent }]}>
+                <Sprout size={11} color={tier.ink} strokeWidth={2.6} />
+                <Small style={[styles.tagTxt, { color: tier.ink }]}>{t('subAllGreens', lang)}</Small>
               </View>
             ) : null}
-            <View style={styles.pricePill}>
-              <Money paise={fromPaise(plan)} variant="smallMedium" color={colors.night} />
-              <Small style={{ color: 'rgba(11,21,16,0.7)' }}>{t('subPerMonth', lang)}</Small>
+            <View style={[styles.pricePill, { backgroundColor: tier.accent }]}>
+              <Money paise={fromPaise(plan)} variant="smallMedium" color={tier.ink} />
+              <Small style={{ color: tier.ink, opacity: 0.7 }}>{t('subPerMonth', lang)}</Small>
             </View>
           </View>
           <View style={{ padding: 16 }}>
@@ -114,7 +114,7 @@ function PackCard({ plan, lang, premium = false, width, index, scrollX, onPress 
               <ChevronRight size={20} color={DARK.faint} />
             </View>
             <View style={styles.cardFoot}>
-              <Leaf size={14} color={colors.sprout} />
+              <Leaf size={14} color={tier.accent} />
               <Small style={{ color: DARK.muted }}>{t('subFourBoxes', lang)}</Small>
             </View>
           </View>
@@ -157,6 +157,7 @@ export default function MicrogreensBrowse() {
   if (!env.microgreens) return <Redirect href="/(tabs)" />;
 
   const activePack = plans[active];
+  const activeTier = packTier(activePack, plans);
 
   return (
     <View style={styles.root}>
@@ -240,6 +241,7 @@ export default function MicrogreensBrowse() {
                 key={p.id}
                 plan={p}
                 lang={lang}
+                tier={packTier(p, plans)}
                 premium={p.id === premiumId}
                 width={CARD_W}
                 index={i}
@@ -255,7 +257,7 @@ export default function MicrogreensBrowse() {
                 key={p.id}
                 style={[
                   styles.dot,
-                  i === active ? styles.dotActive : null,
+                  i === active ? [styles.dotActive, { backgroundColor: activeTier.accent }] : null,
                 ]}
               />
             ))}
@@ -272,6 +274,8 @@ export default function MicrogreensBrowse() {
               title={t('subViewPack', lang)}
               variant="accent"
               size="md"
+              accentColor={activeTier.accent}
+              accentInk={activeTier.ink}
               disabled={!activePack}
               onPress={() => activePack && openPack(activePack)}
             />

@@ -75,7 +75,8 @@ export function Ambient({ variant = 'canvas', intensity = 1 }) {
   // "noir" is the microgreens total-black ground: a near-black base with only a faint deep-green
   // breath, so the subscription flow reads as its own, darker place than the ordinary night screens.
   const noir = variant === 'noir';
-  const a = intensity * (noir ? 0.5 : 1);
+  // noir keeps only a faint breath of green so the microgreens pages read as near-black.
+  const a = intensity * (noir ? 0.32 : 1);
   // The background glows are drawn richer than the pastel tokens (owner, 21 Nov 2026: "bright on
   // the simulator, lighter on my phone"). A Mac screen shows pale pastels at high brightness in wide
   // colour; a phone at everyday brightness — with True Tone, a Xiaomi/Samsung colour profile, or

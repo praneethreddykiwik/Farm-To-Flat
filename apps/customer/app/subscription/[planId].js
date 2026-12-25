@@ -32,10 +32,11 @@ import {
 import { colors, radius, shadow } from '../../src/theme';
 import { DARK, NEON } from '../../src/features/microgreens/dark';
 import { MicrogreenArt } from '../../src/features/microgreens/MicrogreenArt';
+import { packTier } from '../../src/features/microgreens/packTint';
 import { useScreenFocused } from '../../src/hooks/useScreenFocused';
 import { selectLanguage } from '../../src/features/ui/uiSlice';
 import { t } from '../../src/lib/i18n';
-import { useSubPlanQuery } from '../../src/api/api';
+import { useSubPlanQuery, useSubPlansQuery } from '../../src/api/api';
 
 /** A green's name in the chosen language, falling back to English (same rule as productLabel). */
 const greenName = (g, lang) => (lang !== 'en' && g?.names?.[lang]) || g?.name || '';
@@ -65,7 +66,10 @@ export default function PackDetail() {
   const { planId } = useLocalSearchParams();
   const id = Array.isArray(planId) ? planId[0] : planId;
   const { data, isLoading } = useSubPlanQuery(id, { skip: !id });
+  const { data: plansData } = useSubPlansQuery();
   const plan = data?.plan;
+  // The pack's premium colour tier (price rank among all packs); its accents wear this colour.
+  const tier = packTier(plan || { id }, plansData?.plans || []);
   const sizes = useMemo(() => plan?.sizes || [], [plan]);
   const [sizeKey, setSizeKey] = useState(null);
   // Default to the first size once the pack loads, without clobbering a choice the user made.
@@ -162,13 +166,13 @@ export default function PackDetail() {
           style={styles.bentoRow}
         >
           <Glass tone="dark" radius={radius.lg} innerStyle={styles.bentoTile}>
-            <CalendarClock size={20} color={colors.sprout} strokeWidth={1.9} />
+            <CalendarClock size={20} color={tier.accent} strokeWidth={1.9} />
             <Small style={{ marginTop: 10, lineHeight: 17, color: DARK.text }}>
               {t('subGrownToOrder', lang)}
             </Small>
           </Glass>
           <Glass tone="dark" radius={radius.lg} innerStyle={styles.bentoTile}>
-            <Package size={20} color={colors.sprout} strokeWidth={1.9} />
+            <Package size={20} color={tier.accent} strokeWidth={1.9} />
             <Small style={{ marginTop: 10, lineHeight: 17, color: DARK.text }}>
               {t('subFourBoxes', lang)}
             </Small>
@@ -196,15 +200,15 @@ export default function PackDetail() {
                     style={active ? styles.sizeGlow : undefined}
                     innerStyle={[
                       styles.sizeCard,
-                      { borderColor: active ? colors.sprout : DARK.hair },
+                      { borderColor: active ? tier.accent : DARK.hair },
                     ]}
                   >
                     {active ? (
-                      <View style={styles.sizeTick}>
-                        <Check size={13} color={colors.night} strokeWidth={3} />
+                      <View style={[styles.sizeTick, { backgroundColor: tier.accent }]}>
+                        <Check size={13} color={tier.ink} strokeWidth={3} />
                       </View>
                     ) : null}
-                    <Label color={active ? colors.sprout : DARK.text}>{s.label}</Label>
+                    <Label color={active ? tier.accent : DARK.text}>{s.label}</Label>
                     <Small style={{ marginTop: 3, color: DARK.muted }}>
                       {t('subServingsWeek', lang, { n: s.servingsPerWeek })}
                     </Small>
@@ -229,7 +233,7 @@ export default function PackDetail() {
         {/* Greens */}
         <Section
           title={t('subWhatsInside', lang)}
-          icon={<Sparkles size={16} color={colors.sprout} />}
+          icon={<Sparkles size={16} color={tier.accent} />}
           delay={80}
         >
           <View style={{ gap: 10, marginTop: 10 }}>
@@ -271,12 +275,12 @@ export default function PackDetail() {
                     <View style={{ marginTop: 8, gap: 2 }}>
                       {g.taste ? (
                         <Small style={{ color: DARK.muted }}>
-                          <Small color={colors.sprout}>{t('subTasteLabel', lang)}:</Small> {g.taste}
+                          <Small color={tier.accent}>{t('subTasteLabel', lang)}:</Small> {g.taste}
                         </Small>
                       ) : null}
                       {g.uses && g.uses.length ? (
                         <Small style={{ color: DARK.muted }}>
-                          <Small color={colors.sprout}>{t('subTryWith', lang)}:</Small>{' '}
+                          <Small color={tier.accent}>{t('subTryWith', lang)}:</Small>{' '}
                           {asList(g.uses)}
                         </Small>
                       ) : null}
@@ -296,7 +300,7 @@ export default function PackDetail() {
         {plan.nutrition ? (
           <Section
             title={t('subWhyGood', lang)}
-            icon={<Info size={16} color={colors.sprout} />}
+            icon={<Info size={16} color={tier.accent} />}
             delay={120}
           >
             <Glass tone="dark" radius={radius.lg} innerStyle={{ padding: 16, marginTop: 10 }}>
@@ -323,13 +327,13 @@ export default function PackDetail() {
         {plan.storage && plan.storage.length ? (
           <Section
             title={t('subKeepingFresh', lang)}
-            icon={<Refrigerator size={16} color={colors.sprout} />}
+            icon={<Refrigerator size={16} color={tier.accent} />}
             delay={160}
           >
             <Glass tone="dark" radius={radius.lg} innerStyle={{ padding: 16, marginTop: 10 }}>
               {plan.storage.map((row, i) => (
                 <View key={row.label} style={[styles.storeRow, i > 0 && styles.nDivider]}>
-                  <Small color={colors.sprout} style={{ width: 92 }}>
+                  <Small color={tier.accent} style={{ width: 92 }}>
                     {row.label}
                   </Small>
                   <Small style={{ flex: 1, color: DARK.muted }}>{row.text}</Small>
@@ -370,6 +374,8 @@ export default function PackDetail() {
             variant="accent"
             size="md"
             full={false}
+            accentColor={tier.accent}
+            accentInk={tier.ink}
             disabled={!chosen}
             onPress={() =>
               chosen &&

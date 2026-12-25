@@ -22,10 +22,11 @@ import { colors, radius, shadow } from '../../src/theme';
 import { DARK, NEON } from '../../src/features/microgreens/dark';
 import { MicrogreenArt } from '../../src/features/microgreens/MicrogreenArt';
 import { NeonGlow } from '../../src/features/microgreens/NeonGlow';
+import { packTier } from '../../src/features/microgreens/packTint';
 import { useScreenFocused } from '../../src/hooks/useScreenFocused';
 import { selectLanguage } from '../../src/features/ui/uiSlice';
 import { t } from '../../src/lib/i18n';
-import { useSubPlanQuery } from '../../src/api/api';
+import { useSubPlanQuery, useSubPlansQuery } from '../../src/api/api';
 
 const greenName = (g, lang) => (lang !== 'en' && g?.names?.[lang]) || g?.name || '';
 
@@ -56,10 +57,13 @@ export default function GreenDetail() {
   const planId = Array.isArray(params.planId) ? params.planId[0] : params.planId;
   const greenKey = Array.isArray(params.greenKey) ? params.greenKey[0] : params.greenKey;
   const { data, isLoading } = useSubPlanQuery(planId, { skip: !planId });
+  const { data: plansData } = useSubPlansQuery();
   const green = useMemo(
     () => (data?.plan?.greens || []).find((g) => g.key === greenKey) || null,
     [data, greenKey],
   );
+  // The parent pack's premium tier colour, so a green reads as part of that pack's world.
+  const tier = packTier(data?.plan || { id: planId }, plansData?.plans || []);
 
   const Back = (
     <View style={styles.header}>
@@ -103,7 +107,7 @@ export default function GreenDetail() {
 
         {/* Hero widget — the green, its name and taste over a lit well. */}
         <Animated.View entering={FadeIn.duration(420)} style={styles.heroWrap}>
-          <NeonGlow width={360} height={230} style={styles.heroGlow} />
+          <NeonGlow width={360} height={230} color={tier.accent} style={styles.heroGlow} />
           {green.image ? (
             <ProductImage
               uri={green.image}
@@ -127,9 +131,9 @@ export default function GreenDetail() {
               {greenName(green, lang)}
             </Display>
             {green.taste ? (
-              <View style={styles.tasteChip}>
-                <Sprout size={13} color={colors.sprout} strokeWidth={2.4} />
-                <Small style={{ color: colors.sprout, fontWeight: '600' }}>{green.taste}</Small>
+              <View style={[styles.tasteChip, { borderColor: tier.edge }]}>
+                <Sprout size={13} color={tier.accent} strokeWidth={2.4} />
+                <Small style={{ color: tier.accent, fontWeight: '600' }}>{green.taste}</Small>
               </View>
             ) : null}
           </View>
@@ -148,12 +152,12 @@ export default function GreenDetail() {
         {green.goodFor && green.goodFor.length ? (
           <Widget
             title={t('subGoodForLabel', lang)}
-            icon={<HeartPulse size={16} color={colors.sprout} />}
+            icon={<HeartPulse size={16} color={tier.accent} />}
             delay={60}
           >
             {green.goodFor.map((n, i) => (
               <View key={n.v} style={[styles.nRow, i > 0 && styles.nDivider]}>
-                <View style={styles.bullet} />
+                <View style={[styles.bullet, { backgroundColor: tier.accent }]} />
                 <View style={{ flex: 1 }}>
                   <Text variant="bodyMedium" color={DARK.text}>
                     {n.v}
@@ -169,12 +173,12 @@ export default function GreenDetail() {
         {green.uses && green.uses.length ? (
           <Widget
             title={t('subTryWith', lang)}
-            icon={<UtensilsCrossed size={16} color={colors.sprout} />}
+            icon={<UtensilsCrossed size={16} color={tier.accent} />}
             delay={100}
           >
             <View style={styles.chips}>
               {green.uses.map((u) => (
-                <View key={u} style={styles.chip}>
+                <View key={u} style={[styles.chip, { borderColor: tier.edge }]}>
                   <Small style={{ color: DARK.text }}>{u}</Small>
                 </View>
               ))}
@@ -184,9 +188,9 @@ export default function GreenDetail() {
 
         {/* Grown-to-order footer line. */}
         <Animated.View entering={FadeInDown.delay(140).duration(360).springify().damping(18)}>
-          <View style={styles.grownChip}>
-            <Sprout size={14} color={colors.sprout} strokeWidth={2.4} />
-            <Small style={{ color: colors.sprout, fontWeight: '600' }}>
+          <View style={[styles.grownChip, { borderColor: tier.edge }]}>
+            <Sprout size={14} color={tier.accent} strokeWidth={2.4} />
+            <Small style={{ color: tier.accent, fontWeight: '600' }}>
               {t('subGrownToOrder', lang)}
             </Small>
           </View>

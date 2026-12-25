@@ -22,6 +22,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { colors, radius, shadow } from '../../src/theme';
 import { DARK, NEON } from '../../src/features/microgreens/dark';
 import { NeonGlow } from '../../src/features/microgreens/NeonGlow';
+import { packTier } from '../../src/features/microgreens/packTint';
 import { useScreenFocused } from '../../src/hooks/useScreenFocused';
 import { selectLanguage, showToast } from '../../src/features/ui/uiSlice';
 import { t } from '../../src/lib/i18n';
@@ -65,6 +66,8 @@ export default function SubscriptionCheckout() {
   // existing household keeps its slot); a new household joins the waitlist instead of paying.
   const { data: plansData } = useSubPlansQuery(undefined, { skip: isRenew });
   const capacityOpen = plansData?.capacity?.open !== false;
+  // The pack's premium tier colour carries into the review + pay screen.
+  const tier = packTier(plan || { id: planId }, plansData?.plans || []);
   const size = useMemo(
     () => (plan?.sizes || []).find((s) => s.key === sizeKey) || null,
     [plan, sizeKey],
@@ -207,7 +210,7 @@ export default function SubscriptionCheckout() {
           entering={FadeInDown.duration(360).springify().damping(18)}
           style={styles.summaryWrap}
         >
-          <NeonGlow width={360} height={210} style={styles.summaryGlow} />
+          <NeonGlow width={360} height={210} color={tier.accent} style={styles.summaryGlow} />
           <Glass
             tone="dark"
             radius={radius.lg}
@@ -239,9 +242,11 @@ export default function SubscriptionCheckout() {
               <Money paise={size?.pricePaise || 0} variant="h3" color={DARK.text} />
             </Row>
           </Glass>
-          <View style={styles.grownChip}>
-            <Sprout size={14} color={colors.sprout} strokeWidth={2.4} />
-            <Small style={styles.grownChipTxt}>{t('subGrownToOrder', lang)}</Small>
+          <View style={[styles.grownChip, { borderColor: tier.edge }]}>
+            <Sprout size={14} color={tier.accent} strokeWidth={2.4} />
+            <Small style={[styles.grownChipTxt, { color: tier.accent }]}>
+              {t('subGrownToOrder', lang)}
+            </Small>
           </View>
         </Animated.View>
 
@@ -254,13 +259,13 @@ export default function SubscriptionCheckout() {
           </Label>
           <Glass tone="dark" radius={radius.lg} innerStyle={{ padding: 16 }}>
             <View style={styles.hiwRow}>
-              <Repeat size={18} color={colors.sprout} />
+              <Repeat size={18} color={tier.accent} />
               <Small style={{ flex: 1, lineHeight: 18, color: DARK.muted }}>
                 {t('subHowItWorksBody', lang)}
               </Small>
             </View>
             <View style={[styles.hiwRow, { marginTop: 12 }]}>
-              <CalendarClock size={18} color={colors.sprout} />
+              <CalendarClock size={18} color={tier.accent} />
               <Small style={{ flex: 1, lineHeight: 18, color: DARK.muted }}>
                 {t('subRhythm', lang)}
               </Small>
@@ -305,7 +310,7 @@ export default function SubscriptionCheckout() {
           style={{ marginTop: 16 }}
         >
           <Glass tone="dark" radius={radius.lg} innerStyle={styles.note}>
-            <Leaf size={16} color={colors.sprout} />
+            <Leaf size={16} color={tier.accent} />
             <Small style={{ flex: 1, lineHeight: 18, color: DARK.muted }}>
               {t(capacityOpen ? 'subPaymentSetupNote' : 'subWaitlistNote', lang)}
             </Small>
@@ -330,6 +335,8 @@ export default function SubscriptionCheckout() {
             variant="accent"
             size="md"
             full={false}
+            accentColor={tier.accent}
+            accentInk={tier.ink}
             loading={paying}
             disabled={!plan || !size || paying}
             onPress={start}
