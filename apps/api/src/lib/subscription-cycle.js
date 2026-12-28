@@ -30,6 +30,7 @@ import { todayISO } from './dates.js';
 import { isLeader } from './leader.js';
 import { reportError } from './sentry.js';
 import { emitNotification } from './notify.js';
+import { trackSub } from './subscription-events.js';
 
 /** The delivery window a microgreens box rides on — the dawn run (R15: no delivery fee, no minimum). */
 const BOX_WINDOW = 'MORNING';
@@ -176,6 +177,9 @@ export function remindTomorrowBoxes({ today = todayISO() } = {}) {
         addOnNoMinimum: addOn,
       },
     });
+    // M20: record that the add-on prompt went out, so M21 can measure the add-on funnel
+    // (prompts sent → delivery days with a vegetable order added).
+    trackSub('addon_prompt_sent', sub, { box_number: box.boxNumber, delivery_date: box.deliveryDate });
     reminded += 1;
   }
   return { reminded };

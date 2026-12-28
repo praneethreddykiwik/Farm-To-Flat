@@ -401,6 +401,13 @@ const SettingsBody = z
     maxPauseWeeks: intField.min(1).max(12),
     capNewPerDay: intField.min(0).max(100000),
     capActive: intField.min(0).max(1000000),
+    // R15/M11: the add-on-no-minimum switch; R3: the non-delivery day lists; M16: grow days.
+    // The store (updateSettings) already clamps and sanitises each of these — the schema only
+    // needs to let them through, since validateBody strips keys it doesn't declare.
+    addOnNoMinimum: z.boolean(),
+    growDays: intField.min(1).max(30),
+    nonDeliveryWeekdays: z.array(intField.min(0).max(6)).max(7),
+    nonDeliveryDates: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).max(366),
   })
   .partial()
   .refine((b) => Object.keys(b).length > 0, { message: 'Nothing to change.' });

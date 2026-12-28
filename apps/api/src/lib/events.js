@@ -116,6 +116,10 @@ export const EVENT_NAMES = {
   renewal_reminded: 'server', // a renewal reminder was sent (M9/R12)
   subscription_renewed: 'server', // a renewal payment extended the subscription
   subscription_lapsed: 'server', // not renewed within the grace window
+  addon_prompt_sent: 'server', // the evening-before add-on prompt went out (M10/M20)
+  addon_order_placed: 'server', // a vegetable order was added on a microgreens delivery day (M20)
+  waitlist_joined: 'server', // a household joined the waitlist at capacity (R20/M20)
+  waitlist_invited: 'server', // a waitlisted household was invited when a place opened (R20/M20)
 };
 
 export const CLIENT_EVENTS = Object.keys(EVENT_NAMES).filter((n) => EVENT_NAMES[n] === 'client');
