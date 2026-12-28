@@ -24,6 +24,10 @@ const serialise = (s) => ({
   roleLabel: ROLE_META[s.role]?.label,
   sections: ROLE_META[s.role]?.sections || [],
   aiAccess: hasAi(s.role, s.aiAccess),
+  // Grower pack assignment (R22): the packs this grower owns, or null for every pack. Only present
+  // on a grower row. One grower at launch owns all packs (null); the field is here so a second
+  // grower can be scoped to a subset later.
+  ...(s.role === 'GROWER' ? { packs: s.packs ?? null } : {}),
   createdAt: s.createdAt,
 });
 
@@ -45,6 +49,8 @@ const CreateBody = z.object({
   role: z.enum(ROLES),
   name: z.string().max(80).optional(),
   aiAccess: z.boolean().optional(),
+  // Grower only (R22). A list of pack ids this grower owns, or null/omitted for every pack.
+  packs: z.array(z.string().min(1)).nullable().optional(),
 });
 // Only a SUPER_ADMIN may grant, change or revoke SUPER_ADMIN. An ADMIN manages the rest.
 const superOnly = (req, target) => {
@@ -68,6 +74,7 @@ const UpdateBody = z.object({
   role: z.enum(ROLES).optional(),
   name: z.string().max(80).nullable().optional(),
   aiAccess: z.boolean().optional(),
+  packs: z.array(z.string().min(1)).nullable().optional(),
 });
 adminAccessRouter.patch(
   '/access/:id',

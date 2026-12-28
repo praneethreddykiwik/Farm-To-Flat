@@ -781,6 +781,100 @@ export function labelData(day = addDays(todayIso(), 1)) {
   }));
 }
 
+/**
+ * Deliveries over a window (M15: "deliveries by date for the next 14 days"). Every box with a
+ * delivery date in [from, to], PII-free — pack, size, grams, order code, community, stage — for the
+ * grower's two-week view. Delivered boxes stay in so a past day reads as done, not empty.
+ */
+export function growerDeliveries({ from = todayIso(), to = addDays(todayIso(), 14) } = {}) {
+  const out = [];
+  for (const sub of subscriptions.values()) {
+    if (sub.status === 'Cancelled' && sub.boxes.every((b) => !PENDING_STAGES.has(b.stage))) continue;
+    for (const box of sub.boxes) {
+      if (box.deliveryDate < from || box.deliveryDate > to) continue;
+      if (box.stage === 'Skipped' || box.stage === 'Refunded') continue;
+      const size = packSize(sub.planId, sub.sizeKey);
+      out.push({
+        subscriptionId: sub.id,
+        boxId: box.id,
+        boxNumber: box.boxNumber,
+        packId: sub.planId,
+        packName: sub.planName,
+        sizeKey: sub.sizeKey,
+        sizeLabel: size?.label || sub.sizeKey,
+        gramsTotal: size?.gramsPerWeek ?? null,
+        orderCode: box.orderId || null,
+        community: sub.communityId,
+        deliveryDate: box.deliveryDate,
+        stage: box.stage,
+        stageLabel: displayStage(box),
+      });
+    }
+  }
+  return out.sort((a, b) =>
+    a.deliveryDate < b.deliveryDate
+      ? -1
+      : a.deliveryDate > b.deliveryDate
+        ? 1
+        : a.packName.localeCompare(b.packName),
+  );
+}
+
+/**
+ * New subscriptions for the grower feed (M15 / acceptance #7: "the grower's login shows a new
+ * subscription within a minute of payment, with its sowing and delivery dates"). Active
+ * subscriptions created on/after `since`, newest first, PII-free: pack, size, and the FIRST box's
+ * sow + delivery dates. No household name, number, address, payment or price (R29 / acceptance #8).
+ */
+export function growerNewSubscriptions({ since = null, limit = 50 } = {}) {
+  const { growDays } = effectiveSettings();
+  const out = [];
+  for (const sub of subscriptions.values()) {
+    if (sub.status !== 'Active') continue;
+    if (since && String(sub.createdAt) < String(since)) continue;
+    const first = sub.boxes
+      .filter((b) => b.stage === 'Scheduled' || PENDING_STAGES.has(b.stage))
+      .sort((a, b) => (a.deliveryDate < b.deliveryDate ? -1 : 1))[0];
+    const deliveryDate = first?.deliveryDate || sub.boxes[0]?.deliveryDate || null;
+    out.push({
+      subscriptionId: sub.id,
+      packId: sub.planId,
+      packName: sub.planName,
+      sizeKey: sub.sizeKey,
+      sizeLabel: packSize(sub.planId, sub.sizeKey)?.label || sub.sizeKey,
+      community: sub.communityId,
+      sowDate: deliveryDate ? addDays(deliveryDate, -(growDays ?? 8)) : null,
+      deliveryDate,
+      createdAt: sub.createdAt,
+    });
+  }
+  return out
+    .sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0))
+    .slice(0, limit);
+}
+
+/**
+ * The grower flags a failed or late tray (M15 "Report a problem" / R24 / event
+ * grower_problem_reported). It does NOT change the box stage or move money — the admin decides
+ * (move by N days, or refund), exactly as R24 says. Here we record the flag on the box and emit the
+ * event; the route raises the admin alert. Idempotent-ish: flagging again just updates the note.
+ */
+export function growerFlagProblem(subId, boxId, { note = null, actor = 'grower' } = {}) {
+  const f = findBox(subId, boxId);
+  if (f.error) return f;
+  const { sub, box } = f;
+  box.problem = { note: note || null, at: new Date().toISOString(), by: actor };
+  pushHistory(box, box.stage, note ? `problem: ${note}` : 'problem reported', actor);
+  save(sub);
+  trackSub('grower_problem_reported', sub, {
+    box_number: box.boxNumber,
+    delivery_date: box.deliveryDate,
+    boxes_affected: 1,
+    ...(note ? { note } : {}),
+  });
+  return { subscription: sub, box };
+}
+
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 // Renewal & lapse (M9 / R12). A subscription is one month (four boxes). Near the end we remind the
 // household; a renewal is a fresh payment that EXTENDS this same subscription with next month's

@@ -15,16 +15,19 @@ async function login(mobile) {
 }
 
 describe('access & roles', () => {
-  it('lists the four roles with their sections', async () => {
+  it('lists the phone roles with their sections', async () => {
     const r = await request(app).get('/api/v1/admin/access');
     expect(r.body.roles.map((x) => x.code)).toEqual([
       'SUPER_ADMIN',
       'ADMIN',
       'PROCUREMENT',
       'FULFILMENT',
+      'GROWER',
     ]);
     const proc = r.body.roles.find((x) => x.code === 'PROCUREMENT');
     expect(proc.sections).toEqual(['procurement']);
+    // The grower's single section matches no admin route, so the role can reach only its own screens.
+    expect(r.body.roles.find((x) => x.code === 'GROWER').sections).toEqual(['grower']);
   });
 
   it('resolves the signed-in staff member’s OWN role (authenticated, self-only)', async () => {

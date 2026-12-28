@@ -56,8 +56,39 @@ export const listStaff = () => [...staff.values()].sort((a, b) => a.role.localeC
 export const getStaff = (sid) => staff.get(sid) || null;
 export const findStaffByMobile = (mobile) => byMobile(mobile) || null;
 
+// ── Growers (M15, R22) ──────────────────────────────────────────────────────────────────────────
+// A grower is a staff member with role GROWER. R22: "one grower at launch. Build it so each pack is
+// assigned to a grower, to allow more than one later." The optional `packs` field (array of pack ids;
+// null / empty = every pack) is that per-grower assignment; at launch the single grower owns all
+// packs. It is held in memory only — the staff table has no column for it (see persistence.js
+// staffToRow), so multiple growers each owning a subset is a documented follow-up that needs a
+// `staff.packs` column. The GATE for the whole grower feature is `growerConfigured()`: until an admin
+// adds a grower number here, no one resolves as a grower and the grower API/screens show nothing.
+
+/** Every grower, sorted by name then number — for the admin Access page and the deadline sweep. */
+export const listGrowers = () =>
+  [...staff.values()]
+    .filter((s) => s.role === 'GROWER')
+    .sort((a, b) => (a.name || a.mobile).localeCompare(b.name || b.mobile));
+
+/** True once at least one grower number is configured — the switch that turns the feature on. */
+export const growerConfigured = () => [...staff.values()].some((s) => s.role === 'GROWER');
+
+/** The grower record for a signed-in number, or null if that number is not a grower. */
+export const findGrowerByMobile = (mobile) => {
+  const s = byMobile(mobile);
+  return s && s.role === 'GROWER' ? s : null;
+};
+
+/** A pack-id list for a grower → a clean array, or null for "every pack". Non-growers never carry it. */
+const normPacks = (role, packs) => {
+  if (role !== 'GROWER') return undefined;
+  if (!Array.isArray(packs) || packs.length === 0) return null;
+  return [...new Set(packs.map((p) => String(p)).filter(Boolean))];
+};
+
 /** @returns {StoreResult<{ staff: any }>} */
-export function addStaff({ mobile, role, name, aiAccess }) {
+export function addStaff({ mobile, role, name, aiAccess, packs }) {
   const canonical = normMobile(mobile);
   if (!/^[6-9]\d{9}$/.test(canonical))
     return {
@@ -80,6 +111,8 @@ export function addStaff({ mobile, role, name, aiAccess }) {
     name: name?.trim() || null,
     role,
     aiAccess: aiAccess ?? ROLE_META[role].ai,
+    // Grower-only, in memory only (not a persisted column — see note above). null = every pack.
+    ...(role === 'GROWER' ? { packs: normPacks(role, packs) } : {}),
     createdAt: new Date().toISOString(),
   };
   staff.set(s.id, s);
@@ -93,6 +126,11 @@ export function updateStaff(sid, patch) {
   if (patch.role && isPhoneRole(patch.role)) s.role = patch.role;
   if (patch.name !== undefined) s.name = patch.name?.trim() || null;
   if (patch.aiAccess !== undefined) s.aiAccess = !!patch.aiAccess;
+  // Keep the pack assignment only while the row is a grower; clear it the moment it is not.
+  if (s.role === 'GROWER') {
+    if (patch.packs !== undefined) s.packs = normPacks('GROWER', patch.packs);
+    else if (s.packs === undefined) s.packs = null;
+  } else delete s.packs;
   persist.staffUpsert(s);
   return s;
 }

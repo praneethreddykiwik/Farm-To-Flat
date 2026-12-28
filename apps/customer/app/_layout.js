@@ -263,6 +263,12 @@ function AuthGate({ ready }) {
         router.replace('/staff/fulfilment');
       return;
     }
+    // The grower (M15): one surface — today's sowing, the 14-day deliveries, tomorrow's harvest and
+    // the labels — and nothing else. No shopping app, no admin screens.
+    if (r === 'GROWER') {
+      if (segments[1] !== 'grower') router.replace('/staff/grower');
+      return;
+    }
     if (r === 'ADMIN' || r === 'SUPER_ADMIN') {
       // Both admin and super admin land on the ops console straight after sign-in, but then get to use
       // the WHOLE shopping app — the tab group AND its detail routes (calendar, product, cart, order,

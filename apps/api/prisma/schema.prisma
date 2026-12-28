@@ -48,6 +48,7 @@ enum StaffRole {
   ADMIN
   PROCUREMENT
   FULFILMENT
+  GROWER
 }
 
 enum ProcurementStatus {
