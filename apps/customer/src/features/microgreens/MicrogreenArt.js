@@ -230,7 +230,7 @@ export function MicrogreenArt({ item, kind = 'green', size = 66, radius = 16, gl
   const fill = size === 'fill';
   const vb = kind === 'pack' ? { w: 240, h: 150 } : { w: 120, h: 120 };
   const soilY = kind === 'pack' ? 120 : 96;
-  const accent = glow || colors.sprout;
+  const accent = glow || colors.leaf;
 
   // Which seedlings to draw, and in what colours.
   const seedlings = useMemo(() => {
@@ -261,18 +261,18 @@ export function MicrogreenArt({ item, kind = 'green', size = 66, radius = 16, gl
           <Rect x={0} y={0} width={vb.w} height={vb.h} rx={radius} ry={radius} />
         </ClipPath>
         <LinearGradient id={bg} x1="0" y1="0" x2="0" y2="1">
-          <Stop offset="0" stopColor="#102A1C" />
-          <Stop offset="0.55" stopColor={colors.night2} />
-          <Stop offset="1" stopColor={colors.night} />
+          <Stop offset="0" stopColor="#F2FAF0" />
+          <Stop offset="0.55" stopColor="#E4F1E5" />
+          <Stop offset="1" stopColor="#D3E7D5" />
         </LinearGradient>
         <RadialGradient id={glowId} cx="50%" cy="64%" r="60%">
-          <Stop offset="0" stopColor={accent} stopOpacity="0.5" />
-          <Stop offset="0.5" stopColor={accent} stopOpacity="0.12" />
+          <Stop offset="0" stopColor={accent} stopOpacity="0.20" />
+          <Stop offset="0.5" stopColor={accent} stopOpacity="0.06" />
           <Stop offset="1" stopColor={accent} stopOpacity="0" />
         </RadialGradient>
         <LinearGradient id={sheen} x1="0" y1="0" x2="0" y2="1">
-          <Stop offset="0" stopColor="#FFFFFF" stopOpacity="0.12" />
-          <Stop offset="0.3" stopColor="#FFFFFF" stopOpacity="0.02" />
+          <Stop offset="0" stopColor="#FFFFFF" stopOpacity="0.45" />
+          <Stop offset="0.3" stopColor="#FFFFFF" stopOpacity="0.12" />
           <Stop offset="1" stopColor="#FFFFFF" stopOpacity="0" />
         </LinearGradient>
       </Defs>
@@ -288,10 +288,10 @@ export function MicrogreenArt({ item, kind = 'green', size = 66, radius = 16, gl
           y={soilY}
           width={vb.w}
           height={vb.h - soilY}
-          fill={colors.night}
-          opacity={0.9}
+          fill="#C7B38C"
+          opacity={0.92}
         />
-        <Rect x={0} y={soilY} width={vb.w} height={2} fill={accent} opacity={0.35} />
+        <Rect x={0} y={soilY} width={vb.w} height={2} fill={accent} opacity={0.5} />
         {/* a few seeds on the soil */}
         {Array.from({ length: kind === 'pack' ? 7 : 4 }).map((_, i) => (
           <Circle
@@ -299,8 +299,8 @@ export function MicrogreenArt({ item, kind = 'green', size = 66, radius = 16, gl
             cx={(vb.w / (kind === 'pack' ? 8 : 5)) * (i + 1)}
             cy={soilY + (kind === 'pack' ? 10 : 8)}
             r={kind === 'pack' ? 2.1 : 1.8}
-            fill="#C8B68A"
-            opacity={0.5}
+            fill="#8A6F3E"
+            opacity={0.45}
           />
         ))}
 

@@ -30,7 +30,6 @@ import { DARK } from '../../src/features/microgreens/dark';
 import { packTier, premiumPackId } from '../../src/features/microgreens/packTint';
 import { MicrogreenArt } from '../../src/features/microgreens/MicrogreenArt';
 import { MicrogreensLockup } from '../../src/features/microgreens/MicrogreensLogo';
-import { useScreenFocused } from '../../src/hooks/useScreenFocused';
 import { selectLanguage } from '../../src/features/ui/uiSlice';
 import { t } from '../../src/lib/i18n';
 import { env } from '../../src/lib/env';
@@ -60,7 +59,7 @@ function PackCard({ plan, lang, tier, premium = false, width, index, scrollX, on
     <Animated.View style={[{ width, marginRight: GAP }, anim]}>
       <Pressy onPress={onPress} haptics="soft" scale={0.99}>
         <Glass
-          tone="dark"
+          tone="light"
           radius={radius.lg}
           innerStyle={[styles.card, { borderWidth: 1, borderColor: tier.edge }]}
           style={premium ? styles.cardGlow : styles.cardShadow}
@@ -132,7 +131,6 @@ function PackCard({ plan, lang, tier, premium = false, width, index, scrollX, on
 export default function MicrogreensBrowse() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const focused = useScreenFocused();
   const lang = useSelector(selectLanguage);
   const { width } = useWindowDimensions();
   const { data, isLoading, error, refetch } = useSubPlansQuery(undefined, {
@@ -166,8 +164,8 @@ export default function MicrogreensBrowse() {
 
   return (
     <View style={styles.root}>
-      <StatusBar style={focused ? 'light' : 'dark'} />
-      <Ambient variant="noir" />
+      <StatusBar style="dark" />
+      <Ambient variant="canvas" />
       <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 20 }}>
         <View style={styles.header}>
           <Pressy
@@ -175,11 +173,17 @@ export default function MicrogreensBrowse() {
             haptics="select"
             accessibilityLabel={t('back', lang)}
           >
-            <Glass tone="dark" radius={radius.pill} innerStyle={styles.iconBtn}>
+            <Glass tone="light" radius={radius.pill} innerStyle={styles.iconBtn}>
               <ArrowLeft size={20} color={DARK.text} />
             </Glass>
           </Pressy>
-          <MicrogreensLockup size={30} />
+          <MicrogreensLockup
+            size={30}
+            color={colors.ink}
+            sub={colors.ink3}
+            stem={colors.leafDeep}
+            leaf={colors.leaf}
+          />
         </View>
         <Text variant="small" style={styles.heroTagline}>
           {t('subHero', lang)}
@@ -189,16 +193,16 @@ export default function MicrogreensBrowse() {
           haptics="select"
           style={styles.howLink}
         >
-          <Small variant="bodyMedium" style={{ color: colors.sprout }}>
+          <Small variant="bodyMedium" style={{ color: colors.leafDeep }}>
             {t('subHowLink', lang)}
           </Small>
-          <ChevronRight size={15} color={colors.sprout} />
+          <ChevronRight size={15} color={colors.leafDeep} />
         </Pressy>
 
         {activeSub ? (
           <Pressy onPress={() => router.push('/subscription/mine')} haptics="soft" scale={0.99}>
-            <Glass tone="dark" radius={radius.lg} innerStyle={styles.manageRow}>
-              <Sprout size={16} color={colors.sprout} strokeWidth={2.4} />
+            <Glass tone="light" radius={radius.lg} innerStyle={styles.manageRow}>
+              <Sprout size={16} color={colors.leafDeep} strokeWidth={2.4} />
               <View style={{ flex: 1 }}>
                 <Text variant="small" color={DARK.text}>
                   {t('subMineTitle', lang)}
@@ -377,7 +381,7 @@ const styles = StyleSheet.create({
     gap: 7,
     marginTop: 10,
   },
-  dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: 'rgba(243,245,239,0.2)' },
+  dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: 'rgba(14,27,20,0.16)' },
   dotActive: { width: 22, backgroundColor: colors.sprout },
 
   footer: { marginTop: 'auto', paddingHorizontal: 20, paddingTop: 12 },

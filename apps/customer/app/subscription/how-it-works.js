@@ -9,7 +9,6 @@ import { ArrowLeft, Wallet } from 'lucide-react-native';
 import { Ambient, Display, Glass, Label, Pressy, Small, Text } from '../../src/ui';
 import { colors, radius } from '../../src/theme';
 import { DARK } from '../../src/features/microgreens/dark';
-import { useScreenFocused } from '../../src/hooks/useScreenFocused';
 import { selectLanguage } from '../../src/features/ui/uiSlice';
 import { t } from '../../src/lib/i18n';
 
@@ -22,7 +21,6 @@ import { t } from '../../src/lib/i18n';
 export default function HowItWorks() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const focused = useScreenFocused();
   const lang = useSelector(selectLanguage);
 
   const steps = [
@@ -35,8 +33,8 @@ export default function HowItWorks() {
 
   return (
     <View style={styles.root}>
-      <StatusBar style={focused ? 'light' : 'dark'} />
-      <Ambient variant="noir" />
+      <StatusBar style="dark" />
+      <Ambient variant="canvas" />
       <ScrollView
         contentContainerStyle={{
           paddingTop: insets.top + 8,
@@ -47,7 +45,7 @@ export default function HowItWorks() {
       >
         <View style={styles.header}>
           <Pressy onPress={() => router.back()} haptics="select" accessibilityLabel={t('back', lang)}>
-            <Glass tone="dark" radius={radius.pill} innerStyle={styles.iconBtn}>
+            <Glass tone="light" radius={radius.pill} innerStyle={styles.iconBtn}>
               <ArrowLeft size={20} color={DARK.text} />
             </Glass>
           </Pressy>
@@ -70,7 +68,7 @@ export default function HowItWorks() {
             >
               <View style={styles.stepRail}>
                 <View style={styles.stepDot}>
-                  <Small style={{ color: colors.night, fontWeight: '700' }}>{String(i + 1)}</Small>
+                  <Small style={{ color: colors.white, fontWeight: '700' }}>{String(i + 1)}</Small>
                 </View>
                 {i < steps.length - 1 ? <View style={styles.stepLine} /> : null}
               </View>
@@ -86,9 +84,9 @@ export default function HowItWorks() {
 
         {/* Payment card (M6 / R11–R14): whole month upfront, no COD, no auto-debit. */}
         <Animated.View entering={FadeInDown.delay(360).duration(360).springify().damping(18)}>
-          <Glass tone="dark" radius={radius.lg} innerStyle={styles.payCard}>
+          <Glass tone="light" radius={radius.lg} innerStyle={styles.payCard}>
             <View style={styles.payHead}>
-              <Wallet size={16} color={colors.sprout} />
+              <Wallet size={16} color={colors.leafDeep} />
               <Label color={DARK.muted}>{t('subHowPayT', lang)}</Label>
             </View>
             <Small style={{ lineHeight: 20, color: DARK.text }}>{t('subHowPayB', lang)}</Small>
@@ -109,7 +107,7 @@ const styles = StyleSheet.create({
     width: 30,
     height: 30,
     borderRadius: 15,
-    backgroundColor: colors.sprout,
+    backgroundColor: colors.leaf,
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -19,8 +19,8 @@ import { colors, fonts } from '../../theme';
  *   `stem` — the stems + the M's valley stroke. `leaf` — the two cotyledon leaves + the seed.
  */
 export function MicrogreensMark({ size = 24, stem, leaf, mono = false, style }) {
-  const strokeColor = stem || colors.sprout || '#9FD12C';
-  const leafColor = mono ? strokeColor : leaf || '#C7F94E';
+  const strokeColor = stem || colors.leafDeep || '#135A37';
+  const leafColor = mono ? strokeColor : leaf || colors.leaf || '#1E7A4C';
 
   return (
     <Svg width={size} height={size} viewBox="0 0 48 48" style={style}>
@@ -48,15 +48,15 @@ export function MicrogreensMark({ size = 24, stem, leaf, mono = false, style }) 
 /**
  * The full brand lockup — the leaf-M mark beside the "MicroVibe / by Fooducia" wordmark — for the
  * subscription landing hero and the Home banner. The wordmark is the app's serif display face, so it
- * sits in the same voice as the rest of Fooducia. `color` is the wordmark colour (light on night by
- * default); pass a dark colour + deeper `stem`/`leaf` on a light surface.
+ * sits in the same voice as the rest of Fooducia. `color` is the wordmark colour (deep ink on the
+ * light surface by default); pass a light colour + brighter `stem`/`leaf` on a dark surface.
  *
  * @param {{ size?: number, stem?: string, leaf?: string, color?: string, sub?: string,
  *   tagline?: boolean, style?: any }} props  `size` is the mark's edge in px; the wordmark scales to it.
  */
 export function MicrogreensLockup({ size = 34, stem, leaf, color, sub, tagline = true, style }) {
-  const word = color || colors.white || '#F3F5EF';
-  const subColor = sub || 'rgba(243,245,239,0.55)';
+  const word = color || colors.ink || '#0E1B14';
+  const subColor = sub || colors.ink3 || '#7C8781';
   return (
     <View style={[{ flexDirection: 'row', alignItems: 'center', gap: size * 0.32 }, style]}>
       <MicrogreensMark size={size} stem={stem} leaf={leaf} />

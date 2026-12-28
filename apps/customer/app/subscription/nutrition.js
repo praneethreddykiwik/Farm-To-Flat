@@ -10,7 +10,6 @@ import { Ambient, Display, Glass, Label, Pressy, Skeleton, Small, Text } from '.
 import { radius } from '../../src/theme';
 import { DARK } from '../../src/features/microgreens/dark';
 import { packTier } from '../../src/features/microgreens/packTint';
-import { useScreenFocused } from '../../src/hooks/useScreenFocused';
 import { selectLanguage } from '../../src/features/ui/uiSlice';
 import { t } from '../../src/lib/i18n';
 import { useSubPlanQuery, useSubPlansQuery } from '../../src/api/api';
@@ -24,7 +23,7 @@ function Widget({ title, icon, delay = 0, children }) {
       entering={FadeInDown.delay(delay).duration(360).springify().damping(18)}
       style={{ marginTop: 14 }}
     >
-      <Glass tone="dark" radius={radius.lg} innerStyle={styles.widget}>
+      <Glass tone="light" radius={radius.lg} innerStyle={styles.widget}>
         <View style={styles.widgetHead}>
           {icon}
           <Label color={DARK.muted}>{title}</Label>
@@ -44,7 +43,6 @@ function Widget({ title, icon, delay = 0, children }) {
 export default function NutritionScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const focused = useScreenFocused();
   const lang = useSelector(selectLanguage);
   const params = useLocalSearchParams();
   const planId = Array.isArray(params.planId) ? params.planId[0] : params.planId;
@@ -66,7 +64,7 @@ export default function NutritionScreen() {
   const Back = (
     <View style={styles.header}>
       <Pressy onPress={() => router.back()} haptics="select" accessibilityLabel={t('back', lang)}>
-        <Glass tone="dark" radius={radius.pill} innerStyle={styles.iconBtn}>
+        <Glass tone="light" radius={radius.pill} innerStyle={styles.iconBtn}>
           <ArrowLeft size={20} color={DARK.text} />
         </Glass>
       </Pressy>
@@ -77,8 +75,8 @@ export default function NutritionScreen() {
   if (isLoading || !nutrition) {
     return (
       <View style={styles.root}>
-        <StatusBar style={focused ? 'light' : 'dark'} />
-        <Ambient variant="noir" />
+        <StatusBar style="dark" />
+        <Ambient variant="canvas" />
         <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 20 }}>
           {Back}
           <Skeleton height={120} radius={radius.lg} style={{ marginTop: 10 }} />
@@ -90,8 +88,8 @@ export default function NutritionScreen() {
 
   return (
     <View style={styles.root}>
-      <StatusBar style={focused ? 'light' : 'dark'} />
-      <Ambient variant="noir" />
+      <StatusBar style="dark" />
+      <Ambient variant="canvas" />
       <ScrollView
         contentContainerStyle={{
           paddingTop: insets.top + 8,

@@ -39,19 +39,19 @@ export function MicrogreensBanner({ style }) {
   return (
     <View style={style}>
       <Pressy onPress={() => router.push('/subscription')} haptics="soft" scale={0.99}>
-        {/* A dark "neon greenhouse" slab — deliberately unlike the light Home cards, so the
-            microgreens door reads as its own premium world at a glance. */}
+        {/* A light card with a soft leaf wash — part of the "linen and leaf" Home, but tinted and
+            mark-led so the microgreens door still reads as its own thing at a glance. */}
         <View style={styles.card}>
           <LinearGradient
-            colors={NEON.sheen}
+            colors={['#EAF5EC', 'rgba(234,245,236,0)']}
             start={{ x: 0, y: 0 }}
-            end={{ x: 0, y: 1 }}
+            end={{ x: 1, y: 1 }}
             style={StyleSheet.absoluteFill}
             pointerEvents="none"
           />
           <View style={styles.row}>
             <View style={styles.iconWrap}>
-              <MicrogreensMark size={26} stem={colors.leafDeep} leaf={DARK.accent} />
+              <MicrogreensMark size={26} stem={colors.leafDeep} leaf={colors.leaf} />
             </View>
             <View style={{ flex: 1 }}>
               <Text variant="bodyMedium" color={DARK.text}>
@@ -74,16 +74,16 @@ export function MicrogreensBanner({ style }) {
 const styles = StyleSheet.create({
   card: {
     borderRadius: radius.xl,
-    backgroundColor: DARK.bg2,
+    backgroundColor: colors.white,
     borderWidth: 1,
     borderColor: NEON.edgeSoft,
     overflow: 'hidden',
-    // A soft lime grow-light glow so the dark slab lifts off the page.
-    shadowColor: colors.sprout,
-    shadowOpacity: 0.3,
-    shadowRadius: 16,
+    // A soft leaf lift so the tinted card sits a touch above the page.
+    shadowColor: colors.leaf,
+    shadowOpacity: 0.16,
+    shadowRadius: 14,
     shadowOffset: { width: 0, height: 6 },
-    elevation: 6,
+    elevation: 4,
   },
   row: {
     flexDirection: 'row',

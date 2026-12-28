@@ -455,56 +455,56 @@ function Root() {
           <Stack.Screen name="confirm/[date]" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="calendar" options={{ animation: 'slide_from_right' }} />
           {/* Microgreens weekly subscription (browse → pack → checkout → your subscription).
-              These screens run as a dark "night" surface, so the stack's own background (and with
-              it the status-bar inset) must be night too — otherwise the default canvas paints a
-              white strip above the content. Mirrors each screen's own colors.night root. */}
+              These screens run on the light canvas like the rest of the app, so the stack's own
+              background (and with it the status-bar inset) is canvas too. Mirrors each screen's own
+              colors.canvas / DARK.bg root. */}
           <Stack.Screen
             name="subscription/index"
             options={{
               animation: 'slide_from_right',
-              contentStyle: { backgroundColor: colors.night },
+              contentStyle: { backgroundColor: colors.canvas },
             }}
           />
           <Stack.Screen
             name="subscription/[planId]"
             options={{
               animation: 'slide_from_right',
-              contentStyle: { backgroundColor: colors.night },
+              contentStyle: { backgroundColor: colors.canvas },
             }}
           />
           <Stack.Screen
             name="subscription/checkout"
             options={{
               animation: 'slide_from_right',
-              contentStyle: { backgroundColor: colors.night },
+              contentStyle: { backgroundColor: colors.canvas },
             }}
           />
           <Stack.Screen
             name="subscription/mine"
             options={{
               animation: 'slide_from_right',
-              contentStyle: { backgroundColor: colors.night },
+              contentStyle: { backgroundColor: colors.canvas },
             }}
           />
           <Stack.Screen
             name="subscription/green"
             options={{
               animation: 'slide_from_right',
-              contentStyle: { backgroundColor: colors.night },
+              contentStyle: { backgroundColor: colors.canvas },
             }}
           />
           <Stack.Screen
             name="subscription/nutrition"
             options={{
               animation: 'slide_from_right',
-              contentStyle: { backgroundColor: colors.night },
+              contentStyle: { backgroundColor: colors.canvas },
             }}
           />
           <Stack.Screen
             name="subscription/how-it-works"
             options={{
               animation: 'slide_from_right',
-              contentStyle: { backgroundColor: colors.night },
+              contentStyle: { backgroundColor: colors.canvas },
             }}
           />
           <Stack.Screen name="search" options={{ animation: 'fade' }} />

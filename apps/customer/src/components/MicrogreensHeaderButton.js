@@ -3,27 +3,27 @@ import { StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSelector } from 'react-redux';
 import { Pressy } from '../ui';
-import { NeonGlow } from '../features/microgreens/NeonGlow';
 import { MicrogreensMark } from '../features/microgreens/MicrogreensLogo';
+import { colors } from '../theme';
 import { selectLanguage } from '../features/ui/uiSlice';
 import { t } from '../lib/i18n';
 import { env } from '../lib/env';
 import { useSubPlansQuery, useMySubscriptionsQuery } from '../api/api';
 
 const SIZE = 46;
-// Neon-ring palette: a near-black core lit by a glowing lime ring and a brighter lime sprout.
-const CORE = '#0A120A';
-const RING = '#AEEA2A';
-const SPROUT = '#C7F94E';
+// Light leaf button: a soft leaf-tinted core inside a leaf ring, with the leaf-M mark in deep leaf.
+const CORE = '#E8F4EC';
+const RING = colors.leaf;
+const MARK_STEM = colors.leafDeep;
+const MARK_LEAF = colors.leaf;
 
 /**
  * Microgreens entry in the Home header, beside the leaderboard trophy. A weekly subscription is a
- * standing commitment rather than a one-off tap, so it earns its own button — a "neon ring": a
- * near-black core inside a glowing lime ring, with a lime grow-light halo that slowly breathes, so
- * it reads as its own lit thing next to the plain glass trophy and bell. Gated exactly like
+ * standing commitment rather than a one-off tap, so it earns its own button — a soft leaf disc with
+ * a leaf ring and the leaf-M mark, so it reads as its own thing next to the plain glass trophy and
+ * bell while sitting in the app's light "linen and leaf" palette. Gated exactly like
  * {@link MicrogreensBanner}: hidden unless the module is build-flagged on AND the household has a
- * pack on sale or a live plan, so the header never shows a dead door. The halo holds still under the
- * OS "Reduce Motion" setting (NeonGlow handles that itself).
+ * pack on sale or a live plan, so the header never shows a dead door.
  */
 export function MicrogreensHeaderButton() {
   const router = useRouter();
@@ -47,10 +47,7 @@ export function MicrogreensHeaderButton() {
       accessibilityRole="button"
       style={[styles.btn, styles.halo]}
     >
-      {/* Outer grow-light halo — sits behind the core, poking past the ring. The core itself stays
-          dark: the glow lights the ring and the air around the button, not the centre. */}
-      <NeonGlow width={118} height={118} color={RING} style={styles.haloGlow} />
-      <MicrogreensMark size={26} stem={RING} leaf={SPROUT} />
+      <MicrogreensMark size={26} stem={MARK_STEM} leaf={MARK_LEAF} />
     </Pressy>
   );
 }
@@ -63,15 +60,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: CORE,
-    borderWidth: 2,
+    borderWidth: 1.5,
     borderColor: RING,
   },
-  // Lime neon cast around the whole button (iOS shadow; the halo glow carries Android).
+  // A soft leaf lift so the disc reads as its own thing next to the glass chrome.
   halo: {
-    shadowColor: RING,
-    shadowOpacity: 0.9,
-    shadowRadius: 9,
-    shadowOffset: { width: 0, height: 0 },
+    shadowColor: colors.leaf,
+    shadowOpacity: 0.28,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
   },
-  haloGlow: { position: 'absolute', top: (SIZE - 118) / 2, left: (SIZE - 118) / 2 },
 });

@@ -1,45 +1,50 @@
 /**
- * Microgreens runs as a dark mode of the app — night surfaces, light type, the sprout accent — so
- * it reads as its own place without a second design language. These are the text/line colours that
- * sit on the night background (the backgrounds themselves come from Ambient variant="night" and
- * Glass tone="dark"); every microgreens screen pulls from here so they stay in step.
+ * Microgreens palette. The module runs as a LIGHT surface now — the same "linen and leaf" canvas as
+ * the rest of the app, so it reads as part of Fooducia rather than a separate dark world. These are
+ * the text/line/chip colours that sit on the light canvas; the backgrounds themselves come from
+ * Ambient variant="canvas" and Glass (light tone). Every microgreens screen pulls from here so they
+ * stay in step.
+ *
+ * The export is still named `DARK` for historical reasons (the module was briefly a dark theme) —
+ * the values are light. Kept as one import across every subscription screen; renaming is a separate
+ * mechanical cleanup, not worth the churn here.
  */
 export const DARK = {
-  /** The total-black ground the microgreens flow sits on (pairs with Ambient variant="noir"). */
-  bg: '#050705',
-  /** A raised near-black well: banners, art placeholders, image backdrops. */
-  bg2: '#0C120C',
-  /** A card surface a touch above the ground, for bento tiles and pass stubs. */
-  card: '#111811',
-  /** Primary text on night. */
-  text: '#F3F5EF',
+  /** The canvas the microgreens flow sits on (pairs with Ambient variant="canvas"). */
+  bg: '#F3F5EF',
+  /** A raised surface: banners, art placeholders, image backdrops. */
+  bg2: '#E7ECE2',
+  /** A card surface (white) for bento tiles and pass stubs. */
+  card: '#FFFFFF',
+  /** Primary text on the light canvas. */
+  text: '#0E1B14',
   /** Secondary / supporting text. */
-  muted: 'rgba(243,245,239,0.62)',
+  muted: '#3D4B43',
   /** Faint captions, placeholders. */
-  faint: 'rgba(243,245,239,0.45)',
-  /** Hairline dividers on dark surfaces. */
-  hair: 'rgba(243,245,239,0.12)',
-  /** The lime accent (same sprout token), for prices, icons, the active state. */
-  accent: '#CDF56A',
-  /** A quiet sprout-tinted chip fill. */
-  chip: 'rgba(205,245,106,0.14)',
+  faint: '#7C8781',
+  /** Hairline dividers on light surfaces. */
+  hair: 'rgba(14,27,20,0.08)',
+  /** The leaf accent for prices, icons, the active state — deep enough to read on white. */
+  accent: '#135A37',
+  /** A quiet leaf-tinted chip fill. */
+  chip: '#DDF0E4',
 };
 
 /**
- * The "neon greenhouse" accents layered over the dark base: lit lime edges, a glass top-sheen, and
- * the breathing grow-light glow (see {@link NeonGlow}). Used to give the microgreens surfaces depth
- * and a premium, alive feel without changing the palette. The gradient stops are tuples so they
- * satisfy expo-linear-gradient's `colors` (which needs at least two).
+ * Soft leaf accents layered over the light base: a faint tinted edge, a gentle top sheen, and a
+ * light depth wash (see {@link NeonGlow}, now a soft halo rather than a grow-light). Gives the
+ * microgreens surfaces a touch of depth without a second design language. The gradient stops are
+ * tuples so they satisfy expo-linear-gradient's `colors` (which needs at least two).
  *
  * @type {{ edge: string, edgeSoft: string, sheen: [string, string, string], deep: [string, string] }}
  */
 export const NEON = {
-  /** A lit lime hairline for glass that should read as glowing. */
-  edge: 'rgba(205,245,106,0.38)',
-  /** A softer lime edge for ordinary cards. */
-  edgeSoft: 'rgba(205,245,106,0.16)',
-  /** Top-to-nothing white sheen laid over a dark glass card so light rakes across it. */
-  sheen: ['rgba(255,255,255,0.10)', 'rgba(255,255,255,0.02)', 'rgba(255,255,255,0)'],
-  /** A deeper forest base gradient under a card, for layered depth. */
-  deep: ['rgba(10,22,15,0.0)', 'rgba(6,14,9,0.35)'],
+  /** A leaf hairline for a card that should read as a touch lifted. */
+  edge: 'rgba(19,90,55,0.28)',
+  /** A softer leaf edge for ordinary cards. */
+  edgeSoft: 'rgba(19,90,55,0.14)',
+  /** A gentle top-to-nothing white sheen laid over a light card. */
+  sheen: ['rgba(255,255,255,0.65)', 'rgba(255,255,255,0.18)', 'rgba(255,255,255,0)'],
+  /** A faint leaf wash under a card, for layered depth. */
+  deep: ['rgba(19,90,55,0.0)', 'rgba(19,90,55,0.05)'],
 };

@@ -29,50 +29,51 @@ export const MG_DARK = {
 };
 
 /**
- * Premium colour tiers for the packs. The cheapest pack keeps the brand lime ("basic, let it be");
- * each dearer pack climbs a researched premium ladder — the same cue a card or membership tier uses:
- * green (entry) → aqua/teal → amethyst violet → champagne gold (the top "Ultimate" box). Every accent
- * is light enough to carry dark `ink` text (same contract as the accent Button) and reads clearly on
- * the near-black ground. `grad` is a deep, tier-tinted two-stop fill for the pass/ticket so it feels
- * like a premium pass in that pack's colour; `glow` tints the grow-light behind the hero.
+ * Premium colour tiers for the packs — a researched premium ladder, the same cue a card or
+ * membership tier uses: leaf-green (entry) → teal → amethyst violet → bronze gold (the top
+ * "Ultimate" box). Tuned for the LIGHT module: each `accent` is a deep jewel tone that reads as text
+ * on white AND carries white `ink` on a solid pill/button. `chip` is a soft tint for a quiet fill,
+ * `edge` a hairline border, and `grad` a PALE two-stop fill for the pass/ticket so the pass reads as
+ * a softly tinted boarding-pass in that pack's colour (dark text on it); `glow` tints the soft halo
+ * behind the hero.
  * @type {{ key: string, name: string, accent: string, ink: string, edge: string, chip: string, grad: [string, string] }[]}
  */
 export const TIERS = [
   {
     key: 'verdant',
     name: 'Verdant',
-    accent: '#9FD12C',
-    ink: '#0C1A0C',
-    edge: 'rgba(159,209,44,0.38)',
-    chip: 'rgba(159,209,44,0.14)',
-    grad: ['#14240F', '#0A1209'],
+    accent: '#1E7A4C',
+    ink: '#FFFFFF',
+    edge: 'rgba(30,122,76,0.22)',
+    chip: '#DDF0E4',
+    grad: ['#E3F2E8', '#CDE9D7'],
   },
   {
     key: 'aqua',
     name: 'Aqua',
-    accent: '#34E0B8',
-    ink: '#05231C',
-    edge: 'rgba(52,224,184,0.40)',
-    chip: 'rgba(52,224,184,0.14)',
-    grad: ['#0B2420', '#07130F'],
+    accent: '#0E7E86',
+    ink: '#FFFFFF',
+    edge: 'rgba(14,126,134,0.22)',
+    chip: '#D7EEEF',
+    grad: ['#DCF1F1', '#C3E8E9'],
   },
   {
     key: 'violet',
     name: 'Amethyst',
-    accent: '#B49BFF',
-    ink: '#160F33',
-    edge: 'rgba(180,155,255,0.42)',
-    chip: 'rgba(180,155,255,0.16)',
-    grad: ['#191331', '#0C0A17'],
+    accent: '#6D4BC7',
+    ink: '#FFFFFF',
+    edge: 'rgba(109,75,199,0.22)',
+    chip: '#E8E0F8',
+    grad: ['#ECE6F9', '#DED3F3'],
   },
   {
     key: 'gold',
     name: 'Gold',
-    accent: '#E8C878',
-    ink: '#241A06',
-    edge: 'rgba(232,200,120,0.46)',
-    chip: 'rgba(232,200,120,0.16)',
-    grad: ['#241C0C', '#140F08'],
+    accent: '#A9791C',
+    ink: '#FFFFFF',
+    edge: 'rgba(169,121,28,0.26)',
+    chip: '#F3E8CC',
+    grad: ['#F6EDD6', '#EFE0BE'],
   },
 ];
 

@@ -39,7 +39,6 @@ import { colors, radius, shadow } from '../../src/theme';
 import { DARK, NEON } from '../../src/features/microgreens/dark';
 import { NeonGlow } from '../../src/features/microgreens/NeonGlow';
 import { packTier } from '../../src/features/microgreens/packTint';
-import { useScreenFocused } from '../../src/hooks/useScreenFocused';
 import { selectLanguage, showToast } from '../../src/features/ui/uiSlice';
 import { t } from '../../src/lib/i18n';
 import { formatDateShort } from '../../src/lib/dates';
@@ -56,10 +55,10 @@ import {
 const greenName = (g, lang) => (lang !== 'en' && g?.names?.[lang]) || g?.name || '';
 
 const STATUS = {
-  Active: { key: 'subStatusActive', bg: 'rgba(205,245,106,0.16)', fg: colors.sprout },
-  Paused: { key: 'subStatusPaused', bg: 'rgba(247,224,142,0.18)', fg: '#E9D27A' },
-  Cancelled: { key: 'subStatusCancelled', bg: 'rgba(243,245,239,0.1)', fg: DARK.muted },
-  Ended: { key: 'subStatusEnded', bg: 'rgba(243,245,239,0.1)', fg: DARK.muted },
+  Active: { key: 'subStatusActive', bg: colors.leafSoft, fg: colors.leafDeep },
+  Paused: { key: 'subStatusPaused', bg: colors.amberSoft, fg: '#A9791C' },
+  Cancelled: { key: 'subStatusCancelled', bg: 'rgba(14,27,20,0.06)', fg: DARK.muted },
+  Ended: { key: 'subStatusEnded', bg: 'rgba(14,27,20,0.06)', fg: DARK.muted },
 };
 // Stored stages that have a translated word; the rest (Harvested, On its way, Skipped, Moved) fall
 // back to the server's stageLabel. A Sown box reads "Growing" (M12).
@@ -88,7 +87,6 @@ export default function MySubscription() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const dispatch = useDispatch();
-  const focused = useScreenFocused();
   const lang = useSelector(selectLanguage);
   const { data, isLoading } = useMySubscriptionsQuery();
   const subs = data?.subscriptions || [];
@@ -161,8 +159,8 @@ export default function MySubscription() {
   if (isLoading) {
     return (
       <View style={styles.root}>
-        <StatusBar style={focused ? 'light' : 'dark'} />
-        <Ambient variant="noir" />
+        <StatusBar style="dark" />
+        <Ambient variant="canvas" />
         <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 20 }}>
           <Header lang={lang} onBack={() => router.back()} />
           <Skeleton height={150} radius={radius.lg} style={{ marginTop: 8 }} />
@@ -175,8 +173,8 @@ export default function MySubscription() {
   if (!sub) {
     return (
       <View style={styles.root}>
-        <StatusBar style={focused ? 'light' : 'dark'} />
-        <Ambient variant="noir" />
+        <StatusBar style="dark" />
+        <Ambient variant="canvas" />
         <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 20, flex: 1 }}>
           <Header lang={lang} onBack={() => router.back()} />
           <EmptyState
@@ -203,8 +201,8 @@ export default function MySubscription() {
 
   return (
     <View style={styles.root}>
-      <StatusBar style={focused ? 'light' : 'dark'} />
-      <Ambient variant="noir" />
+      <StatusBar style="dark" />
+      <Ambient variant="canvas" />
       <ScrollView
         contentContainerStyle={{
           paddingTop: insets.top + 8,
@@ -221,7 +219,7 @@ export default function MySubscription() {
         >
           <NeonGlow width={360} height={220} color={tier.accent} style={styles.statusGlow} />
           <Glass
-            tone="dark"
+            tone="light"
             radius={radius.lg}
             style={styles.statusGlowCard}
             innerStyle={{ padding: 18, overflow: 'hidden' }}
@@ -340,7 +338,7 @@ export default function MySubscription() {
             entering={FadeInDown.delay(40).duration(360).springify().damping(18)}
             style={{ marginTop: 16 }}
           >
-            <Glass tone="dark" radius={radius.lg} innerStyle={{ padding: 18 }}>
+            <Glass tone="light" radius={radius.lg} innerStyle={{ padding: 18 }}>
               <Text variant="h3" color={DARK.text}>
                 {t('subRateTitle', lang)}
               </Text>
@@ -353,13 +351,13 @@ export default function MySubscription() {
                   accessibilityLabel={t('subRateLoved', lang)}
                 >
                   <Glass
-                    tone="dark"
+                    tone="light"
                     radius={radius.md}
                     elevated={false}
                     innerStyle={styles.rateBtn}
                   >
-                    <Check size={16} color={colors.sprout} />
-                    <Text variant="bodyMedium" style={{ color: colors.sprout }}>
+                    <Check size={16} color={colors.leafDeep} />
+                    <Text variant="bodyMedium" style={{ color: colors.leafDeep }}>
                       {t('subRateLoved', lang)}
                     </Text>
                   </Glass>
@@ -371,7 +369,7 @@ export default function MySubscription() {
                   accessibilityLabel={t('subRateNotGreat', lang)}
                 >
                   <Glass
-                    tone="dark"
+                    tone="light"
                     radius={radius.md}
                     elevated={false}
                     innerStyle={styles.rateBtn}
@@ -410,7 +408,7 @@ export default function MySubscription() {
           entering={FadeInDown.delay(80).duration(360).springify().damping(18)}
           style={{ marginTop: 20 }}
         >
-          <Glass tone="dark" radius={radius.lg} innerStyle={{ padding: 4 }}>
+          <Glass tone="light" radius={radius.lg} innerStyle={{ padding: 4 }}>
             <Pressy
               onPress={() => router.push(`/subscription/nutrition?planId=${sub.planId}`)}
               haptics="select"
@@ -445,7 +443,7 @@ export default function MySubscription() {
           <Label color={DARK.muted} style={{ marginBottom: 8 }}>
             {t('subSchedule', lang)}
           </Label>
-          <Glass tone="dark" radius={radius.lg} innerStyle={{ padding: 8 }}>
+          <Glass tone="light" radius={radius.lg} innerStyle={{ padding: 8 }}>
             {(sub.boxes || []).map((b, i) => (
               <View key={b.boxNumber} style={[styles.boxRow, i > 0 && styles.boxDivider]}>
                 <View style={styles.boxNum}>
@@ -625,7 +623,7 @@ function Header({ lang, onBack }) {
   return (
     <View style={styles.header}>
       <Pressy onPress={onBack} haptics="select" accessibilityLabel={t('back', lang)}>
-        <Glass tone="dark" radius={radius.pill} innerStyle={styles.iconBtn}>
+        <Glass tone="light" radius={radius.pill} innerStyle={styles.iconBtn}>
           <ArrowLeft size={20} color={DARK.text} />
         </Glass>
       </Pressy>
@@ -648,7 +646,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     marginBottom: 14,
   },
-  passSerial: { fontSize: 11, letterSpacing: 2, textTransform: 'uppercase', color: colors.sprout },
+  passSerial: { fontSize: 11, letterSpacing: 2, textTransform: 'uppercase', color: colors.leafDeep },
   perf: {
     position: 'relative',
     flexDirection: 'row',
@@ -685,7 +683,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 7,
   },
-  grownChipTxt: { color: colors.sprout, fontWeight: '600' },
+  grownChipTxt: { color: colors.leafDeep, fontWeight: '600' },
   nextRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 14 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: {

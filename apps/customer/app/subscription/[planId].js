@@ -33,7 +33,6 @@ import { colors, radius, shadow } from '../../src/theme';
 import { DARK, NEON } from '../../src/features/microgreens/dark';
 import { MicrogreenArt } from '../../src/features/microgreens/MicrogreenArt';
 import { packTier } from '../../src/features/microgreens/packTint';
-import { useScreenFocused } from '../../src/hooks/useScreenFocused';
 import { selectLanguage } from '../../src/features/ui/uiSlice';
 import { t } from '../../src/lib/i18n';
 import { useSubPlanQuery, useSubPlansQuery } from '../../src/api/api';
@@ -61,7 +60,6 @@ function Section({ title, icon, delay = 0, children }) {
 export default function PackDetail() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const focused = useScreenFocused();
   const lang = useSelector(selectLanguage);
   const { planId } = useLocalSearchParams();
   const id = Array.isArray(planId) ? planId[0] : planId;
@@ -78,12 +76,12 @@ export default function PackDetail() {
   if (isLoading || !plan) {
     return (
       <View style={styles.root}>
-        <StatusBar style={focused ? 'light' : 'dark'} />
-        <Ambient variant="noir" />
+        <StatusBar style="dark" />
+        <Ambient variant="canvas" />
         <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 20 }}>
           <View style={styles.header}>
             <Pressy onPress={() => router.back()} haptics="select">
-              <Glass tone="dark" radius={radius.pill} innerStyle={styles.iconBtn}>
+              <Glass tone="light" radius={radius.pill} innerStyle={styles.iconBtn}>
                 <ArrowLeft size={20} color={DARK.text} />
               </Glass>
             </Pressy>
@@ -102,8 +100,8 @@ export default function PackDetail() {
 
   return (
     <View style={styles.root}>
-      <StatusBar style={focused ? 'light' : 'dark'} />
-      <Ambient variant="night" />
+      <StatusBar style="dark" />
+      <Ambient variant="canvas" />
       <ScrollView
         contentContainerStyle={{
           paddingTop: insets.top + 8,
@@ -118,7 +116,7 @@ export default function PackDetail() {
             haptics="select"
             accessibilityLabel={t('back', lang)}
           >
-            <Glass tone="dark" radius={radius.pill} innerStyle={styles.iconBtn}>
+            <Glass tone="light" radius={radius.pill} innerStyle={styles.iconBtn}>
               <ArrowLeft size={20} color={DARK.text} />
             </Glass>
           </Pressy>
@@ -165,13 +163,13 @@ export default function PackDetail() {
           entering={FadeInDown.delay(20).duration(360).springify().damping(18)}
           style={styles.bentoRow}
         >
-          <Glass tone="dark" radius={radius.lg} innerStyle={styles.bentoTile}>
+          <Glass tone="light" radius={radius.lg} innerStyle={styles.bentoTile}>
             <CalendarClock size={20} color={tier.accent} strokeWidth={1.9} />
             <Small style={{ marginTop: 10, lineHeight: 17, color: DARK.text }}>
               {t('subGrownToOrder', lang)}
             </Small>
           </Glass>
-          <Glass tone="dark" radius={radius.lg} innerStyle={styles.bentoTile}>
+          <Glass tone="light" radius={radius.lg} innerStyle={styles.bentoTile}>
             <Package size={20} color={tier.accent} strokeWidth={1.9} />
             <Small style={{ marginTop: 10, lineHeight: 17, color: DARK.text }}>
               {t('subFourBoxes', lang)}
@@ -195,7 +193,7 @@ export default function PackDetail() {
                   accessibilityLabel={s.label}
                 >
                   <Glass
-                    tone="dark"
+                    tone="light"
                     radius={radius.lg}
                     style={active ? styles.sizeGlow : undefined}
                     innerStyle={[
@@ -251,7 +249,7 @@ export default function PackDetail() {
                   })
                 }
               >
-                <Glass tone="dark" radius={radius.lg} innerStyle={styles.greenRow}>
+                <Glass tone="light" radius={radius.lg} innerStyle={styles.greenRow}>
                   {g.image ? (
                     <ProductImage
                       uri={g.image}
@@ -303,7 +301,7 @@ export default function PackDetail() {
             icon={<Info size={16} color={tier.accent} />}
             delay={120}
           >
-            <Glass tone="dark" radius={radius.lg} innerStyle={{ padding: 16, marginTop: 10 }}>
+            <Glass tone="light" radius={radius.lg} innerStyle={{ padding: 16, marginTop: 10 }}>
               {(plan.nutrition.whatTheyDo || []).map((n, i) => (
                 <View key={n.nutrient} style={[styles.nRow, i > 0 && styles.nDivider]}>
                   <Text variant="bodyMedium" color={DARK.text}>
@@ -335,7 +333,7 @@ export default function PackDetail() {
             icon={<Refrigerator size={16} color={tier.accent} />}
             delay={160}
           >
-            <Glass tone="dark" radius={radius.lg} innerStyle={{ padding: 16, marginTop: 10 }}>
+            <Glass tone="light" radius={radius.lg} innerStyle={{ padding: 16, marginTop: 10 }}>
               {plan.storage.map((row, i) => (
                 <View key={row.label} style={[styles.storeRow, i > 0 && styles.nDivider]}>
                   <Small color={tier.accent} style={{ width: 92 }}>
@@ -362,7 +360,7 @@ export default function PackDetail() {
             entering={FadeInDown.delay(200).duration(360).springify().damping(18)}
             style={{ marginTop: 18 }}
           >
-            <Glass tone="dark" radius={radius.lg} innerStyle={styles.medNote}>
+            <Glass tone="light" radius={radius.lg} innerStyle={styles.medNote}>
               <Small style={{ color: DARK.text, lineHeight: 18 }}>{plan.medicineLine}</Small>
             </Glass>
           </Animated.View>
@@ -374,12 +372,12 @@ export default function PackDetail() {
         pointerEvents="box-none"
         style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 14) }]}
       >
-        <Glass tone="dark" radius={radius.xl} liquid innerStyle={styles.footerInner}>
+        <Glass tone="light" radius={radius.xl} liquid innerStyle={styles.footerInner}>
           <View style={{ flex: 1 }}>
-            <Small color="rgba(243,245,239,0.65)">{chosen?.label}</Small>
+            <Small color={DARK.muted}>{chosen?.label}</Small>
             <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 3 }}>
-              <Money paise={chosen?.pricePaise || 0} color={colors.inkOnDark} variant="h2" />
-              <Small color="rgba(243,245,239,0.65)">{t('subPerMonth', lang)}</Small>
+              <Money paise={chosen?.pricePaise || 0} color={colors.ink} variant="h2" />
+              <Small color={DARK.muted}>{t('subPerMonth', lang)}</Small>
             </View>
           </View>
           <Button
@@ -431,7 +429,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 7,
   },
-  grownChipTxt: { color: colors.sprout, fontWeight: '600' },
+  grownChipTxt: { color: colors.leafDeep, fontWeight: '600' },
   greenRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 14, padding: 12 },
   sectionHead: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 2 },
   sizeCard: { padding: 14, borderWidth: 1.5, minHeight: 96 },

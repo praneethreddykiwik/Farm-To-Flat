@@ -23,7 +23,6 @@ import { colors, radius, shadow } from '../../src/theme';
 import { DARK, NEON } from '../../src/features/microgreens/dark';
 import { NeonGlow } from '../../src/features/microgreens/NeonGlow';
 import { packTier } from '../../src/features/microgreens/packTint';
-import { useScreenFocused } from '../../src/hooks/useScreenFocused';
 import { selectLanguage, showToast } from '../../src/features/ui/uiSlice';
 import { t } from '../../src/lib/i18n';
 import { haptic } from '../../src/lib/haptics';
@@ -51,7 +50,6 @@ export default function SubscriptionCheckout() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const dispatch = useDispatch();
-  const focused = useScreenFocused();
   const lang = useSelector(selectLanguage);
   const params = useLocalSearchParams();
   const planId = Array.isArray(params.planId) ? params.planId[0] : params.planId;
@@ -181,8 +179,8 @@ export default function SubscriptionCheckout() {
 
   return (
     <View style={styles.root}>
-      <StatusBar style={focused ? 'light' : 'dark'} />
-      <Ambient variant="noir" />
+      <StatusBar style="dark" />
+      <Ambient variant="canvas" />
       <ScrollView
         contentContainerStyle={{
           paddingTop: insets.top + 8,
@@ -197,7 +195,7 @@ export default function SubscriptionCheckout() {
             haptics="select"
             accessibilityLabel={t('back', lang)}
           >
-            <Glass tone="dark" radius={radius.pill} innerStyle={styles.iconBtn}>
+            <Glass tone="light" radius={radius.pill} innerStyle={styles.iconBtn}>
               <ArrowLeft size={20} color={DARK.text} />
             </Glass>
           </Pressy>
@@ -212,7 +210,7 @@ export default function SubscriptionCheckout() {
         >
           <NeonGlow width={360} height={210} color={tier.accent} style={styles.summaryGlow} />
           <Glass
-            tone="dark"
+            tone="light"
             radius={radius.lg}
             style={styles.summaryCard}
             innerStyle={{ padding: 16, overflow: 'hidden' }}
@@ -257,7 +255,7 @@ export default function SubscriptionCheckout() {
           <Label color={DARK.muted} style={{ marginBottom: 8 }}>
             {t('subHowItWorks', lang)}
           </Label>
-          <Glass tone="dark" radius={radius.lg} innerStyle={{ padding: 16 }}>
+          <Glass tone="light" radius={radius.lg} innerStyle={{ padding: 16 }}>
             <View style={styles.hiwRow}>
               <Repeat size={18} color={tier.accent} />
               <Small style={{ flex: 1, lineHeight: 18, color: DARK.muted }}>
@@ -309,7 +307,7 @@ export default function SubscriptionCheckout() {
           entering={FadeInDown.delay(120).duration(360).springify().damping(18)}
           style={{ marginTop: 16 }}
         >
-          <Glass tone="dark" radius={radius.lg} innerStyle={styles.note}>
+          <Glass tone="light" radius={radius.lg} innerStyle={styles.note}>
             <Leaf size={16} color={tier.accent} />
             <Small style={{ flex: 1, lineHeight: 18, color: DARK.muted }}>
               {t(capacityOpen ? 'subPaymentSetupNote' : 'subWaitlistNote', lang)}
@@ -322,10 +320,10 @@ export default function SubscriptionCheckout() {
         pointerEvents="box-none"
         style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 14) }]}
       >
-        <Glass tone="dark" radius={radius.xl} liquid innerStyle={styles.footerInner}>
+        <Glass tone="light" radius={radius.xl} liquid innerStyle={styles.footerInner}>
           <View style={{ flex: 1 }}>
-            <Small color="rgba(243,245,239,0.65)">{t('subPerMonthLabel', lang)}</Small>
-            <Money paise={size?.pricePaise || 0} color={colors.inkOnDark} variant="h2" />
+            <Small color={DARK.muted}>{t('subPerMonthLabel', lang)}</Small>
+            <Money paise={size?.pricePaise || 0} color={colors.ink} variant="h2" />
           </View>
           <Button
             title={t(
@@ -385,7 +383,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 7,
   },
-  grownChipTxt: { color: colors.sprout, fontWeight: '600' },
+  grownChipTxt: { color: colors.leafDeep, fontWeight: '600' },
   hiwRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   note: {
     flexDirection: 'row',
