@@ -38,7 +38,7 @@ export const MG_DARK = {
  * behind the hero. `wash` is a clearly-tinted full-screen background for the browse carousel — the
  * whole landing fades to the active pack's colour as you swipe, so each pack reads as its own world
  * while white cards and dark text stay legible on it.
- * @type {{ key: string, name: string, accent: string, ink: string, edge: string, chip: string, grad: [string, string], wash: string }[]}
+ * @type {{ key: string, name: string, accent: string, ink: string, edge: string, chip: string, grad: [string, string], wash: string, motif: string }[]}
  */
 export const TIERS = [
   {
@@ -50,6 +50,7 @@ export const TIERS = [
     chip: '#DDF0E4',
     grad: ['#E3F2E8', '#CDE9D7'],
     wash: '#D6EEDF',
+    motif: '#8FC6A3',
   },
   {
     key: 'aqua',
@@ -60,6 +61,7 @@ export const TIERS = [
     chip: '#D7EEEF',
     grad: ['#DCF1F1', '#C3E8E9'],
     wash: '#CFEBEC',
+    motif: '#7FC9CC',
   },
   {
     key: 'violet',
@@ -70,6 +72,7 @@ export const TIERS = [
     chip: '#E8E0F8',
     grad: ['#ECE6F9', '#DED3F3'],
     wash: '#E1D8F5',
+    motif: '#B29BE6',
   },
   {
     key: 'gold',
@@ -80,6 +83,7 @@ export const TIERS = [
     chip: '#F3E8CC',
     grad: ['#F6EDD6', '#EFE0BE'],
     wash: '#F1E4C2',
+    motif: '#D4B46A',
   },
 ];
 

@@ -29,6 +29,7 @@ import { colors, radius, shadow } from '../../src/theme';
 import { DARK } from '../../src/features/microgreens/dark';
 import { packTier, premiumPackId } from '../../src/features/microgreens/packTint';
 import { MicrogreenArt } from '../../src/features/microgreens/MicrogreenArt';
+import { PackBackdrop } from '../../src/features/microgreens/PackBackdrop';
 import { MicrogreensLockup } from '../../src/features/microgreens/MicrogreensLogo';
 import { selectLanguage } from '../../src/features/ui/uiSlice';
 import { t } from '../../src/lib/i18n';
@@ -178,6 +179,19 @@ export default function MicrogreensBrowse() {
     <View style={styles.root}>
       <StatusBar style="dark" />
       <Animated.View style={[StyleSheet.absoluteFill, bgStyle]} pointerEvents="none" />
+      {plans.map((p, i) => {
+        const pt = packTier(p, plans);
+        return (
+          <PackBackdrop
+            key={p.id}
+            kind={pt.key}
+            color={pt.motif}
+            scrollX={scrollX}
+            index={i}
+            snap={snap}
+          />
+        );
+      })}
       <LinearGradient
         colors={['rgba(255,255,255,0.6)', 'rgba(255,255,255,0.12)', 'rgba(255,255,255,0)']}
         locations={[0, 0.45, 1]}
