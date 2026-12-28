@@ -11,6 +11,7 @@ import {
   CalendarClock,
   Check,
   ChevronRight,
+  HeartPulse,
   Info,
   Package,
   Refrigerator,
@@ -296,6 +297,28 @@ export default function PackDetail() {
           ) : null}
         </Section>
 
+        {/* Benefits — the owner's MicroVibe pack claims */}
+        {plan.benefits && plan.benefits.length ? (
+          <Section
+            title={t('subBenefits', lang)}
+            icon={<HeartPulse size={16} color={tier.accent} />}
+            delay={100}
+          >
+            <View style={styles.chips}>
+              {plan.benefits.map((b) => (
+                <View key={b} style={[styles.chip, { borderColor: tier.edge }]}>
+                  <Small style={{ color: DARK.text }}>{b}</Small>
+                </View>
+              ))}
+            </View>
+            {plan.benefits.some((b) => b.includes('*')) ? (
+              <Small style={{ marginTop: 10, color: DARK.faint, lineHeight: 16 }}>
+                {t('subBenefitsNote', lang)}
+              </Small>
+            ) : null}
+          </Section>
+        ) : null}
+
         {/* Nutrition */}
         {plan.nutrition ? (
           <Section
@@ -339,6 +362,14 @@ export default function PackDetail() {
                   <Small style={{ flex: 1, color: DARK.muted }}>{row.text}</Small>
                 </View>
               ))}
+              {plan.consumption ? (
+                <View style={[styles.storeRow, styles.nDivider]}>
+                  <Small color={tier.accent} style={{ width: 92 }}>
+                    {t('subPerDay', lang)}
+                  </Small>
+                  <Small style={{ flex: 1, color: DARK.muted }}>{plan.consumption}</Small>
+                </View>
+              ) : null}
             </Glass>
           </Section>
         ) : null}
@@ -436,6 +467,13 @@ const styles = StyleSheet.create({
     ...shadow.glow,
   },
   nRow: { paddingVertical: 6 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
+  chip: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: radius.pill,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
   storeRow: { flexDirection: 'row', gap: 10, paddingVertical: 6 },
   nDivider: {
     borderTopWidth: StyleSheet.hairlineWidth,

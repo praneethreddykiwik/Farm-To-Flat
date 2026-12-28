@@ -16,7 +16,6 @@ import { ArrowLeft, ChevronRight, Leaf, Sprout } from 'lucide-react-native';
 import {
   Ambient,
   Button,
-  Display,
   EmptyState,
   Glass,
   Money,
@@ -30,6 +29,7 @@ import { colors, radius, shadow } from '../../src/theme';
 import { DARK } from '../../src/features/microgreens/dark';
 import { packTier, premiumPackId } from '../../src/features/microgreens/packTint';
 import { MicrogreenArt } from '../../src/features/microgreens/MicrogreenArt';
+import { MicrogreensLockup } from '../../src/features/microgreens/MicrogreensLogo';
 import { useScreenFocused } from '../../src/hooks/useScreenFocused';
 import { selectLanguage } from '../../src/features/ui/uiSlice';
 import { t } from '../../src/lib/i18n';
@@ -91,7 +91,9 @@ function PackCard({ plan, lang, tier, premium = false, width, index, scrollX, on
             {premium ? (
               <View style={[styles.tag, { backgroundColor: tier.accent }]}>
                 <Sprout size={11} color={tier.ink} strokeWidth={2.6} />
-                <Small style={[styles.tagTxt, { color: tier.ink }]}>{t('subAllGreens', lang)}</Small>
+                <Small style={[styles.tagTxt, { color: tier.ink }]}>
+                  {t('subAllGreens', lang)}
+                </Small>
               </View>
             ) : null}
             <View style={[styles.pricePill, { backgroundColor: tier.accent }]}>
@@ -106,7 +108,10 @@ function PackCard({ plan, lang, tier, premium = false, width, index, scrollX, on
                   {plan.name}
                 </Text>
                 {plan.summary ? (
-                  <Small numberOfLines={2} style={{ marginTop: 3, lineHeight: 18, color: DARK.muted }}>
+                  <Small
+                    numberOfLines={2}
+                    style={{ marginTop: 3, lineHeight: 18, color: DARK.muted }}
+                  >
                     {plan.summary}
                   </Small>
                 ) : null}
@@ -165,13 +170,20 @@ export default function MicrogreensBrowse() {
       <Ambient variant="noir" />
       <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 20 }}>
         <View style={styles.header}>
-          <Pressy onPress={() => router.back()} haptics="select" accessibilityLabel={t('back', lang)}>
+          <Pressy
+            onPress={() => router.back()}
+            haptics="select"
+            accessibilityLabel={t('back', lang)}
+          >
             <Glass tone="dark" radius={radius.pill} innerStyle={styles.iconBtn}>
               <ArrowLeft size={20} color={DARK.text} />
             </Glass>
           </Pressy>
-          <Display color={DARK.text}>{t('subTitle', lang)}</Display>
+          <MicrogreensLockup size={30} />
         </View>
+        <Text variant="small" style={styles.heroTagline}>
+          {t('subHero', lang)}
+        </Text>
 
         {activeSub ? (
           <Pressy onPress={() => router.push('/subscription/mine')} haptics="soft" scale={0.99}>
@@ -230,7 +242,10 @@ export default function MicrogreensBrowse() {
             scrollEventThrottle={16}
             onMomentumScrollEnd={(e) =>
               setActive(
-                Math.max(0, Math.min(plans.length - 1, Math.round(e.nativeEvent.contentOffset.x / snap))),
+                Math.max(
+                  0,
+                  Math.min(plans.length - 1, Math.round(e.nativeEvent.contentOffset.x / snap)),
+                ),
               )
             }
             contentContainerStyle={{ paddingHorizontal: sidePad, paddingTop: 14, paddingBottom: 8 }}
@@ -299,6 +314,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   sectionLabel: { letterSpacing: 1, marginLeft: 4, color: DARK.faint },
+  heroTagline: { color: DARK.muted, marginTop: 10, marginBottom: 4, marginLeft: 2, lineHeight: 20 },
 
   card: { padding: 0, overflow: 'hidden' },
   cardShadow: { ...shadow.soft },
@@ -343,7 +359,13 @@ const styles = StyleSheet.create({
     borderTopColor: DARK.hair,
   },
 
-  dots: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 7, marginTop: 10 },
+  dots: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 7,
+    marginTop: 10,
+  },
   dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: 'rgba(243,245,239,0.2)' },
   dotActive: { width: 22, backgroundColor: colors.sprout },
 

@@ -32,6 +32,8 @@ const SKIP_FILES = new Set([
 /** Single strings that are right in English in every language. */
 const ALLOWED = new Set([
   'Fooducia', // brand name
+  'MicroVibe', // microgreens sub-brand name (MicroVibe by Fooducia)
+  'by Fooducia', // the lockup's "by Fooducia" line, a brand mark, not a sentence
   'Groq', // AI provider names, shown to the owner
   'Gemini',
   'FARM-XXXXXXXX', // coupon code format

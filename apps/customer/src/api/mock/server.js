@@ -672,7 +672,7 @@ const MG_SETTINGS = {
 };
 const MG_NUTRITION = {
   whatTheyDo: [
-    { nutrient: 'Vitamin C', text: 'Supports normal immune function.', where: 'All twelve greens' },
+    { nutrient: 'Vitamin C', text: 'Supports normal immune function.', where: 'Most greens' },
     {
       nutrient: 'Vitamin K',
       text: 'Helps blood clot normally.',
@@ -687,22 +687,123 @@ const MG_NUTRITION = {
   fssai: 'A food, not a treatment.',
 };
 const MG_STORAGE = [
-  { label: 'Keep', text: 'In the closed box, in the fridge.' },
+  { label: 'Keep', text: 'Refrigerate on arrival, in the closed box at 2–5 °C.' },
   { label: 'Best within', text: '5 to 7 days of delivery.' },
-  { label: 'Wash', text: 'Only what you are about to eat.' },
+  { label: 'Wash', text: 'Only what you are about to eat — not before.' },
   { label: 'Use', text: 'Add last, off the heat.' },
 ];
+const MG_CONSUMPTION =
+  'About 15 g a day per person — a generous handful on whatever is on the plate.';
 const MG_MEDICINE =
   'On a blood-thinning medicine such as warfarin? These greens contain vitamin K. Keep the amount you eat steady, and ask your doctor first.';
-const mgGreen = (key, name, te, hi, hook, taste, uses) => ({
+const MG_VITC = { v: 'Vitamin C', d: 'supports normal immune function' };
+const MG_VITK = { v: 'Vitamin K', d: 'helps blood clot normally' };
+const MG_VITA = { v: 'Vitamin A (beta-carotene)', d: 'for normal vision and skin' };
+const mgGreen = (key, name, te, hi, hook, taste, uses, goodFor) => ({
   key,
   name,
   names: { te, hi },
   hook,
   taste,
-  goodFor: [{ v: 'Vitamin C', d: 'supports normal immune function' }],
+  goodFor: goodFor || [MG_VITC],
   uses,
 });
+// The MicroVibe greens, keyed. Packs below reference these by key; each pack gets its own copies so
+// a per-pack image mutation never leaks across packs. Mirrors apps/api/src/data/microgreens-packs.js.
+const MG_GREEN = {
+  broccoli: mgGreen(
+    'broccoli',
+    'Broccoli greens',
+    'బ్రోకలీ',
+    'ब्रोकली',
+    'The gentle one. Start here if microgreens are new.',
+    'Mild · tender',
+    ['Poha', 'Veg sandwich', 'Curd rice'],
+    [MG_VITC, MG_VITK],
+  ),
+  sunflower: mgGreen(
+    'sunflower',
+    'Sunflower greens',
+    'పొద్దుతిరుగుడు',
+    'सूरजमुखी',
+    'The crunchy one. A snack after a rinse.',
+    'Nutty · crunchy',
+    ['Salad', 'Chapati roll', 'As a snack'],
+    [MG_VITC],
+  ),
+  'green-amaranth': mgGreen(
+    'green-amaranth',
+    'Green amaranth greens',
+    'తోటకూర',
+    'हरी चौलाई',
+    'Thotakura, harvested young and mild.',
+    'Mild, earthy · delicate',
+    ['Pesara pappu', 'Lemon rice', 'Salad'],
+    [MG_VITK, MG_VITA],
+  ),
+  'red-amaranth': mgGreen(
+    'red-amaranth',
+    'Red amaranth greens',
+    'ఎర్ర తోటకూర',
+    'लाल चौलाई',
+    'Jewel-red thotakura — a splash of colour on the plate.',
+    'Mild, earthy · delicate',
+    ['Pappu', 'Lemon rice', 'Salad'],
+    [MG_VITK, MG_VITA],
+  ),
+  'white-radish': mgGreen(
+    'white-radish',
+    'White radish greens',
+    'తెల్ల ముల్లంగి',
+    'सफ़ेद मूली',
+    'All the bite of mullangi, in a handful.',
+    'Peppery · crunchy',
+    ['Curd rice', 'Sandwich', 'Raita'],
+    [MG_VITC, MG_VITK],
+  ),
+  'red-radish': mgGreen(
+    'red-radish',
+    'Red radish greens',
+    'ఎర్ర ముల్లంగి',
+    'लाल मूली',
+    'A bright, peppery bite on crimson stems.',
+    'Peppery · crunchy',
+    ['Chaat', 'Sandwich', 'Raita'],
+    [MG_VITC, MG_VITK],
+  ),
+  coriander: mgGreen(
+    'coriander',
+    'Coriander greens',
+    'కొత్తిమీర',
+    'धनिया',
+    'Kothimeera as tender shoots — all the aroma, none of the chopping.',
+    'Citrusy · fragrant',
+    ['Dal', 'Chutney', 'Curd rice'],
+    [MG_VITC, MG_VITK],
+  ),
+  mustard: mgGreen(
+    'mustard',
+    'Mustard greens',
+    'ఆవ ఆకులు',
+    'सरसों',
+    'The sharp one. A little wakes up pappu.',
+    'Sharp · tender',
+    ['Pappu annam', 'Boiled eggs', 'Aloo chaat'],
+    [MG_VITC, MG_VITA],
+  ),
+  fenugreek: mgGreen(
+    'fenugreek',
+    'Fenugreek greens',
+    'మెంతికూర',
+    'मेथी',
+    'Menthikura, harvested young and gently bitter.',
+    'Lightly bitter · nutty',
+    ['Dal', 'Chapati roll', 'Khichdi'],
+    [MG_VITC],
+  ),
+};
+const mgGreens = (...keys) =>
+  keys.map((k) => ({ ...MG_GREEN[k], names: { ...MG_GREEN[k].names } }));
 const MG_PLANS = [
   {
     id: 'daily-wellness',
@@ -726,35 +827,26 @@ const MG_PLANS = [
         pricePaise: 480000,
       },
     ],
-    greens: [
-      mgGreen(
-        'broccoli',
-        'Broccoli greens',
-        'బ్రోకలీ',
-        'ब्रोकली',
-        'The gentle one. Start here if microgreens are new.',
-        'Mild · tender',
-        ['Poha', 'Veg sandwich', 'Curd rice'],
-      ),
-      mgGreen(
-        'pink-radish',
-        'Pink radish greens',
-        'గులాబీ ముల్లంగి',
-        'गुलाबी मूली',
-        'Peppery shoots with pink stems.',
-        'Peppery · crisp',
-        ['Dosa', 'Omelette', 'Curd rice'],
-      ),
-      mgGreen(
-        'pea-shoots',
-        'Pea shoots',
-        'బఠానీ ఆకులు',
-        'मटर के पत्ते',
-        'Fresh green peas, in leaf form.',
-        'Sweet pea · crisp',
-        ['Veg pulao', 'Pasta', 'Salad'],
-      ),
+    benefits: [
+      'Everyday nutrition',
+      'Energy support',
+      'Supports digestion',
+      'General immunity',
+      'Bone health',
+      'Heart health',
+      'Healthy skin & hair',
     ],
+    provisional: true,
+    greens: mgGreens(
+      'sunflower',
+      'broccoli',
+      'green-amaranth',
+      'red-amaranth',
+      'white-radish',
+      'red-radish',
+      'coriander',
+      'mustard',
+    ),
   },
   {
     id: 'immunity-antioxidant',
@@ -779,26 +871,25 @@ const MG_PLANS = [
         pricePaise: 520000,
       },
     ],
-    greens: [
-      mgGreen(
-        'red-turnip',
-        'Red turnip greens',
-        'ఎర్ర టర్నిప్',
-        'लाल शलजम',
-        'A small peppery lift for a plain plate.',
-        'Lightly peppery · crisp',
-        ['Pesarattu', 'Cucumber salad', 'Wraps'],
-      ),
-      mgGreen(
-        'sunflower',
-        'Sunflower greens',
-        'పొద్దుతిరుగుడు',
-        'सूरजमुखी',
-        'The crunchy one. A snack after a rinse.',
-        'Nutty · crunchy',
-        ['Salad', 'Chapati roll', 'As a snack'],
-      ),
+    benefits: [
+      'Rich in antioxidants',
+      'Supports immune function',
+      'Helps reduce oxidative stress',
+      'Supports healthy aging',
+      'Supports skin health',
+      'Supports cellular protection',
     ],
+    provisional: true,
+    greens: mgGreens(
+      'broccoli',
+      'red-amaranth',
+      'red-radish',
+      'white-radish',
+      'mustard',
+      'coriander',
+      'fenugreek',
+      'green-amaranth',
+    ),
   },
   {
     id: 'diabetic-wellness',
@@ -823,26 +914,25 @@ const MG_PLANS = [
         pricePaise: 560000,
       },
     ],
-    greens: [
-      mgGreen(
-        'fenugreek',
-        'Fenugreek greens',
-        'మెంతికూర',
-        'मेथी',
-        'Menthikura, harvested young and gently bitter.',
-        'Lightly bitter · nutty',
-        ['Dal', 'Chapati roll', 'Khichdi'],
-      ),
-      mgGreen(
-        'kale',
-        'Kale greens',
-        'కేల్',
-        'केल',
-        'The kale taste, without the chewing.',
-        'Mild, earthy · tender',
-        ['Upma', 'Smoothie', 'Sandwich'],
-      ),
+    benefits: [
+      'Supports healthy blood sugar management*',
+      'High fiber',
+      'Supports metabolism',
+      'Heart-friendly nutrition',
+      'Rich in vitamins and minerals',
+      'Helps maintain energy',
     ],
+    provisional: true,
+    greens: mgGreens(
+      'broccoli',
+      'fenugreek',
+      'white-radish',
+      'green-amaranth',
+      'coriander',
+      'mustard',
+      'sunflower',
+      'red-radish',
+    ),
   },
   {
     id: 'ultimate-wellness',
@@ -866,26 +956,30 @@ const MG_PLANS = [
         pricePaise: 640000,
       },
     ],
-    greens: [
-      mgGreen(
-        'beetroot',
-        'Beetroot greens',
-        'బీట్‌రూట్',
-        'चुकंदर',
-        'Tastes of beetroot, without the peeling.',
-        'Sweet, earthy · juicy',
-        ['Carrot salad', 'Idli and chutney', 'Raita'],
-      ),
-      mgGreen(
-        'mustard',
-        'Mustard greens',
-        'ఆవ ఆకులు',
-        'सरसों',
-        'The sharp one. A little wakes up pappu.',
-        'Sharp · tender',
-        ['Pappu annam', 'Boiled eggs', 'Aloo chaat'],
-      ),
+    benefits: [
+      'Maximum nutritional diversity',
+      'Rich in vitamins A, C, E & K',
+      'Protein and minerals',
+      'Antioxidants',
+      'Supports heart health',
+      'Supports immunity',
+      'Supports digestion',
+      'Bone health',
+      'Healthy skin',
+      'Energy support',
     ],
+    provisional: true,
+    greens: mgGreens(
+      'broccoli',
+      'red-amaranth',
+      'green-amaranth',
+      'sunflower',
+      'fenugreek',
+      'white-radish',
+      'red-radish',
+      'coriander',
+      'mustard',
+    ),
   },
 ];
 // Dev-only demo photography so the subscription screens show real photos against mocks. In
@@ -927,9 +1021,11 @@ for (const p of MG_PLANS) {
 
 const mgPlanView = (p) => ({
   ...p,
-  greensProvisional: false,
+  benefits: p.benefits || [],
+  greensProvisional: !!p.provisional,
   nutrition: MG_NUTRITION,
   storage: MG_STORAGE,
+  consumption: MG_CONSUMPTION,
   medicineLine: MG_MEDICINE,
 });
 const MG_DAY = 86400000;
@@ -1000,7 +1096,7 @@ const mgView = (s) => {
       orderId: b.orderId,
     })),
     thisWeeksGreens: MG_PLANS.find((p) => p.id === s.planId)?.greens || [],
-    greensProvisional: false,
+    greensProvisional: !!MG_PLANS.find((p) => p.id === s.planId)?.provisional,
   };
 };
 let mgSeq = 0;
@@ -1351,7 +1447,8 @@ async function route(method, path, body, headers = {}) {
       return ok(soView(state.standingOrder));
     }
     if (method === 'POST' && p === '/standing-orders/pause') {
-      if (!state.standingOrder) return err(404, 'NOT_FOUND', 'There is no standing order to pause.');
+      if (!state.standingOrder)
+        return err(404, 'NOT_FOUND', 'There is no standing order to pause.');
       state.standingOrder = {
         ...state.standingOrder,
         active: body?.until ? true : false,

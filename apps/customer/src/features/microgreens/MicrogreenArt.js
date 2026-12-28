@@ -41,14 +41,41 @@ function lighten(hex, amt) {
 }
 
 /**
- * A leaf outline, base at (0,0), tip at (0,-len), widest around the middle. `round` fattens it into
- * a pea-shoot leaflet; otherwise it is the slender cotyledon of a young sprout.
+ * A leaf outline, base at (0,0), tip at (0,-len). `shape` picks the silhouette so each green reads
+ * as its real cotyledon: a heart with a tip notch, a narrow lance, a rounded oblong, a broad paddle,
+ * a fat pea leaflet, or the default slender almond.
  */
-function leafPath(len, wid, round = false) {
-  const m = round ? 0.55 : 0.32;
-  const w = round ? 0.9 : 0.72;
-  return `M0 0 C ${-wid} ${-len * m} ${-wid * w} ${-len * 0.82} 0 ${-len} C ${wid * w} ${-len * 0.82} ${wid} ${-len * m} 0 0 Z`;
+function leafPath(len, wid, shape = 'almond') {
+  switch (shape) {
+    case 'heart': {
+      const n = len * 0.16; // the cotyledon notch at the tip
+      return `M0 0 C ${-wid} ${-len * 0.32} ${-wid * 1.02} ${-len * 0.74} ${-wid * 0.42} ${-len * 0.95} C ${-wid * 0.2} ${-len} 0 ${-len + n * 0.4} 0 ${-len + n} C 0 ${-len + n * 0.4} ${wid * 0.2} ${-len} ${wid * 0.42} ${-len * 0.95} C ${wid * 1.02} ${-len * 0.74} ${wid} ${-len * 0.32} 0 0 Z`;
+    }
+    case 'lance':
+      return `M0 0 C ${-wid * 0.55} ${-len * 0.4} ${-wid * 0.5} ${-len * 0.82} 0 ${-len} C ${wid * 0.5} ${-len * 0.82} ${wid * 0.55} ${-len * 0.4} 0 0 Z`;
+    case 'oblong':
+      return `M0 0 C ${-wid} ${-len * 0.34} ${-wid} ${-len * 0.76} 0 ${-len} C ${wid} ${-len * 0.76} ${wid} ${-len * 0.34} 0 0 Z`;
+    case 'paddle':
+      return `M0 0 C ${-wid * 1.1} ${-len * 0.46} ${-wid * 0.92} ${-len * 0.9} 0 ${-len} C ${wid * 0.92} ${-len * 0.9} ${wid * 1.1} ${-len * 0.46} 0 0 Z`;
+    case 'round':
+      return `M0 0 C ${-wid} ${-len * 0.55} ${-wid * 0.9} ${-len * 0.84} 0 ${-len} C ${wid * 0.9} ${-len * 0.84} ${wid} ${-len * 0.55} 0 0 Z`;
+    default:
+      return `M0 0 C ${-wid} ${-len * 0.32} ${-wid * 0.72} ${-len * 0.82} 0 ${-len} C ${wid * 0.72} ${-len * 0.82} ${wid} ${-len * 0.32} 0 0 Z`;
+  }
 }
+
+/** Per-archetype cotyledon proportions. len/wid are at s=1; spread is the splay angle in degrees. */
+const LEAF_SPEC = {
+  sprout: { shape: 'almond', len: 28, wid: 10, spread: 36 },
+  heart: { shape: 'heart', len: 26, wid: 16, spread: 30 },
+  notched: { shape: 'heart', len: 21, wid: 11, spread: 34 },
+  oblong: { shape: 'oblong', len: 25, wid: 9, spread: 28 },
+  lance: { shape: 'lance', len: 33, wid: 7, spread: 18 },
+  paddle: { shape: 'paddle', len: 30, wid: 18, spread: 42 },
+  pea: { shape: 'round', len: 22, wid: 15, spread: 30 },
+  ruffle: { shape: 'almond', len: 28, wid: 12, spread: 36 },
+  coriander: { shape: 'lance', len: 20, wid: 4.2, spread: 0 },
+};
 
 /**
  * One seedling: a curved stem and a pair (or more) of cotyledon leaves, with a lighter sheen leaf
@@ -62,14 +89,11 @@ function Seedling({ x, baseY, h, lean, s = 1, stem, leaf, type = 'sprout', dim =
   const tipY = -h;
   const hi = lighten(leaf, 0.42);
   const stemW = Math.max(1.3, 2.2 * s);
-
-  // Leaf geometry per archetype.
-  const round = type === 'pea';
-  const broad = type === 'sunflower';
-  const leafLen = (broad ? 30 : type === 'pea' ? 22 : 28) * s;
-  const leafWid = (broad ? 18 : type === 'pea' ? 15 : 10) * s;
-  const spread = broad ? 42 : type === 'pea' ? 30 : 36; // degrees each leaf leans out
-  const d = leafPath(leafLen, leafWid, round);
+  const spec = LEAF_SPEC[type] || LEAF_SPEC.sprout;
+  const leafLen = spec.len * s;
+  const leafWid = spec.wid * s;
+  const spread = spec.spread;
+  const d = leafPath(leafLen, leafWid, spec.shape);
 
   return (
     <G transform={`translate(${x} ${baseY})`} opacity={dim}>
@@ -81,48 +105,78 @@ function Seedling({ x, baseY, h, lean, s = 1, stem, leaf, type = 'sprout', dim =
         strokeLinecap="round"
         fill="none"
       />
-      {/* seed hull — the split casing a sprout pushes up on; bigger and striped on sunflower */}
-      {broad ? (
+      {/* seed hull — the striped casing a sunflower pushes up on */}
+      {type === 'paddle' ? (
         <Ellipse
           cx={tipX - 7 * s}
           cy={tipY + leafLen * 0.5}
           rx={3.4 * s}
           ry={5 * s}
           fill="#2B2015"
-          stroke="#EADfca"
+          stroke="#EADFCA"
           strokeWidth={0.8 * s}
           transform={`rotate(-18 ${tipX - 7 * s} ${tipY + leafLen * 0.5})`}
         />
       ) : null}
       {/* leaves splay from the stem tip */}
       <G transform={`translate(${tipX} ${tipY})`}>
-        {/* left leaf */}
-        <G transform={`rotate(${-spread})`}>
-          <Path d={d} fill={leaf} />
-          <Path d={leafPath(leafLen * 0.82, leafWid * 0.5, round)} fill={hi} opacity={0.55} />
-        </G>
-        {/* right leaf */}
-        <G transform={`rotate(${spread})`}>
-          <Path d={d} fill={leaf} />
-          <Path d={leafPath(leafLen * 0.82, leafWid * 0.5, round)} fill={hi} opacity={0.5} />
-        </G>
-        {/* kale: an extra centre leaflet so it reads fuller / ruffled */}
-        {type === 'ruffle' ? (
-          <G transform="rotate(0)">
-            <Path d={leafPath(leafLen * 0.9, leafWid * 0.85, false)} fill={lighten(leaf, 0.1)} />
-            <Path d={leafPath(leafLen * 0.7, leafWid * 0.4, false)} fill={hi} opacity={0.5} />
-          </G>
-        ) : null}
-        {/* pea shoot: a curling tendril reaching up and over */}
-        {type === 'pea' ? (
-          <Path
-            d={`M2 ${-leafLen * 0.3} C ${10 * s} ${-leafLen * 0.9} ${16 * s} ${-leafLen * 0.4} ${11 * s} ${-leafLen * 0.1} C ${8 * s} ${leafLen * 0.05} ${13 * s} ${leafLen * 0.12} ${15 * s} ${-leafLen * 0.05}`}
-            stroke={stem}
-            strokeWidth={Math.max(1, 1.5 * s)}
-            fill="none"
-            strokeLinecap="round"
-          />
-        ) : null}
+        {type === 'coriander' ? (
+          // a fine, feathery frond: several thin fingers fanning from the tip
+          [-46, -23, 0, 23, 46].map((a, i) => {
+            const fl = leafLen * (i === 2 ? 1 : i === 0 || i === 4 ? 0.72 : 0.9);
+            return (
+              <G key={a} transform={`rotate(${a})`}>
+                <Path d={leafPath(fl, leafWid, 'lance')} fill={leaf} />
+                <Path d={leafPath(fl * 0.8, leafWid * 0.5, 'lance')} fill={hi} opacity={0.4} />
+              </G>
+            );
+          })
+        ) : (
+          <>
+            {/* left leaf */}
+            <G transform={`rotate(${-spread})`}>
+              <Path d={d} fill={leaf} />
+              <Path
+                d={leafPath(leafLen * 0.82, leafWid * 0.5, spec.shape)}
+                fill={hi}
+                opacity={0.55}
+              />
+            </G>
+            {/* right leaf */}
+            <G transform={`rotate(${spread})`}>
+              <Path d={d} fill={leaf} />
+              <Path
+                d={leafPath(leafLen * 0.82, leafWid * 0.5, spec.shape)}
+                fill={hi}
+                opacity={0.5}
+              />
+            </G>
+            {/* kale: an extra centre leaflet so it reads fuller / ruffled */}
+            {type === 'ruffle' ? (
+              <G transform="rotate(0)">
+                <Path
+                  d={leafPath(leafLen * 0.95, leafWid * 0.85, 'almond')}
+                  fill={lighten(leaf, 0.1)}
+                />
+                <Path
+                  d={leafPath(leafLen * 0.72, leafWid * 0.4, 'almond')}
+                  fill={hi}
+                  opacity={0.5}
+                />
+              </G>
+            ) : null}
+            {/* pea shoot: a curling tendril reaching up and over */}
+            {type === 'pea' ? (
+              <Path
+                d={`M2 ${-leafLen * 0.3} C ${10 * s} ${-leafLen * 0.9} ${16 * s} ${-leafLen * 0.4} ${11 * s} ${-leafLen * 0.1} C ${8 * s} ${leafLen * 0.05} ${13 * s} ${leafLen * 0.12} ${15 * s} ${-leafLen * 0.05}`}
+                stroke={stem}
+                strokeWidth={Math.max(1, 1.5 * s)}
+                fill="none"
+                strokeLinecap="round"
+              />
+            ) : null}
+          </>
+        )}
       </G>
     </G>
   );
