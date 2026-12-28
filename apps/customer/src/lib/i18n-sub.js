@@ -57,6 +57,9 @@ export const SUB_STRINGS = {
     subSizeLabel: 'Size',
     subPerMonthLabel: 'Per month',
     subFirstBoxLabel: 'First box',
+    // M5: stated on the Review screen before payment, from the plan's schedule preview.
+    subFirstBoxArrives: 'Your first box arrives {date}',
+    subThenEvery: 'Then every {day} · {n} boxes this month',
     subStartsOn: 'Starts {date}',
     subHowItWorks: 'How it works',
     subHowItWorksBody:
@@ -201,6 +204,8 @@ export const SUB_STRINGS = {
     subSizeLabel: 'आकार',
     subPerMonthLabel: 'प्रति माह',
     subFirstBoxLabel: 'पहला डिब्बा',
+    subFirstBoxArrives: 'आपका पहला डिब्बा {date} को आएगा',
+    subThenEvery: 'फिर हर {day} · इस महीने {n} डिब्बे',
     subStartsOn: '{date} से शुरू',
     subHowItWorks: 'यह कैसे काम करता है',
     subHowItWorksBody:
@@ -339,6 +344,8 @@ export const SUB_STRINGS = {
     subSizeLabel: 'సైజు',
     subPerMonthLabel: 'నెలకు',
     subFirstBoxLabel: 'మొదటి బాక్స్',
+    subFirstBoxArrives: 'మీ మొదటి బాక్స్ {date}న వస్తుంది',
+    subThenEvery: 'తర్వాత ప్రతి {day} · ఈ నెల {n} బాక్సులు',
     subStartsOn: '{date} నుండి',
     subHowItWorks: 'ఇది ఎలా పనిచేస్తుంది',
     subHowItWorksBody:
