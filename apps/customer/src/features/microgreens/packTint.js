@@ -35,10 +35,8 @@ export const MG_DARK = {
  * on white AND carries white `ink` on a solid pill/button. `chip` is a soft tint for a quiet fill,
  * `edge` a hairline border, and `grad` a PALE two-stop fill for the pass/ticket so the pass reads as
  * a softly tinted boarding-pass in that pack's colour (dark text on it); `glow` tints the soft halo
- * behind the hero. `wash` is a clearly-tinted full-screen background for the browse carousel — the
- * whole landing fades to the active pack's colour as you swipe, so each pack reads as its own world
- * while white cards and dark text stay legible on it.
- * @type {{ key: string, name: string, accent: string, ink: string, edge: string, chip: string, grad: [string, string], wash: string, motif: string }[]}
+ * behind the hero.
+ * @type {{ key: string, name: string, accent: string, ink: string, edge: string, chip: string, grad: [string, string] }[]}
  */
 export const TIERS = [
   {
@@ -49,8 +47,6 @@ export const TIERS = [
     edge: 'rgba(30,122,76,0.22)',
     chip: '#DDF0E4',
     grad: ['#E3F2E8', '#CDE9D7'],
-    wash: '#D6EEDF',
-    motif: '#8FC6A3',
   },
   {
     key: 'aqua',
@@ -60,8 +56,6 @@ export const TIERS = [
     edge: 'rgba(14,126,134,0.22)',
     chip: '#D7EEEF',
     grad: ['#DCF1F1', '#C3E8E9'],
-    wash: '#CFEBEC',
-    motif: '#7FC9CC',
   },
   {
     key: 'violet',
@@ -71,8 +65,6 @@ export const TIERS = [
     edge: 'rgba(109,75,199,0.22)',
     chip: '#E8E0F8',
     grad: ['#ECE6F9', '#DED3F3'],
-    wash: '#E1D8F5',
-    motif: '#B29BE6',
   },
   {
     key: 'gold',
@@ -82,8 +74,6 @@ export const TIERS = [
     edge: 'rgba(169,121,28,0.26)',
     chip: '#F3E8CC',
     grad: ['#F6EDD6', '#EFE0BE'],
-    wash: '#F1E4C2',
-    motif: '#D4B46A',
   },
 ];
 
