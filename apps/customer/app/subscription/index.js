@@ -46,9 +46,9 @@ const GAP = 14;
  * One pack on the carousel: the pack photo under a dark scrim with a sprout price pill, then its
  * name, a line about it, and the weekly rhythm. Neighbours dim and shrink as they drift off-centre,
  * so the one in the middle reads as the chosen pack. The premium (all-greens) pack keeps its tag.
- * @param {{ plan: any, lang: string, tier: any, premium?: boolean, width: number, index: number, scrollX: any, onPress: () => void }} props
+ * @param {{ plan: any, lang: string, tier: any, premium?: boolean, width: number, bannerH: number, index: number, scrollX: any, onPress: () => void }} props
  */
-function PackCard({ plan, lang, tier, premium = false, width, index, scrollX, onPress }) {
+function PackCard({ plan, lang, tier, premium = false, width, bannerH, index, scrollX, onPress }) {
   const snap = width + GAP;
   const anim = useAnimatedStyle(() => {
     const d = scrollX.value - index * snap;
@@ -65,7 +65,7 @@ function PackCard({ plan, lang, tier, premium = false, width, index, scrollX, on
           innerStyle={[styles.card, { borderWidth: 1, borderColor: tier.edge }]}
           style={premium ? styles.cardGlow : styles.cardShadow}
         >
-          <View style={styles.banner}>
+          <View style={[styles.banner, { height: bannerH }]}>
             {plan.image ? (
               <ProductImage
                 uri={plan.image}
@@ -133,7 +133,7 @@ export default function MicrogreensBrowse() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const lang = useSelector(selectLanguage);
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const { data, isLoading, error, refetch } = useSubPlansQuery(undefined, {
     skip: !env.microgreens,
   });
@@ -147,6 +147,15 @@ export default function MicrogreensBrowse() {
   // The card is most of the width with its neighbours peeking in; snapping centres each one.
   const CARD_W = Math.round(Math.min(width - 40, 360) * 0.86);
   const snap = CARD_W + GAP;
+  // The card is tall — the photo grows to fill the space down to the footer, so each pack reads as a
+  // big, swipeable panel rather than a small tile floating in empty wash. Sized off the room left
+  // between the header and the footer (chrome estimated, then clamped), so it fills modern phones
+  // and never overflows a short one; the carousel also flex-centres it to absorb any slack.
+  const TOP_CHROME = activeSub ? 230 : 160; // header + hero + how-link + (manage row) + pick row
+  const BELOW_CHROME = 150; // dots + "greens vary" line + the View-pack button
+  const CARD_TEXT = 120; // the pack name / summary / "four boxes" block under the photo
+  const regionH = height - insets.top - insets.bottom - TOP_CHROME - BELOW_CHROME;
+  const bannerH = Math.round(Math.max(220, Math.min(regionH - CARD_TEXT, 430)));
   const sidePad = Math.max((width - CARD_W) / 2, 20);
   const scrollX = useSharedValue(0);
   const [active, setActive] = useState(0);
@@ -305,6 +314,7 @@ export default function MicrogreensBrowse() {
                 tier={packTier(p, plans)}
                 premium={p.id === premiumId}
                 width={CARD_W}
+                bannerH={bannerH}
                 index={i}
                 scrollX={scrollX}
                 onPress={() => openPack(p)}
