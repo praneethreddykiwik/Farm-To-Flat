@@ -237,6 +237,15 @@ export function Tracking() {
           <Breakdown title="Boxes by stage" rows={d.stageCounts} />
           <Breakdown title="Skips by reason" rows={d.skipReasons} empty="No skips yet" />
           <Breakdown title="Cancels by reason" rows={d.cancelReasons} empty="No cancels yet" />
+          <Breakdown
+            title={`Story cards · opens by green${
+              d.storyCardOpens?.total ? ` (${d.storyCardOpens.total})` : ''
+            }`}
+            rows={Object.fromEntries(
+              (d.storyCardOpens?.byGreen || []).map((g) => [g.name, g.count]),
+            )}
+            empty="No card opens yet"
+          />
         </div>
       )}
 

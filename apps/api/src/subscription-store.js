@@ -34,6 +34,7 @@ import { PACK_BY_ID, GREEN_BY_KEY, greenCard } from './data/microgreens-packs.js
 import { resolvedPack, effectiveSettings, resolveGreenImage } from './microgreens-admin-store.js';
 import { subscriptionsDb } from './subscriptions-db.js';
 import { trackSub } from './lib/subscription-events.js';
+import { listEvents } from './lib/events.js';
 import { istInstantMs } from './lib/dates.js';
 
 /** @type {Map<string, any>} id -> subscription (boxes live on the subscription) */
@@ -963,9 +964,27 @@ export function adminDashboard({ today = todayIso(), horizonDays = 14 } = {}) {
       return m;
     }, {});
 
+  // M21 story-card tracking: how many times each green's story card was opened. From the events
+  // table (listEvents returns [] when tracking is switched off, so this degrades to empty — the
+  // core figures above never depend on it).
+  const storyCardOpens = (() => {
+    const by = {};
+    let total = 0;
+    for (const ev of listEvents({ name: 'mg_card_opened' })) {
+      const key = typeof ev?.props?.green === 'string' ? ev.props.green : '—';
+      by[key] = (by[key] || 0) + 1;
+      total += 1;
+    }
+    const rows = Object.entries(by)
+      .map(([key, count]) => ({ key, name: GREEN_BY_KEY[key]?.name || key, count }))
+      .sort((a, b) => b.count - a.count);
+    return { total, byGreen: rows };
+  })();
+
   const capacity = capacityState(today);
   return {
     generatedAt: new Date().toISOString(),
+    storyCardOpens, // M20/M21: opens per green (events table; empty when tracking is off)
     totals: {
       subscriptions: subs.length,
       active: active.length,

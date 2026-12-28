@@ -116,6 +116,10 @@ export const EVENT_NAMES = {
   renewal_reminded: 'server', // a renewal reminder was sent (M9/R12)
   subscription_renewed: 'server', // a renewal payment extended the subscription
   subscription_lapsed: 'server', // not renewed within the grace window
+  // M20 story-card tracking: a green's story card was opened in the app. Props: green key, pack —
+  // no PII. Admin M21 counts opens per green. (Rapture7's "goes_with_tapped" has no per-green
+  // "goes with" content in the final v4 story cards, so no microgreens event fires for it yet.)
+  mg_card_opened: 'client',
 };
 
 export const CLIENT_EVENTS = Object.keys(EVENT_NAMES).filter((n) => EVENT_NAMES[n] === 'client');

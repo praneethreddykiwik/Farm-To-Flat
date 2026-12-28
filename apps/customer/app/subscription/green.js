@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -26,6 +26,7 @@ import { packTier } from '../../src/features/microgreens/packTint';
 import { useScreenFocused } from '../../src/hooks/useScreenFocused';
 import { selectLanguage } from '../../src/features/ui/uiSlice';
 import { t } from '../../src/lib/i18n';
+import { track } from '../../src/lib/tracking';
 import { useSubPlanQuery, useSubPlansQuery } from '../../src/api/api';
 
 const greenName = (g, lang) => (lang !== 'en' && g?.names?.[lang]) || g?.name || '';
@@ -64,6 +65,12 @@ export default function GreenDetail() {
   );
   // The parent pack's premium tier colour, so a green reads as part of that pack's world.
   const tier = packTier(data?.plan || { id: planId }, plansData?.plans || []);
+
+  // M20: a story card was opened. Business facts only (green key, pack) — no PII. Admin M21 counts
+  // opens per green; the weekly agency export picks it up like any other event.
+  useEffect(() => {
+    if (greenKey) track('mg_card_opened', { green: greenKey, plan: planId || '' });
+  }, [greenKey, planId]);
 
   const Back = (
     <View style={styles.header}>
