@@ -2,10 +2,12 @@ import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSelector } from 'react-redux';
+import { LinearGradient } from 'expo-linear-gradient';
 import { ChevronRight } from 'lucide-react-native';
-import { Glass, Pressy, Small, Text } from '../ui';
+import { Pressy, Small, Text } from '../ui';
 import { colors, radius } from '../theme';
 import { MicrogreensMark } from '../features/microgreens/MicrogreensLogo';
+import { DARK, NEON } from '../features/microgreens/dark';
 import { selectLanguage } from '../features/ui/uiSlice';
 import { t } from '../lib/i18n';
 import { env } from '../lib/env';
@@ -37,38 +39,65 @@ export function MicrogreensBanner({ style }) {
   return (
     <View style={style}>
       <Pressy onPress={() => router.push('/subscription')} haptics="soft" scale={0.99}>
-        <Glass radius={radius.xl} innerStyle={styles.inner}>
-          <View style={styles.iconWrap}>
-            <MicrogreensMark size={26} stem={colors.leafDeep} leaf={colors.sprout || colors.leaf} />
+        {/* A dark "neon greenhouse" slab — deliberately unlike the light Home cards, so the
+            microgreens door reads as its own premium world at a glance. */}
+        <View style={styles.card}>
+          <LinearGradient
+            colors={NEON.sheen}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 0, y: 1 }}
+            style={StyleSheet.absoluteFill}
+            pointerEvents="none"
+          />
+          <View style={styles.row}>
+            <View style={styles.iconWrap}>
+              <MicrogreensMark size={26} stem={colors.leafDeep} leaf={DARK.accent} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text variant="bodyMedium" color={DARK.text}>
+                {t('subTitle', lang)}
+              </Text>
+              <Small numberOfLines={1} style={{ marginTop: 2, color: DARK.muted }}>
+                {toManage
+                  ? `${activeSub.planName} · ${t(activeSub.status === 'Paused' ? 'subStatusPaused' : 'subStatusActive', lang)}`
+                  : t('subRhythm', lang)}
+              </Small>
+            </View>
+            <ChevronRight size={20} color={DARK.faint} />
           </View>
-          <View style={{ flex: 1 }}>
-            <Text variant="bodyMedium">{t('subTitle', lang)}</Text>
-            <Small muted numberOfLines={1} style={{ marginTop: 2 }}>
-              {toManage
-                ? `${activeSub.planName} · ${t(activeSub.status === 'Paused' ? 'subStatusPaused' : 'subStatusActive', lang)}`
-                : t('subRhythm', lang)}
-            </Small>
-          </View>
-          <ChevronRight size={20} color={colors.ink} style={{ opacity: 0.4 }} />
-        </Glass>
+        </View>
       </Pressy>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  inner: {
+  card: {
+    borderRadius: radius.xl,
+    backgroundColor: DARK.bg2,
+    borderWidth: 1,
+    borderColor: NEON.edgeSoft,
+    overflow: 'hidden',
+    // A soft lime grow-light glow so the dark slab lifts off the page.
+    shadowColor: colors.sprout,
+    shadowOpacity: 0.3,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 6,
+  },
+  row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
     padding: 16,
-    backgroundColor: 'rgba(166,227,192,0.16)',
   },
   iconWrap: {
     width: 44,
     height: 44,
     borderRadius: 14,
-    backgroundColor: 'rgba(255,255,255,0.7)',
+    backgroundColor: DARK.chip,
+    borderWidth: 1,
+    borderColor: NEON.edgeSoft,
     alignItems: 'center',
     justifyContent: 'center',
   },

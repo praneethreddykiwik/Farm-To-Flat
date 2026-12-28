@@ -151,27 +151,34 @@ export default function NutritionScreen() {
           </Widget>
         ) : null}
 
-        {/* By green, per 100 g — the amounts for each green in this pack. A dash = no usable figure. */}
+        {/* By green, per 100 g — the amounts for each green in this pack. Laid out as wrapping
+            nutrient pills (not a fixed table) so nothing ever clips or runs off the edge, on a Pro
+            Max or the narrowest Android. A nutrient with no usable figure is simply left out. */}
         {greenRows.length ? (
           <Widget title={t('subByGreen', lang)} icon={<Info size={16} color={tier.accent} />} delay={140}>
-            <View style={[styles.gRow, styles.gHead]}>
-              <Small style={[styles.gName, { color: DARK.faint }]}>{' '}</Small>
-              <Small style={[styles.gCell, { color: DARK.faint }]}>{t('subNProtein', lang)}</Small>
-              <Small style={[styles.gCell, { color: DARK.faint }]}>{t('subNFibre', lang)}</Small>
-              <Small style={[styles.gCell, { color: DARK.faint }]}>{t('subNCalcium', lang)}</Small>
-              <Small style={[styles.gCell, { color: DARK.faint }]}>{t('subNIron', lang)}</Small>
-            </View>
-            {greenRows.map((g, i) => (
-              <View key={g.key} style={[styles.gRow, i > 0 && styles.divider]}>
-                <Small style={[styles.gName, { color: DARK.text }]} numberOfLines={1}>
-                  {greenName(g, lang)}
-                </Small>
-                <Small style={[styles.gCell, { color: DARK.muted }]}>{g.nutri.protein}</Small>
-                <Small style={[styles.gCell, { color: DARK.muted }]}>{g.nutri.fibre}</Small>
-                <Small style={[styles.gCell, { color: DARK.muted }]}>{g.nutri.calcium}</Small>
-                <Small style={[styles.gCell, { color: DARK.muted }]}>{g.nutri.iron}</Small>
-              </View>
-            ))}
+            {greenRows.map((g, i) => {
+              const pills = [
+                [t('subNProtein', lang), g.nutri.protein],
+                [t('subNFibre', lang), g.nutri.fibre],
+                [t('subNCalcium', lang), g.nutri.calcium],
+                [t('subNIron', lang), g.nutri.iron],
+              ].filter(([, v]) => v && v !== '—');
+              return (
+                <View key={g.key} style={[styles.gBlock, i > 0 && styles.divider]}>
+                  <Text variant="bodyMedium" color={DARK.text}>
+                    {greenName(g, lang)}
+                  </Text>
+                  <View style={styles.pillWrap}>
+                    {pills.map(([label, value]) => (
+                      <View key={label} style={styles.pill}>
+                        <Small style={{ color: DARK.faint }}>{label} </Small>
+                        <Small style={{ color: DARK.text }}>{value}</Small>
+                      </View>
+                    ))}
+                  </View>
+                </View>
+              );
+            })}
           </Widget>
         ) : null}
 
@@ -207,8 +214,16 @@ const styles = StyleSheet.create({
     marginTop: 6,
     paddingTop: 12,
   },
-  gRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 7 },
-  gHead: { paddingTop: 0, paddingBottom: 2 },
-  gName: { flex: 1.6 },
-  gCell: { flex: 1, textAlign: 'right' },
+  // By-green: a green name above a wrapping set of nutrient pills. Wrapping (flexWrap) is the one
+  // layout that cannot overflow — on a narrow Android the pills simply flow onto another line.
+  gBlock: { paddingVertical: 10 },
+  pillWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 },
+  pill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: DARK.chip,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
 });
