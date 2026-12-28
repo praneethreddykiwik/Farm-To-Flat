@@ -486,6 +486,27 @@ function Root() {
               contentStyle: { backgroundColor: colors.night },
             }}
           />
+          <Stack.Screen
+            name="subscription/green"
+            options={{
+              animation: 'slide_from_right',
+              contentStyle: { backgroundColor: colors.night },
+            }}
+          />
+          <Stack.Screen
+            name="subscription/nutrition"
+            options={{
+              animation: 'slide_from_right',
+              contentStyle: { backgroundColor: colors.night },
+            }}
+          />
+          <Stack.Screen
+            name="subscription/how-it-works"
+            options={{
+              animation: 'slide_from_right',
+              contentStyle: { backgroundColor: colors.night },
+            }}
+          />
           <Stack.Screen name="search" options={{ animation: 'fade' }} />
           <Stack.Screen
             name="address/new"

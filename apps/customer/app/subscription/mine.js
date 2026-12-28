@@ -8,6 +8,8 @@ import {
   ArrowLeft,
   CalendarClock,
   Check,
+  ChevronRight,
+  Info,
   PauseCircle,
   PlayCircle,
   Settings2,
@@ -403,6 +405,38 @@ export default function MySubscription() {
           </Animated.View>
         ) : null}
 
+        {/* Nutrition + how-it-works links (M7) */}
+        <Animated.View
+          entering={FadeInDown.delay(80).duration(360).springify().damping(18)}
+          style={{ marginTop: 20 }}
+        >
+          <Glass tone="dark" radius={radius.lg} innerStyle={{ padding: 4 }}>
+            <Pressy
+              onPress={() => router.push(`/subscription/nutrition?planId=${sub.planId}`)}
+              haptics="select"
+              style={styles.linkRow}
+            >
+              <Info size={16} color={tier.accent} />
+              <Text variant="small" color={DARK.text} style={{ flex: 1 }}>
+                {t('subNutritionLink', lang)}
+              </Text>
+              <ChevronRight size={18} color={DARK.faint} />
+            </Pressy>
+            <View style={styles.linkDivider} />
+            <Pressy
+              onPress={() => router.push('/subscription/how-it-works')}
+              haptics="select"
+              style={styles.linkRow}
+            >
+              <CalendarClock size={16} color={tier.accent} />
+              <Text variant="small" color={DARK.text} style={{ flex: 1 }}>
+                {t('subHowLink', lang)}
+              </Text>
+              <ChevronRight size={18} color={DARK.faint} />
+            </Pressy>
+          </Glass>
+        </Animated.View>
+
         {/* Schedule */}
         <Animated.View
           entering={FadeInDown.delay(100).duration(360).springify().damping(18)}
@@ -662,6 +696,8 @@ const styles = StyleSheet.create({
   },
   boxRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10 },
   boxDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: DARK.hair },
+  linkRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingVertical: 14 },
+  linkDivider: { height: StyleSheet.hairlineWidth, backgroundColor: DARK.hair, marginHorizontal: 12 },
   boxNum: {
     width: 30,
     height: 30,

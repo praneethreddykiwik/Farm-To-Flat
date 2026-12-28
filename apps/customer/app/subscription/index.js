@@ -184,6 +184,16 @@ export default function MicrogreensBrowse() {
         <Text variant="small" style={styles.heroTagline}>
           {t('subHero', lang)}
         </Text>
+        <Pressy
+          onPress={() => router.push('/subscription/how-it-works')}
+          haptics="select"
+          style={styles.howLink}
+        >
+          <Small variant="bodyMedium" style={{ color: colors.sprout }}>
+            {t('subHowLink', lang)}
+          </Small>
+          <ChevronRight size={15} color={colors.sprout} />
+        </Pressy>
 
         {activeSub ? (
           <Pressy onPress={() => router.push('/subscription/mine')} haptics="soft" scale={0.99}>
@@ -315,6 +325,7 @@ const styles = StyleSheet.create({
   },
   sectionLabel: { letterSpacing: 1, marginLeft: 4, color: DARK.faint },
   heroTagline: { color: DARK.muted, marginTop: 10, marginBottom: 4, marginLeft: 2, lineHeight: 20 },
+  howLink: { flexDirection: 'row', alignItems: 'center', gap: 2, marginTop: 6, marginLeft: 2 },
 
   card: { padding: 0, overflow: 'hidden' },
   cardShadow: { ...shadow.soft },

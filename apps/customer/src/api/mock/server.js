@@ -672,26 +672,50 @@ const MG_SETTINGS = {
 };
 const MG_NUTRITION = {
   whatTheyDo: [
-    { nutrient: 'Vitamin C', text: 'Supports normal immune function.', where: 'Most greens' },
+    {
+      nutrient: 'Vitamin C',
+      text: 'Supports normal immune function. Helps the body absorb iron.',
+      where: 'Most greens',
+    },
     {
       nutrient: 'Vitamin K',
       text: 'Helps blood clot normally.',
       where: 'Broccoli, radish, amaranth and more',
     },
+    {
+      nutrient: 'Vitamin A (beta-carotene)',
+      text: 'For normal vision and skin.',
+      where: 'Mustard, amaranth, pea shoots and more',
+    },
+    { nutrient: 'Fibre', text: 'Helps digestion.', where: 'Sunflower' },
   ],
   alsoInside: [
     { nutrient: 'Protein', amount: '1.4–4.4 g' },
     { nutrient: 'Fibre', amount: '0.5–3.6 g' },
+    { nutrient: 'Calcium', amount: '31–165 mg' },
+    { nutrient: 'Iron', amount: '0.3–2.6 mg' },
   ],
-  note: "100 g is one person's box for a week.",
-  fssai: 'A food, not a treatment.',
+  note: "100 g is one person's box for a week. Typical amounts from published studies; they vary by green.",
+  fssai:
+    'A benefit line is shown only where 100 g reaches the FSSAI level for that nutrient. A food, not a treatment.',
 };
 const MG_STORAGE = [
-  { label: 'Keep', text: 'Refrigerate on arrival, in the closed box at 2–5 °C.' },
+  { label: 'Keep', text: 'In the closed box, in the fridge.' },
   { label: 'Best within', text: '5 to 7 days of delivery.' },
-  { label: 'Wash', text: 'Only what you are about to eat — not before.' },
+  { label: 'Wash', text: 'Only what you are about to eat.' },
   { label: 'Use', text: 'Add last, off the heat.' },
 ];
+const MG_NUTRI = {
+  broccoli: { protein: '2.2 g', fibre: '0.5 g', calcium: '112–165 mg', iron: '0.6–2.6 mg' },
+  sunflower: { protein: '3.9 g', fibre: '3.6 g', calcium: '149 mg', iron: '0.5 mg' },
+  'green-amaranth': { protein: '1.4–2.0 g', fibre: '—', calcium: '82 mg', iron: '1.0 mg' },
+  'red-amaranth': { protein: '1.4–2.0 g', fibre: '—', calcium: '82 mg', iron: '1.0 mg' },
+  'white-radish': { protein: '2.6 g', fibre: '1.8 g', calcium: '55 mg', iron: '1.0 mg' },
+  'red-radish': { protein: '—', fibre: '—', calcium: '—', iron: '—' },
+  coriander: { protein: '—', fibre: '—', calcium: '—', iron: '—' },
+  mustard: { protein: '2.8 g', fibre: '2.1 g', calcium: '31–40 mg', iron: '0.3–0.4 mg' },
+  fenugreek: { protein: '4.0–4.4 g', fibre: '—', calcium: '37 mg', iron: '—' },
+};
 const MG_CONSUMPTION =
   'About 15 g a day per person — a generous handful on whatever is on the plate.';
 const MG_MEDICINE =
@@ -803,7 +827,11 @@ const MG_GREEN = {
   ),
 };
 const mgGreens = (...keys) =>
-  keys.map((k) => ({ ...MG_GREEN[k], names: { ...MG_GREEN[k].names } }));
+  keys.map((k) => ({
+    ...MG_GREEN[k],
+    names: { ...MG_GREEN[k].names },
+    nutri: MG_NUTRI[k] ? { ...MG_NUTRI[k] } : null,
+  }));
 const MG_PLANS = [
   {
     id: 'daily-wellness',
@@ -826,15 +854,6 @@ const MG_PLANS = [
         servingsPerWeek: 28,
         pricePaise: 480000,
       },
-    ],
-    benefits: [
-      'Everyday nutrition',
-      'Energy support',
-      'Supports digestion',
-      'General immunity',
-      'Bone health',
-      'Heart health',
-      'Healthy skin & hair',
     ],
     provisional: true,
     greens: mgGreens(
@@ -871,14 +890,6 @@ const MG_PLANS = [
         pricePaise: 520000,
       },
     ],
-    benefits: [
-      'Rich in antioxidants',
-      'Supports immune function',
-      'Helps reduce oxidative stress',
-      'Supports healthy aging',
-      'Supports skin health',
-      'Supports cellular protection',
-    ],
     provisional: true,
     greens: mgGreens(
       'broccoli',
@@ -914,14 +925,6 @@ const MG_PLANS = [
         pricePaise: 560000,
       },
     ],
-    benefits: [
-      'Supports healthy blood sugar management*',
-      'High fiber',
-      'Supports metabolism',
-      'Heart-friendly nutrition',
-      'Rich in vitamins and minerals',
-      'Helps maintain energy',
-    ],
     provisional: true,
     greens: mgGreens(
       'broccoli',
@@ -955,18 +958,6 @@ const MG_PLANS = [
         servingsPerWeek: 28,
         pricePaise: 640000,
       },
-    ],
-    benefits: [
-      'Maximum nutritional diversity',
-      'Rich in vitamins A, C, E & K',
-      'Protein and minerals',
-      'Antioxidants',
-      'Supports heart health',
-      'Supports immunity',
-      'Supports digestion',
-      'Bone health',
-      'Healthy skin',
-      'Energy support',
     ],
     provisional: true,
     greens: mgGreens(
@@ -1021,7 +1012,6 @@ for (const p of MG_PLANS) {
 
 const mgPlanView = (p) => ({
   ...p,
-  benefits: p.benefits || [],
   greensProvisional: !!p.provisional,
   nutrition: MG_NUTRITION,
   storage: MG_STORAGE,

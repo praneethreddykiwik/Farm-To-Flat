@@ -11,7 +11,6 @@ import {
   CalendarClock,
   Check,
   ChevronRight,
-  HeartPulse,
   Info,
   Package,
   Refrigerator,
@@ -297,28 +296,6 @@ export default function PackDetail() {
           ) : null}
         </Section>
 
-        {/* Benefits — the owner's MicroVibe pack claims */}
-        {plan.benefits && plan.benefits.length ? (
-          <Section
-            title={t('subBenefits', lang)}
-            icon={<HeartPulse size={16} color={tier.accent} />}
-            delay={100}
-          >
-            <View style={styles.chips}>
-              {plan.benefits.map((b) => (
-                <View key={b} style={[styles.chip, { borderColor: tier.edge }]}>
-                  <Small style={{ color: DARK.text }}>{b}</Small>
-                </View>
-              ))}
-            </View>
-            {plan.benefits.some((b) => b.includes('*')) ? (
-              <Small style={{ marginTop: 10, color: DARK.faint, lineHeight: 16 }}>
-                {t('subBenefitsNote', lang)}
-              </Small>
-            ) : null}
-          </Section>
-        ) : null}
-
         {/* Nutrition */}
         {plan.nutrition ? (
           <Section
@@ -337,11 +314,16 @@ export default function PackDetail() {
                   </Small>
                 </View>
               ))}
-              {plan.nutrition.note ? (
-                <Small style={{ marginTop: 12, lineHeight: 17, color: DARK.muted }}>
-                  {plan.nutrition.note}
+              <Pressy
+                onPress={() => router.push(`/subscription/nutrition?planId=${plan.id}`)}
+                haptics="select"
+                style={[styles.nutriLink, { borderTopColor: DARK.hair }]}
+              >
+                <Small variant="bodyMedium" style={{ color: tier.accent }}>
+                  {t('subNutritionLink', lang)}
                 </Small>
-              ) : null}
+                <ChevronRight size={16} color={tier.accent} />
+              </Pressy>
             </Glass>
           </Section>
         ) : null}
@@ -467,12 +449,13 @@ const styles = StyleSheet.create({
     ...shadow.glow,
   },
   nRow: { paddingVertical: 6 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
-  chip: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: radius.pill,
-    borderWidth: StyleSheet.hairlineWidth,
+  nutriLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 12,
+    paddingTop: 12,
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
   storeRow: { flexDirection: 'row', gap: 10, paddingVertical: 6 },
   nDivider: {

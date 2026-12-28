@@ -169,7 +169,7 @@ export default function GreenDetail() {
           </Widget>
         ) : null}
 
-        {/* Try with — the dishes it belongs in. */}
+        {/* Use it — the dishes it belongs in. Microgreens go in raw, at the end (spec M4). */}
         {green.uses && green.uses.length ? (
           <Widget
             title={t('subTryWith', lang)}
@@ -183,6 +183,7 @@ export default function GreenDetail() {
                 </View>
               ))}
             </View>
+            <Small style={{ marginTop: 10, color: DARK.muted }}>{t('subUseItNote', lang)}</Small>
           </Widget>
         ) : null}
 

@@ -2,17 +2,18 @@
  * MicroVibe by Fooducia — the microgreens launch catalogue (M2, M4, M14a content).
  *
  * The greens and the four packs, with the story-card copy, taste/vitamin/dish fields, nutrition
- * screen, storage and label text that Rapture7 delivered (story-cards PDF + load sheet v4), updated
- * with the owner's "MicroVibe Greens" list (greens per pack, benefits, consumption & storage). This
- * is the seed; packs/sizes/prices become admin-editable later (M2). Money is always integer paise.
+ * screen, storage and label text that Rapture7 delivered (story-cards PDF + load sheet v4). Pack
+ * composition follows the owner's "MicroVibe Greens" list for greens-per-pack, consumption and
+ * storage. This is the seed; packs/sizes/prices become admin-editable later (M2). Money is paise.
  *
- * Pack composition follows the owner's MicroVibe list and is marked `provisional: true` — the list
- * names a core set "and more seasonal microgreens", so the app shows a "greens vary by season" note.
- * The grams per green per size and the Ultimate week-to-week rotation are still owner-owned.
+ * Pack composition is marked `provisional: true` — the list names a core set "and more seasonal
+ * microgreens", so the app shows a "greens vary by season" note. The grams per green per size and
+ * the Ultimate week-to-week rotation are still owner-owned (R18/R19).
  *
- * Note on benefits (`benefits` per pack): these are the owner's own marketing claims from the
- * MicroVibe list and go beyond the FSSAI-safe per-green vitamin lines kept in `goodFor`. They are
- * published at the owner's direction; the FSSAI consultant should review them before launch.
+ * On-screen wording follows the Build Specification + Story Cards v4 to the letter (SPEC A/B):
+ * benefits appear ONLY as the approved vitamin phrases in `goodFor` / NUTRITION — about 40 words,
+ * no numbers or references, and no disease, organ or "detox" wording (R-story-card rules). The
+ * owner's stronger "MicroVibe" marketing claims are deliberately NOT surfaced in the app.
  */
 
 /** FSSAI-safe benefit lines, reused across greens so the wording never drifts. */
@@ -229,9 +230,9 @@ export const NUTRITION = {
 
 /** Storage card (M7, every pack page) and the vitamin-K medicine line (every pack page). */
 export const STORAGE = [
-  { label: 'Keep', text: 'Refrigerate on arrival, in the closed box at 2–5 °C.' },
+  { label: 'Keep', text: 'In the closed box, in the fridge.' },
   { label: 'Best within', text: '5 to 7 days of delivery.' },
-  { label: 'Wash', text: 'Only what you are about to eat — not before.' },
+  { label: 'Wash', text: 'Only what you are about to eat.' },
   { label: 'Use', text: 'Add last, off the heat.' },
 ];
 
@@ -252,23 +253,14 @@ const SIZES = (daily, couple, family) => [
 /**
  * The four launch packs (M2 seed). `taxRatePct` starts at 0 — the app's blanket 18% must never
  * apply to a subscription (R14). `greens` is the owner's MicroVibe core list (marked provisional —
- * "and more seasonal microgreens"); `summary` and `benefits` are the delivered copy. Prices are
- * monthly (four boxes) in paise.
+ * "and more seasonal microgreens"); `summary` is the one-line pack summary from Story Cards v4.
+ * Prices are monthly (four boxes) in paise.
  */
 export const PACKS = [
   {
     id: 'daily-wellness',
     name: 'Daily Wellness Pack',
     summary: 'An easy mix for every day. Add a handful to whatever is already on the plate.',
-    benefits: [
-      'Everyday nutrition',
-      'Energy support',
-      'Supports digestion',
-      'General immunity',
-      'Bone health',
-      'Heart health',
-      'Healthy skin & hair',
-    ],
     taxRatePct: 0,
     sizes: SIZES(120000, 240000, 480000),
     greens: [
@@ -288,14 +280,6 @@ export const PACKS = [
     name: 'Immunity & Antioxidant Pack',
     summary:
       'Greens with vitamin C, which supports normal immune function. Add them raw, at the end.',
-    benefits: [
-      'Rich in antioxidants',
-      'Supports immune function',
-      'Helps reduce oxidative stress',
-      'Supports healthy aging',
-      'Supports skin health',
-      'Supports cellular protection',
-    ],
     taxRatePct: 0,
     sizes: SIZES(130000, 260000, 520000),
     greens: [
@@ -315,14 +299,6 @@ export const PACKS = [
     name: 'Diabetic Wellness Pack',
     summary:
       "Fresh greens to add to everyday meals. A food, not a treatment: keep following your doctor's advice.",
-    benefits: [
-      'Supports healthy blood sugar management*',
-      'High fiber',
-      'Supports metabolism',
-      'Heart-friendly nutrition',
-      'Rich in vitamins and minerals',
-      'Helps maintain energy',
-    ],
     taxRatePct: 0,
     sizes: SIZES(140000, 280000, 560000),
     greens: [
@@ -341,18 +317,6 @@ export const PACKS = [
     id: 'ultimate-wellness',
     name: 'Ultimate Wellness Box',
     summary: 'The changing box. A wider mix, with different greens through the month.',
-    benefits: [
-      'Maximum nutritional diversity',
-      'Rich in vitamins A, C, E & K',
-      'Protein and minerals',
-      'Antioxidants',
-      'Supports heart health',
-      'Supports immunity',
-      'Supports digestion',
-      'Bone health',
-      'Healthy skin',
-      'Energy support',
-    ],
     taxRatePct: 0,
     sizes: SIZES(160000, 320000, 640000),
     greens: [
@@ -382,15 +346,46 @@ export const LABEL = {
   back: [
     'In this box: [greens]',
     'Harvested on [date] · Use by [date] · Order [code]',
-    'Keep in this box, in the fridge at 2–5 °C. Wash just before eating. Add last, off the heat.',
+    'Keep in this box, in the fridge. Wash just before eating. Add last, off the heat.',
     MEDICINE_LINE,
     'Licence number, packed-by and marketed-by lines, price, customer care',
   ],
 };
 
 /**
+ * Protein, fibre, calcium and iron per green, per 100 g of fresh microgreens (SPEC B p8, the
+ * "by green" table). A dash means no usable figure was found in the studies. These amounts show on
+ * the Nutrition screen WITHOUT a benefit line — FSSAI allows a benefit line only above a set level,
+ * which calcium, iron and protein do not dependably reach, so the screen gives amounts only. A
+ * pre-launch lab test of the grower's own greens replaces these study ranges before go-live. The
+ * MicroVibe-only greens (red radish, coriander, the amaranth split) have no separate study figure.
+ */
+const N = (protein, fibre, calcium, iron) => ({ protein, fibre, calcium, iron });
+const DASH = '—';
+const GREEN_NUTRI = {
+  broccoli: N('2.2 g', '0.5 g', '112–165 mg', '0.6–2.6 mg'),
+  'pak-choi': N('2.3 g', DASH, DASH, DASH),
+  'red-turnip': N(DASH, DASH, '57 mg', '0.6 mg'),
+  'white-radish': N('2.6 g', '1.8 g', '55 mg', '1.0 mg'),
+  'pink-radish': N('3.4 g', DASH, DASH, DASH),
+  'red-radish': N(DASH, DASH, DASH, DASH),
+  coriander: N(DASH, DASH, DASH, DASH),
+  mustard: N('2.8 g', '2.1 g', '31–40 mg', '0.3–0.4 mg'),
+  // Fenugreek iron is left off the screen: studies differ more than tenfold (SPEC B p8).
+  fenugreek: N('4.0–4.4 g', DASH, '37 mg', DASH),
+  kale: N('3.2 g', DASH, '31–40 mg', '0.3–0.4 mg'),
+  beetroot: N('2.9–4.3 g', DASH, '67 mg', '0.7 mg'),
+  amaranth: N('1.4–2.0 g', DASH, '82 mg', '1.0 mg'),
+  'green-amaranth': N('1.4–2.0 g', DASH, '82 mg', '1.0 mg'),
+  'red-amaranth': N('1.4–2.0 g', DASH, '82 mg', '1.0 mg'),
+  sunflower: N('3.9 g', '3.6 g', '149 mg', '0.5 mg'),
+  'pea-shoots': N('3.7 g', DASH, '99 mg', '1.0 mg'),
+};
+
+/**
  * A green shaped for the app's story card (M4/M14a). `image` is the owner's uploaded photo URL (the
  * real M14a photography); `illus` stays as the designed fallback palette for any green without one.
+ * `nutri` carries the per-100 g amounts for the Nutrition screen's "by green" table.
  */
 export const greenCard = (g) => ({
   key: g.key,
@@ -402,14 +397,14 @@ export const greenCard = (g) => ({
   uses: g.uses,
   illus: g.illus,
   image: g.image ?? null,
+  nutri: GREEN_NUTRI[g.key] ?? null,
 });
 
-/** A pack shaped for the plans list / detail (hydrated greens, nutrition, storage, benefits). */
+/** A pack shaped for the plans list / detail (hydrated greens, nutrition, storage). */
 export const packView = (p) => ({
   id: p.id,
   name: p.name,
   summary: p.summary,
-  benefits: p.benefits ?? [],
   taxRatePct: p.taxRatePct,
   // The owner's pack photo (M14a). Null until uploaded — the app draws its designed leaf tile then.
   image: p.image ?? null,
