@@ -13,7 +13,7 @@
  * re-trigger the day. Safe to call by hand (admin "run the cycle now") or on the timer.
  */
 import { createOrder } from '../store.js';
-import { getCustomer, defaultAddress } from '../customer-store.js';
+import { getCustomer, defaultAddress, listNotifications } from '../customer-store.js';
 import {
   boxesDueForOrder,
   attachBoxOrder,
@@ -30,9 +30,42 @@ import { todayISO } from './dates.js';
 import { isLeader } from './leader.js';
 import { reportError } from './sentry.js';
 import { emitNotification } from './notify.js';
+import {
+  MG_QUIET,
+  MG_DAILY_CAP,
+  EVENING_WINDOW,
+  MORNING_WINDOW,
+  istClock,
+  inWindow,
+} from './microgreens-send-window.js';
+import { inQuietHours } from './reminders.js';
 
 /** The delivery window a microgreens box rides on — the dawn run (R15: no delivery fee, no minimum). */
 const BOX_WINDOW = 'MORNING';
+
+/**
+ * How many subscription notifications a household has already had today (IST) — the R26 daily cap is
+ * measured against the in-app feed, so it survives a restart and counts transactional notes
+ * (started / renewed / updated) as well as the cycle's own nudges. Read fresh each time so two
+ * nudges in one run to the same household (e.g. a household with two subscriptions) still obey it.
+ */
+const MG_NOTIFICATION_TYPES = new Set([
+  'MICROGREENS_BOX_TOMORROW',
+  'SUBSCRIPTION_RENEWAL_DUE',
+  'SUBSCRIPTION_LAPSED',
+  'SUBSCRIPTION_STARTED',
+  'SUBSCRIPTION_RENEWED',
+  'SUBSCRIPTION_UPDATED',
+]);
+function subPushesToday(customerId, today) {
+  return listNotifications(customerId, { limit: 100 }).reduce(
+    (n, x) =>
+      n +
+      (MG_NOTIFICATION_TYPES.has(x.type) && todayISO(Date.parse(x.createdAt)) === today ? 1 : 0),
+    0,
+  );
+}
+const atCap = (customerId, today) => subPushesToday(customerId, today) >= MG_DAILY_CAP;
 
 /** A ₹0 bill: the box line at its value, a full "paid with your subscription" discount, no fee/tax. */
 const prepaidBill = (perPaise) =>
@@ -112,13 +145,24 @@ export function generateDueBoxOrders({ today = todayISO() } = {}) {
  *
  * In-app only for now — a renewal WhatsApp template is a dormant follow-up (the owner approves WA
  * templates), exactly as the other lifecycle WAs stay dark until their template exists.
- * @param {{ today?: string }} [opts]
+ *
+ * Timing (R12/R26): the reminder and the lapse notice go out mid-morning (MORNING_WINDOW), never in
+ * quiet hours, and only while the household is under the daily cap. Each is held — not consumed — on
+ * ticks outside its window, so the per-date dedupe still lets it send once at a civil hour rather
+ * than burning it at midnight. `enforceWindow:false` lets the admin "run cycle now" button send
+ * outside the window for recovery; quiet hours and the cap still bind it.
+ * @param {{ today?: string, now?: number, enforceWindow?: boolean }} [opts]
  * @returns {{ reminded: number, lapsed: number }}
  */
-export function runRenewals({ today = todayISO() } = {}) {
+export function runRenewals({ now = Date.now(), today = todayISO(now), enforceWindow = true } = {}) {
+  const clock = istClock(now);
+  if (inQuietHours(clock, MG_QUIET)) return { reminded: 0, lapsed: 0 };
+  if (enforceWindow && !inWindow(clock, MORNING_WINDOW)) return { reminded: 0, lapsed: 0 };
   let reminded = 0;
   let lapsed = 0;
   for (const { sub, phase } of renewalCandidates(today)) {
+    // R26 cap checked BEFORE the dedupe mark, so a capped nudge is held (retried next tick), not lost.
+    if (atCap(sub.customerId, today)) continue;
     if (phase === 'lapsing') {
       const r = markLapsed(sub.id);
       if (r.subscription) {
@@ -154,14 +198,29 @@ export function runRenewals({ today = todayISO() } = {}) {
  * when the owner's add-on switch is on (M11/R15), invite them to add vegetables to that same
  * delivery with no ₹200 minimum. The notification deep-links to the basket (the client opens it and
  * waives the minimum for that delivery day); it goes out once per box (the store dedupes).
- * @param {{ today?: string }} [opts]
+ *
+ * Timing (M10/R26): it fires the EVENING before (EVENING_WINDOW), not at the midnight tick that
+ * first sees "tomorrow" — late enough to read right, early enough that the add-on beats the 9 PM
+ * basket cut-off. Never in quiet hours, and only under the daily cap. The window is checked each
+ * tick and the box is left unmarked until it opens, so the prompt still sends exactly once.
+ * `enforceWindow:false` is the admin "run cycle now" recovery path; quiet hours and the cap still bind.
+ * @param {{ today?: string, now?: number, enforceWindow?: boolean }} [opts]
  * @returns {{ reminded: number }}
  */
-export function remindTomorrowBoxes({ today = todayISO() } = {}) {
+export function remindTomorrowBoxes({
+  now = Date.now(),
+  today = todayISO(now),
+  enforceWindow = true,
+} = {}) {
+  const clock = istClock(now);
+  if (inQuietHours(clock, MG_QUIET)) return { reminded: 0 };
+  if (enforceWindow && !inWindow(clock, EVENING_WINDOW)) return { reminded: 0 };
   const target = addDays(today, 1);
   const addOn = effectiveSettings().addOnNoMinimum !== false;
   let reminded = 0;
   for (const { sub, box } of boxesForReminder(target)) {
+    // R26 cap checked BEFORE the dedupe mark, so a capped prompt is held (retried next tick), not lost.
+    if (atCap(sub.customerId, today)) continue;
     if (!markBoxReminded(sub.id, box.id)) continue;
     emitNotification(sub.customerId, {
       type: 'MICROGREENS_BOX_TOMORROW',

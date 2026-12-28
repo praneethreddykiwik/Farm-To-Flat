@@ -27,8 +27,12 @@ const {
   markLapsed,
   markBoxDeliveredByOrder,
 } = await import('../src/subscription-store.js');
-const { generateDueBoxOrders, runRenewals } = await import('../src/lib/subscription-cycle.js');
+const { generateDueBoxOrders, runRenewals, remindTomorrowBoxes } = await import(
+  '../src/lib/subscription-cycle.js'
+);
 const { addDays } = await import('../src/lib/subscription-math.js');
+const { istInstantMs, todayISO } = await import('../src/lib/dates.js');
+const { addNotification } = await import('../src/customer-store.js');
 const { getOrder } = await import('../src/store.js');
 
 beforeEach(() => {
@@ -38,6 +42,12 @@ beforeEach(() => {
 
 const bearer = (t) => ({ Authorization: `Bearer ${t}` });
 const today = () => new Date().toISOString().slice(0, 10);
+/** An instant inside the renewal send window (09:00–11:00 IST), so the clock gate lets a nudge out. */
+const morningNow = () => istInstantMs(today(), '09:30');
+/** An instant inside the evening-before send window (17:00–20:30 IST). */
+const eveningNow = () => istInstantMs(today(), '19:00');
+/** An IST clock instant on today's IST date — used when matching against feed timestamps (the cap). */
+const istToday = () => todayISO(Date.now());
 
 async function login(mobile) {
   await request(app).post('/api/v1/auth/otp/request').send({ mobile });
@@ -120,8 +130,8 @@ describe('renewal & lapse (M9 / R12)', () => {
 
   it('sends a renewal reminder once, then dedupes', async () => {
     await seedSub({ startDate: addDays(today(), -40) });
-    expect(runRenewals({ today: today() }).reminded).toBe(1);
-    expect(runRenewals({ today: today() }).reminded).toBe(0);
+    expect(runRenewals({ today: today(), now: morningNow() }).reminded).toBe(1);
+    expect(runRenewals({ today: today(), now: morningNow() }).reminded).toBe(0);
   });
 
   it('renewSubscription extends the same subscription with four more boxes', async () => {
@@ -140,7 +150,7 @@ describe('renewal & lapse (M9 / R12)', () => {
     const sub = await seedSub({ startDate: addDays(today(), -60) }); // every box well past
     const gen = generateDueBoxOrders({ today: today() });
     for (const oid of gen.orders) markBoxDeliveredByOrder(getOrder(oid)); // nothing left pending
-    const res = runRenewals({ today: today() });
+    const res = runRenewals({ today: today(), now: morningNow() });
     expect(res.lapsed).toBe(1);
     expect(getById(sub.id).status).toBe('Lapsed');
   });
@@ -192,5 +202,62 @@ describe('renewal & lapse (M9 / R12)', () => {
       .set(bearer(token))
       .send({});
     expect(renew.status).toBe(409);
+  });
+});
+
+describe('send windows, quiet hours & daily cap (R26 / M10)', () => {
+  it('holds the evening-before prompt at the midnight tick, then sends it once in the evening', async () => {
+    await seedSub({ startDate: addDays(today(), -9) }); // box 1 = tomorrow
+    // 00:30 IST — the tick that first rolls over to "tomorrow". It must NOT send and must NOT consume
+    // the per-box dedupe (the original bug burned the only attempt here).
+    expect(
+      remindTomorrowBoxes({ today: today(), now: istInstantMs(today(), '00:30') }).reminded,
+    ).toBe(0);
+    // Still pending, so the evening window delivers it — exactly once.
+    expect(remindTomorrowBoxes({ today: today(), now: eveningNow() }).reminded).toBe(1);
+    expect(remindTomorrowBoxes({ today: today(), now: eveningNow() }).reminded).toBe(0);
+  });
+
+  it('holds the renewal reminder through the night and afternoon, then sends it mid-morning', async () => {
+    await seedSub({ startDate: addDays(today(), -40) }); // inside the renewal window
+    // 02:00 IST (quiet hours) and 15:00 IST (outside the morning window) both hold it, unconsumed.
+    expect(runRenewals({ today: today(), now: istInstantMs(today(), '02:00') }).reminded).toBe(0);
+    expect(runRenewals({ today: today(), now: istInstantMs(today(), '15:00') }).reminded).toBe(0);
+    // The mid-morning tick then delivers it once.
+    expect(runRenewals({ today: today(), now: morningNow() }).reminded).toBe(1);
+    expect(runRenewals({ today: today(), now: morningNow() }).reminded).toBe(0);
+  });
+
+  it('a forced run (admin "run now") sends outside the window — but never in quiet hours', async () => {
+    await seedSub({ startDate: addDays(today(), -40) });
+    // 23:00 IST is inside R26 quiet hours: even a forced manual run holds, nothing consumed.
+    expect(
+      runRenewals({ today: today(), now: istInstantMs(today(), '23:00'), enforceWindow: false })
+        .reminded,
+    ).toBe(0);
+    // 15:00 IST is a civil hour outside the window: the forced run delivers it (recovery path).
+    expect(
+      runRenewals({ today: today(), now: istInstantMs(today(), '15:00'), enforceWindow: false })
+        .reminded,
+    ).toBe(1);
+  });
+
+  it('sends while the household is under the daily cap (R26)', async () => {
+    const { cid } = await login('9800000091');
+    // Two subscription notifications already today — still under the limit of three.
+    addNotification(cid, { type: 'SUBSCRIPTION_STARTED', title: 'one' });
+    addNotification(cid, { type: 'SUBSCRIPTION_UPDATED', title: 'two' });
+    await seedSub({ customerId: cid, startDate: addDays(istToday(), -9) }); // box tomorrow
+    expect(remindTomorrowBoxes({ today: istToday(), now: eveningNow() }).reminded).toBe(1);
+  });
+
+  it('holds a nudge once three subscription notifications have gone out today (R26)', async () => {
+    const { cid } = await login('9800000092');
+    // Three subscription notifications already today — the household is at the daily limit.
+    for (const t of ['SUBSCRIPTION_STARTED', 'SUBSCRIPTION_RENEWAL_DUE', 'SUBSCRIPTION_RENEWED'])
+      addNotification(cid, { type: t, title: t });
+    await seedSub({ customerId: cid, startDate: addDays(istToday(), -9) }); // box tomorrow
+    // In-window, but capped → held (not marked), so a later day under the cap can still reach them.
+    expect(remindTomorrowBoxes({ today: istToday(), now: eveningNow() }).reminded).toBe(0);
   });
 });
