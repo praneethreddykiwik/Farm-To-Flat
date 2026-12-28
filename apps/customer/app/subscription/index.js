@@ -7,6 +7,7 @@ import { useSelector } from 'react-redux';
 import Animated, {
   FadeInDown,
   interpolate,
+  interpolateColor,
   useAnimatedScrollHandler,
   useAnimatedStyle,
   useSharedValue,
@@ -14,7 +15,6 @@ import Animated, {
 import { LinearGradient } from 'expo-linear-gradient';
 import { ArrowLeft, ChevronRight, Leaf, Sprout } from 'lucide-react-native';
 import {
-  Ambient,
   Button,
   EmptyState,
   Glass,
@@ -152,6 +152,18 @@ export default function MicrogreensBrowse() {
   const onScroll = useAnimatedScrollHandler((e) => {
     scrollX.value = e.contentOffset.x;
   });
+
+  // The whole landing fades to the active pack's tier colour as the carousel scrolls — each pack
+  // reads as its own world. Driven straight off the scroll offset so the wash tracks the swipe
+  // (not just the settled page), blending from one pack's wash to the next.
+  const bgTints = plans.length ? plans.map((p) => packTier(p, plans).wash) : [colors.canvas];
+  const bgInput = plans.map((_, i) => i * snap);
+  const bgStyle = useAnimatedStyle(() => {
+    'worklet';
+    if (bgTints.length < 2) return { backgroundColor: bgTints[0] || colors.canvas };
+    return { backgroundColor: interpolateColor(scrollX.value, bgInput, bgTints) };
+  }, [plans, snap]);
+
   const openPack = (p) =>
     router.push({ pathname: '/subscription/[planId]', params: { planId: p.id } });
 
@@ -165,7 +177,13 @@ export default function MicrogreensBrowse() {
   return (
     <View style={styles.root}>
       <StatusBar style="dark" />
-      <Ambient variant="canvas" />
+      <Animated.View style={[StyleSheet.absoluteFill, bgStyle]} pointerEvents="none" />
+      <LinearGradient
+        colors={['rgba(255,255,255,0.6)', 'rgba(255,255,255,0.12)', 'rgba(255,255,255,0)']}
+        locations={[0, 0.45, 1]}
+        style={StyleSheet.absoluteFill}
+        pointerEvents="none"
+      />
       <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 20 }}>
         <View style={styles.header}>
           <Pressy
