@@ -19,6 +19,7 @@ import { takeDaily } from '../lib/spend-cap.js';
 import { shrinkForVision, toDataUrl } from '../lib/vision-image.js';
 import { assertRealImage } from '../lib/storage.js';
 import { validateBody } from '../validate.js';
+import { safeRecord } from '../lib/validators.js';
 import { listCategories, listProducts } from '../store.js';
 import {
   callVision,
@@ -117,7 +118,7 @@ function planLimiter(req, _res, next) {
 }
 
 const PlanBody = z.object({
-  profile: z.record(z.string(), z.any()).optional(),
+  profile: safeRecord(z.any()).optional(),
   request: z.string().max(2000).optional(),
   horizon: z.enum(['meal', 'day', 'week', 'month']).default('day'),
   // The reading language the plan's prose should come back in. Unknown/absent → English.

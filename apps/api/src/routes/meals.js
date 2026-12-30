@@ -36,6 +36,7 @@ import { z } from 'zod';
 import { asyncHandler, fail } from '../http.js';
 import { takeDaily } from '../lib/spend-cap.js';
 import { validateBody, validateQuery } from '../validate.js';
+import { safeRecord } from '../lib/validators.js';
 import { deleteMealLog, getMealLog, listMealLogs, upsertMealLog } from '../customer-store.js';
 import { plannerAccessFor } from '../lib/planner-access.js';
 import { analyseMealPhoto } from '../lib/meal-vision.js';
@@ -392,8 +393,8 @@ mealsRouter.put(
   '/plan',
   validateBody(
     z.object({
-      profile: z.record(z.string(), z.any()),
-      scheduled: z.array(z.record(z.string(), z.any())).max(40),
+      profile: safeRecord(z.any()),
+      scheduled: z.array(safeRecord(z.any())).max(40),
       updatedAt: z.string().max(40).optional(),
     }),
   ),
