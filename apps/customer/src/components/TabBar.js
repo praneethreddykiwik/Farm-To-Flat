@@ -13,6 +13,7 @@ import Animated, {
 import { useSelector } from 'react-redux';
 import {
   Home,
+  LayoutGrid,
   Leaf,
   ReceiptText,
   Search,
@@ -36,6 +37,7 @@ const ICONS = {
   index: Home,
   plan: Sparkles,
   search: Search,
+  categories: LayoutGrid,
   orders: ReceiptText,
   wallet: Wallet,
   bag: ShoppingBag,
@@ -78,7 +80,9 @@ export function TabBar({ state, descriptors, navigation }) {
       descriptors[r.key]?.options?.tabBarButton !== null &&
       descriptors[r.key]?.options?.href !== null,
   );
-  const tabs = shown.filter((r) => r.name !== 'plan');
+  // Wallet moved into Profile: hide it by name (href:null is consumed before the descriptors, same
+  // as the plan tab), so the route still exists for router.push('/wallet') but shows no tab.
+  const tabs = shown.filter((r) => r.name !== 'plan' && r.name !== 'wallet');
   const plan = aiVisible ? shown.find((r) => r.name === 'plan') : null;
   // The voice assistant lives beside the home search field only (owner, 10 Dec 2026): a second
   // round button here crowded the bar.

@@ -30,6 +30,7 @@ import {
   Star,
   Trash2,
   UserRound,
+  Wallet,
 } from 'lucide-react-native';
 import { Ambient, Button, Display, Glass, Label, Pressy, Small, Text } from '../src/ui';
 import { EditFieldSheet } from '../src/components/EditFieldSheet';
@@ -349,6 +350,17 @@ export default function Profile() {
             {t('profileSubtitle', lang)}
           </Small>
         </Animated.View>
+
+        {/* Wallet lives here now (moved off the tab bar) — quick access at the top of Profile. */}
+        <Glass radius={radius.lg} blur={false} innerStyle={[styles.group, { marginTop: 22 }]}>
+          <Row
+            icon={<Wallet size={18} color={colors.ink} />}
+            label={t('wallet', lang)}
+            hint={t('walletRowHint', lang)}
+            onPress={() => router.push('/wallet')}
+            last
+          />
+        </Glass>
 
         <Label style={{ marginTop: 26, marginBottom: 8 }}>{t('personalDetails', lang)}</Label>
         <Glass radius={radius.lg} blur={false} innerStyle={styles.group}>

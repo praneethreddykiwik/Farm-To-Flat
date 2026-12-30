@@ -77,17 +77,30 @@ export function hydrateMicrogreensAdmin() {
 /** The owner's uploaded photo for a green, or null (then the app draws its designed leaf tile). */
 export const resolveGreenImage = (key) => greenImages.get(key) ?? null;
 
+/** The owner's pack photos, in order: the override's list wins, then the base's, then the single
+ * `image` as a one-item list. Always an array (possibly empty). */
+function resolvePackImages(o, base) {
+  const raw =
+    (o.images && o.images.length ? o.images : null) ??
+    (base.images && base.images.length ? base.images : null);
+  if (raw && raw.length) return [...raw];
+  const single = o.image ?? base.image ?? null;
+  return single ? [single] : [];
+}
+
 /** A pack with the owner's edits applied, in the same shape as the static catalogue. */
 export function resolvedPack(id) {
   const base = PACK_BY_ID[id];
   if (!base) return null;
   const o = ov(id);
   const prices = o.prices || {};
+  const images = resolvePackImages(o, base);
   return {
     ...base,
     isActive: o.isActive !== false, // default on
     communities: o.communities ?? null, // null = offered everywhere
-    image: o.image ?? base.image ?? null, // the owner's pack photo (M14a)
+    image: o.image ?? base.image ?? images[0] ?? null, // the owner's pack photo (M14a)
+    images, // every owner photo, in order (carousel)
     sizes: base.sizes.map((s) => ({ ...s, pricePaise: prices[s.key] ?? s.pricePaise })),
   };
 }
@@ -139,6 +152,7 @@ export function adminCatalog() {
       taxRatePct: r.taxRatePct,
       isActive: r.isActive,
       image: r.image, // the owner's pack photo, or null
+      images: r.images, // every owner photo, in order
       greensProvisional: !!r.provisional,
       communities: r.communities, // null = everywhere
       sizes: r.sizes.map((s) => ({
@@ -183,7 +197,18 @@ export function updatePack(id, patch = {}) {
     }
     next.prices = prices;
   }
-  if (patch.image !== undefined) next.image = patch.image || null; // '' / null both clear the photo
+  // Multiple photos (carousel). An array replaces the set; [] clears it. The single `image` is kept
+  // in step with the first photo so older clients and the admin thumbnail still work.
+  if (patch.images !== undefined) {
+    const arr = Array.isArray(patch.images) ? patch.images.filter(Boolean).slice(0, 8) : [];
+    next.images = arr;
+    next.image = arr[0] ?? null;
+  }
+  if (patch.image !== undefined) {
+    next.image = patch.image || null; // '' / null both clear the photo
+    // A single-photo edit (no images given) keeps the carousel list in step.
+    if (patch.images === undefined) next.images = patch.image ? [patch.image] : [];
+  }
   overrides.set(id, next);
   persist(`pack:${id}`, next);
   return adminCatalog().packs.find((p) => p.id === id);

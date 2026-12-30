@@ -15,6 +15,7 @@ export const SUB_STRINGS = {
     subHero: 'A fresh box of microgreens at your door every week.',
     subRhythm: 'One box a week · four a month',
     subThisWeeksBox: 'This week’s box',
+    subMicrogreens: 'Microgreens',
     subHeroHeadline: 'Microgreens, grown for you',
     subGrownToOrder: 'Grown to order · 7–11 AM',
     subPassLabel: 'Microgreens · Pass',
@@ -26,11 +27,20 @@ export const SUB_STRINGS = {
     subPerMonth: '/month',
     subFourBoxes: 'Four weekly boxes',
     subGreensVary: 'Greens may vary a little by season',
+    subSeasonalNote: '…and more seasonal microgreens.',
+    subBenefits: 'Benefits',
     subViewPack: 'View pack',
     subPacksEmpty: 'No packs available just yet',
     subPacksEmptySub: 'Microgreens subscriptions are not open in your area yet. Check back soon.',
     // Pack detail
     subChooseSize: 'Choose a size',
+    subCatDailyWellness: 'Everyday wellness',
+    subCatImmunity: 'Immunity · antioxidant',
+    subCatDiabetic: 'Blood-sugar friendly',
+    subCoreGreens: '{n} core greens',
+    subInThisPack: 'In this pack',
+    subGoodForYou: 'Good for you',
+    subTotalToday: 'Total today',
     subGramsWeek: '{grams} g a week',
     subServingsWeek: '{n} servings a week',
     subWhatsInside: 'What’s inside',
@@ -53,6 +63,21 @@ export const SUB_STRINGS = {
       'A fresh box every week — four a month. Skip a week, pause, or change size any time from Your subscription.',
     subPaymentSetupNote:
       'You pay for the first month now. We’ll remind you before each renewal — skip, pause or cancel any time.',
+    // The 10-day priority lead + the conditions a customer agrees to before the Start button works
+    // (shown above it, gated by a consent tick).
+    subPriorityLead:
+      'Your first box arrives about 10 days after you subscribe — sown fresh and grown on priority, just for you.',
+    subTermsTitle: 'Before you start',
+    subTerm1:
+      'Your first box comes about 10 days after you subscribe — we sow it fresh and grow it on priority for you.',
+    subTerm2: 'After that it’s one box a week — four boxes a month, on your fixed weekly day.',
+    subTerm3:
+      'You pay for the first month now, and we remind you before each renewal. Skip, pause or cancel any time.',
+    subTerm4:
+      'Boxes are grown to order, so they can’t be returned once harvested. If you cancel, unused boxes are refunded to your wallet.',
+    subConsent:
+      'I’ve read and agree to the terms above, and consent to my weekly microgreens boxes being grown to order and delivered.',
+    subTermsRequired: 'Please accept the terms to continue.',
     subToWallet:
       'Payment received, but we couldn’t start the subscription — it’s been added to your wallet.',
     subConfirmStart: 'Start subscription',
@@ -135,6 +160,7 @@ export const SUB_STRINGS = {
     subHero: 'हर हफ़्ते ताज़े माइक्रोग्रीन्स का एक डिब्बा आपके दरवाज़े पर।',
     subRhythm: 'हफ़्ते में एक डिब्बा · महीने में चार',
     subThisWeeksBox: 'इस हफ़्ते का डिब्बा',
+    subMicrogreens: 'माइक्रोग्रीन्स',
     subHeroHeadline: 'माइक्रोग्रीन्स, आपके लिए उगाए गए',
     subGrownToOrder: 'ऑर्डर पर उगाए · सुबह 7–11 बजे',
     subPassLabel: 'माइक्रोग्रीन्स · पास',
@@ -146,11 +172,20 @@ export const SUB_STRINGS = {
     subPerMonth: '/माह',
     subFourBoxes: 'चार साप्ताहिक डिब्बे',
     subGreensVary: 'मौसम के अनुसार साग थोड़ा बदल सकता है',
+    subSeasonalNote: '…और मौसमी माइक्रोग्रीन्स भी।',
+    subBenefits: 'फ़ायदे',
     subViewPack: 'पैक देखें',
     subPacksEmpty: 'अभी कोई पैक उपलब्ध नहीं',
     subPacksEmptySub:
       'आपके इलाक़े में माइक्रोग्रीन्स सब्सक्रिप्शन अभी शुरू नहीं हुआ है। जल्द देखें।',
     subChooseSize: 'आकार चुनें',
+    subCatDailyWellness: 'रोज़ की सेहत',
+    subCatImmunity: 'इम्यूनिटी · एंटीऑक्सिडेंट',
+    subCatDiabetic: 'ब्लड शुगर के अनुकूल',
+    subCoreGreens: '{n} मुख्य ग्रीन्स',
+    subInThisPack: 'इस पैक में',
+    subGoodForYou: 'आपके लिए अच्छा',
+    subTotalToday: 'आज कुल',
     subGramsWeek: 'हफ़्ते में {grams} ग्राम',
     subServingsWeek: 'हफ़्ते में {n} बार',
     subWhatsInside: 'इसमें क्या है',
@@ -172,6 +207,19 @@ export const SUB_STRINGS = {
       'हर हफ़्ते एक ताज़ा डिब्बा — महीने में चार। किसी भी हफ़्ते को छोड़ें, रोकें या आकार बदलें — “आपकी सब्सक्रिप्शन” से।',
     subPaymentSetupNote:
       'पहले महीने का भुगतान अभी होगा। हर नवीनीकरण से पहले हम याद दिलाएंगे — कभी भी स्किप, पॉज़ या रद्द करें।',
+    subPriorityLead:
+      'आपका पहला डिब्बा सब्सक्रिप्शन के करीब 10वें दिन आता है — ख़ास आपके लिए ताज़ा बोकर, प्राथमिकता से उगाया गया।',
+    subTermsTitle: 'शुरू करने से पहले',
+    subTerm1:
+      'आपका पहला डिब्बा सब्सक्रिप्शन के करीब 10 दिन बाद आता है — हम इसे ख़ास आपके लिए ताज़ा बोते और प्राथमिकता से उगाते हैं।',
+    subTerm2: 'उसके बाद हर हफ़्ते एक डिब्बा — महीने में चार, आपके तय साप्ताहिक दिन पर।',
+    subTerm3:
+      'पहले महीने का भुगतान अभी होता है, और हर नवीनीकरण से पहले हम याद दिलाते हैं। कभी भी स्किप, पॉज़ या रद्द करें।',
+    subTerm4:
+      'डिब्बे ऑर्डर पर उगाए जाते हैं, इसलिए कटाई के बाद लौटाए नहीं जा सकते। रद्द करने पर बचे हुए डिब्बे आपके वॉलेट में वापस कर दिए जाते हैं।',
+    subConsent:
+      'मैंने ऊपर दी गई शर्तें पढ़ीं और उनसे सहमत हूँ, और मैं सहमति देता/देती हूँ कि मेरे साप्ताहिक माइक्रोग्रीन्स डिब्बे ऑर्डर पर उगाकर पहुँचाए जाएँ।',
+    subTermsRequired: 'जारी रखने के लिए कृपया शर्तें स्वीकार करें।',
     subToWallet:
       'भुगतान मिल गया, पर सब्सक्रिप्शन शुरू नहीं हो सका — राशि आपके वॉलेट में जोड़ दी गई है।',
     subConfirmStart: 'सब्सक्रिप्शन शुरू करें',
@@ -250,6 +298,7 @@ export const SUB_STRINGS = {
     subHero: 'ప్రతి వారం తాజా మైక్రోగ్రీన్స్ బాక్స్ మీ ఇంటి వద్దకు.',
     subRhythm: 'వారానికి ఒక బాక్స్ · నెలకు నాలుగు',
     subThisWeeksBox: 'ఈ వారం బాక్స్',
+    subMicrogreens: 'మైక్రోగ్రీన్స్',
     subHeroHeadline: 'మైక్రోగ్రీన్స్, మీ కోసం పెంచినవి',
     subGrownToOrder: 'ఆర్డర్‌పై పెంచినవి · ఉదయం 7–11 గం.',
     subPassLabel: 'మైక్రోగ్రీన్స్ · పాస్',
@@ -261,11 +310,20 @@ export const SUB_STRINGS = {
     subPerMonth: '/నెల',
     subFourBoxes: 'నాలుగు వారపు బాక్సులు',
     subGreensVary: 'సీజన్‌ను బట్టి ఆకులు కొద్దిగా మారవచ్చు',
+    subSeasonalNote: '…మరియు మరిన్ని సీజనల్ మైక్రోగ్రీన్స్.',
+    subBenefits: 'ప్రయోజనాలు',
     subViewPack: 'ప్యాక్ చూడండి',
     subPacksEmpty: 'ప్రస్తుతం ప్యాక్‌లు అందుబాటులో లేవు',
     subPacksEmptySub:
       'మీ ప్రాంతంలో మైక్రోగ్రీన్స్ సబ్‌స్క్రిప్షన్ ఇంకా ప్రారంభం కాలేదు. త్వరలో చూడండి.',
     subChooseSize: 'సైజు ఎంచుకోండి',
+    subCatDailyWellness: 'రోజువారీ ఆరోగ్యం',
+    subCatImmunity: 'ఇమ్యూనిటీ · యాంటీఆక్సిడెంట్',
+    subCatDiabetic: 'బ్లడ్ షుగర్‌కు అనుకూలం',
+    subCoreGreens: '{n} ప్రధాన గ్రీన్స్',
+    subInThisPack: 'ఈ ప్యాక్‌లో',
+    subGoodForYou: 'మీకు మంచిది',
+    subTotalToday: 'ఈరోజు మొత్తం',
     subGramsWeek: 'వారానికి {grams} గ్రా',
     subServingsWeek: 'వారానికి {n} సార్లు',
     subWhatsInside: 'లోపల ఏముంది',
@@ -287,6 +345,19 @@ export const SUB_STRINGS = {
       'ప్రతి వారం తాజా బాక్స్ — నెలకు నాలుగు. ఏ వారమైనా స్కిప్ చేయండి, ఆపండి, లేదా సైజు మార్చండి — “మీ సబ్‌స్క్రిప్షన్” నుండి.',
     subPaymentSetupNote:
       'మొదటి నెల చెల్లింపు ఇప్పుడే. ప్రతి రెన్యువల్‌కు ముందు గుర్తు చేస్తాం — ఎప్పుడైనా స్కిప్, పాజ్ లేదా రద్దు చేయవచ్చు.',
+    subPriorityLead:
+      'మీరు సబ్‌స్క్రైబ్ చేసిన దాదాపు 10వ రోజున మీ మొదటి బాక్స్ వస్తుంది — మీ కోసం ప్రత్యేకంగా తాజాగా విత్తి, ప్రాధాన్యతతో పెంచుతాం.',
+    subTermsTitle: 'ప్రారంభించే ముందు',
+    subTerm1:
+      'మీరు సబ్‌స్క్రైబ్ చేసిన దాదాపు 10 రోజుల తర్వాత మీ మొదటి బాక్స్ వస్తుంది — మీ కోసం ప్రత్యేకంగా తాజాగా విత్తి, ప్రాధాన్యతతో పెంచుతాం.',
+    subTerm2: 'ఆ తర్వాత వారానికి ఒక బాక్స్ — నెలకు నాలుగు, మీ స్థిర వారపు రోజున.',
+    subTerm3:
+      'మొదటి నెల చెల్లింపు ఇప్పుడే, ప్రతి రెన్యువల్‌కు ముందు గుర్తు చేస్తాం. ఎప్పుడైనా స్కిప్, పాజ్ లేదా రద్దు చేయవచ్చు.',
+    subTerm4:
+      'బాక్సులు ఆర్డర్‌పై పెంచుతారు, కాబట్టి కోసిన తర్వాత తిరిగి ఇవ్వలేరు. రద్దు చేస్తే వాడని బాక్సులు మీ వాలెట్‌కు తిరిగి జమ అవుతాయి.',
+    subConsent:
+      'పైన ఉన్న నిబంధనలను నేను చదివి అంగీకరిస్తున్నాను, నా వారపు మైక్రోగ్రీన్స్ బాక్సులను ఆర్డర్‌పై పెంచి అందించడానికి సమ్మతిస్తున్నాను.',
+    subTermsRequired: 'కొనసాగించడానికి దయచేసి నిబంధనలను అంగీకరించండి.',
     subToWallet:
       'చెల్లింపు అందింది, కానీ సబ్‌స్క్రిప్షన్ ప్రారంభించలేకపోయాం — మొత్తం మీ వాలెట్‌కు జమ చేశాం.',
     subConfirmStart: 'సబ్‌స్క్రిప్షన్ ప్రారంభించండి',

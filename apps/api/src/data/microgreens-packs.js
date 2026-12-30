@@ -145,6 +145,49 @@ export const GREENS = [
     uses: ['Veg pulao', 'Pasta', 'Salad'],
     illus: { stem: '#7FB24A', leaf: '#4FB06E' },
   },
+  // Added for the MicroVibe pack composition (brand update, 31 Dec 2026). Coriander, the green and
+  // red amaranths and red radish join the catalogue. Telugu/Hindi names are a draft and still need a
+  // native-speaker check, like the rest; nutrition is the shared study range until a lab test lands.
+  {
+    key: 'coriander',
+    name: 'Coriander greens',
+    names: { te: 'కొత్తిమీర', hi: 'धनिया' },
+    hook: 'Kothimeera as microgreens — all the aroma, in a handful.',
+    taste: 'Citrusy · tender',
+    goodFor: [VIT.C, VIT.K],
+    uses: ['Dal', 'Chaat', 'Curd rice'],
+    illus: { stem: '#CDE8A8', leaf: '#4FB06E' },
+  },
+  {
+    key: 'green-amaranth',
+    name: 'Green Amaranth greens',
+    names: { te: 'తోటకూర', hi: 'हरी चौलाई' },
+    hook: 'Thotakura, harvested young and tender.',
+    taste: 'Mild, earthy · delicate',
+    goodFor: [VIT.K, VIT.A],
+    uses: ['Pesara pappu', 'Lemon rice', 'Salad'],
+    illus: { stem: '#7FB24A', leaf: '#4FB06E' },
+  },
+  {
+    key: 'red-amaranth',
+    name: 'Red Amaranth greens',
+    names: { te: 'ఎర్ర తోటకూర', hi: 'लाल चौलाई' },
+    hook: 'Deep red leaves, a jewel on the plate.',
+    taste: 'Mild, earthy · delicate',
+    goodFor: [VIT.K, VIT.A],
+    uses: ['Lemon rice', 'Salad', 'Stir-fry'],
+    illus: { stem: '#B0433A', leaf: '#9B3A52' },
+  },
+  {
+    key: 'red-radish',
+    name: 'Red Radish greens',
+    names: { te: 'ఎర్ర ముల్లంగి', hi: 'लाल मूली' },
+    hook: 'Peppery shoots with bright red stems.',
+    taste: 'Peppery · crisp',
+    goodFor: [VIT.C, VIT.K],
+    uses: ['Dosa', 'Sandwich', 'Curd rice'],
+    illus: { stem: '#D7443A', leaf: '#4FB06E' },
+  },
 ];
 
 /** key → green, for quick lookup when a pack lists its greens. */
@@ -203,8 +246,10 @@ const SIZES = (daily, couple, family) => [
 
 /**
  * The four launch packs (M2 seed). `taxRatePct` starts at 0 — the app's blanket 18% must never
- * apply to a subscription (R14). `greens` is the owner-confirmed composition; `summary` and
- * `storage` are the delivered copy. Prices are monthly (four boxes) in paise.
+ * apply to a subscription (R14). `greens` is the MicroVibe pack composition (brand update,
+ * 31 Dec 2026, from the MicroVibe greens list); `benefits` are that doc's per-pack benefit lines;
+ * `summary` and `storage` are the delivered copy. Prices are monthly (four boxes) in paise.
+ * Each pack lists its core greens plus "and more seasonal microgreens" (served as `seasonal: true`).
  */
 export const PACKS = [
   {
@@ -213,7 +258,26 @@ export const PACKS = [
     summary: 'An easy mix for every day. Add a handful to whatever is already on the plate.',
     taxRatePct: 0,
     sizes: SIZES(120000, 240000, 480000),
-    greens: ['broccoli', 'pak-choi', 'pink-radish', 'pea-shoots'],
+    greens: [
+      'sunflower',
+      'broccoli',
+      'green-amaranth',
+      'red-amaranth',
+      'white-radish',
+      'red-radish',
+      'coriander',
+      'mustard',
+    ],
+    seasonal: true,
+    benefits: [
+      'Everyday nutrition',
+      'Energy support',
+      'Supports digestion',
+      'General immunity',
+      'Bone health',
+      'Heart health',
+      'Healthy skin & hair',
+    ],
     provisional: false,
   },
   {
@@ -223,7 +287,25 @@ export const PACKS = [
       'Greens with vitamin C, which supports normal immune function. Add them raw, at the end.',
     taxRatePct: 0,
     sizes: SIZES(130000, 260000, 520000),
-    greens: ['broccoli', 'red-turnip', 'mustard', 'sunflower'],
+    greens: [
+      'broccoli',
+      'red-amaranth',
+      'red-radish',
+      'white-radish',
+      'mustard',
+      'coriander',
+      'fenugreek',
+      'green-amaranth',
+    ],
+    seasonal: true,
+    benefits: [
+      'Rich in antioxidants',
+      'Supports immune function',
+      'Helps reduce oxidative stress',
+      'Supports healthy aging',
+      'Supports skin health',
+      'Supports cellular protection',
+    ],
     provisional: false,
   },
   {
@@ -233,7 +315,26 @@ export const PACKS = [
       "Fresh greens to add to everyday meals. A food, not a treatment: keep following your doctor's advice.",
     taxRatePct: 0,
     sizes: SIZES(140000, 280000, 560000),
-    greens: ['fenugreek', 'kale', 'amaranth', 'pea-shoots'],
+    greens: [
+      'broccoli',
+      'fenugreek',
+      'white-radish',
+      'green-amaranth',
+      'coriander',
+      'mustard',
+      'sunflower',
+      'red-radish',
+    ],
+    seasonal: true,
+    benefits: [
+      'Supports healthy blood sugar management*',
+      'High fibre',
+      'Supports metabolism',
+      'Heart-friendly nutrition',
+      'Rich in vitamins and minerals',
+      'Helps maintain energy',
+    ],
+    benefitsNote: '*A food, not a treatment. Keep following your doctor’s advice.',
     provisional: false,
   },
   {
@@ -242,7 +343,30 @@ export const PACKS = [
     summary: 'The changing box. A wider mix, with different greens through the month.',
     taxRatePct: 0,
     sizes: SIZES(160000, 320000, 640000),
-    greens: ['broccoli', 'kale', 'beetroot', 'sunflower', 'pea-shoots', 'mustard'],
+    greens: [
+      'broccoli',
+      'red-amaranth',
+      'green-amaranth',
+      'sunflower',
+      'fenugreek',
+      'white-radish',
+      'red-radish',
+      'coriander',
+      'mustard',
+    ],
+    seasonal: true,
+    benefits: [
+      'Maximum nutritional diversity',
+      'Rich in Vitamins A, C, E & K',
+      'Protein and minerals',
+      'Antioxidants',
+      'Supports heart health',
+      'Supports immunity',
+      'Supports digestion',
+      'Bone health',
+      'Healthy skin',
+      'Energy support',
+    ],
     provisional: false,
   },
 ];
@@ -289,12 +413,20 @@ export const packView = (p) => ({
   taxRatePct: p.taxRatePct,
   // The owner's pack photo (M14a). Null until uploaded — the app draws its designed leaf tile then.
   image: p.image ?? null,
+  // All of the owner's pack photos, in order — the app shows them as an auto-scrolling carousel.
+  // Falls back to the single `image` for packs that only have the one.
+  images: Array.isArray(p.images) && p.images.length ? p.images : p.image ? [p.image] : [],
   sizes: p.sizes.map((s) => ({ ...s })),
   greens: p.greens
     .map((k) => GREEN_BY_KEY[k])
     .filter(Boolean)
     .map(greenCard),
   greensProvisional: !!p.provisional,
+  // "and more seasonal microgreens" — the pack lists its core greens, with a rotating seasonal few.
+  seasonal: !!p.seasonal,
+  // MicroVibe per-pack benefit lines (marketing copy); benefitsNote carries any asterisk footnote.
+  benefits: p.benefits ?? [],
+  benefitsNote: p.benefitsNote ?? null,
   nutrition: NUTRITION,
   storage: STORAGE,
   medicineLine: MEDICINE_LINE,

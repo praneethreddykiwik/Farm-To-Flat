@@ -344,6 +344,8 @@ const PlanBody = z
     isActive: z.boolean().optional(),
     communities: z.array(z.string().min(1)).nullable().optional(),
     image: imageUrl.optional(),
+    // The owner's pack photos as a carousel (up to 8). An empty array clears them.
+    images: z.array(z.string().url().max(500)).max(8).optional(),
   })
   .refine((b) => Object.keys(b).length > 0, { message: 'Nothing to change.' });
 

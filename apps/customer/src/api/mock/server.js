@@ -703,6 +703,34 @@ const mgGreen = (key, name, te, hi, hook, taste, uses) => ({
   goodFor: [{ v: 'Vitamin C', d: 'supports normal immune function' }],
   uses,
 });
+
+// MicroVibe green catalogue + per-pack composition — mirrors apps/api/src/data/microgreens-packs.js
+// (brand update, 31 Dec 2026). Each plan lists its core greens plus "and more seasonal microgreens".
+const MG_GREEN_DEFS = {
+  broccoli: mgGreen('broccoli', 'Broccoli greens', 'బ్రోకలీ', 'ब्रोकली', 'The gentle one. Start here if microgreens are new.', 'Mild · tender', ['Poha', 'Veg sandwich', 'Curd rice']),
+  sunflower: mgGreen('sunflower', 'Sunflower greens', 'పొద్దుతిరుగుడు', 'सूरजमुखी', 'The crunchy one. A snack after a rinse.', 'Nutty · crunchy', ['Salad', 'Chapati roll', 'Straight, as a snack']),
+  'white-radish': mgGreen('white-radish', 'White radish greens', 'తెల్ల ముల్లంగి', 'सफ़ेद मूली', 'All the bite of mullangi, in a handful.', 'Peppery · crunchy', ['Curd rice', 'Sandwich', 'Raita']),
+  'red-radish': mgGreen('red-radish', 'Red Radish greens', 'ఎర్ర ముల్లంగి', 'लाल मूली', 'Peppery shoots with bright red stems.', 'Peppery · crisp', ['Dosa', 'Sandwich', 'Curd rice']),
+  mustard: mgGreen('mustard', 'Mustard greens', 'ఆవ ఆకులు', 'सरसों', 'The sharp one. A little wakes up pappu.', 'Sharp · tender', ['Pappu annam', 'Boiled eggs', 'Aloo chaat']),
+  fenugreek: mgGreen('fenugreek', 'Fenugreek greens', 'మెంతికూర', 'मेथी', 'Menthikura, harvested young and gently bitter.', 'Lightly bitter · nutty', ['Dal', 'Chapati roll', 'Khichdi']),
+  coriander: mgGreen('coriander', 'Coriander greens', 'కొత్తిమీర', 'धनिया', 'Kothimeera as microgreens — all the aroma, in a handful.', 'Citrusy · tender', ['Dal', 'Chaat', 'Curd rice']),
+  'green-amaranth': mgGreen('green-amaranth', 'Green Amaranth greens', 'తోటకూర', 'हरी चौलाई', 'Thotakura, harvested young and tender.', 'Mild, earthy · delicate', ['Pesara pappu', 'Lemon rice', 'Salad']),
+  'red-amaranth': mgGreen('red-amaranth', 'Red Amaranth greens', 'ఎర్ర తోటకూర', 'लाल चौलाई', 'Deep red leaves, a jewel on the plate.', 'Mild, earthy · delicate', ['Lemon rice', 'Salad', 'Stir-fry']),
+};
+const MG_PACK_GREENS = {
+  'daily-wellness': ['sunflower', 'broccoli', 'green-amaranth', 'red-amaranth', 'white-radish', 'red-radish', 'coriander', 'mustard'],
+  'immunity-antioxidant': ['broccoli', 'red-amaranth', 'red-radish', 'white-radish', 'mustard', 'coriander', 'fenugreek', 'green-amaranth'],
+  'diabetic-wellness': ['broccoli', 'fenugreek', 'white-radish', 'green-amaranth', 'coriander', 'mustard', 'sunflower', 'red-radish'],
+  'ultimate-wellness': ['broccoli', 'red-amaranth', 'green-amaranth', 'sunflower', 'fenugreek', 'white-radish', 'red-radish', 'coriander', 'mustard'],
+};
+// Fresh green objects per plan (the image loop below mutates each green's `image`).
+const mgGreensFor = (id) => MG_PACK_GREENS[id].map((k) => ({ ...MG_GREEN_DEFS[k] }));
+const MG_BENEFITS = {
+  'daily-wellness': ['Everyday nutrition', 'Energy support', 'Supports digestion', 'General immunity', 'Bone health', 'Heart health', 'Healthy skin & hair'],
+  'immunity-antioxidant': ['Rich in antioxidants', 'Supports immune function', 'Helps reduce oxidative stress', 'Supports healthy aging', 'Supports skin health', 'Supports cellular protection'],
+  'diabetic-wellness': ['Supports healthy blood sugar management*', 'High fibre', 'Supports metabolism', 'Heart-friendly nutrition', 'Rich in vitamins and minerals', 'Helps maintain energy'],
+  'ultimate-wellness': ['Maximum nutritional diversity', 'Rich in Vitamins A, C, E & K', 'Protein and minerals', 'Antioxidants', 'Supports heart health', 'Supports immunity', 'Supports digestion', 'Bone health', 'Healthy skin', 'Energy support'],
+};
 const MG_PLANS = [
   {
     id: 'daily-wellness',
@@ -726,35 +754,9 @@ const MG_PLANS = [
         pricePaise: 480000,
       },
     ],
-    greens: [
-      mgGreen(
-        'broccoli',
-        'Broccoli greens',
-        'బ్రోకలీ',
-        'ब्रोकली',
-        'The gentle one. Start here if microgreens are new.',
-        'Mild · tender',
-        ['Poha', 'Veg sandwich', 'Curd rice'],
-      ),
-      mgGreen(
-        'pink-radish',
-        'Pink radish greens',
-        'గులాబీ ముల్లంగి',
-        'गुलाबी मूली',
-        'Peppery shoots with pink stems.',
-        'Peppery · crisp',
-        ['Dosa', 'Omelette', 'Curd rice'],
-      ),
-      mgGreen(
-        'pea-shoots',
-        'Pea shoots',
-        'బఠానీ ఆకులు',
-        'मटर के पत्ते',
-        'Fresh green peas, in leaf form.',
-        'Sweet pea · crisp',
-        ['Veg pulao', 'Pasta', 'Salad'],
-      ),
-    ],
+    greens: mgGreensFor('daily-wellness'),
+    seasonal: true,
+    benefits: MG_BENEFITS['daily-wellness'],
   },
   {
     id: 'immunity-antioxidant',
@@ -779,26 +781,9 @@ const MG_PLANS = [
         pricePaise: 520000,
       },
     ],
-    greens: [
-      mgGreen(
-        'red-turnip',
-        'Red turnip greens',
-        'ఎర్ర టర్నిప్',
-        'लाल शलजम',
-        'A small peppery lift for a plain plate.',
-        'Lightly peppery · crisp',
-        ['Pesarattu', 'Cucumber salad', 'Wraps'],
-      ),
-      mgGreen(
-        'sunflower',
-        'Sunflower greens',
-        'పొద్దుతిరుగుడు',
-        'सूरजमुखी',
-        'The crunchy one. A snack after a rinse.',
-        'Nutty · crunchy',
-        ['Salad', 'Chapati roll', 'As a snack'],
-      ),
-    ],
+    greens: mgGreensFor('immunity-antioxidant'),
+    seasonal: true,
+    benefits: MG_BENEFITS['immunity-antioxidant'],
   },
   {
     id: 'diabetic-wellness',
@@ -823,26 +808,10 @@ const MG_PLANS = [
         pricePaise: 560000,
       },
     ],
-    greens: [
-      mgGreen(
-        'fenugreek',
-        'Fenugreek greens',
-        'మెంతికూర',
-        'मेथी',
-        'Menthikura, harvested young and gently bitter.',
-        'Lightly bitter · nutty',
-        ['Dal', 'Chapati roll', 'Khichdi'],
-      ),
-      mgGreen(
-        'kale',
-        'Kale greens',
-        'కేల్',
-        'केल',
-        'The kale taste, without the chewing.',
-        'Mild, earthy · tender',
-        ['Upma', 'Smoothie', 'Sandwich'],
-      ),
-    ],
+    greens: mgGreensFor('diabetic-wellness'),
+    seasonal: true,
+    benefits: MG_BENEFITS['diabetic-wellness'],
+    benefitsNote: '*A food, not a treatment. Keep following your doctor’s advice.',
   },
   {
     id: 'ultimate-wellness',
@@ -866,26 +835,9 @@ const MG_PLANS = [
         pricePaise: 640000,
       },
     ],
-    greens: [
-      mgGreen(
-        'beetroot',
-        'Beetroot greens',
-        'బీట్‌రూట్',
-        'चुकंदर',
-        'Tastes of beetroot, without the peeling.',
-        'Sweet, earthy · juicy',
-        ['Carrot salad', 'Idli and chutney', 'Raita'],
-      ),
-      mgGreen(
-        'mustard',
-        'Mustard greens',
-        'ఆవ ఆకులు',
-        'सरसों',
-        'The sharp one. A little wakes up pappu.',
-        'Sharp · tender',
-        ['Pappu annam', 'Boiled eggs', 'Aloo chaat'],
-      ),
-    ],
+    greens: mgGreensFor('ultimate-wellness'),
+    seasonal: true,
+    benefits: MG_BENEFITS['ultimate-wellness'],
   },
 ];
 // Dev-only demo photography so the subscription screens show real photos against mocks. In
@@ -901,6 +853,46 @@ const MG_PACK_IMG = {
     'https://images.unsplash.com/photo-1645712429486-9ace28487d1c?auto=format&fit=crop&w=800&q=75',
   'ultimate-wellness':
     'https://images.pexels.com/photos/4974688/pexels-photo-4974688.jpeg?auto=compress&w=800',
+};
+// Five photos per pack, in the owner-requested order: 1 product, 2 packing, 3 dish, then two more
+// (another dish + another product). These are LICENSED STOCK PLACEHOLDERS (Pexels/Unsplash, free to
+// use) so the rotation is exercised against mocks; in production the owner uploads the real product,
+// packing and dish photos per pack via admin → Microgreens. Prod seed has no placeholders.
+const px = (id) => `https://images.pexels.com/photos/${id}/pexels-photo-${id}.jpeg?auto=compress&w=800`;
+const un = (slug) => `https://images.unsplash.com/photo-${slug}?auto=format&fit=crop&w=800&q=75`;
+const MG_PACK_IMAGES = {
+  // product, packing, sandwich, salad, product
+  'daily-wellness': [
+    px(4506881),
+    px(15874882),
+    px(1600711),
+    px(4198015),
+    px(32286724),
+  ],
+  // product, packing, feta salad, grain bowl, product
+  'immunity-antioxidant': [
+    un('1535189487909-a262ad10c165'),
+    px(3296644),
+    px(1211887),
+    px(3872373),
+    px(7214623),
+  ],
+  // product, packing, salad, veggie bowl, product
+  'diabetic-wellness': [
+    un('1645712429486-9ace28487d1c'),
+    px(5794767),
+    'https://images.pexels.com/photos/5938/food-salad-healthy-lunch.jpg?auto=compress&w=800',
+    px(1640777),
+    px(4506881),
+  ],
+  // product, packing, grain bowl, sandwich, product
+  'ultimate-wellness': [
+    px(4974688),
+    px(15874882),
+    px(3872373),
+    px(1600711),
+    px(37215213),
+  ],
 };
 const MG_GREEN_IMG = {
   broccoli:
@@ -922,6 +914,7 @@ const MG_GREEN_IMG = {
 };
 for (const p of MG_PLANS) {
   p.image = MG_PACK_IMG[p.id] || null;
+  p.images = MG_PACK_IMAGES[p.id] || (p.image ? [p.image] : []);
   for (const g of p.greens) g.image = MG_GREEN_IMG[g.key] || null;
 }
 

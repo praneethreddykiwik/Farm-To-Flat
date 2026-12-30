@@ -1,5 +1,6 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
+import { useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { ArrowRight, Sprout } from 'lucide-react-native';
@@ -7,8 +8,11 @@ import { Glass, Pressy, Small, Text } from '../ui';
 import { colors, fonts, radius } from '../theme';
 import { useSelector } from 'react-redux';
 import { selectLanguage } from '../features/ui/uiSlice';
+import { MicrogreensMark } from '../features/microgreens/MicrogreensLogo';
 import { relativeDayLabel, windowLabel } from '../lib/dates';
 import { t } from '../lib/i18n';
+import { env } from '../lib/env';
+import { useSubPlansQuery } from '../api/api';
 
 /**
  * The "harvest" card: what is being picked tonight and when it lands. Dark glass over a green field.
@@ -16,6 +20,11 @@ import { t } from '../lib/i18n';
  */
 export function HarvestBanner({ nextWindow, onPress }) {
   const lang = useSelector(selectLanguage);
+  const router = useRouter();
+  // The weekly-microgreens door, shown beside "Build a basket" only when the module is live here
+  // (same gate as the standalone MicrogreensBanner, so the hero never offers a dead link).
+  const { data: subData } = useSubPlansQuery(undefined, { skip: !env.microgreens });
+  const hasMicro = env.microgreens && (subData?.plans || []).length > 0;
   // Lower-cased because it reads as part of a sentence ("delivered tomorrow morning"), and taken
   // from the window itself so a community that runs an afternoon slot doesn't get called an evening
   // one. Today reads "this morning" (never "today morning"); "Tomorrow" drops its capital
@@ -56,13 +65,28 @@ export function HarvestBanner({ nextWindow, onPress }) {
                   "Picked" and "cut" are off the copy list (Rapture7 positioning, WP-5). */}
               {t('shopNothingPickedUntil', lang)}
             </Small>
-            <View style={[styles.row, { marginTop: 14 }]}>
+            <View style={[styles.row, { marginTop: 14, gap: 10 }]}>
               <View style={styles.cta}>
                 <Text variant="smallMedium" color={colors.ink}>
                   {t('shopBuildBasket', lang)}
                 </Text>
                 <ArrowRight size={16} color={colors.ink} />
               </View>
+              {hasMicro ? (
+                <Pressy
+                  onPress={() => router.push('/subscription')}
+                  haptics="soft"
+                  scale={0.95}
+                  accessibilityLabel={t('subTitle', lang)}
+                >
+                  <View style={styles.microCta}>
+                    <MicrogreensMark size={14} tone="limeOnDark" />
+                    <Text variant="smallMedium" color={colors.sprout}>
+                      {t('subMicrogreens', lang)}
+                    </Text>
+                  </View>
+                </Pressy>
+              ) : null}
             </View>
           </View>
         </View>
@@ -117,6 +141,19 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
     backgroundColor: colors.sprout,
+    paddingHorizontal: 14,
+    height: 36,
+    borderRadius: radius.pill,
+  },
+  // The microgreens door: a calm dark-glass pill ringed in the brand lime, echoing the home
+  // sprout button — distinct from the solid-lime "Build a basket" primary, and at home on the card.
+  microCta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    backgroundColor: 'rgba(8,18,12,0.5)',
+    borderWidth: 1.5,
+    borderColor: 'rgba(205,245,106,0.9)',
     paddingHorizontal: 14,
     height: 36,
     borderRadius: radius.pill,

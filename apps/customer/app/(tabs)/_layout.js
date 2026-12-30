@@ -48,7 +48,9 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen name="orders" options={{ title: t('shopTabOrders', lang) }} />
-      <Tabs.Screen name="wallet" options={{ title: t('wallet', lang) }} />
+      <Tabs.Screen name="categories" options={{ title: t('shopTabCategories', lang) }} />
+      {/* Wallet moved into Profile: keep the route (Profile pushes /wallet) but off the tab bar. */}
+      <Tabs.Screen name="wallet" options={{ title: t('wallet', lang), href: null }} />
       <Tabs.Screen
         name="account"
         options={{ title: t('shopTabProfile', lang) }}

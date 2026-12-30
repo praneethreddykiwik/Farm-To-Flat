@@ -1,158 +1,117 @@
 import React, { useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSelector } from 'react-redux';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
-import {
-  ArrowLeft,
-  CalendarClock,
-  Check,
-  ChevronRight,
-  Info,
-  Package,
-  Refrigerator,
-  Sparkles,
-} from 'lucide-react-native';
-import {
-  Ambient,
-  Button,
-  Display,
-  Glass,
-  Label,
-  Money,
-  Pressy,
-  ProductImage,
-  Skeleton,
-  Small,
-  Text,
-} from '../../src/ui';
-import { colors, radius, shadow } from '../../src/theme';
-import { DARK, NEON } from '../../src/features/microgreens/dark';
+import { ArrowLeft, Check, Leaf, TriangleAlert } from 'lucide-react-native';
+import { Button, Money, Pressy, ProductImage, Skeleton, Small, Text } from '../../src/ui';
+import { colors, radius, type } from '../../src/theme';
+import { planLight, CHIP_COLORS, greenChipTone } from '../../src/features/microgreens/light';
+import { CupHero } from '../../src/features/microgreens/CupHero';
 import { MicrogreenArt } from '../../src/features/microgreens/MicrogreenArt';
-import { packTier } from '../../src/features/microgreens/packTint';
-import { useScreenFocused } from '../../src/hooks/useScreenFocused';
+import { PackImageCarousel, packImages } from '../../src/features/microgreens/PackImageCarousel';
 import { selectLanguage } from '../../src/features/ui/uiSlice';
 import { t } from '../../src/lib/i18n';
 import { useSubPlanQuery, useSubPlansQuery } from '../../src/api/api';
 
-/** A green's name in the chosen language, falling back to English (same rule as productLabel). */
+/** A green's name in the chosen language, falling back to English. */
 const greenName = (g, lang) => (lang !== 'en' && g?.names?.[lang]) || g?.name || '';
-const asList = (v) => (Array.isArray(v) ? v.join(' · ') : v || '');
 
-/** @param {{ title: string, icon?: any, delay?: number, children: any }} props */
-function Section({ title, icon, delay = 0, children }) {
-  return (
-    <Animated.View
-      entering={FadeInDown.delay(delay).duration(360).springify().damping(18)}
-      style={{ marginTop: 22 }}
-    >
-      <View style={styles.sectionHead}>
-        {icon}
-        <Label color={DARK.muted}>{title}</Label>
-      </View>
-      {children}
-    </Animated.View>
-  );
-}
+/** The short category label over the cup hero, keyed by pack id (Ultimate reuses "all greens"). */
+const CAT_KEY = {
+  'daily-wellness': 'subCatDailyWellness',
+  'immunity-antioxidant': 'subCatImmunity',
+  'diabetic-wellness': 'subCatDiabetic',
+  'ultimate-wellness': 'subAllGreens',
+};
 
 export default function PackDetail() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const focused = useScreenFocused();
   const lang = useSelector(selectLanguage);
+  const { width } = useWindowDimensions();
   const { planId } = useLocalSearchParams();
   const id = Array.isArray(planId) ? planId[0] : planId;
   const { data, isLoading } = useSubPlanQuery(id, { skip: !id });
-  const { data: plansData } = useSubPlansQuery();
+  // Kept warm so the plans list is cached when the user steps back to the picker.
+  useSubPlansQuery();
   const plan = data?.plan;
-  // The pack's premium colour tier (price rank among all packs); its accents wear this colour.
-  const tier = packTier(plan || { id }, plansData?.plans || []);
+  // The pack's own calm, editorial light palette, keyed by id. Read every colour from here.
+  const L = planLight(plan?.id || id);
   const sizes = useMemo(() => plan?.sizes || [], [plan]);
   const [sizeKey, setSizeKey] = useState(null);
-  // Default to the first size once the pack loads, without clobbering a choice the user made.
   const chosen = sizes.find((s) => s.key === sizeKey) || sizes[0] || null;
 
   if (isLoading || !plan) {
     return (
-      <View style={styles.root}>
-        <StatusBar style={focused ? 'light' : 'dark'} />
-        <Ambient variant="noir" />
-        <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 20 }}>
-          <View style={styles.header}>
-            <Pressy onPress={() => router.back()} haptics="select">
-              <Glass tone="dark" radius={radius.pill} innerStyle={styles.iconBtn}>
-                <ArrowLeft size={20} color={DARK.text} />
-              </Glass>
-            </Pressy>
-          </View>
-          <Skeleton height={28} width={200} />
-          <Skeleton height={90} radius={radius.lg} style={{ marginTop: 20 }} />
-          <View style={{ flexDirection: 'row', gap: 10, marginTop: 16 }}>
-            <Skeleton height={96} radius={radius.lg} style={{ flex: 1 }} />
-            <Skeleton height={96} radius={radius.lg} style={{ flex: 1 }} />
-            <Skeleton height={96} radius={radius.lg} style={{ flex: 1 }} />
+      <View style={[styles.root, { backgroundColor: L.bg }]}>
+        <StatusBar style="light" />
+        <Skeleton height={Math.round(width * 1.1)} radius={0} />
+        <View style={{ padding: 20 }}>
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <Skeleton height={60} radius={radius.lg} style={{ flex: 1 }} />
+            <Skeleton height={60} radius={radius.lg} style={{ flex: 1 }} />
+            <Skeleton height={60} radius={radius.lg} style={{ flex: 1 }} />
           </View>
         </View>
       </View>
     );
   }
 
+  const catKey = CAT_KEY[plan.id];
+  const greenCount = (plan.greens || []).length;
+  const heroImages = packImages(plan);
+  // Full-bleed cup hero: the cup draws at its natural 390:452 ratio; name reads over the dark base.
+  const heroW = width;
+  const heroH = Math.min(Math.round(heroW * (452 / 390)), Math.round(width * 1.22));
+  // "In this pack" green thumbnails: a 3-up grid inside the content card (screen pad 12·2 + card
+  // pad 20·2 = 64, two 10 gaps). Each green shows its photo, or its drawn seedling as the fallback.
+  const gThumb = Math.floor((width - 64 - 20) / 3);
+
   return (
-    <View style={styles.root}>
-      <StatusBar style={focused ? 'light' : 'dark'} />
-      <Ambient variant="night" />
+    <View style={[styles.root, { backgroundColor: L.bg }]}>
+      <StatusBar style="light" />
       <ScrollView
-        contentContainerStyle={{
-          paddingTop: insets.top + 8,
-          paddingHorizontal: 20,
-          paddingBottom: insets.bottom + 140,
-        }}
+        contentContainerStyle={{ paddingBottom: insets.bottom + 150 }}
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.header}>
-          <Pressy
-            onPress={() => router.back()}
-            haptics="select"
-            accessibilityLabel={t('back', lang)}
-          >
-            <Glass tone="dark" radius={radius.pill} innerStyle={styles.iconBtn}>
-              <ArrowLeft size={20} color={DARK.text} />
-            </Glass>
-          </Pressy>
-        </View>
-
-        {/* Photo hero — the pack's own photograph, its name read over a gradient. */}
-        <Animated.View entering={FadeIn.duration(420)} style={styles.heroWrap}>
-          {plan.image ? (
-            <ProductImage
-              uri={plan.image}
-              name={plan.name}
-              tint="mint"
-              size="fill"
-              radius={0}
-              renderWidth={960}
-              transition={0}
-            />
+        {/* Hero — admin photo wins; otherwise the pack's black cup tile. */}
+        <Animated.View
+          entering={FadeIn.duration(420)}
+          style={[styles.heroWrap, { height: heroH, backgroundColor: L.cup.bg }]}
+        >
+          {heroImages.length ? (
+            <PackImageCarousel images={heroImages} name={plan.name} renderWidth={960} dots={false} />
           ) : (
-            <MicrogreenArt kind="pack" item={plan} size="fill" radius={0} />
+            <View style={styles.cupFill} pointerEvents="none">
+              <CupHero packId={plan.id} width={heroW} height={heroH} />
+            </View>
           )}
+          {/* Legibility scrim behind the overlaid name. */}
           <LinearGradient
-            colors={['rgba(5,11,8,0.12)', 'transparent', 'rgba(5,11,8,0.86)']}
-            locations={[0, 0.4, 1]}
+            colors={['rgba(5,11,8,0.25)', 'transparent', 'transparent', 'rgba(5,11,8,0.6)']}
+            locations={[0, 0.25, 0.6, 1]}
             style={StyleSheet.absoluteFill}
             pointerEvents="none"
           />
-          <View style={styles.heroText}>
-            <Display numberOfLines={2} color={colors.white}>
+          <View style={styles.heroText} pointerEvents="none">
+            {catKey ? (
+              <View style={[styles.catPill, { backgroundColor: L.cat.bg }]}>
+                <Small style={[styles.catPillTxt, { color: L.cat.ink }]}>
+                  {t(catKey, lang).toUpperCase()}
+                </Small>
+              </View>
+            ) : null}
+            <Text style={[type.hero, { color: colors.white, marginTop: catKey ? 12 : 0 }]} numberOfLines={2}>
               {plan.name}
-            </Display>
+            </Text>
             {plan.summary ? (
               <Text
                 variant="small"
-                style={{ color: 'rgba(255,255,255,0.9)', marginTop: 5, lineHeight: 19 }}
+                style={{ color: 'rgba(255,255,255,0.9)', marginTop: 6, lineHeight: 19, maxWidth: 300 }}
               >
                 {plan.summary}
               </Text>
@@ -160,222 +119,239 @@ export default function PackDetail() {
           </View>
         </Animated.View>
 
-        {/* Bento — the plan at a glance, two tiles on the night. */}
-        <Animated.View
-          entering={FadeInDown.delay(20).duration(360).springify().damping(18)}
-          style={styles.bentoRow}
-        >
-          <Glass tone="dark" radius={radius.lg} innerStyle={styles.bentoTile}>
-            <CalendarClock size={20} color={tier.accent} strokeWidth={1.9} />
-            <Small style={{ marginTop: 10, lineHeight: 17, color: DARK.text }}>
-              {t('subGrownToOrder', lang)}
-            </Small>
-          </Glass>
-          <Glass tone="dark" radius={radius.lg} innerStyle={styles.bentoTile}>
-            <Package size={20} color={tier.accent} strokeWidth={1.9} />
-            <Small style={{ marginTop: 10, lineHeight: 17, color: DARK.text }}>
-              {t('subFourBoxes', lang)}
-            </Small>
-          </Glass>
-        </Animated.View>
-
-        {/* Size */}
-        <Section title={t('subChooseSize', lang)} delay={40}>
-          <View style={{ flexDirection: 'row', gap: 10, marginTop: 10 }}>
-            {sizes.map((s) => {
-              const active = chosen?.key === s.key;
-              return (
-                <Pressy
-                  key={s.key}
-                  style={{ flex: 1 }}
-                  haptics="select"
-                  onPress={() => setSizeKey(s.key)}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected: active }}
-                  accessibilityLabel={s.label}
-                >
-                  <Glass
-                    tone="dark"
-                    radius={radius.lg}
-                    style={active ? styles.sizeGlow : undefined}
-                    innerStyle={[
-                      styles.sizeCard,
-                      { borderColor: active ? tier.accent : DARK.hair },
-                    ]}
-                  >
-                    {active ? (
-                      <View style={[styles.sizeTick, { backgroundColor: tier.accent }]}>
-                        <Check size={13} color={tier.ink} strokeWidth={3} />
-                      </View>
-                    ) : null}
-                    <Label color={active ? tier.accent : DARK.text}>{s.label}</Label>
-                    <Small style={{ marginTop: 3, color: DARK.muted }}>
-                      {t('subServingsWeek', lang, { n: s.servingsPerWeek })}
-                    </Small>
-                    <View
-                      style={{ flexDirection: 'row', alignItems: 'baseline', gap: 2, marginTop: 8 }}
-                    >
-                      <Money paise={s.pricePaise} variant="bodyMedium" color={DARK.text} />
-                      <Small style={{ color: DARK.muted }}>{t('subPerMonth', lang)}</Small>
-                    </View>
-                  </Glass>
-                </Pressy>
-              );
-            })}
-          </View>
-          {chosen ? (
-            <Small style={{ marginTop: 10, marginLeft: 2, color: DARK.muted }}>
-              {t('subGramsWeek', lang, { grams: chosen.gramsPerWeek })}
-            </Small>
-          ) : null}
-        </Section>
-
-        {/* Greens */}
-        <Section
-          title={t('subWhatsInside', lang)}
-          icon={<Sparkles size={16} color={tier.accent} />}
-          delay={80}
-        >
-          <View style={{ gap: 10, marginTop: 10 }}>
-            {(plan.greens || []).map((g) => (
-              <Pressy
-                key={g.key}
-                haptics="soft"
-                scale={0.99}
-                accessibilityRole="button"
-                accessibilityLabel={`${greenName(g, lang)} — ${t('subViewPack', lang)}`}
-                onPress={() =>
-                  router.push({
-                    pathname: '/subscription/green',
-                    params: { planId: plan.id, greenKey: g.key },
-                  })
-                }
-              >
-                <Glass tone="dark" radius={radius.lg} innerStyle={styles.greenRow}>
-                  {g.image ? (
-                    <ProductImage
-                      uri={g.image}
-                      name={greenName(g, lang)}
-                      tint="mint"
-                      size={66}
-                      radius={16}
-                    />
-                  ) : (
-                    <MicrogreenArt kind="green" item={g} size={66} radius={16} />
-                  )}
-                  <View style={{ flex: 1 }}>
-                    <Text variant="bodyMedium" color={DARK.text}>
-                      {greenName(g, lang)}
-                    </Text>
-                    {g.hook ? (
-                      <Small style={{ marginTop: 3, lineHeight: 18, color: DARK.muted }}>
-                        {g.hook}
-                      </Small>
-                    ) : null}
-                    <View style={{ marginTop: 8, gap: 2 }}>
-                      {g.taste ? (
-                        <Small style={{ color: DARK.muted }}>
-                          <Small color={tier.accent}>{t('subTasteLabel', lang)}:</Small> {g.taste}
-                        </Small>
-                      ) : null}
-                      {g.uses && g.uses.length ? (
-                        <Small style={{ color: DARK.muted }}>
-                          <Small color={tier.accent}>{t('subTryWith', lang)}:</Small>{' '}
-                          {asList(g.uses)}
-                        </Small>
-                      ) : null}
-                    </View>
-                  </View>
-                  <ChevronRight size={18} color={DARK.faint} style={{ alignSelf: 'center' }} />
-                </Glass>
-              </Pressy>
-            ))}
-          </View>
-          {plan.greensProvisional ? (
-            <Small style={{ marginTop: 10, color: DARK.faint }}>{t('subGreensVary', lang)}</Small>
-          ) : null}
-        </Section>
-
-        {/* Nutrition */}
-        {plan.nutrition ? (
-          <Section
-            title={t('subWhyGood', lang)}
-            icon={<Info size={16} color={tier.accent} />}
-            delay={120}
-          >
-            <Glass tone="dark" radius={radius.lg} innerStyle={{ padding: 16, marginTop: 10 }}>
-              {(plan.nutrition.whatTheyDo || []).map((n, i) => (
-                <View key={n.nutrient} style={[styles.nRow, i > 0 && styles.nDivider]}>
-                  <Text variant="bodyMedium" color={DARK.text}>
-                    {n.nutrient}
-                  </Text>
-                  <Small style={{ marginTop: 2, lineHeight: 18, color: DARK.muted }}>
-                    {n.text}
-                  </Small>
-                </View>
-              ))}
-              {plan.nutrition.note ? (
-                <Small style={{ marginTop: 12, lineHeight: 17, color: DARK.muted }}>
-                  {plan.nutrition.note}
-                </Small>
-              ) : null}
-            </Glass>
-          </Section>
-        ) : null}
-
-        {/* Storage */}
-        {plan.storage && plan.storage.length ? (
-          <Section
-            title={t('subKeepingFresh', lang)}
-            icon={<Refrigerator size={16} color={tier.accent} />}
-            delay={160}
-          >
-            <Glass tone="dark" radius={radius.lg} innerStyle={{ padding: 16, marginTop: 10 }}>
-              {plan.storage.map((row, i) => (
-                <View key={row.label} style={[styles.storeRow, i > 0 && styles.nDivider]}>
-                  <Small color={tier.accent} style={{ width: 92 }}>
-                    {row.label}
-                  </Small>
-                  <Small style={{ flex: 1, color: DARK.muted }}>{row.text}</Small>
-                </View>
-              ))}
-            </Glass>
-          </Section>
-        ) : null}
-
-        {/* Medicine line */}
-        {plan.medicineLine ? (
+        <View style={{ paddingHorizontal: 12, marginTop: -28 }}>
+          {/* One white content card holds everything below the hero (artifact layout). */}
           <Animated.View
-            entering={FadeInDown.delay(200).duration(360).springify().damping(18)}
-            style={{ marginTop: 18 }}
+            entering={FadeInDown.delay(40).duration(360).springify().damping(18)}
+            style={[styles.card, { backgroundColor: L.surface, borderColor: L.border }]}
           >
-            <Glass tone="dark" radius={radius.lg} innerStyle={styles.medNote}>
-              <Small style={{ color: DARK.text, lineHeight: 18 }}>{plan.medicineLine}</Small>
-            </Glass>
+            {/* Pills — grown to order + core greens. */}
+            <View style={styles.pillRow}>
+              <View style={[styles.infoPill, { backgroundColor: '#EBF3E6' }]}>
+                <Leaf size={13} color="#1E7A4C" strokeWidth={2.2} />
+                <Small style={[styles.infoPillTxt, { color: '#2C5A1E' }]}>
+                  {t('subGrownToOrder', lang)}
+                </Small>
+              </View>
+              <View style={[styles.infoPill, { backgroundColor: L.chip }]}>
+                <Small style={[styles.infoPillTxt, { color: L.ink }]}>
+                  {t('subCoreGreens', lang, { n: greenCount })}
+                </Small>
+              </View>
+            </View>
+
+            {/* Choose a size — compact pills + a detail line. */}
+            <Text variant="bodyMedium" color={L.ink} style={{ marginTop: 18 }}>
+              {t('subChooseSize', lang)}
+            </Text>
+            <View style={styles.sizeRow}>
+              {sizes.map((s) => {
+                const active = chosen?.key === s.key;
+                return (
+                  <Pressy
+                    key={s.key}
+                    style={{ flex: 1 }}
+                    haptics="select"
+                    onPress={() => setSizeKey(s.key)}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: active }}
+                    accessibilityLabel={s.label}
+                  >
+                    <View
+                      style={[
+                        styles.sizePill,
+                        {
+                          backgroundColor: active ? L.chip : L.bg,
+                          borderColor: active ? L.accent : L.border,
+                        },
+                      ]}
+                    >
+                      <Text variant="smallMedium" color={L.ink}>
+                        {s.label}
+                      </Text>
+                      {s.gramsPerWeek != null ? (
+                        <Small style={{ marginTop: 2, color: L.ink2 }}>
+                          {t('subGramsWeek', lang, { grams: s.gramsPerWeek })}
+                        </Small>
+                      ) : null}
+                    </View>
+                  </Pressy>
+                );
+              })}
+            </View>
+            {chosen ? (
+              <Small style={{ marginTop: 10, color: L.ink2, lineHeight: 17 }}>
+                {chosen.label} · {t('subGramsWeek', lang, { grams: chosen.gramsPerWeek })} ·{' '}
+                {t('subServingsWeek', lang, { n: chosen.servingsPerWeek })}
+              </Small>
+            ) : null}
+
+            <View style={[styles.divider, { backgroundColor: L.border }]} />
+
+            {/* In this pack — each green as its own photo (its drawn seedling as the fallback),
+                colour-named, opening the green's story on tap. */}
+            <Small style={[styles.kicker, { color: L.ink2 }]}>
+              {t('subInThisPack', lang).toUpperCase()}
+            </Small>
+            <View style={styles.greenGrid}>
+              {(plan.greens || []).map((g) => {
+                const c = CHIP_COLORS[greenChipTone(g.key)];
+                return (
+                  <Pressy
+                    key={g.key}
+                    haptics="soft"
+                    scale={0.97}
+                    accessibilityRole="button"
+                    accessibilityLabel={greenName(g, lang)}
+                    onPress={() =>
+                      router.push({
+                        pathname: '/subscription/green',
+                        params: { planId: plan.id, greenKey: g.key },
+                      })
+                    }
+                    style={{ width: gThumb }}
+                  >
+                    <View
+                      style={[styles.greenThumb, { width: gThumb, height: gThumb, backgroundColor: c.bg }]}
+                    >
+                      {g.image ? (
+                        <ProductImage
+                          uri={g.image}
+                          name={greenName(g, lang)}
+                          size="fill"
+                          radius={0}
+                          renderWidth={260}
+                          transition={0}
+                        />
+                      ) : (
+                        <MicrogreenArt kind="green" item={g} size="fill" radius={0} onLight />
+                      )}
+                    </View>
+                    <Small
+                      style={{ color: c.ink, fontWeight: '500', marginTop: 6 }}
+                      numberOfLines={2}
+                    >
+                      {greenName(g, lang)}
+                    </Small>
+                  </Pressy>
+                );
+              })}
+            </View>
+            {plan.greensProvisional ? (
+              <Small style={{ marginTop: 12, color: L.ink2 }}>{t('subGreensVary', lang)}</Small>
+            ) : plan.seasonal ? (
+              <Small style={{ marginTop: 12, color: L.ink2 }}>{t('subSeasonalNote', lang)}</Small>
+            ) : null}
+
+            {/* Benefits — MicroVibe per-pack benefit lines. */}
+            {(plan.benefits || []).length ? (
+              <View style={[styles.subCard, { borderColor: L.border }]}>
+                <Text variant="smallMedium" color={L.ink}>
+                  {t('subBenefits', lang)}
+                </Text>
+                <View style={styles.goodGrid}>
+                  {plan.benefits.map((b) => (
+                    <View key={b} style={styles.goodItem}>
+                      <Check size={15} color={L.accent} strokeWidth={2.6} style={{ marginTop: 1 }} />
+                      <Small style={{ flex: 1, color: L.ink2, lineHeight: 17 }}>{b}</Small>
+                    </View>
+                  ))}
+                </View>
+                {plan.benefitsNote ? (
+                  <Small style={{ marginTop: 10, color: L.ink2, lineHeight: 17 }}>
+                    {plan.benefitsNote}
+                  </Small>
+                ) : null}
+              </View>
+            ) : null}
+
+            {/* Good for you — a nested checklist card from the pack's nutrition. */}
+            {plan.nutrition && (plan.nutrition.whatTheyDo || []).length ? (
+              <View style={[styles.subCard, { borderColor: L.border }]}>
+                <Text variant="smallMedium" color={L.ink}>
+                  {t('subGoodForYou', lang)}
+                </Text>
+                <View style={styles.goodGrid}>
+                  {(plan.nutrition.whatTheyDo || []).map((n) => (
+                    <View key={n.nutrient} style={styles.goodItem}>
+                      <Check size={15} color={L.accent} strokeWidth={2.6} style={{ marginTop: 1 }} />
+                      <Small style={{ flex: 1, color: L.ink2, lineHeight: 17 }}>
+                        <Small style={{ color: L.ink }}>{n.nutrient}</Small> — {n.text}
+                      </Small>
+                    </View>
+                  ))}
+                </View>
+                {plan.nutrition.note ? (
+                  <Small style={{ marginTop: 10, color: L.ink2, lineHeight: 17 }}>
+                    {plan.nutrition.note}
+                  </Small>
+                ) : null}
+              </View>
+            ) : null}
+
+            {/* Keep your greens fresh */}
+            {plan.storage && plan.storage.length ? (
+              <View style={[styles.subCard, { borderColor: L.border }]}>
+                <Text variant="smallMedium" color={L.ink}>
+                  {t('subKeepingFresh', lang)}
+                </Text>
+                <View style={{ marginTop: 10, gap: 8 }}>
+                  {plan.storage.map((row) => (
+                    <View key={row.label} style={styles.storeRow}>
+                      <Small color={L.ink} style={{ width: 88, fontWeight: '600' }}>
+                        {row.label}
+                      </Small>
+                      <Small style={{ flex: 1, color: L.ink2 }}>{row.text}</Small>
+                    </View>
+                  ))}
+                </View>
+              </View>
+            ) : null}
+
+            {/* Medicine / warfarin caution */}
+            {plan.medicineLine ? (
+              <View style={styles.medNote}>
+                <TriangleAlert size={18} color="#8A6D1A" strokeWidth={1.8} style={{ marginTop: 1 }} />
+                <Small style={{ flex: 1, color: '#6B531A', lineHeight: 18 }}>
+                  {plan.medicineLine}
+                </Small>
+              </View>
+            ) : null}
           </Animated.View>
-        ) : null}
+        </View>
       </ScrollView>
 
-      {/* Sticky start footer */}
-      <View
-        pointerEvents="box-none"
-        style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 14) }]}
-      >
-        <Glass tone="dark" radius={radius.xl} liquid innerStyle={styles.footerInner}>
+      {/* Back button over the hero. */}
+      <View style={[styles.backWrap, { top: insets.top + 8 }]}>
+        <Pressy onPress={() => router.back()} haptics="select" accessibilityLabel={t('back', lang)}>
+          <View style={styles.backBtn}>
+            <ArrowLeft size={20} color={colors.white} />
+          </View>
+        </Pressy>
+      </View>
+
+      {/* Sticky dark-glass Subscribe bar over a fade-scrim into the page bg. */}
+      <LinearGradient
+        pointerEvents="none"
+        colors={['rgba(0,0,0,0)', L.bg]}
+        locations={[0, 1]}
+        style={styles.scrim}
+      />
+      <View style={[styles.footerWrap, { paddingBottom: Math.max(insets.bottom, 16) }]}>
+        <View style={[styles.bar, { backgroundColor: L.bar.bg }]}>
           <View style={{ flex: 1 }}>
-            <Small color="rgba(243,245,239,0.65)">{chosen?.label}</Small>
-            <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 3 }}>
-              <Money paise={chosen?.pricePaise || 0} color={colors.inkOnDark} variant="h2" />
-              <Small color="rgba(243,245,239,0.65)">{t('subPerMonth', lang)}</Small>
-            </View>
+            <Small style={{ color: L.bar.label }}>
+              {chosen?.label} · {t('subPerMonthLabel', lang)}
+            </Small>
+            <Money paise={chosen?.pricePaise || 0} color={L.bar.price} variant="h2" />
           </View>
           <Button
             title={t('subStartPlan', lang)}
             variant="accent"
             size="md"
             full={false}
-            accentColor={tier.accent}
-            accentInk={tier.ink}
+            accentColor={L.accent}
+            accentInk={L.ctaInk}
             disabled={!chosen}
             onPress={() =>
               chosen &&
@@ -385,71 +361,85 @@ export default function PackDetail() {
               })
             }
           />
-        </Glass>
+        </View>
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: DARK.bg },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 12 },
-  iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  heroWrap: {
-    height: 250,
-    borderRadius: radius.xl,
-    overflow: 'hidden',
-    justifyContent: 'flex-end',
-    backgroundColor: DARK.bg2,
-  },
-  heroText: { padding: 18 },
-  bentoRow: { flexDirection: 'row', gap: 12, marginTop: 14 },
-  bentoTile: { flex: 1, padding: 16, minHeight: 92, justifyContent: 'space-between' },
-  grownChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    gap: 6,
-    marginTop: 14,
-    backgroundColor: DARK.chip,
+  root: { flex: 1 },
+  heroWrap: { width: '100%', overflow: 'hidden', justifyContent: 'center', alignItems: 'center' },
+  cupFill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
+  heroText: { position: 'absolute', left: 20, right: 20, bottom: 44 },
+  catPill: { alignSelf: 'flex-start', borderRadius: 999, paddingHorizontal: 11, paddingVertical: 5 },
+  catPillTxt: { fontSize: 10, fontWeight: '700', letterSpacing: 1.2 },
+
+  backWrap: { position: 'absolute', left: 16, zIndex: 5 },
+  backBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: 'rgba(14,27,20,0.55)',
     borderWidth: 1,
-    borderColor: NEON.edge,
-    borderRadius: radius.pill,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-  },
-  grownChipTxt: { color: colors.sprout, fontWeight: '600' },
-  greenRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 14, padding: 12 },
-  sectionHead: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 2 },
-  sizeCard: { padding: 14, borderWidth: 1.5, minHeight: 96 },
-  sizeGlow: { ...shadow.glow },
-  sizeTick: {
-    position: 'absolute',
-    top: 10,
-    right: 10,
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    backgroundColor: colors.sprout,
+    borderColor: 'rgba(255,255,255,0.18)',
     alignItems: 'center',
     justifyContent: 'center',
-    ...shadow.glow,
   },
-  nRow: { paddingVertical: 6 },
-  storeRow: { flexDirection: 'row', gap: 10, paddingVertical: 6 },
-  nDivider: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: DARK.hair,
-    marginTop: 6,
-    paddingTop: 10,
+
+  card: { padding: 20, borderRadius: radius.xl, borderWidth: 1 },
+  pillRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
+  infoPill: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 999, paddingHorizontal: 11, paddingVertical: 6 },
+  infoPillTxt: { fontWeight: '500' },
+
+  sizeRow: { flexDirection: 'row', gap: 8, marginTop: 10 },
+  sizePill: {
+    paddingVertical: 11,
+    paddingHorizontal: 12,
+    borderRadius: radius.md,
+    borderWidth: 1.5,
   },
-  medNote: { padding: 14 },
-  footer: { position: 'absolute', left: 16, right: 16, bottom: 0 },
-  footerInner: {
+  divider: { height: StyleSheet.hairlineWidth, marginVertical: 18 },
+  kicker: { letterSpacing: 1.1, fontWeight: '500' },
+  greenGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 12 },
+  greenThumb: {
+    borderRadius: 16,
+    overflow: 'hidden',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(0,0,0,0.06)',
+  },
+
+  subCard: {
+    marginTop: 18,
+    padding: 16,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+  },
+  goodGrid: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 11 },
+  goodItem: { width: '50%', flexDirection: 'row', gap: 7, paddingRight: 10, marginBottom: 8 },
+  storeRow: { flexDirection: 'row', gap: 10 },
+
+  medNote: {
+    marginTop: 12,
+    flexDirection: 'row',
+    gap: 10,
+    backgroundColor: '#FBF3E0',
+    borderWidth: 1,
+    borderColor: '#F4E9B7',
+    borderRadius: radius.md,
+    padding: 13,
+  },
+
+  scrim: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 150, zIndex: 1 },
+  footerWrap: { position: 'absolute', left: 16, right: 16, bottom: 0, zIndex: 2 },
+  bar: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    paddingHorizontal: 18,
+    borderRadius: 32,
     paddingVertical: 14,
+    paddingHorizontal: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.14)',
   },
 });
