@@ -138,7 +138,7 @@ authRouter.post(
   '/refresh',
   validateBody(z.object({ refreshToken: z.string().min(1) })),
   asyncHandler(async (req, res) => {
-    const r = rotateRefresh(req.body.refreshToken);
+    const r = await rotateRefresh(req.body.refreshToken);
     if (!r) throw fail(401, 'REFRESH_INVALID', 'Session expired.');
     const { getCustomer } = await import('../customer-store.js');
     res.json({

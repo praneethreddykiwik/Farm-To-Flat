@@ -23,38 +23,38 @@ describe('(a) refresh-token reuse', () => {
   it('a parallel refresh inside the grace window revokes nothing', async () => {
     const cs = await store();
     const first = cs.issueTokens('cus_race');
-    const winner = cs.rotateRefresh(first.refreshToken);
+    const winner = await cs.rotateRefresh(first.refreshToken);
     expect(winner).toBeTruthy();
     // The loser of the race presents the same, now-rotated token a moment later.
-    expect(cs.rotateRefresh(first.refreshToken)).toBeNull();
+    expect(await cs.rotateRefresh(first.refreshToken)).toBeNull();
     // The winner's new pair is untouched: still signed in, and can rotate again.
     expect(cs.resolveAccess(winner.accessToken)).toBe('cus_race');
-    expect(cs.rotateRefresh(winner.refreshToken)).toBeTruthy();
+    expect(await cs.rotateRefresh(winner.refreshToken)).toBeTruthy();
   });
 
   it('a replay after the grace window ends that family, and only that family', async () => {
     const cs = await store();
     const phone = cs.issueTokens('cus_reuse');
     const tablet = cs.issueTokens('cus_reuse'); // another sign-in = another family
-    const next = cs.rotateRefresh(phone.refreshToken);
+    const next = await cs.rotateRefresh(phone.refreshToken);
     expect(next).toBeTruthy();
 
     const later = Date.now() + cs.REFRESH_REUSE_GRACE_MS + 1000;
     vi.spyOn(Date, 'now').mockReturnValue(later);
-    expect(cs.rotateRefresh(phone.refreshToken)).toBeNull();
+    expect(await cs.rotateRefresh(phone.refreshToken)).toBeNull();
 
     // The phone's whole chain is gone — the stolen copy and the legitimate successor alike.
     expect(cs.resolveAccess(next.accessToken)).toBeNull();
-    expect(cs.rotateRefresh(next.refreshToken)).toBeNull();
+    expect(await cs.rotateRefresh(next.refreshToken)).toBeNull();
     // The tablet is a different family and keeps working.
     expect(cs.resolveAccess(tablet.accessToken)).toBe('cus_reuse');
-    expect(cs.rotateRefresh(tablet.refreshToken)).toBeTruthy();
+    expect(await cs.rotateRefresh(tablet.refreshToken)).toBeTruthy();
   });
 
   it('a token nobody ever issued is just refused', async () => {
     const cs = await store();
     const live = cs.issueTokens('cus_unknown');
-    expect(cs.rotateRefresh('ref_made_up')).toBeNull();
+    expect(await cs.rotateRefresh('ref_made_up')).toBeNull();
     expect(cs.resolveAccess(live.accessToken)).toBe('cus_unknown');
   });
 });

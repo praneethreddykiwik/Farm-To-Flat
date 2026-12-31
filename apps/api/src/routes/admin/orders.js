@@ -26,6 +26,7 @@ import {
 import { baseUrlOf } from '../../lib/media.js';
 import {
   createOrder,
+  nextOrderNumber,
   getOrder,
   listOrders,
   listProducts,
@@ -365,7 +366,9 @@ adminOrdersRouter.post(
         break;
       }
     }
+    const orderNumber = await nextOrderNumber();
     const order = createOrder({
+      orderNumber,
       customerName: pick(NAMES),
       mobile: `9${Math.floor(100000000 + Math.random() * 899999999)}`,
       communityId: community.id,
