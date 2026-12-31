@@ -8,6 +8,7 @@ import { asyncHandler, fail } from '../http.js';
 import { validateBody } from '../validate.js';
 import {
   clearCartCoupon,
+  ensureCartLoaded,
   priceCart,
   rawCart,
   removeCartItem,
@@ -19,6 +20,15 @@ import { constants } from '../store.js';
 import { addOnWindowOpen } from '../subscription-store.js';
 
 export const cartRouter = Router();
+
+// Multi-server (slice 5): pull this customer's saved basket from the shared store before any cart
+// handler reads it, so a server that didn't mint the basket still shows it instead of an empty one.
+cartRouter.use(
+  asyncHandler(async (req, _res, next) => {
+    await ensureCartLoaded(req.customerId);
+    next();
+  }),
+);
 
 cartRouter.get(
   '/',
