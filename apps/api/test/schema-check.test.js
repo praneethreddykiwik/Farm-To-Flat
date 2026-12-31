@@ -7,11 +7,7 @@ vi.mock('../src/persistence.js', () => ({ persistEnabled: true }));
 vi.mock('../src/db.js', () => ({ prisma: { $queryRaw: vi.fn() } }));
 
 import { prisma } from '../src/db.js';
-import {
-  EXPECTED_TABLES,
-  checkMissingTables,
-  lastSchemaCheck,
-} from '../src/lib/schema-check.js';
+import { EXPECTED_TABLES, checkMissingTables, lastSchemaCheck } from '../src/lib/schema-check.js';
 
 const rowsFor = (names) => names.map((table_name) => ({ table_name }));
 
@@ -25,7 +21,7 @@ describe('schema-check guardrail', () => {
     const models = [...schema.matchAll(/^model\s+(\w+)\s*\{/gm)].map((m) => m[1]).sort();
     expect([...EXPECTED_TABLES].sort()).toEqual(models);
     // Exactly the set in verify-tables.sql / the readiness check.
-    expect(EXPECTED_TABLES).toHaveLength(25);
+    expect(EXPECTED_TABLES).toHaveLength(26);
   });
 
   it('reports no missing when every expected table is present', async () => {

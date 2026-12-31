@@ -321,7 +321,20 @@ model Customer {
   redemptions        CouponRedemption[]
 }
 
-// Refresh tokens (rotated on use). Short-lived OTPs belong in Redis (REDIS_URL), not here.
+// Refresh tokens (rotated on use). Short-lived OTP challenges live in OtpChallenge below — a small
+// Postgres table rather than Redis, to keep the multi-instance fix infra-free; they are hashed and
+// expire in minutes, so the churn and at-rest footprint are both tiny.
+/// Short-lived login OTP challenges, shared so a code requested on one API instance can be verified
+/// on another (slice 3 of the single-server → multi-server move). Only the SHA-256 of the code is
+/// stored, never the raw code; rows are deleted on success/lockout and expire in minutes. The
+/// per-attempt and per-window throttles stay in each instance's memory (see customer-store.js).
+model OtpChallenge {
+  mobile    String   @id
+  codeHash  String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
+
 model Session {
   refreshToken String   @id
   customer     Customer @relation(fields: [customerId], references: [id])
