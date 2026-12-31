@@ -15,6 +15,7 @@ const ROLE_TINT = {
   ADMIN: { bg: 'var(--leaf-soft)', fg: 'var(--leaf-deep)' },
   PROCUREMENT: { bg: '#d9ecfb', fg: '#1c5a8a' },
   FULFILMENT: { bg: '#ece4fb', fg: '#6a3fb0' },
+  GROWER: { bg: '#e3f3d9', fg: '#3f6a1c' },
 };
 
 export function Access() {

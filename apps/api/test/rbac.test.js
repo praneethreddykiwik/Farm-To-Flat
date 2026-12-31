@@ -41,6 +41,11 @@ describe('roleMayAccess (pure)', () => {
     expect(roleMayAccess('FULFILMENT', '/some/new/route', 'GET')).toBe(false); // deny by default
     expect(roleMayAccess('SUPER_ADMIN', '/anything', 'DELETE')).toBe(true);
     expect(roleMayAccess(undefined, '/orders', 'GET')).toBe(false);
+    // The grower has its own surface (the /grower router), never the admin API: its single 'grower'
+    // section matches no admin rule, so every admin route is denied by default.
+    expect(roleMayAccess('GROWER', '/microgreens/subscriptions', 'GET')).toBe(false);
+    expect(roleMayAccess('GROWER', '/orders', 'GET')).toBe(false);
+    expect(roleMayAccess('GROWER', '/access', 'POST')).toBe(false);
   });
 
   // Regression: Express routing is non-strict and case-insensitive, so '/orders/close-stale/' and

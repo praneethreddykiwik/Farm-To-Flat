@@ -11,6 +11,8 @@ export const ROLE_META = {
   ADMIN: { label: 'Admin', sections: ALL_OPERATOR, ai: false },
   PROCUREMENT: { label: 'Procurement', sections: ['procurement'], ai: false },
   FULFILMENT: { label: 'Fulfilment', sections: ['fulfilment'], ai: false },
+  // The microgreens grower (M15): its own surface, nothing else. Mirrors apps/api/src/lib/roles.js.
+  GROWER: { label: 'Grower', sections: ['grower'], ai: false },
 };
 
 const initialState = {

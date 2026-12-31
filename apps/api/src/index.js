@@ -72,6 +72,7 @@ import { hydrateMicrogreensAdmin } from './microgreens-admin-store.js';
 import { mealsRouter } from './routes/meals.js';
 import { demandRouter } from './routes/demand.js';
 import { subscriptionsRouter } from './routes/subscriptions.js';
+import { growerRouter } from './routes/grower.js';
 import { growthRouter } from './routes/growth.js';
 import { eventsRouter, linksRouter } from './routes/events.js';
 import { nudgesRouter } from './routes/nudges.js';
@@ -472,6 +473,7 @@ app.use(`${v1}/ai`, requireAuth, aiTagByPath, aiRouter);
 app.use(`${v1}/meals`, requireAuth, aiFeature('calories'), mealsRouter);
 app.use(`${v1}/demand`, requireAuth, demandRouter);
 app.use(`${v1}/subscriptions`, requireAuth, subscriptionsRouter); // microgreens weekly subscriptions (M1–M8)
+app.use(`${v1}/grower`, requireAuth, growerRouter); // microgreens grower app (M15–M18); GROWER role only
 app.use(`${v1}/growth`, requireAuth, growthRouter);
 app.use(`${v1}/leaderboard`, requireAuth, leaderboardRouter);
 app.use(`${v1}/events`, requireAuth, eventsRouter);

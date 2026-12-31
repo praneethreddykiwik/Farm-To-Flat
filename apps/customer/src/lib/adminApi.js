@@ -166,4 +166,28 @@ export const adminApi = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(patch),
     }),
+
+  // ── Grower app (M15–M18). The grower's own surface; GROWER role only, PII-free. ──
+  grower: {
+    home: () => j(`${V1}/grower/home`),
+    sowing: (day) => j(`${V1}/grower/sowing${day ? `?day=${day}` : ''}`),
+    harvest: (day) => j(`${V1}/grower/harvest${day ? `?day=${day}` : ''}`),
+    deliveries: (from, to) =>
+      j(`${V1}/grower/deliveries${from ? `?from=${from}&to=${to}` : ''}`),
+    labels: (day) => j(`${V1}/grower/labels${day ? `?day=${day}` : ''}`),
+    /** Mark a box forward: stage is 'Sown' | 'Harvested' | 'HandedOver'. */
+    markStage: (subId, boxId, stage, reason) =>
+      j(`${V1}/grower/boxes/${subId}/${boxId}/stage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ stage, ...(reason ? { reason } : {}) }),
+      }),
+    /** Flag a failed or late tray to the admin (R24). */
+    reportProblem: (subId, boxId, note) =>
+      j(`${V1}/grower/boxes/${subId}/${boxId}/problem`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(note ? { note } : {}),
+      }),
+  },
 };

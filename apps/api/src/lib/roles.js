@@ -10,7 +10,7 @@
  */
 
 /** @type {[string, ...string[]]} */
-export const ROLES = ['SUPER_ADMIN', 'ADMIN', 'PROCUREMENT', 'FULFILMENT'];
+export const ROLES = ['SUPER_ADMIN', 'ADMIN', 'PROCUREMENT', 'FULFILMENT', 'GROWER'];
 
 const ALL_OPERATOR = [
   'dashboard',
@@ -50,6 +50,19 @@ export const ROLE_META = {
     ai: false,
     description:
       'Only the fulfilment board — packing + delivery details (flat, window) for the delivery team.',
+  },
+  // The microgreens grower (M15, R22). Its own surface in the app — today's sowing list, the next
+  // 14 days of deliveries, tomorrow's harvest/pack list, label data — and NOTHING else: the single
+  // 'grower' section matches no admin route, so this role can never reach the admin API (the grower
+  // screens talk to the separate /api/v1/grower router, which admits GROWER only). The grower sees
+  // pack, size, grams, dates, order code and community — never a household name, number, address,
+  // payment or price (R29). Assigned to a phone number on the Access page, one grower at launch.
+  GROWER: {
+    label: 'Grower',
+    sections: ['grower'],
+    ai: false,
+    description:
+      'Only the grower screens — what to sow, harvest and hand over each day. No household names, numbers or prices.',
   },
   // Rapture7 (the launch agency) needs to read orders, households and the weekly numbers without
   // being able to change anything or see who the customers are (App Build List item 7, 1 Dec 2026).
