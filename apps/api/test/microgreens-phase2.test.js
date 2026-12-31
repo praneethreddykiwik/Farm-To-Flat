@@ -48,6 +48,8 @@ beforeEach(() => {
 
 const bearer = (t) => ({ Authorization: `Bearer ${t}` });
 const today = () => new Date().toISOString().slice(0, 10);
+/** An instant inside the evening-before send window (17:00–20:30 IST), so the clock gate lets it out. */
+const eveningNow = () => istInstantMs(today(), '19:00');
 
 async function login(mobile) {
   await request(app).post('/api/v1/auth/otp/request').send({ mobile });
@@ -131,13 +133,13 @@ describe('capacity & waitlist (R20)', () => {
 describe('evening-before prompt (M10)', () => {
   it('reminds a box due tomorrow exactly once', async () => {
     await seedSub({ startDate: addDays(today(), -9) }); // box 1 = today + 1 = tomorrow
-    expect(remindTomorrowBoxes({ today: today() }).reminded).toBe(1);
-    expect(remindTomorrowBoxes({ today: today() }).reminded).toBe(0);
+    expect(remindTomorrowBoxes({ today: today(), now: eveningNow() }).reminded).toBe(1);
+    expect(remindTomorrowBoxes({ today: today(), now: eveningNow() }).reminded).toBe(0);
   });
 
   it('leaves a box that is not due tomorrow', async () => {
     await seedSub({ startDate: today() }); // first box is 10 days out
-    expect(remindTomorrowBoxes({ today: today() }).reminded).toBe(0);
+    expect(remindTomorrowBoxes({ today: today(), now: eveningNow() }).reminded).toBe(0);
   });
 
   it('the add-on-no-minimum switch (M11/R15) is an editable setting, on by default', () => {
