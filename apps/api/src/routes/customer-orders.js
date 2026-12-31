@@ -35,6 +35,7 @@ import {
 } from '../store.js';
 import {
   clearCart,
+  ensureCartLoaded,
   evaluateCoupon,
   createPayment,
   setGatewayOrderId,
@@ -154,6 +155,7 @@ customerOrdersRouter.post(
       // Anything but the remembered success releases the key, so a genuine retry can run.
       if (res.statusCode !== 201) idempotencyAbort(cid, idempotencyKey);
     });
+    await ensureCartLoaded(cid); // multi-server (slice 5): price the basket this customer really has
     const priced = priceCart(cid);
     if (priced.items.length === 0) throw fail(422, 'CART_EMPTY', 'Your basket is empty.');
     // R15/M11: on a microgreens delivery day (before the 9 PM cut-off) the household may add veg with

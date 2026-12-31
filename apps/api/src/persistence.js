@@ -829,6 +829,25 @@ export async function getSession(refreshToken) {
   }
 }
 
+/**
+ * Read-through lookup of a customer's saved basket (slice 5). Baskets already persist (cartSave) and
+ * hydrate at boot, but an instance that booted before this customer last changed their cart misses it
+ * in memory and shows an empty basket. This fetches the stored basket so another instance can adopt
+ * it. Returns { items, couponCode } or null when there is no database, no saved basket, or the read
+ * fails — the in-memory map (correct on a single server) is then the fallback.
+ * @returns {Promise<{ items: any[], couponCode: string | null } | null>}
+ */
+export async function getCart(customerId) {
+  if (!enabled) return null; // memory-only (tests, local dev): the in-memory map is the whole truth
+  try {
+    const row = await prisma.cart.findUnique({ where: { customerId } });
+    if (!row) return null;
+    return { items: Array.isArray(row.items) ? row.items : [], couponCode: row.couponCode || null };
+  } catch {
+    return null;
+  }
+}
+
 export const persist = {
   // ── master data (stage 1) ──
   productUpsert: wt(
