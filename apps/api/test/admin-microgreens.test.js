@@ -150,7 +150,7 @@ describe('microgreens photos (M14a)', () => {
   it('catalogue carries every green and a null pack photo before any upload', async () => {
     const r = await request(app).get('/api/v1/admin/microgreens/catalog');
     expect(r.status).toBe(200);
-    expect(r.body.greens).toHaveLength(12);
+    expect(r.body.greens).toHaveLength(16); // 12 original + coriander, green/red amaranth, red radish (MicroVibe)
     expect(r.body.greens.every((g) => g.image === null)).toBe(true);
     expect(r.body.packs.every((p) => p.image === null)).toBe(true);
   });

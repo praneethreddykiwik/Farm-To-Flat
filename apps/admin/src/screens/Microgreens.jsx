@@ -81,7 +81,8 @@ const toForm = (p) => ({
   id: p.id,
   name: p.name,
   summary: p.summary,
-  image: p.image || '',
+  // The pack's photos, in order (carousel). Falls back to the single `image` for older packs.
+  images: Array.isArray(p.images) && p.images.length ? [...p.images] : p.image ? [p.image] : [],
   greensProvisional: p.greensProvisional,
   isActive: p.isActive,
   communities: p.communities == null ? null : [...p.communities],
@@ -94,7 +95,7 @@ const planBody = (f) => ({
   prices: Object.fromEntries(f.sizes.map((s) => [s.key, toPaise(Number(f.rupees[s.key]) || 0)])),
   isActive: f.isActive,
   communities: f.communities,
-  image: f.image.trim() || null,
+  images: f.images, // the carousel photos, in order; [] clears them (the server syncs `image`)
 });
 const planSig = (f) => JSON.stringify(planBody(f));
 
@@ -166,21 +167,42 @@ function PackCard({ pack, saved, communities, readOnly, onChange, onSaved }) {
   const set = (patch) => onChange({ ...pack, ...patch });
   const setPrice = (key) => (v) => onChange({ ...pack, rupees: { ...pack.rupees, [key]: v } });
 
-  async function uploadImage(e) {
-    const file = e.target.files?.[0];
+  const MAX_IMAGES = 8;
+
+  async function uploadImages(e) {
+    const files = Array.from(e.target.files || []);
     e.target.value = ''; // allow re-picking the same file
-    if (!file) return;
+    if (!files.length) return;
+    const room = MAX_IMAGES - pack.images.length;
+    if (room <= 0) {
+      toast(`Up to ${MAX_IMAGES} photos per pack`, 'err');
+      return;
+    }
     setUploading(true);
     try {
-      const url = await uploadImageFile(file);
-      set({ image: url });
-      toast('Photo uploaded — Save pack to keep it');
+      const urls = [];
+      for (const file of files.slice(0, room)) {
+        // Sequential: the upload endpoint hands back one URL per file.
+        urls.push(await uploadImageFile(file));
+      }
+      onChange({ ...pack, images: [...pack.images, ...urls] });
+      toast(`${urls.length} photo${urls.length > 1 ? 's' : ''} uploaded — Save pack to keep`);
     } catch (err) {
       toast(err.message || 'Could not upload image', 'err');
     } finally {
       setUploading(false);
     }
   }
+
+  const removeImage = (idx) =>
+    onChange({ ...pack, images: pack.images.filter((_, i) => i !== idx) });
+  const moveImage = (idx, dir) => {
+    const j = idx + dir;
+    if (j < 0 || j >= pack.images.length) return;
+    const next = [...pack.images];
+    [next[idx], next[j]] = [next[j], next[idx]];
+    onChange({ ...pack, images: next });
+  };
 
   const allIds = communities.map((c) => c.id);
   const offeredHere = (id) => pack.communities == null || pack.communities.includes(id);
@@ -233,39 +255,90 @@ function PackCard({ pack, saved, communities, readOnly, onChange, onSaved }) {
         {pack.summary}
       </p>
 
-      <div className="hstack" style={{ gap: 12, alignItems: 'flex-start', marginTop: 10 }}>
-        <Thumb name={pack.name} image={pack.image || null} tint="mint" width={120} />
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <label className="field__label">Pack photo</label>
-          <p className="field__hint" style={{ marginTop: 0 }}>
-            Shown on the pack card and detail. Optional — without one it falls back to a leaf tile.
-          </p>
-          <div className="hstack" style={{ gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
+      <div style={{ marginTop: 10 }}>
+        <label className="field__label">Pack photos</label>
+        <p className="field__hint" style={{ marginTop: 0 }}>
+          Shown on the pack card and detail as an auto-scrolling carousel. Up to 8; the first is the
+          cover. Optional — without any, the app falls back to a leaf tile.
+        </p>
+        <div className="hstack" style={{ gap: 10, marginTop: 10, flexWrap: 'wrap' }}>
+          {pack.images.map((url, i) => (
+            <div key={`${url}-${i}`} style={{ position: 'relative', width: 96 }}>
+              <Thumb name={pack.name} image={url} tint="mint" width={96} />
+              {i === 0 ? (
+                <span
+                  style={{
+                    position: 'absolute',
+                    top: 4,
+                    left: 4,
+                    fontSize: 10,
+                    fontWeight: 600,
+                    padding: '2px 6px',
+                    borderRadius: 6,
+                    background: 'rgba(0,0,0,0.6)',
+                    color: '#fff',
+                  }}
+                >
+                  Cover
+                </span>
+              ) : null}
+              {!readOnly ? (
+                <div className="hstack" style={{ gap: 4, marginTop: 4, justifyContent: 'center' }}>
+                  <button
+                    type="button"
+                    className="btn btn--ghost btn--xs"
+                    disabled={uploading || i === 0}
+                    aria-label={`Move ${pack.name} photo ${i + 1} earlier`}
+                    onClick={() => moveImage(i, -1)}
+                  >
+                    ←
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn--ghost btn--xs"
+                    disabled={uploading}
+                    aria-label={`Remove ${pack.name} photo ${i + 1}`}
+                    onClick={() => removeImage(i)}
+                  >
+                    ✕
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn--ghost btn--xs"
+                    disabled={uploading || i === pack.images.length - 1}
+                    aria-label={`Move ${pack.name} photo ${i + 1} later`}
+                    onClick={() => moveImage(i, 1)}
+                  >
+                    →
+                  </button>
+                </div>
+              ) : null}
+            </div>
+          ))}
+          {pack.images.length < 8 ? (
             <label
               className="btn btn--ghost btn--sm"
-              style={{ cursor: uploading || readOnly ? 'default' : 'pointer' }}
+              style={{
+                cursor: uploading || readOnly ? 'default' : 'pointer',
+                width: 96,
+                height: 96,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                textAlign: 'center',
+              }}
             >
-              {uploading ? 'Uploading…' : pack.image ? 'Replace photo' : 'Upload photo'}
+              {uploading ? 'Uploading…' : pack.images.length ? '+ Add photos' : 'Upload photos'}
               <input
                 type="file"
                 accept={IMAGE_ACCEPT}
-                onChange={uploadImage}
+                multiple
+                onChange={uploadImages}
                 disabled={uploading || readOnly}
                 style={{ display: 'none' }}
               />
             </label>
-            {pack.image ? (
-              <button
-                type="button"
-                className="btn btn--ghost btn--sm"
-                disabled={uploading || readOnly}
-                aria-label={`Remove ${pack.name} photo`}
-                onClick={() => set({ image: '' })}
-              >
-                ✕ Remove
-              </button>
-            ) : null}
-          </div>
+          ) : null}
         </div>
       </div>
 

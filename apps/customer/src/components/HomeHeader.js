@@ -9,7 +9,6 @@ import { greetingFor } from '../lib/dates';
 import { useGetLeaderboardQuery, useGetUnreadCountQuery } from '../api/api';
 import { selectLanguage } from '../features/ui/uiSlice';
 import { t, tMsg } from '../lib/i18n';
-import { MicrogreensHeaderButton } from './MicrogreensHeaderButton';
 
 /** @param {{ name?: string|null, address?: any }} props */
 export function HomeHeader({ name, address }) {
@@ -54,7 +53,6 @@ export function HomeHeader({ name, address }) {
           <ChevronRight size={13} color={colors.leaf} />
         </Pressy>
       </View>
-      <MicrogreensHeaderButton />
       {showBoard ? (
         <Pressy
           onPress={() => router.push('/leaderboard')}

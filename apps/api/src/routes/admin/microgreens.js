@@ -13,6 +13,7 @@ import { z } from 'zod';
 import { asyncHandler, fail } from '../../http.js';
 import { validateBody } from '../../validate.js';
 import { recordAction } from '../../lib/audit.js';
+import { csvEscape } from '../../lib/csv.js';
 import { PACK_BY_ID, GREEN_BY_KEY } from '../../data/microgreens-packs.js';
 import {
   adminCatalog,
@@ -149,7 +150,9 @@ adminMicrogreensRouter.get(
     const from = ISO.test(String(req.query.from)) ? String(req.query.from) : addDays(today, -31);
     const to = ISO.test(String(req.query.to)) ? String(req.query.to) : addDays(today, 31);
     const rows = adminListBoxes({ from, to });
-    const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    // Shared, formula-injection-safe escaper (neutralises leading = + - @ so a cell can't execute
+    // when ops opens the file in Excel/Sheets) — same one the orders/procurement exports use.
+    const esc = csvEscape;
     const header = [
       'deliveryDate',
       'boxNumber',
@@ -344,6 +347,8 @@ const PlanBody = z
     isActive: z.boolean().optional(),
     communities: z.array(z.string().min(1)).nullable().optional(),
     image: imageUrl.optional(),
+    // The owner's pack photos as a carousel (up to 8). An empty array clears them.
+    images: z.array(z.string().url().max(500)).max(8).optional(),
   })
   .refine((b) => Object.keys(b).length > 0, { message: 'Nothing to change.' });
 

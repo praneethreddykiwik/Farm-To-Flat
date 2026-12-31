@@ -20,9 +20,21 @@ const TYPES = [
 ];
 const TINT = Object.fromEntries(TYPES.map((t) => [t.code, t.tint]));
 
+/** R16: which world a code belongs to — the cart, or a microgreens subscription (MGSUB-* codes). */
+const SCOPES = [
+  { code: 'ORDER', label: 'Cart order', tint: { bg: 'var(--leaf-soft)', fg: 'var(--leaf-deep)' } },
+  {
+    code: 'SUBSCRIPTION',
+    label: 'Microgreens subscription',
+    tint: { bg: '#e7f6d6', fg: '#3c6a17' },
+  },
+];
+const SCOPE_TINT = Object.fromEntries(SCOPES.map((s) => [s.code, s.tint]));
+
 const emptyForm = {
   code: '',
   type: 'PERCENT',
+  appliesTo: 'ORDER',
   percentOff: '',
   valueR: '',
   freeProductId: '',
@@ -48,9 +60,14 @@ export function Coupons() {
     if (!/^[A-Z0-9-]+$/.test(code)) return setFormErr('Code must be letters, numbers or dashes.');
     if (code.length < 3) return setFormErr('Code must be at least 3 characters.');
 
+    // A microgreens subscription coupon is a % or ₹ discount only (a free item belongs to a basket).
+    if (f.appliesTo === 'SUBSCRIPTION' && f.type === 'FREE_ITEM')
+      return setFormErr('A microgreens coupon is a % or ₹ discount, not a free item.');
+
     const body = {
       code,
       type: f.type,
+      appliesTo: f.appliesTo,
       label: f.label.trim() || undefined,
       minOrderPaise: f.minOrderR ? toPaise(f.minOrderR) : 0,
       // Total redemptions allowed across all customers (blank = unlimited). Each customer can still
@@ -154,19 +171,55 @@ export function Coupons() {
         </div>
 
         <div className="field">
-          <label className="field__label">Discount type</label>
+          <label className="field__label">Applies to</label>
           <div className="seg">
-            {TYPES.map((t) => (
+            {SCOPES.map((s) => (
               <button
-                key={t.code}
+                key={s.code}
                 type="button"
-                className={`seg__btn${f.type === t.code ? ' is-active' : ''}`}
-                style={f.type === t.code ? { background: t.tint.bg, color: t.tint.fg } : undefined}
-                onClick={() => setF((s) => ({ ...s, type: t.code }))}
+                className={`seg__btn${f.appliesTo === s.code ? ' is-active' : ''}`}
+                style={
+                  f.appliesTo === s.code ? { background: s.tint.bg, color: s.tint.fg } : undefined
+                }
+                onClick={() =>
+                  setF((st) => ({
+                    ...st,
+                    appliesTo: s.code,
+                    // a subscription coupon can't be a free item — fall back to % off
+                    type: s.code === 'SUBSCRIPTION' && st.type === 'FREE_ITEM' ? 'PERCENT' : st.type,
+                  }))
+                }
               >
-                {t.label}
+                {s.label}
               </button>
             ))}
+          </div>
+          <p className="field__hint">
+            {f.appliesTo === 'SUBSCRIPTION'
+              ? 'Comes off the first month of a microgreens subscription. Try a code like MGSUB-FRESH.'
+              : 'Applies to a normal cart order at checkout.'}
+          </p>
+        </div>
+
+        <div className="field">
+          <label className="field__label">Discount type</label>
+          <div className="seg">
+            {TYPES.map((t) => {
+              const blocked = f.appliesTo === 'SUBSCRIPTION' && t.code === 'FREE_ITEM';
+              return (
+                <button
+                  key={t.code}
+                  type="button"
+                  disabled={blocked}
+                  title={blocked ? 'Not available for microgreens subscriptions' : undefined}
+                  className={`seg__btn${f.type === t.code ? ' is-active' : ''}`}
+                  style={f.type === t.code ? { background: t.tint.bg, color: t.tint.fg } : undefined}
+                  onClick={() => setF((s) => ({ ...s, type: t.code }))}
+                >
+                  {t.label}
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -318,6 +371,14 @@ export function Coupons() {
                     >
                       {c.discountText}
                     </span>
+                    {c.appliesTo === 'SUBSCRIPTION' ? (
+                      <span
+                        className="badge"
+                        style={{ background: SCOPE_TINT.SUBSCRIPTION.bg, color: SCOPE_TINT.SUBSCRIPTION.fg }}
+                      >
+                        Microgreens
+                      </span>
+                    ) : null}
                   </div>
                   <div className="muted" style={{ fontSize: 12, marginTop: 3 }}>
                     {c.label ? `${c.label} · ` : ''}

@@ -45,6 +45,7 @@ import { IS_PROD } from './lib/env.js';
 import { hydrateStaff } from './access-store.js';
 import { isLeader, releaseLeadership, startLeaderLease } from './lib/leader.js';
 import { hydrateCustomerData, mergeMealLogBackups } from './customer-store.js';
+import { checkMissingTables, lastSchemaCheck } from './lib/schema-check.js';
 
 // public
 import { authRouter } from './routes/auth.js';
@@ -362,6 +363,12 @@ app.get('/health', async (req, res) => {
   // on a network call. The target is the fixed LENS_SERVICE_URL, not caller-supplied.
   const wantLens = req.query.lens != null && !['0', 'false', ''].includes(String(req.query.lens));
   const lens = wantLens ? await pingLensService() : null;
+  // Which expected tables are missing (the manual-migration guardrail). Cached from the boot check by
+  // default — reading it costs nothing. `/health?tables=1` forces a fresh read, but only for a caller
+  // the HEALTH_TOKEN already trusts (details), so an unauthenticated probe can never trigger the query.
+  const wantTables =
+    req.query.tables != null && !['0', 'false', ''].includes(String(req.query.tables));
+  const schema = details && wantTables ? await checkMissingTables() : lastSchemaCheck();
   res.status(degraded ? 503 : 200).json({
     ok: !degraded,
     ...(shuttingDown ? { shuttingDown: true } : {}),
@@ -391,6 +398,9 @@ app.get('/health', async (req, res) => {
           payments: { mode: razorpayMode(), webhook: webhookEnabled },
           originLock: originLockEnabled(),
           dbProject: db.maskRef,
+          // Manual-migration guardrail: empty array = every expected table present. checked:false
+          // means the catalogue could not be read (no DB / unreachable), not that nothing is missing.
+          schema: { checked: schema.checked, missingTables: schema.missing },
         }
       : {}),
     // Which region's database this process is actually connected to — the fast, safe answer to
@@ -714,6 +724,17 @@ async function boot() {
       console.error(
         '[boot] WARNING: ORIGIN_SHARED_SECRET unset in production — origin lock OFF: per-IP rate limits mis-key and the origin is reachable directly. Set it and the matching Cloudflare header rule.',
       );
+    // Manual-migration guardrail: tables are applied by hand (prisma/sql/*.sql), so a skipped step
+    // leaves a feature silently dormant. Surface it loudly instead. Reads information_schema only;
+    // never writes. Populates the cache /health?details reads. Fire-and-forget — never blocks boot.
+    if (persistEnabled)
+      void checkMissingTables().then((r) => {
+        if (r.checked && r.missing.length)
+          // eslint-disable-next-line no-console
+          console.error(
+            `[boot] WARNING: ${r.missing.length} expected table(s) missing — feature(s) dormant until their SQL is applied: ${r.missing.join(', ')}. Run the relevant prisma/sql/*.sql in Supabase, then prisma/sql/verify-tables.sql to confirm.`,
+          );
+      });
     // Which AI services this process can see, by name and model, never by key.
     // eslint-disable-next-line no-console
     console.log(describeAi());

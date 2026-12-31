@@ -29,6 +29,7 @@
  *     table) stays with the caller and runs on every service's answer alike.
  */
 import { isIP } from 'node:net';
+import { lookup } from 'node:dns/promises';
 import { noteLimits, recordAi } from './ai-usage.js';
 
 export const GROQ_TEXT_MODEL = 'openai/gpt-oss-120b';
@@ -76,6 +77,57 @@ export function safeBaseUrl(raw) {
   } catch {
     return null;
   }
+}
+
+/**
+ * True if an IP literal is loopback, private, link-local, CGNAT or IPv6 ULA/link-local — i.e. an
+ * address a public service should never resolve to. Used to stop DNS rebinding (SSRF): safeBaseUrl
+ * checks the host name at config time, but a name can later resolve to an internal IP, so the actual
+ * resolved address is re-checked at call time (assertPublicHost) before we POST to a custom service.
+ * @param {string} ip
+ */
+export function isPrivateIp(ip) {
+  const v = isIP(ip);
+  if (v === 4) {
+    const [a, b] = ip.split('.').map(Number);
+    if (a === 10 || a === 127 || a === 0) return true;
+    if (a === 169 && b === 254) return true; // link-local
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT 100.64/10
+    return false;
+  }
+  if (v === 6) {
+    const s = ip.toLowerCase().replace(/^\[|\]$/g, '');
+    if (s === '::1' || s === '::') return true;
+    if (s.startsWith('fe80') || s.startsWith('fc') || s.startsWith('fd')) return true; // link-local, ULA
+    if (s.startsWith('::ffff:')) return isPrivateIp(s.slice(7)); // IPv4-mapped
+    return false;
+  }
+  return true; // not a parseable IP → treat as unsafe
+}
+
+/**
+ * Throw if the URL's host resolves to an internal address. Called at request time (not config time)
+ * so a host that passed safeBaseUrl but now points at an internal IP — DNS rebinding — is refused
+ * before we POST. It blocks only a *positive* resolution to a private IP: if the name can't be
+ * resolved at all (no network, NXDOMAIN), it lets the fetch proceed and fail on its own, so this
+ * never blocks a legitimate call in a network-less test/CI run. An IP literal is checked directly.
+ * @param {string} url
+ */
+export async function assertPublicHost(url) {
+  const host = new URL(url).hostname.replace(/^\[|\]$/g, '');
+  if (isIP(host)) {
+    if (isPrivateIp(host)) throw new Error('non-public address');
+    return;
+  }
+  let addrs;
+  try {
+    addrs = await lookup(host, { all: true });
+  } catch {
+    return; // can't resolve — the fetch below will fail on its own; nothing internal to block
+  }
+  for (const { address } of addrs) if (isPrivateIp(address)) throw new Error('non-public address');
 }
 
 function configured(env) {
@@ -197,6 +249,16 @@ function providerError(p, status, detail) {
 async function postJSON(p, url, headers, body, signal) {
   let r;
   const t0 = Date.now();
+  // Custom is the only service whose address comes from env; re-check its resolved IP here (not just
+  // its host name at config time) so DNS rebinding can't point it at an internal address. The built-in
+  // services (groq/gemini/together) have fixed, trusted hosts, so they skip the lookup.
+  if (p.name === 'custom') {
+    try {
+      await assertPublicHost(url);
+    } catch {
+      throw providerError(p, 0, 'address resolved to a non-public host');
+    }
+  }
   try {
     r = await fetch(url, { method: 'POST', headers, signal, body: JSON.stringify(body) });
   } catch (e) {

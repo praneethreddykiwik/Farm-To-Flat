@@ -8,9 +8,7 @@ import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ArrowLeft, HeartPulse, Sprout, UtensilsCrossed } from 'lucide-react-native';
 import {
-  Ambient,
-  Display,
-  Glass,
+  Hero,
   Label,
   Pressy,
   ProductImage,
@@ -18,32 +16,29 @@ import {
   Small,
   Text,
 } from '../../src/ui';
-import { colors, radius, shadow } from '../../src/theme';
-import { DARK, NEON } from '../../src/features/microgreens/dark';
+import { radius } from '../../src/theme';
+import { planLight } from '../../src/features/microgreens/light';
 import { MicrogreenArt } from '../../src/features/microgreens/MicrogreenArt';
-import { NeonGlow } from '../../src/features/microgreens/NeonGlow';
-import { packTier } from '../../src/features/microgreens/packTint';
-import { useScreenFocused } from '../../src/hooks/useScreenFocused';
 import { selectLanguage } from '../../src/features/ui/uiSlice';
 import { t } from '../../src/lib/i18n';
-import { useSubPlanQuery, useSubPlansQuery } from '../../src/api/api';
+import { useSubPlanQuery } from '../../src/api/api';
 
 const greenName = (g, lang) => (lang !== 'en' && g?.names?.[lang]) || g?.name || '';
 
-/** One widget card on the night — a titled section that fades up as you scroll. */
-function Widget({ title, icon, delay = 0, children }) {
+/** One titled section — a white card on the light page that fades up as you scroll. */
+function Widget({ title, icon, delay = 0, L, children }) {
   return (
     <Animated.View
       entering={FadeInDown.delay(delay).duration(360).springify().damping(18)}
       style={{ marginTop: 14 }}
     >
-      <Glass tone="dark" radius={radius.lg} innerStyle={styles.widget}>
+      <View style={[styles.widget, { backgroundColor: L.surface, borderColor: L.border }]}>
         <View style={styles.widgetHead}>
           {icon}
-          <Label color={DARK.muted}>{title}</Label>
+          <Label color={L.ink2}>{title}</Label>
         </View>
         {children}
-      </Glass>
+      </View>
     </Animated.View>
   );
 }
@@ -51,39 +46,36 @@ function Widget({ title, icon, delay = 0, children }) {
 export default function GreenDetail() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const focused = useScreenFocused();
   const lang = useSelector(selectLanguage);
   const params = useLocalSearchParams();
   const planId = Array.isArray(params.planId) ? params.planId[0] : params.planId;
   const greenKey = Array.isArray(params.greenKey) ? params.greenKey[0] : params.greenKey;
   const { data, isLoading } = useSubPlanQuery(planId, { skip: !planId });
-  const { data: plansData } = useSubPlansQuery();
   const green = useMemo(
     () => (data?.plan?.greens || []).find((g) => g.key === greenKey) || null,
     [data, greenKey],
   );
-  // The parent pack's premium tier colour, so a green reads as part of that pack's world.
-  const tier = packTier(data?.plan || { id: planId }, plansData?.plans || []);
+  // The parent pack's light palette, so a green reads as part of that pack's world.
+  const L = planLight(data?.plan?.id || planId);
 
   const Back = (
     <View style={styles.header}>
       <Pressy onPress={() => router.back()} haptics="select" accessibilityLabel={t('back', lang)}>
-        <Glass tone="dark" radius={radius.pill} innerStyle={styles.iconBtn}>
-          <ArrowLeft size={20} color={DARK.text} />
-        </Glass>
+        <View style={[styles.iconBtn, { backgroundColor: L.surface, borderColor: L.border }]}>
+          <ArrowLeft size={20} color={L.ink} />
+        </View>
       </Pressy>
-      <Label color={DARK.faint}>{t('subWhatsInside', lang).toUpperCase()}</Label>
+      <Label color={L.ink2}>{t('subWhatsInside', lang).toUpperCase()}</Label>
     </View>
   );
 
   if (isLoading || !green) {
     return (
-      <View style={styles.root}>
-        <StatusBar style={focused ? 'light' : 'dark'} />
-        <Ambient variant="noir" />
+      <View style={[styles.root, { backgroundColor: L.bg }]}>
+        <StatusBar style="dark" />
         <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 20 }}>
           {Back}
-          <Skeleton height={220} radius={radius.xl} style={{ marginTop: 4 }} />
+          <Skeleton height={250} radius={radius.xl} style={{ marginTop: 4 }} />
           <Skeleton height={120} radius={radius.lg} style={{ marginTop: 14 }} />
           <Skeleton height={120} radius={radius.lg} style={{ marginTop: 14 }} />
         </View>
@@ -92,9 +84,8 @@ export default function GreenDetail() {
   }
 
   return (
-    <View style={styles.root}>
-      <StatusBar style={focused ? 'light' : 'dark'} />
-      <Ambient variant="noir" />
+    <View style={[styles.root, { backgroundColor: L.bg }]}>
+      <StatusBar style="dark" />
       <ScrollView
         contentContainerStyle={{
           paddingTop: insets.top + 8,
@@ -105,9 +96,11 @@ export default function GreenDetail() {
       >
         {Back}
 
-        {/* Hero widget — the green, its name and taste over a lit well. */}
-        <Animated.View entering={FadeIn.duration(420)} style={styles.heroWrap}>
-          <NeonGlow width={360} height={230} color={tier.accent} style={styles.heroGlow} />
+        {/* Hero — the green on its soft cream card, with its name and taste. */}
+        <Animated.View
+          entering={FadeIn.duration(420)}
+          style={[styles.heroWrap, { backgroundColor: L.surface, borderColor: L.border }]}
+        >
           {green.image ? (
             <ProductImage
               uri={green.image}
@@ -118,22 +111,25 @@ export default function GreenDetail() {
               renderWidth={960}
             />
           ) : (
-            <MicrogreenArt kind="green" item={green} size="fill" radius={0} />
+            <MicrogreenArt kind="green" item={green} size="fill" radius={0} onLight />
           )}
+          {/* A light scrim so the name reads over the art's foot. */}
           <LinearGradient
-            colors={['rgba(5,7,5,0.1)', 'transparent', 'rgba(5,7,5,0.92)']}
-            locations={[0, 0.42, 1]}
+            colors={['rgba(255,255,255,0)', L.surface]}
+            locations={[0.4, 1]}
             style={StyleSheet.absoluteFill}
             pointerEvents="none"
           />
           <View style={styles.heroText}>
-            <Display numberOfLines={2} color={colors.white}>
+            <Hero numberOfLines={2} color={L.ink}>
               {greenName(green, lang)}
-            </Display>
+            </Hero>
             {green.taste ? (
-              <View style={[styles.tasteChip, { borderColor: tier.edge }]}>
-                <Sprout size={13} color={tier.accent} strokeWidth={2.4} />
-                <Small style={{ color: tier.accent, fontWeight: '600' }}>{green.taste}</Small>
+              <View style={[styles.tasteChip, { backgroundColor: L.chip, borderColor: L.accent }]}>
+                <Sprout size={13} color={L.accent} strokeWidth={2.4} />
+                <Text variant="smallMedium" color={L.ink}>
+                  {green.taste}
+                </Text>
               </View>
             ) : null}
           </View>
@@ -142,27 +138,30 @@ export default function GreenDetail() {
         {/* The hook — one plain line about this green. */}
         {green.hook ? (
           <Animated.View entering={FadeInDown.delay(20).duration(360).springify().damping(18)}>
-            <Text variant="body" style={{ marginTop: 16, lineHeight: 24, color: DARK.text }}>
+            <Text variant="body" style={{ marginTop: 16, lineHeight: 24 }} color={L.ink}>
               {green.hook}
             </Text>
           </Animated.View>
         ) : null}
 
-        {/* Good for — the FSSAI-safe benefit lines. */}
+        {/* Good for you — the FSSAI-safe benefit lines. */}
         {green.goodFor && green.goodFor.length ? (
           <Widget
             title={t('subGoodForLabel', lang)}
-            icon={<HeartPulse size={16} color={tier.accent} />}
+            icon={<HeartPulse size={16} color={L.accent} />}
             delay={60}
+            L={L}
           >
             {green.goodFor.map((n, i) => (
-              <View key={n.v} style={[styles.nRow, i > 0 && styles.nDivider]}>
-                <View style={[styles.bullet, { backgroundColor: tier.accent }]} />
+              <View key={n.v} style={[styles.nRow, i > 0 && { ...styles.nDivider, borderTopColor: L.border }]}>
+                <View style={[styles.bullet, { backgroundColor: L.accent }]} />
                 <View style={{ flex: 1 }}>
-                  <Text variant="bodyMedium" color={DARK.text}>
+                  <Text variant="bodyMedium" color={L.ink}>
                     {n.v}
                   </Text>
-                  <Small style={{ marginTop: 2, lineHeight: 18, color: DARK.muted }}>{n.d}</Small>
+                  <Small style={{ marginTop: 2, lineHeight: 18 }} color={L.ink2}>
+                    {n.d}
+                  </Small>
                 </View>
               </View>
             ))}
@@ -173,13 +172,16 @@ export default function GreenDetail() {
         {green.uses && green.uses.length ? (
           <Widget
             title={t('subTryWith', lang)}
-            icon={<UtensilsCrossed size={16} color={tier.accent} />}
+            icon={<UtensilsCrossed size={16} color={L.accent} />}
             delay={100}
+            L={L}
           >
             <View style={styles.chips}>
               {green.uses.map((u) => (
-                <View key={u} style={[styles.chip, { borderColor: tier.edge }]}>
-                  <Small style={{ color: DARK.text }}>{u}</Small>
+                <View key={u} style={[styles.chip, { backgroundColor: L.chip }]}>
+                  <Text variant="smallMedium" color={L.ink}>
+                    {u}
+                  </Text>
                 </View>
               ))}
             </View>
@@ -188,11 +190,11 @@ export default function GreenDetail() {
 
         {/* Grown-to-order footer line. */}
         <Animated.View entering={FadeInDown.delay(140).duration(360).springify().damping(18)}>
-          <View style={[styles.grownChip, { borderColor: tier.edge }]}>
-            <Sprout size={14} color={tier.accent} strokeWidth={2.4} />
-            <Small style={{ color: tier.accent, fontWeight: '600' }}>
+          <View style={[styles.grownChip, { backgroundColor: L.chip, borderColor: L.accent }]}>
+            <Sprout size={14} color={L.accent} strokeWidth={2.4} />
+            <Text variant="smallMedium" color={L.ink}>
               {t('subGrownToOrder', lang)}
-            </Small>
+            </Text>
           </View>
         </Animated.View>
       </ScrollView>
@@ -201,18 +203,23 @@ export default function GreenDetail() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: DARK.bg },
+  root: { flex: 1 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 14 },
-  iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  iconBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   heroWrap: {
     height: 250,
     borderRadius: radius.xl,
     overflow: 'hidden',
     justifyContent: 'flex-end',
-    backgroundColor: DARK.bg2,
-    ...shadow.glow,
+    borderWidth: 1,
   },
-  heroGlow: { position: 'absolute', top: -40, alignSelf: 'center' },
   heroText: { padding: 18 },
   tasteChip: {
     flexDirection: 'row',
@@ -220,14 +227,12 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
     gap: 6,
     marginTop: 10,
-    backgroundColor: DARK.chip,
     borderWidth: 1,
-    borderColor: NEON.edge,
     borderRadius: radius.pill,
     paddingHorizontal: 12,
     paddingVertical: 6,
   },
-  widget: { padding: 16 },
+  widget: { padding: 16, borderRadius: radius.lg, borderWidth: 1 },
   widgetHead: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 },
   nRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingVertical: 6 },
   bullet: {
@@ -235,11 +240,9 @@ const styles = StyleSheet.create({
     height: 7,
     borderRadius: 4,
     marginTop: 7,
-    backgroundColor: colors.sprout,
   },
   nDivider: {
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: DARK.hair,
     marginTop: 6,
     paddingTop: 12,
   },
@@ -248,9 +251,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 13,
     paddingVertical: 8,
     borderRadius: 999,
-    backgroundColor: DARK.chip,
-    borderWidth: 1,
-    borderColor: NEON.edgeSoft,
   },
   grownChip: {
     flexDirection: 'row',
@@ -258,9 +258,7 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
     gap: 6,
     marginTop: 18,
-    backgroundColor: DARK.chip,
     borderWidth: 1,
-    borderColor: NEON.edge,
     borderRadius: radius.pill,
     paddingHorizontal: 12,
     paddingVertical: 7,
