@@ -90,7 +90,7 @@ authRouter.post(
     }),
   ),
   asyncHandler(async (req, res) => {
-    const r = verifyOtp(req.body.mobile, req.body.otp);
+    const r = await verifyOtp(req.body.mobile, req.body.otp);
     if (r.error) {
       logSecurityEvent(r.error.code === 'OTP_LOCKED' ? 'OTP_LOCKED' : 'SIGN_IN_FAILED', {
         req,

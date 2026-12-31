@@ -728,6 +728,25 @@ export async function deleteProductKnowledge(productId) {
   return true;
 }
 
+/**
+ * Read-through lookup of a login OTP challenge by mobile — so a code requested on one instance can be
+ * verified on another (the request and verify calls can land on different servers behind a load
+ * balancer). Only the code hash and expiry are stored, never the raw code. Returns null when there is
+ * no database, the row is gone, or the read fails — the in-memory map (correct on a single server) is
+ * then the fallback.
+ * @returns {Promise<{ codeHash: string, expiresAt: number } | null>}
+ */
+export async function getOtpChallenge(mobile) {
+  if (!enabled) return null; // memory-only (tests, local dev): the in-memory map is the whole truth
+  try {
+    const row = await prisma.otpChallenge.findUnique({ where: { mobile } });
+    if (!row) return null;
+    return { codeHash: row.codeHash, expiresAt: new Date(row.expiresAt).getTime() };
+  } catch {
+    return null;
+  }
+}
+
 export const persist = {
   // ── master data (stage 1) ──
   productUpsert: wt(
@@ -943,6 +962,18 @@ export const persist = {
   sessionDelete: wt('session.delete', (refreshToken) =>
     prisma.session.deleteMany({ where: { refreshToken } }),
   ),
+  // Login OTP challenges (slice 3). Write-behind like the rest: the code is already minted and held
+  // in memory, and a lost queued write only means a cross-instance verify falls back to "request a
+  // new code" — never a wrong sign-in.
+  otpUpsert: wt('otp.upsert', (mobile, codeHash, expiresAtMs) => {
+    const expiresAt = new Date(expiresAtMs || Date.now() + 5 * 60 * 1000);
+    return prisma.otpChallenge.upsert({
+      where: { mobile },
+      create: { mobile, codeHash, expiresAt },
+      update: { codeHash, expiresAt },
+    });
+  }),
+  otpDelete: wt('otp.delete', (mobile) => prisma.otpChallenge.deleteMany({ where: { mobile } })),
   sessionsDeleteForCustomer: wt('session.deleteForCustomer', (customerId) =>
     prisma.session.deleteMany({ where: { customerId } }),
   ),

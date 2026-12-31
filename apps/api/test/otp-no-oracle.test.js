@@ -36,7 +36,7 @@ describe('production OTP response', () => {
   it('still accepts the fixed code for the allowlisted number (login works)', async () => {
     const store = await import('../src/customer-store.js');
     await store.requestOtp(MOBILE);
-    const v = store.verifyOtp(MOBILE, '123456');
+    const v = await store.verifyOtp(MOBILE, '123456');
     // verifyOtp proves the code and returns the customer; the route mints the token. A clean
     // verify (no error, a customer object) is what "login works" means at this layer.
     expect(v.error).toBeUndefined();

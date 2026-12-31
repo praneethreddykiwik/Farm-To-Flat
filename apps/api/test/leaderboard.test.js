@@ -46,7 +46,7 @@ const nextMobile = () => `7${String(300000000 + (seq += 1)).padStart(9, '0')}`;
 async function household(community, block, flat, name = null) {
   const mobile = nextMobile();
   await cs.requestOtp(mobile);
-  const v = cs.verifyOtp(mobile, '123456');
+  const v = await cs.verifyOtp(mobile, '123456');
   const cid = v.customer.id;
   if (name) cs.updateCustomer(cid, { name });
   const r = cs.addAddress(cid, { communityId: community.id, block, flat, recipientName: name });
