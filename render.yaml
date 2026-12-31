@@ -25,6 +25,17 @@ services:
     buildCommand: pnpm install --frozen-lockfile && pnpm --filter api exec prisma generate
     startCommand: node apps/api/src/index.js
     healthCheckPath: /health
+    # Apply any additive schema change (new table / column) + RLS BEFORE the new instance goes live,
+    # so a migration can never be silently forgotten — the old failure mode was a feature's table
+    # never being created, so the feature quietly stayed off (the /health guardrail then flagged it,
+    # but only after the fact). db:deploy runs `prisma db push` + the order-seq + RLS scripts against
+    # THIS service's own DIRECT_URL/DATABASE_URL (the scripts read process.env, so no .env file is
+    # needed here). It is additive-safe: `prisma db push` is a ~1s no-op when already in sync, and a
+    # DESTRUCTIVE change (dropping a column/table) makes it exit non-zero — which FAILS the deploy
+    # and keeps the current instance serving, rather than losing data. For a deliberate destructive
+    # migration, run it by hand once, then deploy. Staging/lens are left out: lens has no DB, and
+    # staging needs its own DIRECT_URL set before this can be added there.
+    preDeployCommand: pnpm --filter api run db:deploy
     # PRODUCTION AUTO-DEPLOYS FROM main — CI is the gate.
     #
     # The CI workflow on main blocks a red build (lint, typecheck, tests, RLS posture, e2e), so a
