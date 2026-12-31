@@ -46,6 +46,7 @@ export const EXPECTED_TABLES = [
   'Cart',
   'IdempotencyRecord',
   'AppConfig',
+  'DailySpend',
   'AdminAction',
   'WalletLedger',
   'OpsRecord',

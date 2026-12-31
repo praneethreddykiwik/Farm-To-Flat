@@ -27,9 +27,9 @@ describe('daily ceilings', () => {
     delete process.env.DAILY_OTP_SEND_CAP;
     __resetSpend();
   });
-  it('refuses past the ceiling and alerts once at 80%', () => {
+  it('refuses past the ceiling and alerts once at 80%', async () => {
     process.env.DAILY_OTP_SEND_CAP = '10';
-    const results = Array.from({ length: 12 }, () => takeDaily('otp'));
+    const results = await Promise.all(Array.from({ length: 12 }, () => takeDaily('otp')));
     expect(results.filter(Boolean)).toHaveLength(10);
     expect(results.slice(10)).toEqual([false, false]);
     expect(reportError).toHaveBeenCalledTimes(1);

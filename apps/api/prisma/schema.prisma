@@ -543,6 +543,20 @@ model IdempotencyRecord {
   @@id([customerId, key])
 }
 
+/// Shared daily spend ceilings (slice 6 of the single-server → multi-server move). One row per
+/// (day, kind) holds the running count of money-costing calls that day — WhatsApp/SMS code sends
+/// ('otp') and vision/planner calls ('ai') — so the ceiling is the TOTAL across all instances
+/// instead of per-process (which loosened N-fold behind a load balancer). Incremented atomically,
+/// only while under the cap. The in-memory counter stays the single-server / no-database fallback.
+model DailySpend {
+  day       String
+  kind      String
+  count     Int      @default(0)
+  updatedAt DateTime @updatedAt
+
+  @@id([day, kind])
+}
+
 model AppConfig {
   id                        Int      @id @default(1)
   minOrderValuePaise        Int      @default(50000)
