@@ -796,14 +796,62 @@ export async function reserveIdempotency(customerId, key) {
  * balancer). Only the code hash and expiry are stored, never the raw code. Returns null when there is
  * no database, the row is gone, or the read fails — the in-memory map (correct on a single server) is
  * then the fallback.
- * @returns {Promise<{ codeHash: string, expiresAt: number } | null>}
+ * @returns {Promise<{ codeHash: string, expiresAt: number, attempts: number } | null>}
  */
 export async function getOtpChallenge(mobile) {
   if (!enabled) return null; // memory-only (tests, local dev): the in-memory map is the whole truth
   try {
     const row = await prisma.otpChallenge.findUnique({ where: { mobile } });
     if (!row) return null;
-    return { codeHash: row.codeHash, expiresAt: new Date(row.expiresAt).getTime() };
+    return {
+      codeHash: row.codeHash,
+      expiresAt: new Date(row.expiresAt).getTime(),
+      attempts: row.attempts || 0,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Take one hit of a shared fixed-window rate-limit bucket (slice 7), atomically across instances.
+ * Inserts the key's row for a fresh window, or increments it; when the stored window has already
+ * expired it resets to this call's window. Returns the post-increment count and the window end.
+ * @param {string} key
+ * @param {number} windowMs
+ * @returns {Promise<{ count: number, resetAt: number } | null>} null when there is no database or
+ *   the write fails — the caller then uses its in-memory limiter.
+ */
+export async function takeRateBucket(key, windowMs) {
+  if (!enabled) return null; // memory-only (tests, local dev): the in-process limiter is the truth
+  try {
+    const reset = new Date(Date.now() + windowMs);
+    const rows = await prisma.$queryRaw`
+      INSERT INTO "RateBucket" ("key", "count", "resetAt") VALUES (${key}, 1, ${reset})
+      ON CONFLICT ("key") DO UPDATE SET
+        "count"   = CASE WHEN "RateBucket"."resetAt" <= now() THEN 1 ELSE "RateBucket"."count" + 1 END,
+        "resetAt" = CASE WHEN "RateBucket"."resetAt" <= now() THEN ${reset} ELSE "RateBucket"."resetAt" END
+      RETURNING "count", "resetAt"`;
+    if (Array.isArray(rows) && rows.length)
+      return { count: Number(rows[0].count), resetAt: new Date(rows[0].resetAt).getTime() };
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Read a shared rate-limit bucket's current count WITHOUT taking a hit, used to seed an instance's
+ * in-memory lockout state on a cross-instance verify (slice 7). An expired window reads as 0.
+ * @param {string} key
+ * @returns {Promise<number | null>} the live count, or null when there is no database / on error.
+ */
+export async function peekRateBucket(key) {
+  if (!enabled) return null;
+  try {
+    const row = await prisma.rateBucket.findUnique({ where: { key } });
+    if (!row) return 0;
+    return new Date(row.resetAt).getTime() <= Date.now() ? 0 : row.count;
   } catch {
     return null;
   }
@@ -1052,9 +1100,24 @@ export const persist = {
     return prisma.otpChallenge.upsert({
       where: { mobile },
       create: { mobile, codeHash, expiresAt },
-      update: { codeHash, expiresAt },
+      // A new code gets a fresh guess budget, shared across instances (slice 7).
+      update: { codeHash, expiresAt, attempts: 0 },
     });
   }),
+  // Count this instance's wrong guess into the shared budget (slice 7). Serialized per mobile so
+  // increments land in order; fire-and-forget — enforcement reads the count back at verify time.
+  otpAttemptInc: wt(
+    'otp.attemptInc',
+    (mobile) =>
+      prisma.otpChallenge.updateMany({ where: { mobile }, data: { attempts: { increment: 1 } } }),
+    (mobile) => mobile,
+  ),
+  // Count this instance's wrong guess into the shared hourly lockout bucket (slice 7).
+  otpFailInc: wt(
+    'otp.failInc',
+    (mobile) => takeRateBucket(`otp:fail:${mobile}`, 60 * 60 * 1000),
+    (mobile) => mobile,
+  ),
   otpDelete: wt('otp.delete', (mobile) => prisma.otpChallenge.deleteMany({ where: { mobile } })),
   sessionsDeleteForCustomer: wt('session.deleteForCustomer', (customerId) =>
     prisma.session.deleteMany({ where: { customerId } }),

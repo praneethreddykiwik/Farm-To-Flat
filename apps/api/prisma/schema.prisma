@@ -332,7 +332,22 @@ model OtpChallenge {
   mobile    String   @id
   codeHash  String
   expiresAt DateTime
+  // Wrong-guess count for THIS code, shared across instances (slice 7). A verify that lands on
+  // another instance reads this instead of getting a fresh 3-guess budget. Reset to 0 whenever a
+  // new code is issued (otpUpsert).
+  attempts  Int      @default(0)
   createdAt DateTime @default(now())
+}
+
+/// Shared fixed-window rate-limit buckets (slice 7 of the single-server → multi-server move). One
+/// row per limiter key (e.g. `otp:m:<mobile>` for the per-number login-code rate, `otp:fail:<mobile>`
+/// for the hourly wrong-guess count). `count` is the hits in the window that ends at `resetAt`;
+/// taken atomically so N instances share one window instead of each getting the full allowance.
+/// The in-memory limiter stays the single-server / no-database fallback.
+model RateBucket {
+  key     String   @id
+  count   Int      @default(0)
+  resetAt DateTime
 }
 
 model Session {

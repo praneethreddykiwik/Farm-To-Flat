@@ -34,6 +34,7 @@ export const EXPECTED_TABLES = [
   'CouponRedemption',
   'Customer',
   'OtpChallenge',
+  'RateBucket',
   'Session',
   'Device',
   'Notification',
