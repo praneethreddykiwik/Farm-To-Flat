@@ -277,16 +277,16 @@ export default function SubscriptionCheckout() {
             entering={FadeInDown.delay(50).duration(360).springify().damping(18)}
             style={{ marginTop: 16 }}
           >
-            <Glass tone="dark" radius={radius.lg} innerStyle={{ padding: 16 }}>
+            <View style={[styles.card, cardStyle]}>
               <View style={styles.hiwRow}>
-                <CalendarClock size={18} color={tier.accent} />
+                <CalendarClock size={18} color={L.accent} />
                 <View style={{ flex: 1 }}>
-                  <Text variant="bodyMedium" color={DARK.text}>
+                  <Text variant="bodyMedium" color={L.ink}>
                     {t('subFirstBoxArrives', lang, {
                       date: formatDateShort(schedule.firstDate, lang),
                     })}
                   </Text>
-                  <Small style={{ marginTop: 2, color: DARK.muted }}>
+                  <Small style={{ marginTop: 2, color: L.ink2 }}>
                     {t('subThenEvery', lang, {
                       day: dayShort(schedule.firstDate, lang),
                       n: schedule.boxes,
@@ -296,10 +296,13 @@ export default function SubscriptionCheckout() {
               </View>
               <View style={styles.dateChips}>
                 {(schedule.dates || []).map((d, i) => (
-                  <View key={d} style={[styles.dateChip, { borderColor: tier.edge }]}>
+                  <View
+                    key={d}
+                    style={[styles.dateChip, { borderColor: L.border, backgroundColor: L.chip }]}
+                  >
                     <Small
                       style={{
-                        color: i === 0 ? tier.accent : DARK.muted,
+                        color: i === 0 ? L.accent : L.ink2,
                         fontWeight: i === 0 ? '700' : '500',
                       }}
                     >
@@ -308,7 +311,7 @@ export default function SubscriptionCheckout() {
                   </View>
                 ))}
               </View>
-            </Glass>
+            </View>
           </Animated.View>
         ) : null}
 
@@ -552,11 +555,9 @@ const styles = StyleSheet.create({
   dateChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14 },
   dateChip: {
     borderWidth: 1,
-    borderColor: NEON.edge,
     borderRadius: radius.pill,
     paddingHorizontal: 11,
     paddingVertical: 6,
-    backgroundColor: DARK.chip,
   },
   note: {
     flexDirection: 'row',
