@@ -214,6 +214,9 @@ export function joinWaitlist(
   entry.sizeKey = sizeKey;
   entry.communityId = communityId;
   waitlist.set(customerId, entry);
+  // R20/M20: record the join once per household, so the dashboard can count unmet demand by pack.
+  if (!existing)
+    trackSub('waitlist_joined', { id: null, customerId, communityId, planId, sizeKey }, {});
   return { entry, already: !!existing };
 }
 
@@ -963,6 +966,20 @@ export function adminDashboard({ today = todayIso(), horizonDays = 14 } = {}) {
       return m;
     }, {});
 
+  // Renewal rate (R12/M21): of the subscriptions that have faced the month-1 renewal decision —
+  // renewed at least once, lapsed, or now overdue in their first cycle — the share that renewed.
+  // Null until at least one subscription has reached that decision, so a fresh dashboard shows "—"
+  // rather than a misleading 0%.
+  const renewed = subs.filter((s) => (s.renewCount || 0) > 0).length;
+  const lapsed = subs.filter((s) => s.status === 'Lapsed').length;
+  const overdue = subs.filter(
+    (s) =>
+      (s.renewCount || 0) === 0 &&
+      s.status !== 'Lapsed' &&
+      renewalStatus(s, today).phase === 'overdue',
+  ).length;
+  const renewalEligible = renewed + lapsed + overdue;
+
   const capacity = capacityState(today);
   return {
     generatedAt: new Date().toISOString(),
@@ -985,8 +1002,10 @@ export function adminDashboard({ today = todayIso(), horizonDays = 14 } = {}) {
     stageCounts,
     skipReasons,
     cancelReasons,
-    renewalRate: null, // M9 renewal engine not built yet
-    complaintsPer100: null, // needs the box→order/complaint link (M13)
+    renewalRate: renewalEligible > 0 ? renewed / renewalEligible : null, // R12/M21
+    renewalCounts: { renewed, lapsed, overdue, eligible: renewalEligible }, // behind renewalRate
+    complaintsPer100: null, // needs the box→order/complaint join (M13) — follow-up
+    addOnShare: null, // share of delivery days with a veg add-on — needs the orders join (follow-up)
   };
 }
 
