@@ -185,7 +185,7 @@ adminMicrogreensRouter.get(
 adminMicrogreensRouter.post(
   '/microgreens/cycle/run',
   asyncHandler(async (req, res) => {
-    const orders = generateDueBoxOrders({});
+    const orders = await generateDueBoxOrders({});
     const renewals = runRenewals({});
     const reminders = remindTomorrowBoxes({});
     const summary = { ...orders, renewals, reminders };

@@ -20,6 +20,7 @@ import {
   bookedIndex,
   constants,
   createOrder,
+  nextOrderNumber,
   getCommunity,
   getOrderForCustomer,
   getProduct,
@@ -342,7 +343,9 @@ customerOrdersRouter.post(
     // store.bookedFor), so there is no separate counter to bump.
     if (code) redeemCoupon(cid, code);
     const customer = getCustomer(cid);
+    const orderNumber = await nextOrderNumber();
     const order = createOrder({
+      orderNumber,
       bill,
       customerId: cid,
       customerName: customer?.name || 'Customer',
