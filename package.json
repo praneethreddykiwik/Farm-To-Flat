@@ -13,6 +13,7 @@
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "build": "turbo run build",
+    "test:admin-sweep": "npm --prefix e2e run test:admin",
     "format": "prettier --write \"**/*.{js,jsx,json,md,css}\"",
     "prepare": "husky || true"
   },
