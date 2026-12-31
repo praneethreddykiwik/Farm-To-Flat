@@ -135,7 +135,7 @@ async function analysePhoto(req, { imageBase64, contentType }) {
     throw fail(422, 'VALIDATION', 'That file is not a valid image.');
   }
 
-  if (!takeDaily('ai'))
+  if (!(await takeDaily('ai')))
     throw fail(
       503,
       'DAILY_LIMIT',

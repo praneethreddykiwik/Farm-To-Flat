@@ -466,7 +466,7 @@ export async function requestOtp(mobile) {
     }
     // A ceiling on the day's paid sends (review #32): per-number and per-IP limits can be spread
     // across many numbers and addresses; this cannot.
-    if (!takeDaily('otp'))
+    if (!(await takeDaily('otp')))
       return {
         error: {
           status: 503,
