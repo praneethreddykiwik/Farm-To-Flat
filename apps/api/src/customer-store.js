@@ -17,7 +17,7 @@ import { id, shortId } from './lib/ids.js';
 import { channelStatus, deliverOtp, msg91Enabled } from './lib/msg91.js';
 import { IS_PROD, IS_TEST } from './lib/env.js';
 import { findStaffByMobile } from './access-store.js';
-import { persist, drainChain } from './persistence.js';
+import { persist, drainChain, getOtpChallenge, getSession } from './persistence.js';
 import { takeDaily } from './lib/spend-cap.js';
 import { putOpsSoft, removeOps } from './ops-store.js';
 import { deleteSubscriptionsForCustomer } from './demand-store.js';
@@ -368,6 +368,26 @@ export function otpStatus() {
   };
 }
 
+// The code is stored only as its SHA-256, in memory and (slice 3) in the shared OtpChallenge table,
+// never raw — a DB read, backup or snapshot never yields a usable login code. A 6-digit code is
+// brute-forceable from its hash, so the hash is not the guard: the 5-minute expiry and the attempt
+// caps are. Hashing just keeps a live credential out of the row and the logs.
+const hashOtp = (code) => createHash('sha256').update(String(code)).digest('hex');
+
+/**
+ * Pre-warm the in-memory OTP record from the shared store when this instance doesn't have it — the
+ * code may have been requested on another instance, or before this one booted. A no-op without a
+ * database or when the record is already local. The attempt counter and the per-window throttles
+ * stay in each instance's memory (see the slice-3 note, sibling to rotateRefresh's): a cross-instance
+ * verify gets a fresh attempt budget, which the hourly fail cap still backstops.
+ * @param {string} mobile
+ */
+async function ensureOtpLoaded(mobile) {
+  if (cs.otp.has(mobile)) return;
+  const row = await getOtpChallenge(mobile);
+  if (row) cs.otp.set(mobile, { otpHash: row.codeHash, attempts: 0, expiresAt: row.expiresAt });
+}
+
 /**
  * Request a login OTP. Security:
  *  - In production the code is RANDOM and is NEVER returned in the response (it must be delivered by
@@ -401,7 +421,12 @@ export async function requestOtp(mobile) {
   // the storage-key helpers leak that same state. A six-digit code from a seeded PRNG is guessable
   // in a way a CSPRNG one is not. randomInt draws from the OS CSPRNG, uniformly over 100000-999999.
   const otp = useDev ? DEV_OTP : String(randomInt(100000, 1000000));
-  cs.otp.set(mobile, { otp, attempts: 0, expiresAt: Date.now() + 5 * 60 * 1000 });
+  const otpExpiresAt = Date.now() + 5 * 60 * 1000;
+  const otpHash = hashOtp(otp);
+  cs.otp.set(mobile, { otpHash, attempts: 0, expiresAt: otpExpiresAt });
+  // Share the challenge so a verify that lands on another instance can resolve it (slice 3). Only
+  // the hash + expiry leave this process; the raw `otp` stays local for delivery below.
+  persist.otpUpsert(mobile, otpHash, otpExpiresAt);
 
   // Real production (no dev OTP for this number): deliver a random code and never return it.
   // Otherwise (dev / test / an allowlisted tester) use the fixed 123456 and skip delivery.
@@ -476,9 +501,10 @@ export async function requestOtp(mobile) {
  * standing in, which is exactly the bug: the app signed you out and you came back as a new user
  * with no addresses and no order history.
  *
- * @returns {StoreResult<{ ok: true }>}
+ * @returns {Promise<StoreResult<{ ok: true }>>}
  */
-export function checkOtpOnly(mobile, otp) {
+export async function checkOtpOnly(mobile, otp) {
+  await ensureOtpLoaded(mobile);
   return checkCode(mobile, otp);
 }
 
@@ -499,6 +525,12 @@ function sameCode(a, b) {
   return x.length === y.length && timingSafeEqual(x, y);
 }
 
+/** Drop a challenge from this instance and from the shared store (slice 3), kept in step. */
+function dropOtp(mobile) {
+  cs.otp.delete(mobile);
+  persist.otpDelete(mobile);
+}
+
 /**
  * The one place a login / change-number / deletion code is checked.
  *
@@ -515,11 +547,12 @@ function checkCode(mobile, otp) {
   const now = Date.now();
   const fails = (cs.otpFails.get(mobile) || []).filter((t) => now - t < 60 * 60 * 1000);
   if (fails.length >= OTP_FAILS_PER_HOUR) {
-    cs.otp.delete(mobile);
+    dropOtp(mobile);
     return LOCKED;
   }
   const rec = cs.otp.get(mobile);
-  if (!rec || now > rec.expiresAt)
+  if (!rec || now > rec.expiresAt) {
+    if (rec) dropOtp(mobile); // expired: clear the stale challenge here and in the shared store
     return {
       error: {
         status: 401,
@@ -527,16 +560,18 @@ function checkCode(mobile, otp) {
         message: 'That code has expired. Request a new one.',
       },
     };
+  }
   if (rec.attempts >= OTP_MAX_ATTEMPTS) {
-    cs.otp.delete(mobile);
+    dropOtp(mobile);
     return LOCKED;
   }
-  if (!sameCode(otp, rec.otp)) {
+  // Compare by hash: the stored value is the SHA-256, never the raw code (see hashOtp).
+  if (!sameCode(hashOtp(otp), rec.otpHash)) {
     rec.attempts += 1;
     fails.push(now);
     cs.otpFails.set(mobile, fails);
     if (rec.attempts >= OTP_MAX_ATTEMPTS) {
-      cs.otp.delete(mobile);
+      dropOtp(mobile);
       return LOCKED;
     }
     return {
@@ -547,7 +582,7 @@ function checkCode(mobile, otp) {
       },
     };
   }
-  cs.otp.delete(mobile);
+  dropOtp(mobile);
   return { ok: true };
 }
 
@@ -589,8 +624,9 @@ export function changeCustomerMobile(customerId, newMobile) {
   return { ok: true, customer };
 }
 
-/** @returns {StoreResult<{ ok: true, customer: any, isNew: boolean }>} */
-export function verifyOtp(mobile, otp) {
+/** @returns {Promise<StoreResult<{ ok: true, customer: any, isNew: boolean }>>} */
+export async function verifyOtp(mobile, otp) {
+  await ensureOtpLoaded(mobile);
   const checked = checkCode(mobile, otp);
   if (checked.error) return { error: checked.error };
   let customerId = cs.byMobile.get(mobile);
@@ -747,9 +783,23 @@ export function sweepAuthState(now = Date.now()) {
 }
 if (!IS_TEST) setInterval(() => sweepAuthState(), 10 * 60 * 1000).unref();
 
-export function rotateRefresh(refreshToken) {
+export async function rotateRefresh(refreshToken) {
   const refreshKey = hashRefresh(refreshToken); // the raw token is only ever compared by its hash
-  const rec = cs.refresh.get(refreshKey);
+  let rec = cs.refresh.get(refreshKey);
+  if (!rec) {
+    // The token may have been minted on another instance, or before this one booted, so it is not in
+    // this process's map. Read through to the shared Session table before treating it as invalid —
+    // otherwise a refresh that merely landed on a different server would sign the customer out. The
+    // retired-reuse list below stays in memory (see its note): a cross-instance replay is refused
+    // here, just not proactively family-revoked.
+    const row = await getSession(refreshKey);
+    if (row) {
+      // Adopt it into this instance's map; family defaults to the hash on the rotate below, matching
+      // how boot-hydrated tokens (which also carry no family) behave.
+      rec = { customerId: row.customerId, expiresAt: row.expiresAt };
+      cs.refresh.set(refreshKey, rec);
+    }
+  }
   if (!rec) {
     const retired = retiredRefresh.get(refreshKey);
     // Replayed after the grace window: someone else holds a copy. End that family (review #31).

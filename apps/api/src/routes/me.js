@@ -203,7 +203,7 @@ meRouter.post(
   asyncHandler(async (req, res) => {
     const c = getCustomer(req.customerId);
     if (!c) throw fail(404, 'NOT_FOUND', 'Account not found.');
-    const chk = checkOtpOnly(c.mobile, req.body.otp);
+    const chk = await checkOtpOnly(c.mobile, req.body.otp);
     if (chk.error) throw fail(chk.error.status, chk.error.code, chk.error.message);
     // Re-checked at the moment of commitment — an order could have been placed in between.
     const blockers = blockersOf(req.customerId);
@@ -293,7 +293,7 @@ meRouter.post(
     if (isStaffNumber(next))
       throw fail(401, 'OTP_INVALID', 'That code has expired. Request a new one.');
     // checkOtpOnly, not verifyOtp: the latter would mint a second account for the new number.
-    const check = checkOtpOnly(next, otp);
+    const check = await checkOtpOnly(next, otp);
     if (check.error) throw fail(check.error.status, check.error.code, check.error.message);
     const before = getCustomer(req.customerId)?.mobile || null;
     const moved = changeCustomerMobile(req.customerId, next);

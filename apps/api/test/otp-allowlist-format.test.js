@@ -60,7 +60,7 @@ describe('production sign-in for a reviewer number written with +91 and spaces',
     const r = await store.requestOtp(REVIEWER);
     expect(r.ok).toBe(true);
     expect(r).not.toHaveProperty('devOtp');
-    const v = store.verifyOtp(REVIEWER, '123456');
+    const v = await store.verifyOtp(REVIEWER, '123456');
     expect(v.error).toBeUndefined();
     expect(v.ok).toBe(true);
   });
@@ -69,7 +69,7 @@ describe('production sign-in for a reviewer number written with +91 and spaces',
     const store = await import('../src/customer-store.js');
     const r = await store.requestOtp('9000012345');
     expect(r.ok).not.toBe(true); // no channel in tests: it must not quietly accept 123456
-    const v = store.verifyOtp('9000012345', '123456');
+    const v = await store.verifyOtp('9000012345', '123456');
     expect(v.ok).not.toBe(true);
   });
 
