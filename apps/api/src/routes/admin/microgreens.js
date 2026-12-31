@@ -185,7 +185,7 @@ adminMicrogreensRouter.get(
 adminMicrogreensRouter.post(
   '/microgreens/cycle/run',
   asyncHandler(async (req, res) => {
-    const orders = generateDueBoxOrders({});
+    const orders = await generateDueBoxOrders({});
     // A manual run is a deliberate "kick the morning run early / recover a missed tick", so it is
     // not held for the send window — quiet hours (R26) and the daily cap still bind it.
     const renewals = runRenewals({ enforceWindow: false });

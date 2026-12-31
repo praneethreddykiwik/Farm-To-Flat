@@ -17,7 +17,7 @@ import { id, shortId } from './lib/ids.js';
 import { channelStatus, deliverOtp, msg91Enabled } from './lib/msg91.js';
 import { IS_PROD, IS_TEST } from './lib/env.js';
 import { findStaffByMobile } from './access-store.js';
-import { persist, drainChain } from './persistence.js';
+import { persist, drainChain, getSession } from './persistence.js';
 import { takeDaily } from './lib/spend-cap.js';
 import { putOpsSoft, removeOps } from './ops-store.js';
 import { deleteSubscriptionsForCustomer } from './demand-store.js';
@@ -747,9 +747,23 @@ export function sweepAuthState(now = Date.now()) {
 }
 if (!IS_TEST) setInterval(() => sweepAuthState(), 10 * 60 * 1000).unref();
 
-export function rotateRefresh(refreshToken) {
+export async function rotateRefresh(refreshToken) {
   const refreshKey = hashRefresh(refreshToken); // the raw token is only ever compared by its hash
-  const rec = cs.refresh.get(refreshKey);
+  let rec = cs.refresh.get(refreshKey);
+  if (!rec) {
+    // The token may have been minted on another instance, or before this one booted, so it is not in
+    // this process's map. Read through to the shared Session table before treating it as invalid —
+    // otherwise a refresh that merely landed on a different server would sign the customer out. The
+    // retired-reuse list below stays in memory (see its note): a cross-instance replay is refused
+    // here, just not proactively family-revoked.
+    const row = await getSession(refreshKey);
+    if (row) {
+      // Adopt it into this instance's map; family defaults to the hash on the rotate below, matching
+      // how boot-hydrated tokens (which also carry no family) behave.
+      rec = { customerId: row.customerId, expiresAt: row.expiresAt };
+      cs.refresh.set(refreshKey, rec);
+    }
+  }
   if (!rec) {
     const retired = retiredRefresh.get(refreshKey);
     // Replayed after the grace window: someone else holds a copy. End that family (review #31).

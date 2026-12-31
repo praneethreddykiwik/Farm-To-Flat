@@ -728,6 +728,26 @@ export async function deleteProductKnowledge(productId) {
   return true;
 }
 
+/**
+ * Read-through lookup of a refresh token by its hash. A refresh request can land on an instance that
+ * did not mint the token (or that booted before it existed), where the in-memory map misses; without
+ * this the customer is wrongly signed out even though the token is live in the shared Session table.
+ * Returns the stored customer id + expiry (ms), or null when there is no database, the row is gone,
+ * or the read fails — fail-closed, so an uncertain state refuses the rotate rather than minting from
+ * it (the request 401s and the app's normal retry asks again).
+ * @returns {Promise<{ customerId: string, expiresAt: number } | null>}
+ */
+export async function getSession(refreshToken) {
+  if (!enabled) return null; // memory-only (tests, local dev): the in-memory map is the whole truth
+  try {
+    const row = await prisma.session.findUnique({ where: { refreshToken } });
+    if (!row) return null;
+    return { customerId: row.customerId, expiresAt: new Date(row.expiresAt).getTime() };
+  } catch {
+    return null;
+  }
+}
+
 export const persist = {
   // ── master data (stage 1) ──
   productUpsert: wt(

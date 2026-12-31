@@ -12,7 +12,7 @@
  * and the daily scheduler (index.js) writes an OpsRecord before the run so a restart cannot
  * re-trigger the day. Safe to call by hand (admin "run the cycle now") or on the timer.
  */
-import { createOrder } from '../store.js';
+import { createOrder, nextOrderNumber } from '../store.js';
 import { getCustomer, defaultAddress, listNotifications } from '../customer-store.js';
 import {
   boxesDueForOrder,
@@ -90,9 +90,9 @@ function boxLineName(sub) {
  * Turn every box due on or before `today` into a prepaid delivery order, and link it back to the
  * box (which moves to "On its way"). Safe to call repeatedly — a box with an order is skipped.
  * @param {{ today?: string }} [opts]
- * @returns {{ created: number, skipped: number, orders: string[] }}
+ * @returns {Promise<{ created: number, skipped: number, orders: string[] }>}
  */
-export function generateDueBoxOrders({ today = todayISO() } = {}) {
+export async function generateDueBoxOrders({ today = todayISO() } = {}) {
   const due = boxesDueForOrder(today);
   /** @type {string[]} */
   const orders = [];
@@ -100,7 +100,9 @@ export function generateDueBoxOrders({ today = todayISO() } = {}) {
   for (const { sub, box } of due) {
     const cust = getCustomer(sub.customerId);
     const per = perBoxPaise(sub.pricePaise, sub.settings);
+    const orderNumber = await nextOrderNumber();
     const order = createOrder({
+      orderNumber,
       customerId: sub.customerId,
       customerName: cust?.name || 'Customer',
       mobile: cust?.mobile,
@@ -238,7 +240,10 @@ export function remindTomorrowBoxes({
     });
     // M20: record that the add-on prompt went out, so M21 can measure the add-on funnel
     // (prompts sent → delivery days with a vegetable order added).
-    trackSub('addon_prompt_sent', sub, { box_number: box.boxNumber, delivery_date: box.deliveryDate });
+    trackSub('addon_prompt_sent', sub, {
+      box_number: box.boxNumber,
+      delivery_date: box.deliveryDate,
+    });
     reminded += 1;
   }
   return { reminded };
@@ -254,10 +259,10 @@ let cycleTimer = null;
  */
 export function startSubscriptionCycle(everyMs = 60 * 60e3) {
   if (cycleTimer) return cycleTimer;
-  const run = () => {
+  const run = async () => {
     if (!isLeader()) return;
     try {
-      generateDueBoxOrders({});
+      await generateDueBoxOrders({});
       runRenewals({});
       remindTomorrowBoxes({});
     } catch (e) {
