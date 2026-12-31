@@ -17,7 +17,14 @@ import { id, shortId } from './lib/ids.js';
 import { channelStatus, deliverOtp, msg91Enabled } from './lib/msg91.js';
 import { IS_PROD, IS_TEST } from './lib/env.js';
 import { findStaffByMobile } from './access-store.js';
-import { persist, drainChain, getOtpChallenge, getSession, getCart } from './persistence.js';
+import {
+  persist,
+  drainChain,
+  getOtpChallenge,
+  getSession,
+  getCart,
+  peekRateBucket,
+} from './persistence.js';
 import { takeDaily } from './lib/spend-cap.js';
 import { putOpsSoft, removeOps } from './ops-store.js';
 import { deleteSubscriptionsForCustomer } from './demand-store.js';
@@ -394,15 +401,27 @@ const hashOtp = (code) => createHash('sha256').update(String(code)).digest('hex'
 /**
  * Pre-warm the in-memory OTP record from the shared store when this instance doesn't have it — the
  * code may have been requested on another instance, or before this one booted. A no-op without a
- * database or when the record is already local. The attempt counter and the per-window throttles
- * stay in each instance's memory (see the slice-3 note, sibling to rotateRefresh's): a cross-instance
- * verify gets a fresh attempt budget, which the hourly fail cap still backstops.
+ * database or when the record is already local. Slice 7: a cross-instance verify now also carries
+ * the shared guess budget — the attempt count rides on the challenge row, and the hourly wrong-guess
+ * count is seeded from its shared bucket — so a verify that lands on a fresh instance does NOT get a
+ * clean attempt budget. The per-window REQUEST rate is shared separately (the otpPerMobile limiter).
  * @param {string} mobile
  */
 async function ensureOtpLoaded(mobile) {
   if (cs.otp.has(mobile)) return;
   const row = await getOtpChallenge(mobile);
-  if (row) cs.otp.set(mobile, { otpHash: row.codeHash, attempts: 0, expiresAt: row.expiresAt });
+  if (row)
+    cs.otp.set(mobile, {
+      otpHash: row.codeHash,
+      attempts: row.attempts || 0,
+      expiresAt: row.expiresAt,
+    });
+  // Seed this instance's hourly wrong-guess window from the shared bucket so the lockout holds
+  // across instances. Represented as N recent timestamps to keep checkCode's existing array logic.
+  if (!cs.otpFails.has(mobile)) {
+    const sharedFails = await peekRateBucket(`otp:fail:${mobile}`);
+    if (sharedFails) cs.otpFails.set(mobile, Array(sharedFails).fill(Date.now()));
+  }
 }
 
 /**
@@ -587,6 +606,11 @@ function checkCode(mobile, otp) {
     rec.attempts += 1;
     fails.push(now);
     cs.otpFails.set(mobile, fails);
+    // Carry this wrong guess into the shared budget (slice 7) so the per-code attempt count and the
+    // hourly lockout hold across instances. Fire-and-forget: this instance already counted it in
+    // memory; another instance reads these back via ensureOtpLoaded.
+    persist.otpAttemptInc(mobile);
+    persist.otpFailInc(mobile);
     if (rec.attempts >= OTP_MAX_ATTEMPTS) {
       dropOtp(mobile);
       return LOCKED;

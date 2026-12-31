@@ -43,6 +43,10 @@ const otpPerMobile = rateLimit({
   },
   code: 'OTP_RATE_LIMITED',
   message: 'Too many codes requested for this number. Please wait a few minutes.',
+  // Share this one across instances (slice 7): it is the real per-account control and the toll-fraud
+  // guard, so it must not loosen N-fold behind a load balancer. The per-IP limiter below stays in
+  // memory — a cheap first line that must not add a DB write to every anonymous /otp/request.
+  shared: true,
 });
 // Deliberately loose. Indian mobile carriers put huge numbers of subscribers behind CGNAT, so an
 // IP here can legitimately be thousands of real customers — a tight per-IP cap locks out paying
