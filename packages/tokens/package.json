@@ -4,5 +4,5 @@
   "private": true,
   "main": "./src/index.js",
   "scripts": { "typecheck": "tsc -p jsconfig.json", "lint": "echo ok" },
-  "devDependencies": { "typescript": "5.9.3" }
+  "devDependencies": { "typescript": "7.1.2" }
 }
