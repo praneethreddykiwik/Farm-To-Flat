@@ -527,6 +527,22 @@ model Cart {
   updatedAt  DateTime @updatedAt
 }
 
+/// Idempotent replays for money-bearing POSTs, shared so a retry or a double-tap that lands on a
+/// different API instance is still deduplicated (slice 4 of the single-server → multi-server move).
+/// A row with completedAt null is an in-flight RESERVATION — its (customerId, key) primary key is the
+/// cross-instance concurrency guard, so only one request ever proceeds. Once the handler succeeds the
+/// row carries the response (status + body) and is replayed verbatim for 24h.
+model IdempotencyRecord {
+  customerId  String
+  key         String
+  status      Int?
+  body        Json?
+  createdAt   DateTime  @default(now())
+  completedAt DateTime?
+
+  @@id([customerId, key])
+}
+
 model AppConfig {
   id                        Int      @id @default(1)
   minOrderValuePaise        Int      @default(50000)

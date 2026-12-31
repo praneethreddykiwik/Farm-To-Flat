@@ -21,7 +21,7 @@ describe('schema-check guardrail', () => {
     const models = [...schema.matchAll(/^model\s+(\w+)\s*\{/gm)].map((m) => m[1]).sort();
     expect([...EXPECTED_TABLES].sort()).toEqual(models);
     // Exactly the set in verify-tables.sql / the readiness check.
-    expect(EXPECTED_TABLES).toHaveLength(26);
+    expect(EXPECTED_TABLES).toHaveLength(27);
   });
 
   it('reports no missing when every expected table is present', async () => {

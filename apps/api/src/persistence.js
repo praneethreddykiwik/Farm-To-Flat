@@ -728,6 +728,68 @@ export async function deleteProductKnowledge(productId) {
   return true;
 }
 
+// The window a completed idempotent response is replayed for, and how long an in-flight reservation
+// is honoured before a crashed handler's key may be taken over. Kept in step with lib/idempotency.js.
+const IDEMPOTENCY_DONE_TTL_MS = 24 * 60 * 60 * 1000;
+const IDEMPOTENCY_INFLIGHT_MS = 2 * 60 * 1000;
+
+/**
+ * Read-through for a COMPLETED idempotent response (slice 4): returns the remembered {status, body}
+ * when a money-POST with this (customer, key) already finished on any instance within the 24h replay
+ * window, else null. An in-flight reservation (completedAt null) is not a completed response.
+ * @returns {Promise<{ status: number, body: any } | null>}
+ */
+export async function getIdempotency(customerId, key) {
+  if (!enabled) return null;
+  try {
+    const row = await prisma.idempotencyRecord.findUnique({
+      where: { customerId_key: { customerId, key } },
+    });
+    if (!row || row.completedAt == null || row.status == null) return null;
+    if (Date.now() - new Date(row.completedAt).getTime() > IDEMPOTENCY_DONE_TTL_MS) return null;
+    return { status: row.status, body: row.body };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Atomically reserve (customer, key) for a money-POST across instances (slice 4). The composite
+ * primary key is the guard: of two concurrent requests, exactly one inserts the row. Returns:
+ *   'reserved'  — this request holds the key; proceed.
+ *   'in_flight' — another request is handling it right now; refuse (409).
+ *   'done'      — a completed response already exists; the caller replays it via getIdempotency.
+ *   'no_db'     — no database; the caller uses its in-memory reservation (single server, correct).
+ *   'error'     — the store could not be reached; the caller falls back to in-memory.
+ * @returns {Promise<'reserved'|'in_flight'|'done'|'no_db'|'error'>}
+ */
+export async function reserveIdempotency(customerId, key) {
+  if (!enabled) return 'no_db';
+  const now = Date.now();
+  try {
+    await prisma.idempotencyRecord.create({ data: { customerId, key } });
+    return 'reserved';
+  } catch (e) {
+    if (e?.code !== 'P2002') return 'error';
+    const row = await prisma.idempotencyRecord
+      .findUnique({ where: { customerId_key: { customerId, key } } })
+      .catch(() => null);
+    if (!row) return 'error';
+    if (row.completedAt != null) return 'done';
+    if (now - new Date(row.createdAt).getTime() < IDEMPOTENCY_INFLIGHT_MS) return 'in_flight';
+    // The previous holder never finished (a crashed handler): take the stale reservation over.
+    try {
+      await prisma.idempotencyRecord.update({
+        where: { customerId_key: { customerId, key } },
+        data: { createdAt: new Date(now), status: null, body: null },
+      });
+      return 'reserved';
+    } catch {
+      return 'in_flight';
+    }
+  }
+}
+
 /**
  * Read-through lookup of a login OTP challenge by mobile — so a code requested on one instance can be
  * verified on another (the request and verify calls can land on different servers behind a load
@@ -996,6 +1058,20 @@ export const persist = {
   otpDelete: wt('otp.delete', (mobile) => prisma.otpChallenge.deleteMany({ where: { mobile } })),
   sessionsDeleteForCustomer: wt('session.deleteForCustomer', (customerId) =>
     prisma.session.deleteMany({ where: { customerId } }),
+  ),
+  // Idempotent-replay records (slice 4). Write-behind: the reservation is made synchronously via
+  // reserveIdempotency (atomic, must not be queued); completing or releasing it only updates the
+  // remembered response, so a lost queued write just means a cross-instance retry re-runs instead of
+  // replaying — never a double-charge (the reservation already blocked that).
+  idempotencyComplete: wt('idempotency.complete', (customerId, key, status, body) =>
+    prisma.idempotencyRecord.upsert({
+      where: { customerId_key: { customerId, key } },
+      create: { customerId, key, status, body, completedAt: new Date() },
+      update: { status, body, completedAt: new Date() },
+    }),
+  ),
+  idempotencyDelete: wt('idempotency.delete', (customerId, key) =>
+    prisma.idempotencyRecord.deleteMany({ where: { customerId, key } }),
   ),
   // Account deletion: remove a customer's PII collections. Orders/payments/wallet ledger are
   // retained (legal/tax retention) linked to the now-anonymised customer; these three hold PII

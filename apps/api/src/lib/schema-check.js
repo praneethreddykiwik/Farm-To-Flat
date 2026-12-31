@@ -44,6 +44,7 @@ export const EXPECTED_TABLES = [
   'Staff',
   'ProcurementRecord',
   'Cart',
+  'IdempotencyRecord',
   'AppConfig',
   'AdminAction',
   'WalletLedger',

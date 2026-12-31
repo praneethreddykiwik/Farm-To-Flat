@@ -142,9 +142,9 @@ customerOrdersRouter.post(
       );
     if (req.body.handover === 'DOOR' && getSettings('handover').doorEnabled === false)
       throw fail(422, 'DOOR_OFF', 'Leaving orders at the door is not available right now.');
-    const replay = idempotencyGet(cid, idempotencyKey);
+    const replay = await idempotencyGet(cid, idempotencyKey);
     if (replay) return res.status(replay.status).json(replay.body);
-    if (!idempotencyBegin(cid, idempotencyKey))
+    if (!(await idempotencyBegin(cid, idempotencyKey)))
       throw fail(
         409,
         'ORDER_IN_PROGRESS',
