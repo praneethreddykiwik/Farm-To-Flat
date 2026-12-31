@@ -12,6 +12,7 @@
     "typecheck": "tsc -p jsconfig.json --noEmit",
     "test": "vitest run",
     "db:push": "prisma db push && pnpm db:order-seq && pnpm db:rls",
+    "db:deploy": "prisma db push && node prisma/apply-order-seq.mjs && node prisma/apply-rls.mjs",
     "db:order-seq": "node --env-file=.env prisma/apply-order-seq.mjs",
     "db:rls": "node --env-file=.env prisma/apply-rls.mjs",
     "db:rls:verify": "node --env-file=.env prisma/verify-rls.mjs",
