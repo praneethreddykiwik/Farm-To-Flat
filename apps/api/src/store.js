@@ -24,7 +24,8 @@ import { keyFromLabel } from './lib/windows.js';
 import { IS_PROD } from './lib/env.js';
 import { id } from './lib/ids.js';
 import { wasPlaced } from './lib/customer-history.js';
-import { persist } from './persistence.js';
+import { persist, persistEnabled } from './persistence.js';
+import { prisma } from './db.js';
 import { getOps, listOps, opsSizes, putOpsSoft } from './ops-store.js';
 import { breakdownSnapshot, priceBreakdown, reconstructSnapshot } from './lib/charges.js';
 
@@ -79,6 +80,37 @@ let seq = 4210;
 // Orders persist only after boot (the import-time seed loop below must NOT write). Declared here so
 // createOrder (called during seeding) can read it without a temporal-dead-zone error.
 let orderPersist = false;
+
+/**
+ * The next order number, as "F2F-<n>". When a database is configured the number comes from a single
+ * Postgres sequence (order_number_seq) via nextval() — atomic, so two API instances can never hand
+ * out the same number (the point of slice 1 of the multi-server move). Without a database (local or
+ * tests), or if the sequence can't be read, it falls back to the in-process counter, which is correct
+ * on a single server; the fallback is logged loudly so a missing `db:order-seq` migration can't stay
+ * silent. Keeps the in-memory `seq` in step with the DB value so the fallback never goes backwards.
+ * @returns {Promise<string>}
+ */
+export async function nextOrderNumber() {
+  if (persistEnabled) {
+    try {
+      const rows = /** @type {Array<{ n: bigint }>} */ (
+        await prisma.$queryRaw`SELECT nextval('order_number_seq') AS n`
+      );
+      const n = Number(rows?.[0]?.n);
+      if (Number.isFinite(n) && n > 0) {
+        if (n > seq) seq = n;
+        return `F2F-${n}`;
+      }
+    } catch (err) {
+      console.error(
+        '[orders] nextval(order_number_seq) failed — falling back to the in-memory counter (run db:order-seq):',
+        err?.message || err,
+      );
+    }
+  }
+  seq += 1;
+  return `F2F-${seq}`;
+}
 
 /**
  * Build one order line, capturing price AND cost at this moment. Unknown product ids are dropped.
@@ -202,7 +234,14 @@ export function createOrder(input) {
   const gateway = input.gatewayAmountPaise ?? total - walletApplied;
   const createdAt = input.createdAt || new Date().toISOString();
   const status = input.status || 'CONFIRMED';
-  seq += 1;
+  // The order number comes from nextOrderNumber() (the DB sequence) when a caller pre-assigns it via
+  // input.orderNumber; seeds and any direct caller fall back to the in-process counter. Exactly one
+  // of the two paths increments `seq`, so a number is never skipped or reused.
+  let orderNumber = input.orderNumber;
+  if (!orderNumber) {
+    seq += 1;
+    orderNumber = `F2F-${seq}`;
+  }
   // First-time customer? True when neither this customer id nor this mobile already has an earlier
   // order. Computed at placement and frozen on the order, so the "new customer" signal (used to hand
   // out welcome goodies) stays stable for delivery, the console and procurement.
@@ -221,7 +260,7 @@ export function createOrder(input) {
   );
   const order = {
     id: id('ord', 10),
-    orderNumber: `F2F-${seq}`,
+    orderNumber,
     status,
     isFirstOrder,
     customerId: input.customerId || null,

@@ -59,7 +59,7 @@ async function seedSub({ customerId = 'cust_fake', startDate, sizeKey = 'single'
 describe('box → delivery order (M13)', () => {
   it('turns a box due today into one prepaid ₹0 order, linked, out for delivery', async () => {
     const sub = await seedSub({ startDate: addDays(today(), -10) }); // box 1 = today
-    const res = generateDueBoxOrders({ today: today() });
+    const res = await generateDueBoxOrders({ today: today() });
     expect(res.created).toBe(1);
 
     const order = getOrder(res.orders[0]);
@@ -79,18 +79,18 @@ describe('box → delivery order (M13)', () => {
 
   it('is idempotent — a second run creates no second order', async () => {
     await seedSub({ startDate: addDays(today(), -10) });
-    expect(generateDueBoxOrders({ today: today() }).created).toBe(1);
-    expect(generateDueBoxOrders({ today: today() }).created).toBe(0);
+    expect((await generateDueBoxOrders({ today: today() })).created).toBe(1);
+    expect((await generateDueBoxOrders({ today: today() })).created).toBe(0);
   });
 
   it('leaves a box that is not yet due', async () => {
     await seedSub({ startDate: today() }); // first box is leadDays (10) out
-    expect(generateDueBoxOrders({ today: today() }).created).toBe(0);
+    expect((await generateDueBoxOrders({ today: today() })).created).toBe(0);
   });
 
   it('marks the box Delivered when its order is delivered', async () => {
     const sub = await seedSub({ startDate: addDays(today(), -10) });
-    const res = generateDueBoxOrders({ today: today() });
+    const res = await generateDueBoxOrders({ today: today() });
     markBoxDeliveredByOrder(getOrder(res.orders[0]));
     const box1 = getById(sub.id).boxes.find((b) => b.boxNumber === 1);
     expect(box1.stage).toBe('Delivered');
@@ -138,7 +138,7 @@ describe('renewal & lapse (M9 / R12)', () => {
 
   it('lapses a subscription not renewed within the grace window', async () => {
     const sub = await seedSub({ startDate: addDays(today(), -60) }); // every box well past
-    const gen = generateDueBoxOrders({ today: today() });
+    const gen = await generateDueBoxOrders({ today: today() });
     for (const oid of gen.orders) markBoxDeliveredByOrder(getOrder(oid)); // nothing left pending
     const res = runRenewals({ today: today() });
     expect(res.lapsed).toBe(1);
