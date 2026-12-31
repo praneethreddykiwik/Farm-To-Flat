@@ -877,6 +877,49 @@ export async function getSession(refreshToken) {
   }
 }
 
+/**
+ * Take one unit of a daily spend ceiling in the SHARED store (slice 6), atomically, across all
+ * instances. Inserts the day's (day, kind) row at 1, or increments it — but only while it is under
+ * the cap, so the INSERT…ON CONFLICT…WHERE returns a row only when a unit was actually granted.
+ * @returns {Promise<number | 'denied' | null>} the new count when granted, 'denied' at the ceiling,
+ *   or null when there is no database or the write fails — the caller then uses its in-memory counter.
+ */
+export async function takeDailyShared(kind, day, cap) {
+  if (!enabled) return null; // memory-only (tests, local dev): the per-process counter is the truth
+  try {
+    const rows = await prisma.$queryRaw`
+      INSERT INTO "DailySpend" ("day", "kind", "count", "updatedAt")
+      VALUES (${day}, ${kind}, 1, now())
+      ON CONFLICT ("day", "kind")
+        DO UPDATE SET "count" = "DailySpend"."count" + 1, "updatedAt" = now()
+        WHERE "DailySpend"."count" < ${cap}
+      RETURNING "count"`;
+    if (Array.isArray(rows) && rows.length) return Number(rows[0].count);
+    return 'denied'; // row exists and is already at the ceiling → the WHERE skipped the update
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Read-through lookup of a customer's saved basket (slice 5). Baskets already persist (cartSave) and
+ * hydrate at boot, but an instance that booted before this customer last changed their cart misses it
+ * in memory and shows an empty basket. This fetches the stored basket so another instance can adopt
+ * it. Returns { items, couponCode } or null when there is no database, no saved basket, or the read
+ * fails — the in-memory map (correct on a single server) is then the fallback.
+ * @returns {Promise<{ items: any[], couponCode: string | null } | null>}
+ */
+export async function getCart(customerId) {
+  if (!enabled) return null; // memory-only (tests, local dev): the in-memory map is the whole truth
+  try {
+    const row = await prisma.cart.findUnique({ where: { customerId } });
+    if (!row) return null;
+    return { items: Array.isArray(row.items) ? row.items : [], couponCode: row.couponCode || null };
+  } catch {
+    return null;
+  }
+}
+
 export const persist = {
   // ── master data (stage 1) ──
   productUpsert: wt(

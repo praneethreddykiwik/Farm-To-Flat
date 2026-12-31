@@ -31,6 +31,7 @@ import { logSecurityEvent } from '../lib/security-log.js';
 import {
   addAddress,
   cartCount,
+  ensureCartLoaded,
   changeCustomerMobile,
   checkOtpOnly,
   defaultAddress,
@@ -80,6 +81,7 @@ meRouter.get(
   '/',
   asyncHandler(async (req, res) => {
     const cid = req.customerId;
+    await ensureCartLoaded(cid); // multi-server (slice 5): the badge counts this customer's real basket
     res.json({
       customer: customerPublic(getCustomer(cid), { hasAddress: hasAddress(cid) }),
       walletBalancePaise: money(getWallet(cid).balancePaise),

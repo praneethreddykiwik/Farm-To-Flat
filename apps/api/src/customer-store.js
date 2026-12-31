@@ -17,7 +17,14 @@ import { id, shortId } from './lib/ids.js';
 import { channelStatus, deliverOtp, msg91Enabled } from './lib/msg91.js';
 import { IS_PROD, IS_TEST } from './lib/env.js';
 import { findStaffByMobile } from './access-store.js';
-import { persist, drainChain, getOtpChallenge, getSession, peekRateBucket } from './persistence.js';
+import {
+  persist,
+  drainChain,
+  getOtpChallenge,
+  getSession,
+  getCart,
+  peekRateBucket,
+} from './persistence.js';
 import { takeDaily } from './lib/spend-cap.js';
 import { putOpsSoft, removeOps } from './ops-store.js';
 import { deleteSubscriptionsForCustomer } from './demand-store.js';
@@ -78,6 +85,23 @@ const cart = (cid) =>
   cs.carts.get(cid) || cs.carts.set(cid, { items: [], couponCode: null }).get(cid);
 /** Write the basket through to Supabase. Every mutation below ends with one of these. */
 const saveCart = (cid) => persist.cartSave(cid, cart(cid));
+/**
+ * Pre-warm a customer's basket from the shared store (slice 5 of the single-server → multi-server
+ * move). Call this before reading a cart in a request handler: an instance that booted before the
+ * customer last changed their basket (on another server) has only an empty copy in memory and would
+ * show an empty basket. We adopt the stored basket only when our local copy is empty/absent AND the
+ * store has items — a non-empty local copy is always at least as fresh as the (write-behind) store,
+ * so this never clobbers an unflushed local change. Residual, accepted: a basket EMPTIED on another
+ * instance isn't seen here until the next local change (no cross-instance invalidation) — the known
+ * last-mile limitation for carts. No-op without a database (single server, correct).
+ * @param {string} cid
+ */
+export async function ensureCartLoaded(cid) {
+  const local = cs.carts.get(cid);
+  if (local && local.items.length) return;
+  const row = await getCart(cid);
+  if (row && row.items.length) cs.carts.set(cid, { items: row.items, couponCode: row.couponCode });
+}
 const wallet = (cid) =>
   cs.wallets.get(cid) || cs.wallets.set(cid, { balancePaise: 0, ledger: [] }).get(cid);
 /**
@@ -461,7 +485,7 @@ export async function requestOtp(mobile) {
     }
     // A ceiling on the day's paid sends (review #32): per-number and per-IP limits can be spread
     // across many numbers and addresses; this cannot.
-    if (!takeDaily('otp'))
+    if (!(await takeDaily('otp')))
       return {
         error: {
           status: 503,

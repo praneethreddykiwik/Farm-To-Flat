@@ -19,6 +19,7 @@ import {
   ledgerPush,
   releaseCoupon,
   savePayment,
+  ensureCartLoaded,
   restoreCartFromOrder,
   paymentByRazorpayPaymentId,
   flushWallet,
@@ -173,6 +174,7 @@ paymentsRouter.post(
     if (pay.status === 'CAPTURED') return res.json(alreadyCaptured(pay, cid));
 
     if (success === false) {
+      await ensureCartLoaded(cid); // multi-server (slice 5): restore onto the real basket, not a stale-empty one
       abandonPayment(pay, cid);
       return res.json({ status: 'FAILED' });
     }
@@ -317,6 +319,7 @@ paymentsRouter.post(
     } else if (IS_PROD) {
       return res.json({ released: false, status: 'PENDING' });
     }
+    await ensureCartLoaded(cid); // multi-server (slice 5): restore onto the real basket, not a stale-empty one
     abandonPayment(pay, cid);
     await flushWallet(cid);
     const order = pay.orderId ? getOrder(pay.orderId) : null;

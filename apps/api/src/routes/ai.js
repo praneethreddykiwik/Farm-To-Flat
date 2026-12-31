@@ -278,7 +278,7 @@ aiRouter.post(
     }
     // Spend the shared daily unit only for a request that will really reach the model. It is one
     // unit per request, however many services end up being tried.
-    if (!takeDaily('ai'))
+    if (!(await takeDaily('ai')))
       throw fail(503, 'DAILY_LIMIT', 'The planner is resting for today. Please try tomorrow.');
 
     // Family or just me: the request's choice, else the one saved on this account. The child
@@ -506,7 +506,7 @@ aiRouter.post(
       const guess = modelGuess(own, products);
       if (guess) return sendGuess(guess);
     }
-    if (!takeDaily('ai')) {
+    if (!(await takeDaily('ai'))) {
       const guess = modelGuess(own, products);
       if (guess) return sendGuess(guess);
       throw fail(
