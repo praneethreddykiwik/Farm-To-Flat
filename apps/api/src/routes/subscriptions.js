@@ -19,7 +19,9 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { asyncHandler, fail } from '../http.js';
 import { validateBody } from '../validate.js';
-import { customerPacks } from '../microgreens-admin-store.js';
+import { customerPacks, effectiveSettings } from '../microgreens-admin-store.js';
+import { computeSchedule } from '../lib/subscription-math.js';
+import { todayISO } from '../lib/dates.js';
 import {
   listForCustomer,
   view,
@@ -64,7 +66,19 @@ subscriptionsRouter.get(
     // Only packs that are on sale are shown to a household (an off pack 404s, like an unknown one).
     const plan = customerPacks().find((p) => p.id === req.params.id);
     if (!plan) throw fail(404, 'NOT_FOUND', 'Pack not found.');
-    res.json({ plan });
+    // M5: a preview of the dates this household would get if it subscribed today — the first
+    // delivery and the four weekly boxes — so the Review screen can state the first delivery date
+    // and the weekly day BEFORE payment. The client formats the weekday in the user's language.
+    const settings = effectiveSettings();
+    const boxes = computeSchedule(todayISO(), settings);
+    const schedule = {
+      leadDays: settings.leadDays,
+      cadenceDays: settings.cadenceDays,
+      boxes: settings.boxesTotal,
+      firstDate: boxes[0]?.deliveryDate || null,
+      dates: boxes.map((b) => b.deliveryDate),
+    };
+    res.json({ plan: { ...plan, schedule } });
   }),
 );
 

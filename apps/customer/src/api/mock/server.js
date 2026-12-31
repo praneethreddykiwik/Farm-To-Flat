@@ -2172,7 +2172,16 @@ function handleGrowth(method, p, query, body) {
   if (method === 'GET' && m) {
     const plan = MG_PLANS.find((x) => x.id === m[1]);
     if (!plan) return err(404, 'NOT_FOUND', 'Pack not found.');
-    return ok({ plan: mgPlanView(plan) });
+    // M5: mirror the real API's schedule preview so Review can state the dates before payment.
+    const schedBoxes = mgSchedule(mgToday());
+    const schedule = {
+      leadDays: MG_SETTINGS.leadDays,
+      cadenceDays: MG_SETTINGS.cadenceDays,
+      boxes: MG_SETTINGS.boxesTotal,
+      firstDate: schedBoxes[0].deliveryDate,
+      dates: schedBoxes.map((b) => b.deliveryDate),
+    };
+    return ok({ plan: { ...mgPlanView(plan), schedule } });
   }
   const subs = subsAll;
   if (method === 'GET' && p === '/subscriptions/mine')

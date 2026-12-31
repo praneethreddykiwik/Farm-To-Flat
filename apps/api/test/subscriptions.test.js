@@ -63,6 +63,20 @@ describe('subscription plans (M1, M2)', () => {
     expect(r.status).toBe(404);
   });
 
+  it('previews the delivery schedule so Review can state the dates before payment (M5)', async () => {
+    const token = await login('9700001003');
+    const r = await request(app).get('/api/v1/subscriptions/plans/daily-wellness').set(auth(token));
+    expect(r.status).toBe(200);
+    const s = r.body.plan.schedule;
+    expect(s).toBeTruthy();
+    expect(s.dates).toHaveLength(s.boxes); // one date per box in the month (4 by default)
+    expect(s.firstDate).toBe(s.dates[0]);
+    expect(s.dates.every((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))).toBe(true);
+    // weekly cadence: each box is cadenceDays after the one before (before any non-delivery shift).
+    const day = (iso) => Math.round(new Date(iso).getTime() / 86400000);
+    expect(day(s.dates[1]) - day(s.dates[0])).toBeGreaterThanOrEqual(s.cadenceDays);
+  });
+
   it('refuses an anonymous caller', async () => {
     const r = await request(app).get('/api/v1/subscriptions/plans');
     expect(r.status).toBe(401);

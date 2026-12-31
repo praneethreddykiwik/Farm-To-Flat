@@ -31,6 +31,7 @@ import { PackImageCarousel, packImages } from '../../src/features/microgreens/Pa
 import { selectLanguage, showToast } from '../../src/features/ui/uiSlice';
 import { t } from '../../src/lib/i18n';
 import { haptic } from '../../src/lib/haptics';
+import { formatDateShort, dayShort } from '../../src/lib/dates';
 import { openRazorpay, paymentPathFor } from '../../src/lib/razorpay';
 import { PaymentSimulator } from '../../src/components/PaymentSimulator';
 import {
@@ -75,6 +76,9 @@ export default function SubscriptionCheckout() {
     () => (plan?.sizes || []).find((s) => s.key === sizeKey) || null,
     [plan, sizeKey],
   );
+  // M5: the dates this household gets if it subscribes today — stated before payment. Not shown in
+  // renew mode (that extends an existing subscription on its own dates).
+  const schedule = !isRenew ? plan?.schedule : null;
   const [enroll] = useEnrollSubscriptionMutation();
   const [renew] = useRenewSubscriptionMutation();
   const [verifyPayment] = useVerifyPaymentMutation();
@@ -267,6 +271,49 @@ export default function SubscriptionCheckout() {
             </View>
           ) : null}
         </Animated.View>
+
+        {schedule?.firstDate ? (
+          <Animated.View
+            entering={FadeInDown.delay(50).duration(360).springify().damping(18)}
+            style={{ marginTop: 16 }}
+          >
+            <View style={[styles.card, cardStyle]}>
+              <View style={styles.hiwRow}>
+                <CalendarClock size={18} color={L.accent} />
+                <View style={{ flex: 1 }}>
+                  <Text variant="bodyMedium" color={L.ink}>
+                    {t('subFirstBoxArrives', lang, {
+                      date: formatDateShort(schedule.firstDate, lang),
+                    })}
+                  </Text>
+                  <Small style={{ marginTop: 2, color: L.ink2 }}>
+                    {t('subThenEvery', lang, {
+                      day: dayShort(schedule.firstDate, lang),
+                      n: schedule.boxes,
+                    })}
+                  </Small>
+                </View>
+              </View>
+              <View style={styles.dateChips}>
+                {(schedule.dates || []).map((d, i) => (
+                  <View
+                    key={d}
+                    style={[styles.dateChip, { borderColor: L.border, backgroundColor: L.chip }]}
+                  >
+                    <Small
+                      style={{
+                        color: i === 0 ? L.accent : L.ink2,
+                        fontWeight: i === 0 ? '700' : '500',
+                      }}
+                    >
+                      {formatDateShort(d, lang)}
+                    </Small>
+                  </View>
+                ))}
+              </View>
+            </View>
+          </Animated.View>
+        ) : null}
 
         <Animated.View
           entering={FadeInDown.delay(60).duration(360).springify().damping(18)}
@@ -505,6 +552,13 @@ const styles = StyleSheet.create({
   },
   grownChipTxt: { fontWeight: '600' },
   hiwRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  dateChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14 },
+  dateChip: {
+    borderWidth: 1,
+    borderRadius: radius.pill,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+  },
   note: {
     flexDirection: 'row',
     alignItems: 'flex-start',
