@@ -78,6 +78,30 @@ export const floor = z
 
 export const shortText = (max = 80) => z.string().trim().max(max);
 
+// A key-value object (zod record) that refuses the three keys a later merge or property write could
+// use to reach Object.prototype — __proto__, constructor, prototype (prototype-pollution hardening,
+// CWE-1321). Use it instead of a bare z.record() wherever request JSON becomes a free-form object
+// (e.g. the AI diet profile), so a crafted key is rejected at the edge rather than trusted downstream.
+const UNSAFE_OBJECT_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+// Check the RAW input's own keys before zod touches it. Two reasons this runs first (z.unknown →
+// refine → pipe) rather than as a check on the parsed result: (1) zod's record rebuild drops a
+// __proto__ key (assigning out['__proto__'] sets the prototype, not an own key), so a check on the
+// output can't see it; (2) zod's record key iteration skips __proto__ outright. getOwnPropertyNames
+// on a JSON.parse'd body does list __proto__/constructor/prototype, so this catches all three. The
+// pipe then validates the object as a normal string-keyed record of valueSchema.
+export const safeRecord = (valueSchema = z.any()) =>
+  z
+    .unknown()
+    .refine(
+      (v) =>
+        !v ||
+        typeof v !== 'object' ||
+        Array.isArray(v) ||
+        Object.getOwnPropertyNames(v).every((k) => !UNSAFE_OBJECT_KEYS.has(k)),
+      { message: 'Reserved key not allowed' },
+    )
+    .pipe(z.record(z.string().max(120), valueSchema));
+
 // ── Leaderboard display name (WP-17, 29a) ────────────────────────────────────
 // The one name other households see on the community board. The app has the same rules
 // (apps/customer/src/lib/validators.js checkDisplayName), so a crafted request cannot store what

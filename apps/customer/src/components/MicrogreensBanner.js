@@ -2,9 +2,10 @@ import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSelector } from 'react-redux';
-import { ChevronRight, Sprout } from 'lucide-react-native';
+import { ChevronRight } from 'lucide-react-native';
 import { Glass, Pressy, Small, Text } from '../ui';
 import { colors, radius } from '../theme';
+import { MicrogreensMark } from '../features/microgreens/MicrogreensLogo';
 import { selectLanguage } from '../features/ui/uiSlice';
 import { t } from '../lib/i18n';
 import { env } from '../lib/env';
@@ -38,7 +39,7 @@ export function MicrogreensBanner({ style }) {
       <Pressy onPress={() => router.push('/subscription')} haptics="soft" scale={0.99}>
         <Glass radius={radius.xl} innerStyle={styles.inner}>
           <View style={styles.iconWrap}>
-            <Sprout size={24} color={colors.leafDeep} />
+            <MicrogreensMark size={24} tone="inkOnLight" />
           </View>
           <View style={{ flex: 1 }}>
             <Text variant="bodyMedium">{t('subTitle', lang)}</Text>

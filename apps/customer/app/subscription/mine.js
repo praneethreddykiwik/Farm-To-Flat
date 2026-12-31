@@ -17,7 +17,6 @@ import {
   Trash2,
 } from 'lucide-react-native';
 import {
-  Ambient,
   Button,
   Display,
   EmptyState,
@@ -26,6 +25,7 @@ import {
   Money,
   Mono,
   Pressy,
+  ProductImage,
   Sheet,
   Skeleton,
   Small,
@@ -34,10 +34,10 @@ import {
 import { StatusBar } from 'expo-status-bar';
 import { LinearGradient } from 'expo-linear-gradient';
 import { colors, radius, shadow } from '../../src/theme';
-import { DARK, NEON } from '../../src/features/microgreens/dark';
-import { NeonGlow } from '../../src/features/microgreens/NeonGlow';
-import { packTier } from '../../src/features/microgreens/packTint';
-import { useScreenFocused } from '../../src/hooks/useScreenFocused';
+import { planLight, CHIP_COLORS, greenChipTone } from '../../src/features/microgreens/light';
+import { MicrogreenArt } from '../../src/features/microgreens/MicrogreenArt';
+import { MicrogreensMark } from '../../src/features/microgreens/MicrogreensLogo';
+import { PackImageCarousel, packImages } from '../../src/features/microgreens/PackImageCarousel';
 import { selectLanguage, showToast } from '../../src/features/ui/uiSlice';
 import { t } from '../../src/lib/i18n';
 import { formatDateShort } from '../../src/lib/dates';
@@ -53,11 +53,13 @@ import {
 
 const greenName = (g, lang) => (lang !== 'en' && g?.names?.[lang]) || g?.name || '';
 
+// Light-mode status styling. The `key` (translation) and the status→entry lookup are unchanged;
+// only the pill colours moved to light values. Active borrows the pack's own light chip/ink below.
 const STATUS = {
-  Active: { key: 'subStatusActive', bg: 'rgba(205,245,106,0.16)', fg: colors.sprout },
-  Paused: { key: 'subStatusPaused', bg: 'rgba(247,224,142,0.18)', fg: '#E9D27A' },
-  Cancelled: { key: 'subStatusCancelled', bg: 'rgba(243,245,239,0.1)', fg: DARK.muted },
-  Ended: { key: 'subStatusEnded', bg: 'rgba(243,245,239,0.1)', fg: DARK.muted },
+  Active: { key: 'subStatusActive', bg: 'rgba(0,0,0,0.05)', fg: '#5A655C' },
+  Paused: { key: 'subStatusPaused', bg: 'rgba(242,193,78,0.20)', fg: '#8A6A1E' },
+  Cancelled: { key: 'subStatusCancelled', bg: 'rgba(0,0,0,0.05)', fg: '#5A655C' },
+  Ended: { key: 'subStatusEnded', bg: 'rgba(0,0,0,0.05)', fg: '#5A655C' },
 };
 // Stored stages that have a translated word; the rest (Harvested, On its way, Skipped, Moved) fall
 // back to the server's stageLabel. A Sown box reads "Growing" (M12).
@@ -86,7 +88,6 @@ export default function MySubscription() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const dispatch = useDispatch();
-  const focused = useScreenFocused();
   const lang = useSelector(selectLanguage);
   const { data, isLoading } = useMySubscriptionsQuery();
   const subs = data?.subscriptions || [];
@@ -94,10 +95,11 @@ export default function MySubscription() {
 
   const plan = useSubPlanQuery(sub?.planId, { skip: !sub?.planId });
   const sizes = plan.data?.plan?.sizes || [];
-  const { data: plansData } = useSubPlansQuery();
-  // The pass wears the pack's premium tier colour (price rank among all packs) — so the ticket a
-  // customer holds is the same colour as the pack they chose.
-  const tier = packTier({ id: sub?.planId }, plansData?.plans || []);
+  const passImages = packImages(plan.data?.plan);
+  useSubPlansQuery(); // kept warm so the plans cache is primed for the manage sheets
+  // The pass wears the pack's own light colour, keyed by pack id — so the ticket a customer holds is
+  // the same colour as the pack they chose. Falls back to the entry pack when the id is unknown.
+  const L = planLight(sub?.planId);
   const [update, { isLoading: updating }] = useUpdateSubscriptionMutation();
   const [cancelSub, { isLoading: cancelling }] = useCancelSubscriptionMutation();
   const [sendFeedback, { isLoading: rating }] = useSubFeedbackMutation();
@@ -158,11 +160,10 @@ export default function MySubscription() {
 
   if (isLoading) {
     return (
-      <View style={styles.root}>
-        <StatusBar style={focused ? 'light' : 'dark'} />
-        <Ambient variant="noir" />
+      <View style={[styles.root, { backgroundColor: L.bg }]}>
+        <StatusBar style="dark" />
         <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 20 }}>
-          <Header lang={lang} onBack={() => router.back()} />
+          <Header lang={lang} tint={L} onBack={() => router.back()} />
           <Skeleton height={150} radius={radius.lg} style={{ marginTop: 8 }} />
           <Skeleton height={120} radius={radius.lg} style={{ marginTop: 16 }} />
         </View>
@@ -172,11 +173,10 @@ export default function MySubscription() {
 
   if (!sub) {
     return (
-      <View style={styles.root}>
-        <StatusBar style={focused ? 'light' : 'dark'} />
-        <Ambient variant="noir" />
+      <View style={[styles.root, { backgroundColor: L.bg }]}>
+        <StatusBar style="dark" />
         <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 20, flex: 1 }}>
-          <Header lang={lang} onBack={() => router.back()} />
+          <Header lang={lang} tint={L} onBack={() => router.back()} />
           <EmptyState
             title={t('subNoneYet', lang)}
             message={t('subNoneYetSub', lang)}
@@ -193,16 +193,15 @@ export default function MySubscription() {
 
   const status = STATUS[sub.status] || STATUS.Ended;
   const live = sub.status === 'Active' || sub.status === 'Paused';
-  // An active pass shows its tier colour on the status pill; paused/cancelled keep their own cue.
-  const statusBg = sub.status === 'Active' ? tier.chip : status.bg;
-  const statusFg = sub.status === 'Active' ? tier.accent : status.fg;
+  // An active pass shows its pack colour on the status pill; paused/cancelled keep their own cue.
+  const statusBg = sub.status === 'Active' ? L.chip : status.bg;
+  const statusFg = sub.status === 'Active' ? L.ink : status.fg;
   // M14: once their first box has arrived and they haven't rated, ask how it was (two taps).
   const showFeedback = !sub.feedback && (sub.boxes || []).some((b) => b.stage === 'Delivered');
 
   return (
-    <View style={styles.root}>
-      <StatusBar style={focused ? 'light' : 'dark'} />
-      <Ambient variant="noir" />
+    <View style={[styles.root, { backgroundColor: L.bg }]}>
+      <StatusBar style="dark" />
       <ScrollView
         contentContainerStyle={{
           paddingTop: insets.top + 8,
@@ -211,41 +210,50 @@ export default function MySubscription() {
         }}
         showsVerticalScrollIndicator={false}
       >
-        <Header lang={lang} onBack={() => router.back()} />
+        <Header lang={lang} tint={L} onBack={() => router.back()} />
 
         <Animated.View
           entering={FadeInDown.duration(360).springify().damping(18)}
           style={styles.statusWrap}
         >
-          <NeonGlow width={360} height={220} color={tier.accent} style={styles.statusGlow} />
-          <Glass
-            tone="dark"
-            radius={radius.lg}
-            style={styles.statusGlowCard}
-            innerStyle={{ padding: 18, overflow: 'hidden' }}
+          <View
+            style={[
+              styles.card,
+              { backgroundColor: L.surface, borderColor: L.border },
+              shadow.soft,
+            ]}
           >
+            {/* a faint wash of the pack colour across the top of the pass */}
             <LinearGradient
-              colors={tier.grad}
+              colors={[L.chip, L.surface]}
               start={{ x: 0, y: 0 }}
               end={{ x: 0.6, y: 1 }}
               style={styles.statusSheen}
               pointerEvents="none"
             />
-            {/* Pass stub — the plan reads as a weekly microgreens pass, in the pack's tier colour. */}
+            {passImages.length ? (
+              <View style={[styles.passPhoto, { borderColor: L.border }]}>
+                <PackImageCarousel
+                  images={passImages}
+                  name={sub.planName}
+                  renderWidth={720}
+                  dots={passImages.length > 1}
+                />
+              </View>
+            ) : null}
+            {/* Pass stub — the plan reads as a weekly microgreens pass, in the pack's colour. */}
             <View style={styles.passKicker}>
-              <Mono style={[styles.passSerial, { color: tier.accent }]}>
-                {t('subPassLabel', lang)}
-              </Mono>
-              <Ticket size={16} color={tier.accent} />
+              <Mono style={[styles.passSerial, { color: L.ink2 }]}>{t('subPassLabel', lang)}</Mono>
+              <Ticket size={16} color={L.accent} />
             </View>
             <View style={styles.topRow}>
               <View style={{ flex: 1 }}>
-                <Text variant="h3" color={DARK.text}>
+                <Text variant="h3" color={L.ink}>
                   {sub.planName}
                 </Text>
-                <Small style={{ marginTop: 2, color: DARK.muted }}>
+                <Small style={{ marginTop: 2, color: L.ink2 }}>
                   {sizes.find((s) => s.key === sub.sizeKey)?.label || sub.sizeKey} ·{' '}
-                  <Money paise={sub.pricePaise} variant="small" color={DARK.muted} />
+                  <Money paise={sub.pricePaise} variant="small" color={L.ink2} />
                   {t('subPerMonth', lang)}
                 </Small>
               </View>
@@ -256,32 +264,34 @@ export default function MySubscription() {
 
             {/* perforation — the tear line of the pass */}
             <View style={styles.perf}>
-              <View style={[styles.notch, styles.notchLeft]} />
+              <View style={[styles.notch, styles.notchLeft, { backgroundColor: L.bg }]} />
               {Array.from({ length: 26 }).map((_, i) => (
                 <View key={i} style={styles.perfDash} />
               ))}
-              <View style={[styles.notch, styles.notchRight]} />
+              <View style={[styles.notch, styles.notchRight, { backgroundColor: L.bg }]} />
             </View>
 
             {live ? (
-              <View style={[styles.grownChip, { borderColor: tier.edge }]}>
-                <Sprout size={14} color={tier.accent} strokeWidth={2.4} />
-                <Small style={[styles.grownChipTxt, { color: tier.accent }]}>
+              <View
+                style={[styles.grownChip, { backgroundColor: L.chip, borderColor: L.border }]}
+              >
+                <Sprout size={14} color={L.accent} strokeWidth={2.4} />
+                <Small style={[styles.grownChipTxt, { color: L.ink }]}>
                   {t('subGrownToOrder', lang)}
                 </Small>
               </View>
             ) : null}
 
             {sub.status === 'Paused' ? (
-              <Small style={{ marginTop: 12, color: DARK.muted }}>{t('subPausedNote', lang)}</Small>
+              <Small style={{ marginTop: 12, color: L.ink2 }}>{t('subPausedNote', lang)}</Small>
             ) : sub.nextDeliveryDate ? (
               <View style={styles.nextRow}>
-                <CalendarClock size={16} color={tier.accent} />
-                <Small style={{ color: DARK.muted }}>
+                <CalendarClock size={16} color={L.accent} />
+                <Small style={{ color: L.ink2 }}>
                   {t('subNextBox', lang, { date: formatDateShort(sub.nextDeliveryDate) })}
                 </Small>
                 <View style={{ flex: 1 }} />
-                <Small style={{ color: DARK.muted }}>
+                <Small style={{ color: L.ink2 }}>
                   {t(sub.boxesLeft === 1 ? 'subBoxesLeftOne' : 'subBoxesLeftMany', lang, {
                     n: sub.boxesLeft,
                   })}
@@ -291,7 +301,7 @@ export default function MySubscription() {
 
             {sub.renewable ? (
               <View style={{ marginTop: 14 }}>
-                <Small style={{ marginBottom: 8, color: DARK.muted }}>
+                <Small style={{ marginBottom: 8, color: L.ink2 }}>
                   {sub.renewByDate
                     ? t('subRenewNote', lang, { date: formatDateShort(sub.renewByDate) })
                     : t('subRenewDue', lang)}
@@ -300,8 +310,8 @@ export default function MySubscription() {
                   title={t('subRenewCta', lang)}
                   variant="accent"
                   size="md"
-                  accentColor={tier.accent}
-                  accentInk={tier.ink}
+                  accentColor={L.accent}
+                  accentInk={L.ctaInk}
                   onPress={() =>
                     router.push({
                       pathname: '/subscription/checkout',
@@ -329,7 +339,7 @@ export default function MySubscription() {
                 onPress={() => router.replace('/subscription')}
               />
             )}
-          </Glass>
+          </View>
         </Animated.View>
 
         {/* First-box check (M14) */}
@@ -338,11 +348,13 @@ export default function MySubscription() {
             entering={FadeInDown.delay(40).duration(360).springify().damping(18)}
             style={{ marginTop: 16 }}
           >
-            <Glass tone="dark" radius={radius.lg} innerStyle={{ padding: 18 }}>
-              <Text variant="h3" color={DARK.text}>
+            <View
+              style={[styles.card, { backgroundColor: L.surface, borderColor: L.border }, shadow.soft]}
+            >
+              <Text variant="h3" color={L.ink}>
                 {t('subRateTitle', lang)}
               </Text>
-              <Small style={{ marginTop: 4, color: DARK.muted }}>{t('subRateBody', lang)}</Small>
+              <Small style={{ marginTop: 4, color: L.ink2 }}>{t('subRateBody', lang)}</Small>
               <View style={styles.rateRow}>
                 <Pressy
                   onPress={() => rate('loved')}
@@ -350,17 +362,12 @@ export default function MySubscription() {
                   style={{ flex: 1 }}
                   accessibilityLabel={t('subRateLoved', lang)}
                 >
-                  <Glass
-                    tone="dark"
-                    radius={radius.md}
-                    elevated={false}
-                    innerStyle={styles.rateBtn}
-                  >
-                    <Check size={16} color={colors.sprout} />
-                    <Text variant="bodyMedium" style={{ color: colors.sprout }}>
+                  <View style={[styles.rateBtn, { backgroundColor: L.chip, borderColor: L.border }]}>
+                    <Check size={16} color={L.accent} />
+                    <Text variant="bodyMedium" style={{ color: L.ink }}>
                       {t('subRateLoved', lang)}
                     </Text>
-                  </Glass>
+                  </View>
                 </Pressy>
                 <Pressy
                   onPress={() => rate('not_great')}
@@ -368,19 +375,16 @@ export default function MySubscription() {
                   style={{ flex: 1 }}
                   accessibilityLabel={t('subRateNotGreat', lang)}
                 >
-                  <Glass
-                    tone="dark"
-                    radius={radius.md}
-                    elevated={false}
-                    innerStyle={styles.rateBtn}
+                  <View
+                    style={[styles.rateBtn, { backgroundColor: L.surface, borderColor: L.border }]}
                   >
-                    <Text variant="bodyMedium" color={DARK.text}>
+                    <Text variant="bodyMedium" color={L.ink2}>
                       {t('subRateNotGreat', lang)}
                     </Text>
-                  </Glass>
+                  </View>
                 </Pressy>
               </View>
-            </Glass>
+            </View>
           </Animated.View>
         ) : null}
 
@@ -390,13 +394,35 @@ export default function MySubscription() {
             entering={FadeInDown.delay(60).duration(360).springify().damping(18)}
             style={{ marginTop: 20 }}
           >
-            <Label color={DARK.muted} style={{ marginBottom: 8 }}>
+            <Label color={L.ink2} style={{ marginBottom: 8 }}>
               {t('subThisWeeksGreens', lang)}
             </Label>
             <View style={styles.chips}>
               {sub.thisWeeksGreens.map((g) => (
-                <View key={g.key} style={[styles.chip, { borderWidth: 1, borderColor: tier.edge }]}>
-                  <Small style={{ color: tier.accent }}>{greenName(g, lang)}</Small>
+                <View
+                  key={g.key}
+                  style={[styles.chip, { backgroundColor: L.chip, borderColor: L.border }]}
+                >
+                  <View
+                    style={[
+                      styles.chipThumb,
+                      { backgroundColor: (CHIP_COLORS[greenChipTone(g.key)] || {}).bg || L.surface },
+                    ]}
+                  >
+                    {g.image ? (
+                      <ProductImage
+                        uri={g.image}
+                        name={greenName(g, lang)}
+                        size="fill"
+                        radius={0}
+                        renderWidth={90}
+                        transition={0}
+                      />
+                    ) : (
+                      <MicrogreenArt kind="green" item={g} size="fill" radius={0} onLight />
+                    )}
+                  </View>
+                  <Small style={{ color: L.ink }}>{greenName(g, lang)}</Small>
                 </View>
               ))}
             </View>
@@ -408,27 +434,33 @@ export default function MySubscription() {
           entering={FadeInDown.delay(100).duration(360).springify().damping(18)}
           style={{ marginTop: 20 }}
         >
-          <Label color={DARK.muted} style={{ marginBottom: 8 }}>
+          <Label color={L.ink2} style={{ marginBottom: 8 }}>
             {t('subSchedule', lang)}
           </Label>
-          <Glass tone="dark" radius={radius.lg} innerStyle={{ padding: 8 }}>
+          <View
+            style={[
+              styles.card,
+              { backgroundColor: L.surface, borderColor: L.border, padding: 8 },
+              shadow.soft,
+            ]}
+          >
             {(sub.boxes || []).map((b, i) => (
               <View key={b.boxNumber} style={[styles.boxRow, i > 0 && styles.boxDivider]}>
-                <View style={styles.boxNum}>
-                  <Small style={{ color: tier.accent }}>{b.boxNumber}</Small>
+                <View style={[styles.boxNum, { backgroundColor: L.chip }]}>
+                  <Small style={{ color: L.ink }}>{b.boxNumber}</Small>
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text variant="small" color={DARK.text}>
+                  <Text variant="small" color={L.ink}>
                     {t('subBoxN', lang, { n: b.boxNumber })}
                   </Text>
-                  <Small style={{ color: DARK.muted }}>{formatDateShort(b.deliveryDate)}</Small>
+                  <Small style={{ color: L.ink2 }}>{formatDateShort(b.deliveryDate)}</Small>
                 </View>
-                <Small style={{ color: DARK.muted }}>
+                <Small style={{ color: L.ink2 }}>
                   {BOX_STAGE[b.stage] ? t(BOX_STAGE[b.stage], lang) : b.stageLabel || b.stage}
                 </Small>
               </View>
             ))}
-          </Glass>
+          </View>
         </Animated.View>
       </ScrollView>
 
@@ -501,8 +533,8 @@ export default function MySubscription() {
               }}
             >
               <Glass radius={radius.md} elevated={false} innerStyle={styles.actionRow}>
-                <View style={styles.boxNum}>
-                  <Small style={{ color: colors.leafDeep }}>{b.boxNumber}</Small>
+                <View style={[styles.boxNum, { backgroundColor: L.chip }]}>
+                  <Small style={{ color: L.ink }}>{b.boxNumber}</Small>
                 </View>
                 <Text variant="bodyMedium" style={{ flex: 1 }}>
                   {t('subBoxN', lang, { n: b.boxNumber })} · {formatDateShort(b.deliveryDate)}
@@ -538,7 +570,7 @@ export default function MySubscription() {
                   elevated={false}
                   innerStyle={[
                     styles.actionRow,
-                    active && { borderWidth: 1.5, borderColor: colors.leaf },
+                    active && { borderWidth: 1.5, borderColor: L.accent },
                   ]}
                 >
                   <View style={{ flex: 1 }}>
@@ -546,7 +578,7 @@ export default function MySubscription() {
                     <Small muted>{t('subServingsWeek', lang, { n: s.servingsPerWeek })}</Small>
                   </View>
                   {active ? (
-                    <Check size={18} color={colors.leafDeep} />
+                    <Check size={18} color={L.accent} />
                   ) : diff !== 0 ? (
                     <Small muted>
                       {diff > 0
@@ -586,35 +618,48 @@ export default function MySubscription() {
   );
 }
 
-/** @param {{ lang: string, onBack: () => void }} props */
-function Header({ lang, onBack }) {
+/** @param {{ lang: string, tint: any, onBack: () => void }} props */
+function Header({ lang, tint, onBack }) {
   return (
     <View style={styles.header}>
       <Pressy onPress={onBack} haptics="select" accessibilityLabel={t('back', lang)}>
-        <Glass tone="dark" radius={radius.pill} innerStyle={styles.iconBtn}>
-          <ArrowLeft size={20} color={DARK.text} />
+        <Glass radius={radius.pill} innerStyle={styles.iconBtn}>
+          <ArrowLeft size={20} color={tint.ink} />
         </Glass>
       </Pressy>
-      <Display color={DARK.text}>{t('subMineTitle', lang)}</Display>
+      <Display color={tint.ink}>{t('subMineTitle', lang)}</Display>
+      <View style={{ flex: 1 }} />
+      <MicrogreensMark size={22} tone="inkOnLight" title={t('subMineTitle', lang)} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: DARK.bg },
+  root: { flex: 1 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 16 },
   iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   statusWrap: { position: 'relative' },
-  statusGlow: { position: 'absolute', top: -46, alignSelf: 'center' },
-  statusGlowCard: { ...shadow.glow },
-  statusSheen: { position: 'absolute', top: 0, left: 0, right: 0, height: '70%' },
+  card: {
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth * 2,
+    overflow: 'hidden',
+    padding: 18,
+  },
+  statusSheen: { position: 'absolute', top: 0, left: 0, right: 0, height: '60%' },
+  passPhoto: {
+    height: 140,
+    borderRadius: radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: 'hidden',
+    marginBottom: 14,
+  },
   passKicker: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: 14,
   },
-  passSerial: { fontSize: 11, letterSpacing: 2, textTransform: 'uppercase', color: colors.sprout },
+  passSerial: { fontSize: 11, letterSpacing: 2, textTransform: 'uppercase' },
   perf: {
     position: 'relative',
     flexDirection: 'row',
@@ -625,14 +670,13 @@ const styles = StyleSheet.create({
     // let the notch circles poke to the card edge, where the card's overflow:hidden bites them in
     marginHorizontal: -2,
   },
-  perfDash: { width: 6, height: 2, borderRadius: 1, backgroundColor: DARK.hair },
+  perfDash: { width: 6, height: 2, borderRadius: 1, backgroundColor: 'rgba(0,0,0,0.12)' },
   notch: {
     position: 'absolute',
     top: -11,
     width: 24,
     height: 24,
     borderRadius: 12,
-    backgroundColor: DARK.bg,
   },
   notchLeft: { left: -30 },
   notchRight: { right: -30 },
@@ -645,28 +689,35 @@ const styles = StyleSheet.create({
     gap: 6,
     marginTop: 14,
     borderWidth: 1,
-    borderColor: NEON.edge,
-    backgroundColor: DARK.chip,
     borderRadius: 999,
     paddingHorizontal: 12,
     paddingVertical: 7,
   },
-  grownChipTxt: { color: colors.sprout, fontWeight: '600' },
+  grownChipTxt: { fontWeight: '600' },
   nextRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 14 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingLeft: 6,
+    paddingRight: 14,
+    paddingVertical: 6,
     borderRadius: 999,
-    backgroundColor: DARK.chip,
+    borderWidth: 1,
+  },
+  chipThumb: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    overflow: 'hidden',
   },
   boxRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10 },
-  boxDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: DARK.hair },
+  boxDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(0,0,0,0.08)' },
   boxNum: {
     width: 30,
     height: 30,
     borderRadius: 10,
-    backgroundColor: DARK.chip,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -678,5 +729,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 8,
     paddingVertical: 14,
+    borderRadius: radius.md,
+    borderWidth: 1,
   },
 });

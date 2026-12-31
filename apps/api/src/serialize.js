@@ -66,6 +66,8 @@ export function couponAdmin(c) {
     globalCap: c.globalCap ?? null,
     redeemedCount: c.redeemedCount ?? 0,
     isActive: c.isActive !== false,
+    // R16: which world the code belongs to — 'ORDER' (cart/launch) or 'SUBSCRIPTION' (microgreens).
+    appliesTo: c.appliesTo || 'ORDER',
   };
 }
 

@@ -2,9 +2,9 @@ import React from 'react';
 import { StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSelector } from 'react-redux';
-import { Sprout } from 'lucide-react-native';
 import { Pressy } from '../ui';
 import { NeonGlow } from '../features/microgreens/NeonGlow';
+import { MicrogreensMark } from '../features/microgreens/MicrogreensLogo';
 import { selectLanguage } from '../features/ui/uiSlice';
 import { t } from '../lib/i18n';
 import { env } from '../lib/env';
@@ -14,7 +14,6 @@ const SIZE = 46;
 // Neon-ring palette: a near-black core lit by a glowing lime ring and a brighter lime sprout.
 const CORE = '#0A120A';
 const RING = '#AEEA2A';
-const SPROUT = '#C7F94E';
 
 /**
  * Microgreens entry in the Home header, beside the leaderboard trophy. A weekly subscription is a
@@ -50,7 +49,7 @@ export function MicrogreensHeaderButton() {
       {/* Outer grow-light halo — sits behind the core, poking past the ring. The core itself stays
           dark: the glow lights the ring and the air around the button, not the centre. */}
       <NeonGlow width={118} height={118} color={RING} style={styles.haloGlow} />
-      <Sprout size={22} color={SPROUT} strokeWidth={2.3} />
+      <MicrogreensMark size={22} tone="limeOnDark" />
     </Pressy>
   );
 }

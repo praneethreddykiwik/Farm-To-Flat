@@ -8,7 +8,9 @@ import request from 'supertest';
 process.env.NODE_ENV = 'test';
 const { app } = await import('../src/index.js');
 const { _reset: resetAdmin } = await import('../src/microgreens-admin-store.js');
-const { _reset: resetSubs, joinWaitlist } = await import('../src/subscription-store.js');
+const { _reset: resetSubs, joinWaitlist, markLapsed } = await import(
+  '../src/subscription-store.js'
+);
 
 beforeEach(() => {
   resetAdmin();
@@ -141,6 +143,32 @@ describe('admin catalogue (M2) & settings (M3)', () => {
       422,
     );
   });
+
+  it('persists the add-on switch, non-delivery days and grow days (M11/R3/R15)', async () => {
+    // These four were silently dropped before — the route's Zod body omitted them, so the admin
+    // UI could toggle them but the change never reached the store. They must now round-trip.
+    const put = await request(app).put('/api/v1/admin/microgreens/settings').send({
+      addOnNoMinimum: false,
+      nonDeliveryWeekdays: [0, 3],
+      nonDeliveryDates: ['2027-01-26'],
+      growDays: 9,
+    });
+    expect(put.status).toBe(200);
+    expect(put.body.settings).toMatchObject({
+      addOnNoMinimum: false,
+      nonDeliveryWeekdays: [0, 3],
+      nonDeliveryDates: ['2027-01-26'],
+      growDays: 9,
+    });
+    // and a fresh read confirms they stuck
+    const cat = await request(app).get('/api/v1/admin/microgreens/catalog');
+    expect(cat.body.settings).toMatchObject({
+      addOnNoMinimum: false,
+      nonDeliveryWeekdays: [0, 3],
+      nonDeliveryDates: ['2027-01-26'],
+      growDays: 9,
+    });
+  });
 });
 
 describe('microgreens photos (M14a)', () => {
@@ -150,7 +178,7 @@ describe('microgreens photos (M14a)', () => {
   it('catalogue carries every green and a null pack photo before any upload', async () => {
     const r = await request(app).get('/api/v1/admin/microgreens/catalog');
     expect(r.status).toBe(200);
-    expect(r.body.greens).toHaveLength(12);
+    expect(r.body.greens).toHaveLength(16); // 12 original + coriander, green/red amaranth, red radish (MicroVibe)
     expect(r.body.greens.every((g) => g.image === null)).toBe(true);
     expect(r.body.packs.every((p) => p.image === null)).toBe(true);
   });
@@ -380,6 +408,16 @@ describe('microgreens dashboard (M21)', () => {
     const r = await request(app).get('/api/v1/admin/microgreens/dashboard');
     expect(r.body.statusCounts.Cancelled).toBeGreaterThanOrEqual(1);
     expect(r.body.cancelReasons['not_given']).toBeGreaterThanOrEqual(1);
+  });
+
+  it('computes the renewal rate once a subscription has faced the decision (M21/R12)', async () => {
+    // Before this fix renewalRate was hard-coded null with a stale "engine not built" comment.
+    const token = await login('9700002072');
+    const sub = await enrollAndPay(token, 'daily-wellness', 'single');
+    markLapsed(sub.id); // it reached the month-1 decision and did not renew
+    const r = await request(app).get('/api/v1/admin/microgreens/dashboard');
+    expect(r.body.renewalRate).toBe(0); // 0 of 1 eligible renewed — a number, no longer null
+    expect(r.body.renewalCounts).toMatchObject({ renewed: 0, lapsed: 1, eligible: 1 });
   });
 });
 

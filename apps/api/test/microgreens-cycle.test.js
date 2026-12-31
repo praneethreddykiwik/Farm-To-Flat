@@ -207,7 +207,8 @@ describe('renewal & lapse (M9 / R12)', () => {
 
 describe('send windows, quiet hours & daily cap (R26 / M10)', () => {
   it('holds the evening-before prompt at the midnight tick, then sends it once in the evening', async () => {
-    await seedSub({ startDate: addDays(today(), -9) }); // box 1 = tomorrow
+    const { cid } = await login('9800000093'); // a fresh household, so the daily cap starts empty
+    await seedSub({ customerId: cid, startDate: addDays(today(), -9) }); // box 1 = tomorrow
     // 00:30 IST — the tick that first rolls over to "tomorrow". It must NOT send and must NOT consume
     // the per-box dedupe (the original bug burned the only attempt here).
     expect(
@@ -219,7 +220,8 @@ describe('send windows, quiet hours & daily cap (R26 / M10)', () => {
   });
 
   it('holds the renewal reminder through the night and afternoon, then sends it mid-morning', async () => {
-    await seedSub({ startDate: addDays(today(), -40) }); // inside the renewal window
+    const { cid } = await login('9800000094'); // a fresh household, so the daily cap starts empty
+    await seedSub({ customerId: cid, startDate: addDays(today(), -40) }); // inside the renewal window
     // 02:00 IST (quiet hours) and 15:00 IST (outside the morning window) both hold it, unconsumed.
     expect(runRenewals({ today: today(), now: istInstantMs(today(), '02:00') }).reminded).toBe(0);
     expect(runRenewals({ today: today(), now: istInstantMs(today(), '15:00') }).reminded).toBe(0);
@@ -229,7 +231,8 @@ describe('send windows, quiet hours & daily cap (R26 / M10)', () => {
   });
 
   it('a forced run (admin "run now") sends outside the window — but never in quiet hours', async () => {
-    await seedSub({ startDate: addDays(today(), -40) });
+    const { cid } = await login('9800000095'); // a fresh household, so the daily cap starts empty
+    await seedSub({ customerId: cid, startDate: addDays(today(), -40) });
     // 23:00 IST is inside R26 quiet hours: even a forced manual run holds, nothing consumed.
     expect(
       runRenewals({ today: today(), now: istInstantMs(today(), '23:00'), enforceWindow: false })

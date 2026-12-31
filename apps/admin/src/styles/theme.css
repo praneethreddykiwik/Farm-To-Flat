@@ -509,6 +509,11 @@ button {
   padding: 7px 13px;
   font-size: 13px;
 }
+.btn--xs {
+  padding: 4px 9px;
+  font-size: 12px;
+  border-radius: 10px;
+}
 .btn--icon {
   padding: 9px;
   border-radius: 12px;

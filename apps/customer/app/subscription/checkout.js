@@ -5,12 +5,18 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDispatch, useSelector } from 'react-redux';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { StatusBar } from 'expo-status-bar';
-import { ArrowLeft, CalendarClock, Leaf, Repeat, Sprout, Ticket } from 'lucide-react-native';
 import {
-  Ambient,
+  ArrowLeft,
+  CalendarClock,
+  Check,
+  Leaf,
+  Repeat,
+  Sprout,
+  Ticket,
+} from 'lucide-react-native';
+import {
   Button,
   Display,
-  Glass,
   Input,
   Label,
   Money,
@@ -19,14 +25,13 @@ import {
   Text,
 } from '../../src/ui';
 import { LinearGradient } from 'expo-linear-gradient';
-import { colors, radius, shadow } from '../../src/theme';
-import { DARK, NEON } from '../../src/features/microgreens/dark';
-import { NeonGlow } from '../../src/features/microgreens/NeonGlow';
-import { packTier } from '../../src/features/microgreens/packTint';
-import { useScreenFocused } from '../../src/hooks/useScreenFocused';
+import { radius } from '../../src/theme';
+import { planLight } from '../../src/features/microgreens/light';
+import { PackImageCarousel, packImages } from '../../src/features/microgreens/PackImageCarousel';
 import { selectLanguage, showToast } from '../../src/features/ui/uiSlice';
 import { t } from '../../src/lib/i18n';
 import { haptic } from '../../src/lib/haptics';
+import { formatDateShort, dayShort } from '../../src/lib/dates';
 import { openRazorpay, paymentPathFor } from '../../src/lib/razorpay';
 import { PaymentSimulator } from '../../src/components/PaymentSimulator';
 import {
@@ -37,11 +42,11 @@ import {
   useVerifyPaymentMutation,
 } from '../../src/api/api';
 
-/** @param {{ label: string, children: any }} props */
-function Row({ label, children }) {
+/** @param {{ label: string, ink2: string, children: any }} props */
+function Row({ label, ink2, children }) {
   return (
     <View style={styles.row}>
-      <Small style={{ color: DARK.muted }}>{label}</Small>
+      <Small style={{ color: ink2 }}>{label}</Small>
       <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 3 }}>{children}</View>
     </View>
   );
@@ -51,7 +56,6 @@ export default function SubscriptionCheckout() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const dispatch = useDispatch();
-  const focused = useScreenFocused();
   const lang = useSelector(selectLanguage);
   const params = useLocalSearchParams();
   const planId = Array.isArray(params.planId) ? params.planId[0] : params.planId;
@@ -66,12 +70,15 @@ export default function SubscriptionCheckout() {
   // existing household keeps its slot); a new household joins the waitlist instead of paying.
   const { data: plansData } = useSubPlansQuery(undefined, { skip: isRenew });
   const capacityOpen = plansData?.capacity?.open !== false;
-  // The pack's premium tier colour carries into the review + pay screen.
-  const tier = packTier(plan || { id: planId }, plansData?.plans || []);
+  // The pack's light per-plan palette carries into the review + pay screen (light-mode redesign).
+  const L = planLight(plan?.id || planId);
   const size = useMemo(
     () => (plan?.sizes || []).find((s) => s.key === sizeKey) || null,
     [plan, sizeKey],
   );
+  // M5: the dates this household gets if it subscribes today — stated before payment. Not shown in
+  // renew mode (that extends an existing subscription on its own dates).
+  const schedule = !isRenew ? plan?.schedule : null;
   const [enroll] = useEnrollSubscriptionMutation();
   const [renew] = useRenewSubscriptionMutation();
   const [verifyPayment] = useVerifyPaymentMutation();
@@ -81,7 +88,11 @@ export default function SubscriptionCheckout() {
   // sheet then shows the discounted month); a bad code comes back as a COUPON_* error, shown inline.
   const [couponCode, setCouponCode] = useState('');
   const [couponError, setCouponError] = useState(null);
+  // A new enrolment must tick the consent box before the Start button does anything (not asked on a
+  // renewal — the household already agreed when they first enrolled).
+  const [agreed, setAgreed] = useState(false);
   const simSheet = useRef(null);
+  const heroImages = packImages(plan);
 
   const succeed = () => {
     haptic.success();
@@ -123,6 +134,12 @@ export default function SubscriptionCheckout() {
 
   const start = async () => {
     if (!planId || !sizeKey || paying) return;
+    // New enrolments must accept the terms first; a renewal skips the gate.
+    if (!isRenew && !agreed) {
+      haptic.warning();
+      dispatch(showToast({ title: t('subTermsRequired', lang), tone: 'neutral' }));
+      return;
+    }
     setPaying(true);
     setCouponError(null);
     try {
@@ -179,10 +196,11 @@ export default function SubscriptionCheckout() {
     }
   };
 
+  const cardStyle = { backgroundColor: L.surface, borderColor: L.border };
+
   return (
-    <View style={styles.root}>
-      <StatusBar style={focused ? 'light' : 'dark'} />
-      <Ambient variant="noir" />
+    <View style={[styles.root, { backgroundColor: L.bg }]}>
+      <StatusBar style="dark" />
       <ScrollView
         contentContainerStyle={{
           paddingTop: insets.top + 8,
@@ -197,80 +215,127 @@ export default function SubscriptionCheckout() {
             haptics="select"
             accessibilityLabel={t('back', lang)}
           >
-            <Glass tone="dark" radius={radius.pill} innerStyle={styles.iconBtn}>
-              <ArrowLeft size={20} color={DARK.text} />
-            </Glass>
+            <View style={[styles.iconBtn, { backgroundColor: L.surface, borderColor: L.border }]}>
+              <ArrowLeft size={20} color={L.ink} />
+            </View>
           </Pressy>
-          <Display color={DARK.text}>
+          <Display color={L.ink}>
             {t(isRenew ? 'subRenewReviewTitle' : 'subReviewTitle', lang)}
           </Display>
         </View>
 
-        <Animated.View
-          entering={FadeInDown.duration(360).springify().damping(18)}
-          style={styles.summaryWrap}
-        >
-          <NeonGlow width={360} height={210} color={tier.accent} style={styles.summaryGlow} />
-          <Glass
-            tone="dark"
-            radius={radius.lg}
-            style={styles.summaryCard}
-            innerStyle={{ padding: 16, overflow: 'hidden' }}
-          >
-            <LinearGradient
-              colors={NEON.sheen}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 0.6, y: 1 }}
-              style={styles.summarySheen}
-              pointerEvents="none"
-            />
-            <Row label={t('subPlanLabel', lang)}>
-              <Text variant="bodyMedium" color={DARK.text}>
+        <Animated.View entering={FadeInDown.duration(360).springify().damping(18)}>
+          {heroImages.length ? (
+            <View style={[styles.hero, { borderColor: L.border }]}>
+              <PackImageCarousel
+                images={heroImages}
+                name={plan?.name}
+                renderWidth={720}
+                dots={heroImages.length > 1}
+              />
+            </View>
+          ) : null}
+          <View style={[styles.card, styles.summaryCard, cardStyle]}>
+            {/* A hairline of the pack accent ties the summary to its plan colour. */}
+            <View style={[styles.accentBar, { backgroundColor: L.accent }]} />
+            <Row label={t('subPlanLabel', lang)} ink2={L.ink2}>
+              <Text variant="bodyMedium" color={L.ink}>
                 {plan?.name || '—'}
               </Text>
             </Row>
-            <View style={styles.divider} />
-            <Row label={t('subSizeLabel', lang)}>
-              <Text variant="bodyMedium" color={DARK.text}>
+            <View style={[styles.divider, { backgroundColor: L.border }]} />
+            <Row label={t('subSizeLabel', lang)} ink2={L.ink2}>
+              <Text variant="bodyMedium" color={L.ink}>
                 {size
                   ? `${size.label} · ${t('subServingsWeek', lang, { n: size.servingsPerWeek })}`
                   : '—'}
               </Text>
             </Row>
-            <View style={styles.divider} />
-            <Row label={t('subPerMonthLabel', lang)}>
-              <Money paise={size?.pricePaise || 0} variant="h3" color={DARK.text} />
+            <View style={[styles.divider, { backgroundColor: L.border }]} />
+            <Row label={t('subPerMonthLabel', lang)} ink2={L.ink2}>
+              <Money paise={size?.pricePaise || 0} variant="h3" color={L.ink} />
             </Row>
-          </Glass>
-          <View style={[styles.grownChip, { borderColor: tier.edge }]}>
-            <Sprout size={14} color={tier.accent} strokeWidth={2.4} />
-            <Small style={[styles.grownChipTxt, { color: tier.accent }]}>
+          </View>
+          <View style={[styles.grownChip, { backgroundColor: L.chip, borderColor: L.border }]}>
+            <Sprout size={14} color={L.accent} strokeWidth={2.4} />
+            <Small style={[styles.grownChipTxt, { color: L.ink }]}>
               {t('subGrownToOrder', lang)}
             </Small>
           </View>
+          {!isRenew ? (
+            <View style={[styles.priorityRow, { backgroundColor: L.chip, borderColor: L.border }]}>
+              <CalendarClock size={16} color={L.accent} />
+              <Small style={{ flex: 1, lineHeight: 18, color: L.ink }}>
+                {t('subPriorityLead', lang)}
+              </Small>
+            </View>
+          ) : null}
         </Animated.View>
+
+        {schedule?.firstDate ? (
+          <Animated.View
+            entering={FadeInDown.delay(50).duration(360).springify().damping(18)}
+            style={{ marginTop: 16 }}
+          >
+            <View style={[styles.card, cardStyle]}>
+              <View style={styles.hiwRow}>
+                <CalendarClock size={18} color={L.accent} />
+                <View style={{ flex: 1 }}>
+                  <Text variant="bodyMedium" color={L.ink}>
+                    {t('subFirstBoxArrives', lang, {
+                      date: formatDateShort(schedule.firstDate, lang),
+                    })}
+                  </Text>
+                  <Small style={{ marginTop: 2, color: L.ink2 }}>
+                    {t('subThenEvery', lang, {
+                      day: dayShort(schedule.firstDate, lang),
+                      n: schedule.boxes,
+                    })}
+                  </Small>
+                </View>
+              </View>
+              <View style={styles.dateChips}>
+                {(schedule.dates || []).map((d, i) => (
+                  <View
+                    key={d}
+                    style={[styles.dateChip, { borderColor: L.border, backgroundColor: L.chip }]}
+                  >
+                    <Small
+                      style={{
+                        color: i === 0 ? L.accent : L.ink2,
+                        fontWeight: i === 0 ? '700' : '500',
+                      }}
+                    >
+                      {formatDateShort(d, lang)}
+                    </Small>
+                  </View>
+                ))}
+              </View>
+            </View>
+          </Animated.View>
+        ) : null}
 
         <Animated.View
           entering={FadeInDown.delay(60).duration(360).springify().damping(18)}
           style={{ marginTop: 18 }}
         >
-          <Label color={DARK.muted} style={{ marginBottom: 8 }}>
+          <Label color={L.ink2} style={{ marginBottom: 8 }}>
             {t('subHowItWorks', lang)}
           </Label>
-          <Glass tone="dark" radius={radius.lg} innerStyle={{ padding: 16 }}>
+          <View style={[styles.card, cardStyle]}>
             <View style={styles.hiwRow}>
-              <Repeat size={18} color={tier.accent} />
-              <Small style={{ flex: 1, lineHeight: 18, color: DARK.muted }}>
+              <Repeat size={18} color={L.accent} />
+              <Small style={{ flex: 1, lineHeight: 18, color: L.ink2 }}>
                 {t('subHowItWorksBody', lang)}
               </Small>
             </View>
             <View style={[styles.hiwRow, { marginTop: 12 }]}>
-              <CalendarClock size={18} color={tier.accent} />
-              <Small style={{ flex: 1, lineHeight: 18, color: DARK.muted }}>
+              <CalendarClock size={18} color={L.accent} />
+              <Small style={{ flex: 1, lineHeight: 18, color: L.ink2 }}>
                 {t('subRhythm', lang)}
               </Small>
             </View>
-          </Glass>
+          </View>
         </Animated.View>
 
         {!isRenew ? (
@@ -278,7 +343,7 @@ export default function SubscriptionCheckout() {
             entering={FadeInDown.delay(100).duration(360).springify().damping(18)}
             style={{ marginTop: 16 }}
           >
-            <Label color={DARK.muted} style={{ marginBottom: 8 }}>
+            <Label color={L.ink2} style={{ marginBottom: 8 }}>
               {t('subCouponLabel', lang)}
             </Label>
             <Input
@@ -298,10 +363,53 @@ export default function SubscriptionCheckout() {
               maxLength={24}
               mono
               error={couponError}
-              leading={<Ticket size={18} color={colors.ink3} />}
+              leading={<Ticket size={18} color={L.ink2} />}
               returnKeyType="done"
             />
-            <Small style={{ marginTop: 6, color: DARK.muted }}>{t('subCouponHint', lang)}</Small>
+            <Small style={{ marginTop: 6, color: L.ink2 }}>{t('subCouponHint', lang)}</Small>
+          </Animated.View>
+        ) : null}
+
+        {!isRenew ? (
+          <Animated.View
+            entering={FadeInDown.delay(110).duration(360).springify().damping(18)}
+            style={{ marginTop: 16 }}
+          >
+            <Label color={L.ink2} style={{ marginBottom: 8 }}>
+              {t('subTermsTitle', lang)}
+            </Label>
+            <View style={[styles.card, cardStyle]}>
+              {['subTerm1', 'subTerm2', 'subTerm3', 'subTerm4'].map((k) => (
+                <View key={k} style={styles.termRow}>
+                  <View style={[styles.termDot, { backgroundColor: L.accent }]} />
+                  <Small style={{ flex: 1, lineHeight: 18, color: L.ink2 }}>{t(k, lang)}</Small>
+                </View>
+              ))}
+              <Pressy
+                onPress={() => setAgreed((v) => !v)}
+                haptics="select"
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: agreed }}
+                accessibilityLabel={t('subConsent', lang)}
+              >
+                <View style={[styles.consentRow, { borderTopColor: L.border }]}>
+                  <View
+                    style={[
+                      styles.checkbox,
+                      {
+                        borderColor: agreed ? L.accent : L.border,
+                        backgroundColor: agreed ? L.accent : 'transparent',
+                      },
+                    ]}
+                  >
+                    {agreed ? <Check size={14} color={L.ctaInk} strokeWidth={3} /> : null}
+                  </View>
+                  <Small style={{ flex: 1, lineHeight: 18, color: L.ink }}>
+                    {t('subConsent', lang)}
+                  </Small>
+                </View>
+              </Pressy>
+            </View>
           </Animated.View>
         ) : null}
 
@@ -309,23 +417,32 @@ export default function SubscriptionCheckout() {
           entering={FadeInDown.delay(120).duration(360).springify().damping(18)}
           style={{ marginTop: 16 }}
         >
-          <Glass tone="dark" radius={radius.lg} innerStyle={styles.note}>
-            <Leaf size={16} color={tier.accent} />
-            <Small style={{ flex: 1, lineHeight: 18, color: DARK.muted }}>
+          <View style={[styles.card, styles.note, cardStyle]}>
+            <Leaf size={16} color={L.accent} />
+            <Small style={{ flex: 1, lineHeight: 18, color: L.ink2 }}>
               {t(capacityOpen ? 'subPaymentSetupNote' : 'subWaitlistNote', lang)}
             </Small>
-          </Glass>
+          </View>
         </Animated.View>
       </ScrollView>
 
+      {/* Scrim — sits UNDER the pay bar; content scrolls behind it and fades into the page bg. */}
+      <LinearGradient
+        pointerEvents="none"
+        colors={['rgba(0,0,0,0)', L.bg]}
+        locations={[0, 1]}
+        style={styles.scrim}
+      />
       <View
         pointerEvents="box-none"
-        style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 14) }]}
+        style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 16) }]}
       >
-        <Glass tone="dark" radius={radius.xl} liquid innerStyle={styles.footerInner}>
+        <View style={[styles.bar, { backgroundColor: L.bar.bg }]}>
           <View style={{ flex: 1 }}>
-            <Small color="rgba(243,245,239,0.65)">{t('subPerMonthLabel', lang)}</Small>
-            <Money paise={size?.pricePaise || 0} color={colors.inkOnDark} variant="h2" />
+            <Small style={{ color: L.bar.label }}>
+              {t(capacityOpen ? 'subTotalToday' : 'subPerMonthLabel', lang)}
+            </Small>
+            <Money paise={size?.pricePaise || 0} color={L.bar.price} variant="h2" />
           </View>
           <Button
             title={t(
@@ -335,13 +452,13 @@ export default function SubscriptionCheckout() {
             variant="accent"
             size="md"
             full={false}
-            accentColor={tier.accent}
-            accentInk={tier.ink}
+            accentColor={L.accent}
+            accentInk={L.ctaInk}
             loading={paying}
-            disabled={!plan || !size || paying}
+            disabled={!plan || !size || paying || (!isRenew && !agreed)}
             onPress={start}
           />
-        </Glass>
+        </View>
       </View>
 
       <PaymentSimulator
@@ -354,9 +471,21 @@ export default function SubscriptionCheckout() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: DARK.bg },
+  root: { flex: 1 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 16 },
-  iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  iconBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  card: {
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    padding: 16,
+  },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -365,40 +494,94 @@ const styles = StyleSheet.create({
   },
   divider: {
     height: StyleSheet.hairlineWidth,
-    backgroundColor: DARK.hair,
     marginVertical: 6,
   },
-  summaryWrap: { position: 'relative' },
-  summaryGlow: { position: 'absolute', top: -46, alignSelf: 'center' },
-  summaryCard: { ...shadow.glow },
-  summarySheen: { position: 'absolute', top: 0, left: 0, right: 0, height: '70%' },
+  hero: {
+    height: 168,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    overflow: 'hidden',
+    marginBottom: 14,
+  },
+  summaryCard: { overflow: 'hidden' },
+  accentBar: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 3,
+  },
+  priorityRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginTop: 10,
+    borderWidth: 1,
+    borderRadius: radius.md,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  termRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingVertical: 6 },
+  termDot: { width: 6, height: 6, borderRadius: 3, marginTop: 6 },
+  consentRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    marginTop: 10,
+    paddingTop: 12,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  checkbox: {
+    width: 22,
+    height: 22,
+    borderRadius: 6,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   grownChip: {
     flexDirection: 'row',
     alignItems: 'center',
     alignSelf: 'flex-start',
     gap: 6,
     marginTop: 12,
-    backgroundColor: DARK.chip,
     borderWidth: 1,
-    borderColor: NEON.edge,
     borderRadius: radius.pill,
     paddingHorizontal: 12,
     paddingVertical: 7,
   },
-  grownChipTxt: { color: colors.sprout, fontWeight: '600' },
+  grownChipTxt: { fontWeight: '600' },
   hiwRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  dateChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14 },
+  dateChip: {
+    borderWidth: 1,
+    borderRadius: radius.pill,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+  },
   note: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 10,
     padding: 14,
   },
-  footer: { position: 'absolute', left: 16, right: 16, bottom: 0 },
-  footerInner: {
+  scrim: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 150, zIndex: 1 },
+  footer: {
+    position: 'absolute',
+    left: 16,
+    right: 16,
+    bottom: 0,
+    zIndex: 2,
+    paddingTop: 12,
+  },
+  bar: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    paddingHorizontal: 18,
+    borderRadius: 32,
     paddingVertical: 14,
+    paddingHorizontal: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.14)',
   },
 });
